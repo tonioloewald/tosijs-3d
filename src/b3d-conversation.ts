@@ -591,6 +591,14 @@ export class B3dConversation extends B3dChild {
         : followHead(b.anchor, head, dt)
     const top = new BABYLON.Vector3(b.anchor.x, b.anchor.y, b.anchor.z)
     mesh.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL
+    /*
+    UNDER THE SCREEN PANELS. Blended meshes in a layer are drawn in
+    `alphaIndex` order, and the screen panels (the system bar) take their
+    stack rank from 0 up; a balloon left at Babylon's default came last and
+    drew over the bar, which writes no depth. First, it writes depth far
+    off, and the bar, a metre ahead, is drawn over it.
+    */
+    mesh.alphaIndex = -1
     const w = Number(this.balloonWidth) || 1.2
     // UI size: as wide in view at any distance (its plane is built `w` wide).
     const deg = Number(this.balloonWidthDeg) || 0

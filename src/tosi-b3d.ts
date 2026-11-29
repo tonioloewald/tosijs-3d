@@ -491,6 +491,7 @@ import {
   type FramePanelSpec,
   type ScreenAnchor,
   type ScreenLength,
+  xrPointerOptions,
 } from './frame-panel.js'
 import { attachEdgeTab, headView } from './edge-tab-babylon.js'
 import { runProbe, hydrateProfileFromCache } from './b3d-probe.js'
@@ -7305,8 +7306,11 @@ export class B3d extends Component {
       emulated headset as "the first press after entry is lost"). The other
       hand takes over when a finger lands on its trigger (the session's frame
       loop), so its first press acts too.
+
+      THE LASERS ARE DRAWN OVER THE PANELS (`pointerLayerScene`): drawn with
+      the world, every panel in the UI layer covered them.
       */
-      pointerSelectionOptions: { preferredHandedness: 'right' } as any,
+      pointerSelectionOptions: xrPointerOptions(this.scene) as any,
     })
     this.xrHelper = xr
     this._applyXrMultiview()

@@ -413,6 +413,8 @@ export type { FrameName, XrFramesOptions } from './xr-frames.js'
 export {
   attachFramePanel,
   panelLayerScene,
+  pointerLayerScene,
+  xrPointerOptions,
   pickPanelLayers,
   placeholderPanelSvg,
   opacityWeightedGlow,

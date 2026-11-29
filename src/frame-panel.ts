@@ -177,6 +177,72 @@ const layers = new WeakMap<
  * hits it never reaches the world). Made in pairs, ui before modal, because a
  * newer layer is drawn later and asked first: so modal is over ui.
  */
+/*
+A LAYER OVER THE SCENE, with its own depth.
+*/
+function makeLayer(
+  scene: BABYLON.Scene,
+  handleEvents: boolean
+): BABYLON.UtilityLayerRenderer {
+  const u = new BABYLON.UtilityLayerRenderer(scene, handleEvents)
+  // Moves and releases reach it as well as presses (a drag that leaves
+  // the panel must still end on it).
+  u.onlyCheckPointerDownEvents = true
+  u.utilityLayerScene.autoClearDepthAndStencil = true
+  /*
+  OVER THE WORLD IN A HEADSET TOO. The layer clears depth once, into
+  whatever is bound when it starts: the canvas's framebuffer. A headset
+  draws each eye into the session's own framebuffer, and Babylon clears
+  that one only for a scene with `autoClear`, which a layer drawn over
+  another cannot have. So panels were depth-tested against the world and
+  stood inside planets on a Quest. In the emulated headset the session's
+  framebuffer IS the canvas's, so it never showed there. Each eye's
+  framebuffer is bound by the time this runs.
+  */
+  const layerScene = u.utilityLayerScene
+  layerScene.onBeforeCameraRenderObservable.add((cam) => {
+    if (cam.outputRenderTarget != null)
+      layerScene.getEngine().clear(null, false, true, true)
+  })
+  return u
+}
+
+const pointerLayers = new WeakMap<BABYLON.Scene, BABYLON.UtilityLayerRenderer>()
+
+/**
+ * The scene a headset's laser pointers are drawn in: a layer over `modal`,
+ * so a pointer shows over the panel it points at (drawn with the world, it
+ * went under every panel). Nothing in it is picked. Give it to the XR
+ * pointer as `xrPointerOptions` does.
+ */
+export function pointerLayerScene(scene: BABYLON.Scene): BABYLON.Scene {
+  let u = pointerLayers.get(scene)
+  if (u == null) {
+    // The panels' layers first: a layer made later is drawn later.
+    panelLayerScene(scene, 'modal')
+    const made = makeLayer(scene, false)
+    u = made
+    pointerLayers.set(scene, made)
+    scene.onDisposeObservable.addOnce(() => {
+      made.dispose()
+      pointerLayers.delete(scene)
+    })
+  }
+  return u.utilityLayerScene
+}
+
+/**
+ * Babylon's XR pointer options with the lasers in `pointerLayerScene` (and
+ * the right hand pointing first: otherwise a first press is lost).
+ */
+export function xrPointerOptions(scene: BABYLON.Scene): object {
+  return {
+    preferredHandedness: 'right',
+    useUtilityLayer: true,
+    customUtilityLayerScene: pointerLayerScene(scene),
+  }
+}
+
 /** Screen anchors a person has dragged a panel by (see `screenAnchorDragged`). */
 const draggedAnchors = new WeakSet<object>()
 /**
@@ -221,29 +287,7 @@ export function panelLayerScene(
 ): BABYLON.Scene {
   let pair = layers.get(scene)
   if (pair == null) {
-    const make = () => {
-      const u = new BABYLON.UtilityLayerRenderer(scene, true)
-      // Moves and releases reach it as well as presses (a drag that leaves
-      // the panel must still end on it).
-      u.onlyCheckPointerDownEvents = true
-      u.utilityLayerScene.autoClearDepthAndStencil = true
-      /*
-      OVER THE WORLD IN A HEADSET TOO. The layer clears depth once, into
-      whatever is bound when it starts: the canvas's framebuffer. A headset
-      draws each eye into the session's own framebuffer, and Babylon clears
-      that one only for a scene with `autoClear`, which a layer drawn over
-      another cannot have. So panels were depth-tested against the world and
-      stood inside planets on a Quest. In the emulated headset the session's
-      framebuffer IS the canvas's, so it never showed there. Each eye's
-      framebuffer is bound by the time this runs.
-      */
-      const layerScene = u.utilityLayerScene
-      layerScene.onBeforeCameraRenderObservable.add((cam) => {
-        if (cam.outputRenderTarget != null)
-          layerScene.getEngine().clear(null, false, true, true)
-      })
-      return u
-    }
+    const make = () => makeLayer(scene, true)
     pair = { ui: make(), modal: make() }
     layers.set(scene, pair)
     layerOfScene.set(pair.ui.utilityLayerScene, 'ui')

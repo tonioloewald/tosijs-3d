@@ -370,6 +370,7 @@ import { holdClassOf } from './hold-grip.js'
 import { findSuffixed } from './model-transform.js'
 import type { B3d } from './tosi-b3d.js'
 import { xrControllers } from './gamepad.js'
+import { xrPointerOptions } from './frame-panel.js'
 import type { GameController } from './game-controller.js'
 import { B3dControllable } from './b3d-controllable.js'
 import type { ControlInput } from './control-input.js'
@@ -4505,8 +4506,8 @@ export class B3dBiped extends B3dControllable {
     // Create XR experience first
     const xr = await scene.createDefaultXRExperienceAsync({
       uiOptions: { sessionMode: mode },
-      // The right hand points first (see tosi-b3d: otherwise a first press is lost).
-      pointerSelectionOptions: { preferredHandedness: 'right' } as any,
+      // The right hand points first, lasers over the panels (see tosi-b3d).
+      pointerSelectionOptions: xrPointerOptions(scene) as any,
     })
     if (xr.pointerSelection != null) pressWithEitherHand(xr, scene)
 

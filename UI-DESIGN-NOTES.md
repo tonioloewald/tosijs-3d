@@ -1413,6 +1413,28 @@ is walking, not a click on the world.
   again, a layer whose plane is gone removes itself, and the first copy to
   close closes the rest.
 
+## Pass 13: the laser over the panels, the bar over the balloon (2026-11-29)
+
+- **Panels over the world held up on a Quest.** In VR and in passthrough,
+  every panel showed whole over a planet it sat inside and over a wall
+  nearer than it.
+- **The laser is UI too.** With the panels drawn over the world, the
+  lasers, drawn with the world, went under every panel, so the line
+  vanished on the thing you aim at. Tonio: *"I guess we just have to eat
+  one issue of the other."* We don't have to: the lasers get a layer of
+  their own, drawn after the panels. Nothing in it is picked, so what a ray
+  hits is unchanged. The cost is that a laser shows through anything in the
+  world between your eye and the beam. The beam ends at the first thing it
+  hits, so that happens only where eye and hand see past an edge
+  differently. That fault is far smaller than a pointer that disappears.
+- **On top has to be drawn last, not just placed in front.** The bar was
+  meant to stay over a balloon, and it was in front (a metre ahead, the
+  balloon metres off). But a blended plane that writes no depth is drawn in
+  `alphaIndex` order, and the balloon, left at Babylon's default, came after
+  the bar's rank and drew over it. In a layer of blended planes, being in
+  front and being drawn after are two separate facts, and both have to be
+  set.
+
 ## Pass 12, flat: a balloon over everything but the bar (2026-11-27)
 
 - **Placed in the world, drawn over it.** On a phone in portrait the

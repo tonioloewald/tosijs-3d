@@ -12,6 +12,8 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
+- Fixed (headset): a controller's laser is drawn over the panels, so it reaches the one it points at (drawn with the world, it went under every panel). Babylon's pointer draws its lasers in `pointerLayerScene(scene)`, a layer over the panels; `xrPointerOptions(scene)` gives the options for an XR experience of your own.
+- Fixed (flat): a speech balloon is drawn under the system bar (it was drawn over it, and while it moved it could hide the bar).
 - Fixed (headset): the UI layer (panels, the system bar, rings, balloons) is drawn over the world in a headset. Its depth was cleared on the canvas's framebuffer rather than the session's, so on a Quest a planet could stand through a panel; the emulated headset draws into the canvas's framebuffer, so it never showed there.
 - Fixed: a pad's B held on a key opens the ring on the key at the size the pointer's ring is (it opened at the system ring's size, centred off the key). A control's menu can say its ring's `size` and centre (`at`) in its box's units; a control in a popup carries its popup's `surface`; `RadialMenuOptions.size`; `B3dSvgPlane.toClient(x, y)`.
 - Changed: a balloon that has to move lands a margin in from the view's edges and stays until it reaches one (it landed with a sixth of its height to spare as well, which kept it lower than it needed to be).
