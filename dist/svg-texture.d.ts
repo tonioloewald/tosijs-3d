@@ -39,6 +39,16 @@ export declare const svgTextureCost: {
     checks: number;
     repaints: number;
     ms: number;
+    recalled: number;
+};
+export declare const svgTextureCache: {
+    /** At most this many pictures, across every texture. */
+    maxPictures: number;
+    /** And at most this many bytes of them (a picture is resolution² × 4). */
+    maxBytes: number;
+    /** How many pictures are kept now, and their bytes (read only). */
+    readonly pictures: number;
+    readonly bytes: number;
 };
 export declare class SvgTexture {
     texture: BABYLON.DynamicTexture | BABYLON.Texture;
@@ -53,6 +63,8 @@ export declare class SvgTexture {
     private _lastXml;
     private _warnedFailure;
     private _premul;
+    /** Its pictures' keys in the shared cache start with this. */
+    private _id;
     constructor(options: SvgTextureOptions);
     /**
      * Draw a different live element from now on. The texture keeps its current

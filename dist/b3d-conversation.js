@@ -30,11 +30,17 @@ A line's `gesture` is one of the biped's states (`yes`, `no`, `give`, `show`,
 `surprise`, `foldArms` in `ualAnimationStates`), or any state you add; without
 one the speaker talks for the line's length. A line with `audio` plays it (a
 URL) and lasts as long as it. While a trade is open the balloons are hidden.
+A balloon hangs in the world but is drawn over it (the UI layer), so a head,
+a counter or a wall between you and it never cuts through it. On a screen it
+stays in view, below the system bar: with no room above the speaker it comes
+down beside the head, its tail turned to the speaker. Lines that follow one
+another leave a short pause (the script's `pause`, see [[conversation]]).
 
 | Attribute | Default | Description |
 | --- | --- | --- |
 | `reach` | `4` | Metres: walk further than this from the speaker and the talk ends |
-| `balloonWidth` | `1.2` | The balloon's width in metres |
+| `balloonWidthDeg` | `26` | The balloon's width in view, in degrees, whatever the distance (UI size: a comic's balloons do not shrink with distance); `0` uses `balloonWidth` |
+| `balloonWidth` | `1.2` | The balloon's width in metres, when `balloonWidthDeg` is 0 |
 
 `whenEvent(event, talk)` sees every [[conversation]] event; `whenEnded(talk)`
 is called when it ends. `talk` (the property) is the running conversation.
@@ -46,10 +52,11 @@ import { B3dChild, semanticParent, sceneDelta } from './b3d-utils.js';
 import { b3dSvgPlane } from './b3d-svg-plane.js';
 import { w3dTheme } from './w3d-theme.js';
 import { startConversation, } from './conversation.js';
-import { BALLOON_H, BALLOON_W, BALLOON_FONT as FONT, BALLOON_PAD as PAD, balloonLayout, rowAt, } from './balloon-layout.js';
+import { BALLOON_H, BALLOON_W, BALLOON_FONT as FONT, BALLOON_PAD as PAD, balloonLayout, fitBalloon, holdBalloon, rowAt, followHead, } from './balloon-layout.js';
 import { emptyInput } from './control-input.js';
 import { gamepadFocus } from './gamepad-focus.js';
 import { HardwareGamepadSource } from './hardware-gamepad.js';
+import { isTyping } from './text-entry.js';
 const { svg, g, path, text, rect } = svgElements;
 /** A balloon: one live SVG, redrawn in place, that hit-tests its own rows. */
 class Balloon {
@@ -74,6 +81,19 @@ class Balloon {
     caption = '';
     replies = [];
     pick = () => { };
+    /** Where its tail points along its bottom (0 left, 1 right), and the side it last moved aside to. */
+    tail = 0.5;
+    side = 1;
+    /** Where it sits from the head in view (eased, so it does not swim), and whether that is set. */
+    dx = 0;
+    dy = 0;
+    /** Where it is going (what `dx`, `dy` ease toward): kept while it fits. */
+    goal = { dx: 0, dy: 0 };
+    placed = false;
+    /** The room it was last fitted in and its size there, metres (for debugging). */
+    room = null;
+    /** What it hangs from: the head, without the head's small movements (`followHead`). */
+    anchor = null;
     constructor() {
         this.svg = svg({
             viewBox: `0 0 ${BALLOON_W} ${BALLOON_H}`,
@@ -109,6 +129,18 @@ class Balloon {
         this.replies = replies;
         this.hover = null;
         this.focus = replies[0]?.id ?? null;
+        this.draw();
+    }
+    /** The drawn part's height (balloon and tail) as a fraction of the plane's. */
+    get drawnFraction() {
+        return (BALLOON_H - this.layout.box.y) / BALLOON_H;
+    }
+    /** Point the tail along the bottom (0 left end, 1 right); redrawn only when it moves visibly. */
+    setTail(at) {
+        const q = Math.round(at * 40) / 40;
+        if (q === this.tail)
+            return;
+        this.tail = q;
         this.draw();
     }
     get empty() {
@@ -149,12 +181,14 @@ class Balloon {
             return;
         }
         const { box } = L;
-        const mid = BALLOON_W / 2;
         const r = 14;
+        // The tail's tip turns toward the speaker; its root stays on the bottom edge.
+        const tip = box.x + this.tail * box.w;
+        const mid = Math.max(box.x + r + 14, Math.min(box.x + box.w - r - 14, tip));
         // The outline with its tail, one path, so the tail has no seam.
         const outline = `M${box.x + r},${box.y} H${box.x + box.w - r} Q${box.x + box.w},${box.y} ${box.x + box.w},${box.y + r}` +
             ` V${box.y + box.h - r} Q${box.x + box.w},${box.y + box.h} ${box.x + box.w - r},${box.y + box.h}` +
-            ` H${mid + 14} L${mid},${BALLOON_H - 2} L${mid - 14},${box.y + box.h}` +
+            ` H${mid + 14} L${tip},${BALLOON_H - 2} L${mid - 14},${box.y + box.h}` +
             ` H${box.x + r} Q${box.x},${box.y + box.h} ${box.x},${box.y + box.h - r}` +
             ` V${box.y + r} Q${box.x},${box.y} ${box.x + r},${box.y} Z`;
         this.svg.replaceChildren(path({ d: outline, fill: t.panelBg, stroke: t.muted, 'stroke-width': 2 }), g({ 'font-family': t.fontFamily, 'font-size': FONT, fill: t.text }, ...L.lines.map((l) => text({ x: box.x + PAD, y: l.y }, l.text)), ...L.rows.map((row) => g(rect({
@@ -184,6 +218,7 @@ export class B3dConversation extends B3dChild {
     static preferredTagName = 'tosi-b3d-conversation';
     static initAttributes = {
         reach: 4,
+        balloonWidthDeg: 26,
         balloonWidth: 1.2,
     };
     /** The script ([[conversation]]). */
@@ -202,6 +237,9 @@ export class B3dConversation extends B3dChild {
     _fading = [];
     _durations = new Map();
     _keys = (e) => {
+        // A digit typed into a field is not a reply.
+        if (isTyping(e))
+            return;
         const n = Number(e.key);
         const talk = this.talk;
         if (!talk || !(n >= 1 && n <= 9))
@@ -324,6 +362,9 @@ export class B3dConversation extends B3dChild {
                 resolution: 768,
                 updateInterval: 50,
                 transparent: 'depth',
+                // Placed in the world, drawn over it: a head, a counter or a wall
+                // between you and the spot it hangs at never cuts through it.
+                layer: 'ui',
             });
             plane.svgElement = b.svg;
             b.plane = plane;
@@ -421,8 +462,8 @@ export class B3dConversation extends B3dChild {
             if (them?.mesh)
                 this._face(them.mesh, p, dt);
         }
-        this._place(this._theirs, them, !talk.trading);
-        this._place(this._mine, me, !talk.trading);
+        this._place(this._theirs, them, !talk.trading, dt);
+        this._place(this._mine, me, !talk.trading, dt);
     }
     // The speaker eases round to face whoever it is talking to.
     _face(node, target, dt) {
@@ -447,18 +488,151 @@ export class B3dConversation extends B3dChild {
             node.rotate(BABYLON.Axis.Y, -2 * step, BABYLON.Space.WORLD);
     }
     // A balloon hangs over its speaker's head, turned to the camera.
-    _place(b, who, show) {
+    _place(b, who, show, dt) {
         const mesh = b.plane?.mesh;
         if (mesh == null)
             return;
-        const top = who != null ? this._headTop(who) : null;
-        const visible = show && top != null && !b.empty;
+        const head = who != null ? this._headTop(who) : null;
+        const visible = show && head != null && !b.empty;
         mesh.setEnabled(visible);
-        if (!visible || top == null)
+        // Shown again, it starts where it belongs rather than gliding from where it was.
+        if (!visible) {
+            b.placed = false;
+            b.anchor = null;
+        }
+        if (!visible || head == null)
             return;
+        /*
+        FROM WHERE THE HEAD IS, NOT WHERE IT BOBS: the talk clip nods and sways
+        the head, and a balloon hung from the bone went with it however its
+        offset was eased. It follows a step, not a nod.
+        */
+        b.anchor =
+            b.anchor == null
+                ? { x: head.x, y: head.y, z: head.z }
+                : followHead(b.anchor, head, dt);
+        const top = new BABYLON.Vector3(b.anchor.x, b.anchor.y, b.anchor.z);
         mesh.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
-        const h = ((Number(this.balloonWidth) || 1.2) * BALLOON_H) / BALLOON_W;
-        mesh.position.set(top.x, top.y + 0.1 + h / 2, top.z);
+        /*
+        UNDER THE SCREEN PANELS. Blended meshes in a layer are drawn in
+        `alphaIndex` order, and the screen panels (the system bar) take their
+        stack rank from 0 up; a balloon left at Babylon's default came last and
+        drew over the bar, which writes no depth. First, it writes depth far
+        off, and the bar, a metre ahead, is drawn over it.
+        */
+        mesh.alphaIndex = -1;
+        const w = Number(this.balloonWidth) || 1.2;
+        // UI size: as wide in view at any distance (its plane is built `w` wide).
+        const deg = Number(this.balloonWidthDeg) || 0;
+        const cam = this.owner?.scene.activeCamera;
+        const s = deg > 0 && cam != null
+            ? (2 *
+                BABYLON.Vector3.Distance(top, cam.globalPosition) *
+                Math.tan((deg * Math.PI) / 360)) /
+                w
+            : 1;
+        mesh.scaling.set(s, s, 1);
+        const h = (w * s * BALLOON_H) / BALLOON_W;
+        const fitted = cam != null ? this._fitInView(b, cam, top, w * s, h, dt) : null;
+        if (fitted != null)
+            mesh.position.copyFrom(fitted);
+        else {
+            b.setTail(0.5);
+            mesh.position.set(top.x, top.y + 0.1 + h / 2, top.z);
+        }
+    }
+    /*
+    FLAT, A BALLOON STAYS IN VIEW: a speaker near the top of the screen would
+    have it cut off, so it comes down beside the head instead (fitBalloon, in
+    the view's plane at the head). Not in a headset, where you look at it.
+    */
+    _fitInView(b, cam, top, width, height, dt) {
+        const owner = this.owner;
+        if (owner?.xrActive || cam.mode !== BABYLON.Camera.PERSPECTIVE_CAMERA)
+            return null;
+        const ahead = cam.getForwardRay(1).direction;
+        if (BABYLON.Vector3.Dot(top.subtract(cam.globalPosition), ahead) < 0.3)
+            return null;
+        const engine = cam.getScene().getEngine();
+        const view = cam.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
+        const vp = cam.getTransformationMatrix();
+        const id = BABYLON.Matrix.IdentityReadOnly;
+        const at = (p) => BABYLON.Vector3.Project(p, id, vp, view);
+        const p = at(top);
+        // The view's up and right at the head, measured on screen (either handedness).
+        const up = cam.getDirection(BABYLON.Axis.Y);
+        let right = cam.getDirection(BABYLON.Axis.X);
+        const perMetre = (p.y - at(top.add(up.scale(0.5))).y) / 0.5;
+        if (!(perMetre > 0))
+            return null;
+        if (at(top.add(right.scale(0.5))).x < p.x)
+            right = right.negate();
+        const free = {
+            left: (p.x - view.x) / perMetre,
+            right: (view.x + view.width - p.x) / perMetre,
+            up: (p.y - view.y) / perMetre,
+            down: (view.y + view.height - p.y) / perMetre,
+        };
+        const marginPx = 0.03 * view.height;
+        const margin = marginPx / perMetre;
+        const drawn = height * b.drawnFraction;
+        /*
+        OUT FROM UNDER THE SYSTEM BAR, where it is: drawn over a balloon, the bar
+        hid the top of one. A balloon clear of it to the side may go up past it
+        (the bar as a band across the top wasted the room beside it).
+        */
+        const canvas = engine.getRenderingCanvas();
+        const css = owner?.barRect ?? null;
+        const sx = canvas != null && canvas.clientWidth > 0
+            ? engine.getRenderWidth() / canvas.clientWidth
+            : 1;
+        const sy = canvas != null && canvas.clientHeight > 0
+            ? engine.getRenderHeight() / canvas.clientHeight
+            : 1;
+        /*
+        The bar may cover the balloon's top, as far as half the bar's height but
+        never past the balloon's own empty top band, so no word of it is hidden
+        (the bar is drawn over it). No margin from the bar: its edge is one.
+        */
+        const band = ((height * PAD) / BALLOON_H) * perMetre;
+        const limit = css == null
+            ? 0
+            : css.bottom * sy - Math.min(((css.bottom - css.top) / 2) * sy, band);
+        const barred = css == null ? free : { ...free, up: (p.y - limit) / perMetre };
+        // Fitted with a margin, it lands with its top right at that limit.
+        const barredFit = { ...barred, up: barred.up + margin };
+        const under = (dx) => css != null &&
+            p.x + (dx - width / 2) * perMetre < css.right * sx + marginPx &&
+            p.x + (dx + width / 2) * perMetre > css.left * sx - marginPx;
+        let room = free;
+        let fit = fitBalloon(room, width, drawn, { margin, side: b.side });
+        if (under(fit.dx)) {
+            room = barredFit;
+            fit = fitBalloon(room, width, drawn, { margin, side: b.side });
+        }
+        b.side = fit.side;
+        b.room = { ...room, width, height: drawn };
+        /*
+        IT STAYS WHERE IT IS while it fits and is near the fit (`holdBalloon`):
+        you walk and the camera follows, and a balloon placed afresh each frame
+        went round the head with every step. It moves when it would be cut off,
+        or when the fit has gone well away (back over the head, or up from a
+        place it was squeezed into: one held anywhere it fitted was left low
+        and on the head). It lands a margin in from the edges and stays until it
+        reaches one, so the next step does not move it again (landing with a
+        sixth of its height to spare as well kept it lower than it needed to be).
+        EASED, NOT SNAPPED.
+        */
+        const want = b.placed
+            ? holdBalloon({ dx: b.goal.dx, dy: b.goal.dy }, fit, under(b.goal.dx) ? barred : free, width, drawn, { margin: 0 })
+            : fit;
+        b.goal = want;
+        const k = b.placed ? 1 - Math.exp(-Math.max(0, dt) / 0.25) : 1;
+        b.dx += (want.dx - b.dx) * k;
+        b.dy += (want.dy - b.dy) * k;
+        b.placed = true;
+        b.setTail(Math.max(0, Math.min(1, 0.5 - b.dx / width)));
+        return top.add(right.scale(b.dx)).add(up.scale(b.dy + height / 2));
     }
     _headTop(who) {
         const head = who.entries?.skeletons?.[0]?.bones.find((b) => ['Head', 'head', 'mixamorig:Head'].includes(b.name));

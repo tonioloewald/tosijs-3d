@@ -115,11 +115,34 @@ should not be. The **lit caret** marks the RECEIVER, the field the keys land in;
 other field's caret stays visible but dim. "Who has the D-pad focus" and "where text
 goes" are different facts, so the receiver stays lit even while you tap keys.
 
-Tap the keys. `?123` switches to symbols, `⇧` shifts.
+Tap the keys. `?123` switches to symbols, `⇧` shifts, and the keyboard key beside
+enter puts the keyboard away (as its × does, and as `done` does on the symbols).
 
-**Hold `o`** (or `a e i n s u y z c`) for the accents. Two ways to take one, because
-touch and pointer want different things: **slide onto it and release**, or **lift your
-finger**, and the strip stays up so you can tap the one you want.
+**Hold `o`** (or `a e i n s u y z c`) for the accents, and **hold `.`** for
+punctuation (`, ? ! ' " : ; - …`): they open as a ring round the key. Two ways to
+take one, because touch and pointer want different things: **slide toward it and
+release** (the direction picks, however far you go), or **lift your finger**, and the
+ring stays up so you can tap the one you want. Tapping the key itself types it plain.
+**Hold `?123`** for the digits, the point and the comma, with arithmetic
+(`+ − × ÷ * / = % ^ ( ) < > ±`) and the other symbols (`@ # $ & _ - ? ! : ; ~ | \`)
+one level down, and **hold ⌫** for forward delete, clear, copy, cut and paste
+(copy and cut take what is selected, else the whole field; paste goes in at the
+caret). **Hold ⇧** for caps lock. A ring is drawn on a surface of its own,
+centred on the key, so near the board's edge it hangs past it. A key's ring is
+the same every time, so the hand learns it: near the SCREEN's edge the whole
+ring moves over until it fits, and a slide still picks by its direction from
+the key. Let go without sliding and it stays, lighting the choice under the
+pointer (the middle, or the key, lights when a tap there would type the key
+itself), for a tap; a tap anywhere else puts it away and does nothing more.
+Where the keyboard is only on the page, the ring is drawn in the board instead,
+moved over the same way to stay on it.
+
+**A field's edits** (cut, copy, paste, clear, select word, select all) are a
+ring too: hold a pad's B on the field, or hold the trigger on it in a headset.
+Clear takes the selection if there is one (it says *clear selection*, else
+*clear all*); with the field empty the rest are dimmed, never removed.
+What is selected is drawn under the text. A pad's press on a field opens its
+keyboard, and the pad then walks the keys with its D-pad.
 
 **Hold the spacebar and slide** to drag the caret through the text. The drag continues
 outside the key and outside the keyboard entirely (as iOS does), because a
@@ -230,13 +253,19 @@ gamepadFocus({ poll: () => pad.poll(), target: panel, claim: wrap })
 
 ## Long-press for accents
 
-Holding a letter that has alternatives (`a c e i n o s u y z`) pops them up; **slide
-onto one and release** to insert it, or release on the key itself for the plain
-character. The whole press is one gesture, the phone convention.
+Holding a key that has alternatives (`a c e i n o s u y z`, and `.` for
+punctuation) opens them as a [radial menu](/radial-menu/) round the key; **slide
+toward one and release** to insert it. A slide counts once it has left the key, and
+then only its direction from the ring's middle matters, so it is a flick, not an
+aim. Near the edge of the screen the whole ring is drawn moved in to fit, the same
+layout as anywhere, and a slide picks what it is over on the ring as drawn. The
+ring is its own surface in front of the board, so it can hang past the board's
+edge. The whole press is one gesture, the phone convention. A gamepad gets the
+same choices by holding **B** on a key (a ring picked with a stick).
 
-That gesture is why `BoxChild.handlePointer` **captures**: the popup opens *above* the
-key, so by the time you have slid onto `ö` the pointer is far outside the key's own
-rect, and a hit-test-per-event model would lose the gesture at the first move.
+That gesture is why `BoxChild.handlePointer` **captures**: by the time you have slid
+toward `ö` the pointer is outside the key's own rect, and a hit-test-per-event model
+would lose the gesture at the first move.
 
 ## Layouts
 
@@ -383,15 +412,51 @@ caret" are the same code path.
 */
 /*{ "parent": "ui-controls", "order": 80 }*/
 import { svgElements } from 'tosijs';
-import { isTextEntry } from './text-entry.js';
-import { keyLayout, keyRects, keyAt, accentsFor, keyboardHeight, keyIntent, modeForType, isValidForType, commitValueForType, } from './key-layout.js';
-import { edit, insert as editInsert, backspace as editBackspace, moveCaret as editMoveCaret, moveTo, selectAll as editSelectAll, } from './text-edit.js';
+import { isTextEntry, setSceneTyping } from './text-entry.js';
+import { keyLayout, keyRects, keyAt, holdChoices, keyboardHeight, fitRingCentre, keyIntent, modeForType, isValidForType, commitValueForType, } from './key-layout.js';
+import { edit, insert as editInsert, backspace as editBackspace, deleteForward as editDeleteForward, moveCaret as editMoveCaret, moveTo, selectAll as editSelectAll, selectWord as editSelectWord, selectionRange, selectedText, hasSelection, } from './text-edit.js';
 import { measureTextWidth } from './widgets3d-layout.js';
 import { nearestInDirection } from './flow-layout.js';
 import { iconGlyph } from './svg-icons.js';
 import { handlerOf } from './handler-of.js';
 import { formatColor, parseColor } from './color.js';
 import { w3dTheme } from './w3d-theme.js';
+import { radialMenuSvg, RADIAL_HUB, RADIAL_SIZE, } from './radial-menu.js';
+import { radialPick } from './radial-layout.js';
+/*
+THE CLIPBOARD for a field's copy, cut and paste (backspace's ring). The
+system clipboard when the browser allows it, and always a copy of our own,
+since a headset's browser may refuse or never answer. Copy and cut take the
+WHOLE field and paste replaces it: selecting text with a ray is hard, so the
+field is the unit.
+*/
+let ownClipboard = null;
+function clipboardWrite(text) {
+    ownClipboard = text;
+    try {
+        void navigator.clipboard?.writeText(text).catch(() => { });
+    }
+    catch {
+        // No clipboard here: ours is enough.
+    }
+}
+async function clipboardRead() {
+    try {
+        const read = navigator.clipboard?.readText();
+        if (read != null) {
+            const text = await Promise.race([
+                read,
+                new Promise((done) => setTimeout(() => done(null), 1000)),
+            ]);
+            if (text != null)
+                return text;
+        }
+    }
+    catch {
+        // Refused: fall back to ours.
+    }
+    return ownClipboard;
+}
 const { g, rect, text } = svgElements;
 /*
 LIVE THEME READS — see the same note in widgets3d.
@@ -640,6 +705,9 @@ would double every character, which is worse than the bug being fixed. Fields
 in NO attached group still type through here — see `attachedGroups`.
 */
 let activeField = null;
+// While a field has the keys the game's key listeners leave them alone
+// (`isTyping` in text-entry): Space typed a space and jumped.
+setSceneTyping(() => activeField != null);
 let globalKeyListener = null;
 const attachedGroups = new Map();
 /*
@@ -693,7 +761,7 @@ function ensureGlobalKeyListener() {
         else if ('action' in intent)
             activeField.action(intent.action);
         else
-            return;
+            activeField.moveCaret(intent.move);
         // Only claim keys a field consumed — Tab still traverses, cmd-R reloads.
         deliveredKeys.add(evt);
         e.preventDefault();
@@ -701,6 +769,37 @@ function ensureGlobalKeyListener() {
     globalThis.window.addEventListener('keydown', globalKeyListener);
 }
 /** Is the on-screen keyboard set to appear on its own? */
+/**
+ * Is an input field's keyboard showing? In a headset the scene points with
+ * both hands while it is, so either can type.
+ */
+export function keyboardShowing() {
+    return liveKeyboard != null;
+}
+/** The field the keys type into now, if any. */
+export function activeTextField() {
+    return activeField;
+}
+/**
+ * Typing stops: the field that has the keys lets them go and its keyboard
+ * closes, so the keys reach the game again. With `within`, only a field
+ * inside it (the panel that is closing). `<tosi-b3d>` calls it on a press
+ * on the scene and when a system panel closes. True if a field let go.
+ */
+export function releaseTextFocus(within) {
+    const f = activeField;
+    if (f == null)
+        return false;
+    if (within != null && !within.contains(f.el))
+        return false;
+    f.setActive(false);
+    if (activeField === f)
+        activeField = null;
+    for (const g of attachedGroups.keys())
+        if (g.has(f))
+            g.blur();
+    return true;
+}
 export function autoKeyboardEnabled() {
     // Unset means "not decided yet", so fall back to the sniff — a touch device
     // should not need to be told.
@@ -851,7 +950,9 @@ export function inputField(config = {}) {
             'stroke-width': 1,
         })
         : null;
-    const el = g({ 'data-w3d': 'input' }, bg, ...(swatch ? [swatch] : []), label, caret);
+    // What is selected, drawn under the text while the field has the keys.
+    const selection = g({ 'data-w3d': 'selection', 'pointer-events': 'none' });
+    const el = g({ 'data-w3d': 'input' }, bg, ...(swatch ? [swatch] : []), selection, label, caret);
     /** x offset of the caret, measured through the same measurer that draws. */
     /**
      * Width of the text up to code-point index `n`.
@@ -971,10 +1072,40 @@ export function inputField(config = {}) {
         // is the focus indicator, and a vanished caret reads as "focus is lost and
         // unrecoverable" rather than "focus is elsewhere".
         caret.setAttribute('opacity', focused ? '1' : '0.35');
+        const [selA, selB] = selectionRange(state);
+        const marks = [];
+        if (focused && selA !== selB && !empty)
+            for (let i = 0; i < shown; i++) {
+                const line = top + i;
+                const from = runs[line];
+                const to = runs[line + 1] ?? chars.length;
+                const s = Math.max(selA, from);
+                const e = Math.min(selB, to);
+                if (e <= s)
+                    continue;
+                const x0 = TEXT_X + advanceTo(line, s - from);
+                const x1 = TEXT_X + advanceTo(line, e - from);
+                marks.push(rect({
+                    x: x0,
+                    y: 6 + i * LINE_H,
+                    width: Math.max(1, x1 - x0),
+                    height: H - 12,
+                    rx: 2,
+                    fill: w3dTheme.caret,
+                    opacity: 0.3,
+                }));
+            }
+        if (marks.length > 0 || selection.firstChild != null)
+            selection.replaceChildren(...marks);
         if (swatch != null) {
             const shown = parseColor(state.text) ?? parseColor(lastGood);
             swatch.setAttribute('fill', shown == null ? 'none' : formatColor(shown));
         }
+        // Typing is not a press, so the panel would show it only on its texture
+        // timer (400 ms: typing lagged): ask for the next frame. Bubbles to the
+        // panel, a frame panel listens.
+        const view = el.ownerDocument?.defaultView;
+        el.dispatchEvent(new (view?.Event ?? Event)('panelrepaint', { bubbles: true }));
     };
     paintRef = paint;
     const change = (next) => {
@@ -1215,6 +1346,8 @@ export function inputField(config = {}) {
                 if (!keyboardTakeover)
                     setAutoKeyboard(false);
             },
+            // Its panel closed and took it along: forget it, the preference stays.
+            handleGone: forget,
             // FIT THE HOST, don't ask for a nominal 360: a wider keyboard than the
             // panel is simply clipped at the right edge, so the last column of keys
             // — enter, backspace — becomes unreachable. Measured: 360 in a 320 panel
@@ -1342,9 +1475,16 @@ export function inputField(config = {}) {
                 Guarding on `liveKeyboard` instead would make focus unable to move it,
                 which is the bug being fixed.
                 */
+                /*
+                IN A HEADSET a tap always opens it: there is no other way to type
+                there, and the preference (seeded by a touch sniff a headset's
+                browser does not match, and turned off by closing the keyboard with
+                its ×) left a tapped field doing nothing.
+                */
                 if (wasTap &&
                     kbOpen == null &&
-                    (kbMode === 'always' || (kbMode === 'auto' && autoKeyboardEnabled()))) {
+                    (kbMode === 'always' ||
+                        (kbMode === 'auto' && (headsetTiming || autoKeyboardEnabled())))) {
                     openKeyboard();
                 }
             }
@@ -1357,6 +1497,33 @@ export function inputField(config = {}) {
             activate();
             if (a === 'backspace')
                 change(editBackspace(state));
+            else if (a === 'deleteForward')
+                change(editDeleteForward(state));
+            else if (a === 'clear')
+                change(edit(''));
+            // Copy and cut take what is selected, else the whole field; paste goes
+            // in at the caret, over what is selected.
+            else if (a === 'copy')
+                clipboardWrite(hasSelection(state) ? selectedText(state) : state.text);
+            else if (a === 'cut') {
+                if (hasSelection(state)) {
+                    clipboardWrite(selectedText(state));
+                    change(editInsert(state, ''));
+                }
+                else {
+                    clipboardWrite(state.text);
+                    change(edit(''));
+                }
+            }
+            else if (a === 'paste')
+                void clipboardRead().then((text) => {
+                    if (text != null)
+                        change(editInsert(state, text));
+                });
+            else if (a === 'selectWord')
+                change(editSelectWord(state));
+            else if (a === 'selectAll')
+                change(editSelectAll(state));
             else if (a === 'space')
                 change(editInsert(state, ' '));
             else if (a === 'enter') {
@@ -1365,6 +1532,10 @@ export function inputField(config = {}) {
                 // have to remember to.
                 const kept = commitField();
                 cfg$('handleEnter', 'onEnter')?.(kept);
+            }
+            else if (a === 'done') {
+                // The keyboard's own hide key: put it away, as its × does.
+                kbOpen?.close();
             }
             // shift / mode / done are the keyboard's own business
         },
@@ -1397,6 +1568,93 @@ export function inputField(config = {}) {
             },
             // Enter, from a screen reader's copy or an agent.
             activate: () => api.action('enter'),
+            // A pad's press: it has no keys, so the on-screen keyboard opens.
+            edit: () => {
+                api.setActive(true);
+                if (kbOpen == null)
+                    openKeyboard();
+            },
+            /*
+            A PAD THAT STEPS ONTO IT opens its keyboard, as a headset does: a pad
+            has no keys, so a text box it reaches is one it means to type in.
+            Not Tab or an arrow key (there are keys), and not the focus handed
+            back when the keyboard goes (its hide key).
+            */
+            focus: (on, via) => {
+                if (on && via === 'pad' && kbOpen == null && kbMode !== 'never') {
+                    api.setActive(true);
+                    openKeyboard();
+                }
+            },
+            /*
+            A pad's B held (a long press in a headset): editing, as a ring. The
+            same six every time, in the same places (a ring is learned by the
+            hand): with nothing to act on one is dimmed, never gone. Clear takes
+            what is selected if anything is, and says which it will do.
+            */
+            menu: () => {
+                const sel = hasSelection(state);
+                const empty = state.text.length === 0;
+                const acts = [
+                    {
+                        label: 'cut',
+                        icon: 'scissors',
+                        disabled: empty,
+                        run: () => api.action('cut'),
+                    },
+                    {
+                        label: 'copy',
+                        icon: 'copy',
+                        disabled: empty,
+                        run: () => api.action('copy'),
+                    },
+                    { label: 'paste', run: () => api.action('paste') },
+                    {
+                        label: sel ? 'clear selection' : 'clear all',
+                        icon: 'delete',
+                        disabled: empty,
+                        run: () => {
+                            if (!sel)
+                                return api.action('clear');
+                            activate();
+                            change(editInsert(state, ''));
+                        },
+                    },
+                    {
+                        label: 'select word',
+                        disabled: empty,
+                        run: () => api.action('selectWord'),
+                    },
+                    {
+                        label: 'select all',
+                        disabled: empty,
+                        run: () => api.action('selectAll'),
+                    },
+                    // The keyboard, put away or brought back (one slot, its label says which).
+                    {
+                        label: kbOpen != null ? 'hide keyboard' : 'show keyboard',
+                        icon: 'keyboard',
+                        disabled: kbMode === 'never',
+                        run: () => {
+                            api.setActive(true);
+                            openKeyboard();
+                        },
+                    },
+                ];
+                return {
+                    title: 'Edit',
+                    items: acts.map(({ label, icon, disabled }) => ({
+                        label,
+                        ...(icon ? { icon } : {}),
+                        ...(disabled ? { disabled } : {}),
+                    })),
+                    handleSelect: (i) => {
+                        const act = acts[i];
+                        if (act != null && !act.disabled)
+                            act.run();
+                    },
+                };
+            },
         }),
         commit: commitField,
         setValue(v) {
@@ -1462,11 +1720,39 @@ export function inputField(config = {}) {
     void width;
     return api;
 }
+/*
+A HEADSET'S TRIGGER is a slow tap: an ordinary press often outlasts 350 ms, so
+on a letter with accents it opened the strip instead of typing, which read as
+a lost key. In a session the hold is longer. \`<tosi-b3d>\` sets this on
+entering and leaving a headset session.
+*/
+let headsetTiming = false;
+/** Longer holds for a headset's trigger (set by \`<tosi-b3d>\` in a session). */
+/**
+ * How big a key's ring is, in the board's units: about 1.35 keys across its
+ * middle, grown until each choice has three quarters of a key of arc, and a
+ * quarter bigger on a surface of its own (nothing crops it there). The
+ * pointer's hold and a pad's hold both draw it this size.
+ */
+function keyRingSize(r, choices, own) {
+    const minArc = Math.min(r.width, r.height) * 0.75;
+    const base = Math.max(r.height, r.width) * 1.35 * (RADIAL_SIZE / (2 * RADIAL_HUB));
+    const arc = (s) => (2 * Math.PI * 132 * (s / RADIAL_SIZE)) / Math.max(1, choices);
+    let size = own ? base * 1.25 : base;
+    for (let n = 0; n < 8 && arc(size) < minArc; n++)
+        size *= 1.15;
+    return size;
+}
+export function setKeyboardHeadset(on) {
+    headsetTiming = on;
+}
+/** How much a pressed key grows (drawn in front, and where its release still counts). */
+const PRESS_GROW = 1.35;
 export function keyboard(config = {}) {
     const kb$ = (h, o) => handlerOf(config, h, o);
     const KH = config.keyHeight ?? 38;
     const GAP = config.gap ?? 5;
-    const HOLD = config.holdMs ?? 350;
+    const holdMs = () => config.holdMs ?? (headsetTiming ? 600 : 350);
     const CARET_STEP = config.caretStepPx ?? 12;
     let mode = config.mode ?? 'alpha';
     let shift = false;
@@ -1498,8 +1784,24 @@ export function keyboard(config = {}) {
         visibility: 'hidden',
     });
     const focusLayer = g({ 'data-kb': 'focus' }, focusRing);
+    /*
+    THE PRESSED KEY GROWS: a copy PRESS_GROW times its size, drawn over its
+    neighbours, and its release counts anywhere on that copy. A ray drifts as
+    the trigger is pulled, and a release a few pixels off the key used to type
+    nothing; now what you see under the pointer is what you get.
+    */
+    const pressLayer = g({ 'data-kb': 'press' });
     const popupLayer = g({ 'data-kb': 'popup' });
-    const el = g({ 'data-w3d': 'keyboard' }, keysLayer, focusLayer, popupLayer);
+    const el = g({ 'data-w3d': 'keyboard' }, keysLayer, focusLayer, pressLayer, popupLayer);
+    /** Is (x, y) on the pressed key as drawn, grown? */
+    const onGrown = (r, x, y) => {
+        const gx = ((PRESS_GROW - 1) * r.width) / 2;
+        const gy = ((PRESS_GROW - 1) * r.height) / 2;
+        return (x >= r.x - gx &&
+            x <= r.x + r.width + gx &&
+            y >= r.y - gy &&
+            y <= r.y + r.height + gy);
+    };
     /** Index into `rects` of the D-pad-focused key; -1 = no key focus. */
     let focusIdx = -1;
     /** Tint a key while it's held — a key with no down-state feels dead under a finger. */
@@ -1550,7 +1852,20 @@ export function keyboard(config = {}) {
         if (r && bg)
             bg.setAttribute('fill', fill ?? keyFill(r));
     };
-    const pressVis = (i, on) => setKeyFill(i, on ? TH.KEY_DOWN : null);
+    const pressVis = (i, on) => {
+        setKeyFill(i, on ? TH.KEY_DOWN : null);
+        pressLayer.replaceChildren();
+        const r = rects[i];
+        const cell = keysLayer.children[i];
+        if (!on || !r || !cell)
+            return;
+        const grown = cell.cloneNode(true);
+        const cx = r.x + r.width / 2;
+        const cy = r.y + r.height / 2;
+        grown.setAttribute('transform', `translate(${cx} ${cy}) scale(${PRESS_GROW}) translate(${-cx} ${-cy})`);
+        grown.setAttribute('pointer-events', 'none');
+        pressLayer.append(grown);
+    };
     const endPressVis = () => {
         if (pressedVis >= 0) {
             pressVis(pressedVis, false);
@@ -1614,7 +1929,7 @@ export function keyboard(config = {}) {
             noise to the whole board. (`spaceHint`'s accent tint while the trackpad
             is ACTIVE is separate — this is the invitation, that's the confirmation.)
             */
-            const hint = r.key.value && accentsFor(r.key.value).length > 0
+            const hint = holdChoices(r.key).length > 0
                 ? '▾'
                 : r.key.action === 'space' && kb$('handleCaretMove', 'onCaretMove')
                     ? '↔'
@@ -1649,107 +1964,264 @@ export function keyboard(config = {}) {
             focusIdx = rects.length - 1;
         paintFocus();
     };
+    /** Where the keyboard is mounted: it may show a ring on a surface of its own. */
+    let host = null;
+    /** The ring's own surface, while one is up. */
+    let overlay = null;
+    const closeOverlay = () => {
+        const o = overlay;
+        overlay = null;
+        // After the event that closed it: it may be the ring's own press.
+        if (o != null)
+            queueMicrotask(() => o.close());
+    };
     const closePopup = () => {
         popupLayer.replaceChildren();
+        closeOverlay();
         if (press) {
             press.accents = [];
-            press.cells = [];
+            press.ring = null;
         }
     };
-    /** Open the accent popup above the held key. */
-    const openPopup = (r, accents) => {
-        const CW = 32;
-        const CH = 36;
-        const w = accents.length * CW + 8;
-        // Keep it on-surface: centre over the key, then clamp into the keyboard width.
-        let x = r.x + r.width / 2 - w / 2;
-        x = Math.max(0, Math.min(width - w, x));
-        /*
-        The strip must stay INSIDE the keyboard's own rect. It renders fine outside
-        (the layers aren't clipped) but the host box routes pointers by child rect —
-        so a strip that pokes above the keyboard is drawn over the NEIGHBOURING
-        widget, and tapping it feeds the tap to that widget instead. Concretely: the
-        top row is qwertyuiop — every vowel — and its strip landed on the text
-        field, which ate the tap. So: above the key, clamped to the top edge; and if
-        clamping would sit the strip on the pressed key itself (top row), open
-        below the key instead.
-        */
-        let y = Math.max(0, r.y - CH - 10);
-        if (y + CH + 8 > r.y + r.height / 2)
-            y = r.y + r.height + 10;
-        const cells = [];
-        const kids = [
-            rect({
-                x,
-                y,
-                width: w,
-                height: CH + 8,
-                rx: 8,
-                fill: TH.PANEL_BG,
-                stroke: TH.KEY_DOWN,
-            }),
-        ];
-        accents.forEach((c, i) => {
-            const cx = x + 4 + i * CW;
-            const cell = rect({
-                x: cx,
-                y: y + 4,
-                width: CW - 2,
-                height: CH,
-                rx: 5,
-                fill: TH.KEY_BG,
-            });
-            cells.push(cell);
-            const lbl = text({
-                x: cx + (CW - 2) / 2,
-                y: y + 4 + CH / 2,
-                'text-anchor': 'middle',
-                'dominant-baseline': 'middle',
-                'font-size': 17,
-                'font-family': TH.FONT_FAMILY,
-                fill: TH.TEXT,
-            });
-            lbl.textContent = c;
-            kids.push(cell, lbl);
+    /*
+    THE RING ON A SURFACE OF ITS OWN, when the keyboard's host can show one:
+    whole, centred on the key, in front of the board and not cropped by it.
+    It takes the pointer itself (hover lights a choice, a tap picks), handing
+    it to the keyboard in the keyboard's own units, so every gesture has one
+    definition; while a key is held, the board's own press has the pointer.
+    Null when there is no such surface: the ring is drawn in the board.
+    */
+    const ringSurface = (r, items, size, centre, stay = false) => {
+        if (host?.showOver == null)
+            return null;
+        const cx = centre.x;
+        const cy = centre.y;
+        const scale = size / RADIAL_SIZE;
+        const ox = cx - size / 2;
+        const oy = cy - size / 2;
+        // Larger names: a key's choices are single characters, drawn small.
+        // The middle is the key itself: a tap there types its plain character.
+        // At the keys' own weight, not the menus' bold.
+        const svg = radialMenuSvg(items, {
+            centre: r.key.label ?? '',
+            fontScale: 1.25,
+            fontWeight: w3dTheme.textWeight,
         });
-        popupLayer.replaceChildren(...kids);
+        svg.setAttribute('width', String(size));
+        svg.setAttribute('height', String(size));
+        svg.handlePointer = (kind, x, y) => {
+            if (kind === 'leave' || (press != null && kind === 'move'))
+                return;
+            api.handle?.(kind, ox + x * scale, oy + y * scale);
+        };
+        const ring = {
+            svg,
+            cx,
+            cy,
+            hub: RADIAL_HUB * scale,
+            out: 190 * scale,
+            items,
+        };
+        let mine = null;
+        mine = host.showOver(svg, { x: ox, y: oy, width: size, height: size }, {
+            pickable: true,
+            dismissOutside: true,
+            // A press anywhere off it (the board included) only puts it away.
+            spendDismiss: true,
+            // Fitted to the screen here, so not moved again.
+            stay,
+            // Gone by a press elsewhere: the keyboard forgets it too.
+            handleClosed: () => {
+                if (overlay !== mine)
+                    return;
+                overlay = null;
+                if (sticky?.ring === ring)
+                    sticky = null;
+                if (press?.ring === ring) {
+                    press.accents = [];
+                    press.ring = null;
+                }
+            },
+        });
+        if (mine == null)
+            return null;
+        popupLayer.replaceChildren();
+        closeOverlay();
+        overlay = mine;
+        return ring;
+    };
+    /*
+    THE ACCENTS ARE A RING round the held key (a radial menu, drawn small):
+    slide toward one and let go, or lift and tap it. Direction is what picks,
+    so a slide anywhere that way takes it; the ring's middle is the key itself
+    (a tap there types the plain character).
+  
+    ONE LAYOUT PER KEY, WHEREVER IT SITS. A radial menu is worth having for the
+    muscle memory, so its choices never move round it, come and go, or squeeze
+    into an arc: near an edge the whole ring is drawn moved over until it fits
+    (`fitRingCentre`). A slide and a tap are both read on the ring as drawn, so
+    what lights is what the pointer is over. On its own surface the room is the
+    screen (none in a headset); drawn in the board, the board.
+    */
+    const openPopup = (r, accents) => {
+        const kx = r.x + r.width / 2;
+        const ky = r.y + r.height / 2;
+        const items = accents.map((c) => ({
+            label: c.label,
+            ...(c.items ? { items: [] } : {}),
+        }));
+        if (host?.showOver != null) {
+            // A little bigger than in the board: nothing crops it here.
+            const size = keyRingSize(r, accents.length, true);
+            const room = host.overRoom?.() ?? null;
+            const at = room != null
+                ? fitRingCentre(kx, ky, size / 2, room, 4)
+                : { x: kx, y: ky };
+            const own = ringSurface(r, items, size, at, room != null);
+            if (own != null) {
+                if (press) {
+                    press.accents = accents;
+                    press.ring = own;
+                    press.pick = -1;
+                }
+                return own;
+            }
+        }
+        // In the board, which crops what is past its edge: moved over to stay on it.
+        const kbH = keyboardHeight(keyLayout(mode, shift).length, KH, GAP);
+        const size = keyRingSize(r, accents.length, false);
+        const at = fitRingCentre(kx, ky, size / 2, { left: 0, top: 0, right: width, bottom: kbH }, 0);
+        const scale = size / RADIAL_SIZE;
+        const out = 190 * scale;
+        const hub = RADIAL_HUB * scale;
+        const svg = radialMenuSvg(items, {
+            centre: r.key.label ?? '',
+            fontScale: 1.15,
+            fontWeight: w3dTheme.textWeight,
+        });
+        svg.setAttribute('x', String(at.x - size / 2));
+        svg.setAttribute('y', String(at.y - size / 2));
+        svg.setAttribute('width', String(size));
+        svg.setAttribute('height', String(size));
+        svg.setAttribute('pointer-events', 'none');
+        popupLayer.replaceChildren(svg);
+        const ring = {
+            svg,
+            cx: at.x,
+            cy: at.y,
+            hub,
+            out,
+            items,
+        };
         if (press) {
             press.accents = accents;
-            press.cells = cells;
+            press.ring = ring;
             press.pick = -1;
         }
+        return ring;
     };
-    /** Highlight the accent under the pointer (the drag half of press-hold-drag). */
     /*
-    The accent-strip hit mapping, in ONE place — band-with-slack + x index, not
-    strict cell containment (2px cell gaps + edge pixels let visually-on-strip
-    taps fall through to the key behind; a VR ray hits this constantly). The
-    review caught two drifted copies of this claiming to be "the same mapping"
-    (SLACK 8 vs 10) — the slack is now one constant, generous side.
+    A PICK BLINKS: the choice is lit, goes off, comes on, then acts, a
+    thirtieth of a second each (a fifteenth in all: a menu's blink, kept short
+    because typing waits on it). A press during it finishes it first, so fast
+    typing loses nothing.
+    */
+    let blinking = null;
+    const flushBlink = () => {
+        const b = blinking;
+        if (b == null)
+            return;
+        blinking = null;
+        clearTimeout(b.timer);
+        b.then();
+    };
+    const blinkThen = (ring, i, then) => {
+        const ms = config.pickBlinkMs ?? 1000 / 30;
+        if (ring == null || i < 0 || !(ms > 0))
+            return then();
+        ring.svg.highlight(i);
+        let phase = 0;
+        const step = () => {
+            phase++;
+            if (phase >= 2) {
+                blinking = null;
+                return then();
+            }
+            ring.svg.highlight(i);
+            blinking = { timer: setTimeout(step, ms), then };
+        };
+        ring.svg.highlight(-1);
+        blinking = { timer: setTimeout(step, ms), then };
+    };
+    /*
+    A CHOICE TAKEN from a held key's ring: text is typed, an action is the
+    keyboard's `handleAction`, and a sub-ring (the symbols under ?123) opens in
+    its place round the same key, waiting for a tap. True when it opened one.
+    */
+    const choose = (r, c) => {
+        if (c.items) {
+            const ring = openPopup(r, c.items);
+            sticky = { rect: r, accents: c.items, ring };
+            return true;
+        }
+        typeChoice(c);
+        return false;
+    };
+    /** A choice that types or acts (not a sub-ring). */
+    const typeChoice = (c) => {
+        if (c.text != null)
+            kb$('handleKey', 'onKey')?.(c.text);
+        else if (c.action)
+            kb$('handleAction', 'onAction')?.(c.action);
+    };
+    /** A key's choices as a control's ring (a pad's B held on it), sub-rings and all. */
+    const menuItem = (c) => c.items
+        ? { label: c.label, items: c.items.map(menuItem) }
+        : { label: c.label, handleSelect: () => typeChoice(c) };
+    /*
+    The accent ring's hit mapping, in ONE place, on the ring as drawn. A slide
+    picks by DIRECTION from its middle, however far past it (`bounded` false:
+    Fitts' unbounded targets); a tap after the finger lifted must land on the
+    ring (plus slack), or it is a tap elsewhere that dismisses.
     */
     const ACCENT_SLACK = 10;
-    const accentIndexAt = (cells, count, x, y) => {
-        if (cells.length === 0)
+    const accentIndexAt = (ring, x, y, bounded) => {
+        if (ring == null)
             return -1;
-        const CW = 32;
-        const x0 = Number(cells[0].getAttribute('x'));
-        const y0 = Number(cells[0].getAttribute('y'));
-        const ch = Number(cells[0].getAttribute('height'));
-        if (y < y0 - ACCENT_SLACK || y > y0 + ch + ACCENT_SLACK)
+        const p = { x: x - ring.cx, y: y - ring.cy };
+        const d = Math.hypot(p.x, p.y);
+        if (d < ring.hub)
             return -1;
-        const i = Math.floor((x - x0) / CW);
-        return i >= 0 && i < count ? i : -1;
+        if (bounded && d > ring.out + ACCENT_SLACK)
+            return -1;
+        return radialPick(p, ring.items, { deadzone: 0 });
     };
+    /** In the ring's middle, which is the key: a tap there types it. */
+    const inHub = (ring, x, y) => ring != null && Math.hypot(x - ring.cx, y - ring.cy) < ring.hub;
     const trackPopup = (x, y) => {
         if (!press || press.accents.length === 0)
             return;
-        // In-the-strip only (band + slack): an x-only test read "hovering the HELD
-        // KEY" as a pick, so ray jitter picked accents you never chose.
-        const pick = accentIndexAt(press.cells, press.accents.length, x, y);
+        // A slide counts once it has left the key by the hub's size: a ray's
+        // drift on the held key (whose ring may sit off it, near an edge) is not a pick.
+        const r = press.rect;
+        const ring = press.ring;
+        const away = ring != null &&
+            Math.hypot(x - (r.x + r.width / 2), y - (r.y + r.height / 2)) > ring.hub;
+        const pick = away ? accentIndexAt(ring, x, y, false) : -1;
+        /*
+        THE MIDDLE LIGHTS while the press is on the key or over the middle, as
+        it does on a waiting ring: it is the key. Letting go there leaves the
+        ring waiting (a tap in the middle then types the key). Lit only once
+        the finger had lifted, it read as a middle that did nothing while held.
+        */
+        const middle = pick < 0 &&
+            ring != null &&
+            (inHub(ring, x, y) || keyAt(rects, x, y) === r);
+        ring?.svg.hubLit(middle ? 'pick' : null);
         if (pick === press.pick)
             return;
         press.pick = pick;
-        press.cells.forEach((c, j) => c.setAttribute('fill', j === pick ? TH.ACCENT : TH.KEY_BG));
+        press.ring?.svg.highlight(pick);
     };
     const fireKey = (r) => {
         const k = r.key;
@@ -1792,9 +2264,49 @@ export function keyboard(config = {}) {
         }
     };
     const api = {
-        // Its keys type into a field; an agent sets the field instead.
-        semantics: () => ({ role: 'group', name: 'keyboard' }),
+        // Its keys type into a field; an agent sets the field instead. A pad
+        // walks its keys with its own D-pad focus and presses the one it is on.
+        semantics: () => ({
+            role: 'editor',
+            name: 'keyboard',
+            activate: () => api.focusActivate(),
+            move: (dx, dy) => api.focusMove(dx, dy),
+            focus: (on) => {
+                if (!on)
+                    api.focusClear();
+                else if (focusIdx < 0)
+                    api.focusMove(0, 0);
+            },
+            // B held on a key: its choices (accents, punctuation, ?123's digits)
+            // as a ring, picked with a stick, as the pointer's hold shows them.
+            menu: () => {
+                const r = rects[focusIdx];
+                const alts = r != null ? holdChoices(r.key) : [];
+                if (r == null || alts.length === 0)
+                    return null;
+                return {
+                    title: r.key.label ?? '',
+                    items: alts.map(menuItem),
+                    // Each choice acts itself (a sub-ring's choices too).
+                    handleSelect: () => { },
+                    // Drawn as the pointer's hold draws it: the key in the middle,
+                    // its choices at the keys' weight.
+                    look: {
+                        centre: r.key.label ?? '',
+                        fontScale: 1.25,
+                        fontWeight: w3dTheme.textWeight,
+                    },
+                    // As big as the pointer's ring on its own surface, in board units,
+                    // and on the key (the board's box is the whole board).
+                    size: keyRingSize(r, alts.length, true),
+                    at: { x: r.x + r.width / 2, y: r.y + r.height / 2 },
+                };
+            },
+        }),
         el,
+        setHost(h) {
+            host = h;
+        },
         get mode() {
             return mode;
         },
@@ -1808,6 +2320,11 @@ export function keyboard(config = {}) {
             return keyboardHeight(keyLayout(mode, shift).length, KH, GAP);
         },
         handle(kind, x, y) {
+            // A pick still blinking acts now, before this press.
+            if (kind === 'down')
+                flushBlink();
+            else if (blinking != null)
+                return;
             if (kind === 'down') {
                 /*
                 SELF-HEAL FIRST: a fresh down while a gesture is still "live" means the
@@ -1828,20 +2345,23 @@ export function keyboard(config = {}) {
                     closePopup();
                     press = null;
                 }
-                // A strip left open by a lifted finger takes the next tap, before any key
+                // A ring left open by a lifted finger takes the next tap, before any key
                 // does — otherwise the accents would be sitting there un-tappable, with the
-                // keys behind them stealing the press.
+                // keys behind them stealing the press. A tap on the ring picks by
+                // direction (slice gaps included), so a ray's tap on ö is never the key behind.
                 if (sticky) {
-                    /*
-                    Same GENEROUS mapping as the slide gesture (band + x index), not
-                    strict cell containment: the strip's cells have 2px gaps and edge
-                    pixels, and a strict test let a tap that was visually ON the strip
-                    fall through to the KEY BEHIND it — routine with a ray, where a
-                    "click on ö" registering as the key under the strip reads as madness.
-                    */
-                    const i = accentIndexAt(sticky.cells, sticky.accents.length, x, y);
+                    // A choice where it is drawn; the middle means the key itself.
+                    const middle = inHub(sticky.ring, x, y);
+                    const i = middle ? -1 : accentIndexAt(sticky.ring, x, y, true);
                     if (i >= 0) {
-                        kb$('handleKey', 'onKey')?.(sticky.accents[i]);
+                        const was = sticky;
+                        const c = was.accents[i];
+                        sticky = null;
+                        blinkThen(was.ring, i, () => {
+                            if (!choose(was.rect, c))
+                                closePopup();
+                        });
+                        return;
                     }
                     else {
                         // Tapping the key that OPENED the strip types its plain character —
@@ -1849,9 +2369,8 @@ export function keyboard(config = {}) {
                         // the base letter. Dismiss-only here read as "nothing happens" on a
                         // real device. Anywhere ELSE the tap is spent on dismissing rather
                         // than also typing whatever was under it, as a popup ought to.
-                        const r = keyAt(rects, x, y);
-                        if (r === sticky.rect)
-                            fireKey(r);
+                        if (middle || keyAt(rects, x, y) === sticky.rect)
+                            fireKey(sticky.rect);
                     }
                     closePopup();
                     sticky = null;
@@ -1872,17 +2391,20 @@ export function keyboard(config = {}) {
                     timer: null,
                     accents: [],
                     pick: -1,
-                    cells: [],
+                    ring: null,
                     caps: false,
                 };
                 pressedVis = rects.indexOf(r);
                 pressVis(pressedVis, true);
-                const alts = r.key.value ? accentsFor(r.key.value) : [];
+                const alts = holdChoices(r.key);
                 if (alts.length > 0) {
                     press.timer = setTimeout(() => {
-                        if (press)
-                            openPopup(r, alts);
-                    }, HOLD);
+                        if (press == null)
+                            return;
+                        // Opened under a press still on the key: its middle, the key, is lit.
+                        openPopup(r, alts);
+                        press?.ring?.svg.hubLit('pick');
+                    }, holdMs());
                 }
                 else if (r.key.action === 'shift') {
                     press.timer = setTimeout(() => {
@@ -1894,7 +2416,7 @@ export function keyboard(config = {}) {
                         // read the lock as a tap and turn it straight back off.
                         press.caps = true;
                         relayout();
-                    }, HOLD);
+                    }, holdMs());
                 }
                 else if (r.key.action === 'space' &&
                     kb$('handleCaretMove', 'onCaretMove')) {
@@ -1921,12 +2443,25 @@ export function keyboard(config = {}) {
                             caretDrag = { lastX: x, accum: 0, moved: false };
                             spaceHint(true);
                         }
-                    }, HOLD);
+                    }, holdMs());
                 }
                 return;
             }
-            if (!press)
+            if (!press) {
+                // A ring left open by a lifted finger lights what the pointer is over.
+                if (kind === 'move' && sticky?.ring) {
+                    // Over the middle (or the key, off the ring), the middle lights:
+                    // a tap there types the key.
+                    const i = inHub(sticky.ring, x, y)
+                        ? -1
+                        : accentIndexAt(sticky.ring, x, y, true);
+                    const onKey = i < 0 &&
+                        (inHub(sticky.ring, x, y) || keyAt(rects, x, y) === sticky.rect);
+                    sticky.ring.svg.hubLit(onKey ? 'pick' : null);
+                    sticky.ring.svg.highlight(i);
+                }
                 return;
+            }
             if (kind === 'move' && caretDrag) {
                 // Accumulate travel and emit whole steps, so slow movement still tracks
                 // rather than being rounded away.
@@ -1945,7 +2480,7 @@ export function keyboard(config = {}) {
                     trackPopup(x, y);
                 // Sliding off the key before the popup opens cancels the hold — otherwise a
                 // scroll-ish drag would pop an accent picker you didn't ask for.
-                else if (keyAt(rects, x, y) !== press.rect)
+                else if (!onGrown(press.rect, x, y))
                     clearTimer();
                 return;
             }
@@ -1963,7 +2498,7 @@ export function keyboard(config = {}) {
                 (space appearing only sometimes, reported from device). No movement, no
                 drag — the space types.
                 */
-                const wasTap = !caretDrag.moved && press && keyAt(rects, x, y) === press.rect;
+                const wasTap = !caretDrag.moved && press && onGrown(press.rect, x, y);
                 caretDrag = null;
                 if (wasTap && press)
                     fireKey(press.rect);
@@ -1978,8 +2513,14 @@ export function keyboard(config = {}) {
                 if (press.accents.length > 0) {
                     if (press.pick >= 0) {
                         // Slid onto an accent and released — the mouse/VR-ray gesture.
-                        kb$('handleKey', 'onKey')?.(press.accents[press.pick]);
-                        closePopup();
+                        const was = press;
+                        const c = was.accents[was.pick];
+                        press = null;
+                        blinkThen(was.ring, was.pick, () => {
+                            if (!choose(was.rect, c))
+                                closePopup();
+                        });
+                        return;
                     }
                     else {
                         /*
@@ -1999,14 +2540,14 @@ export function keyboard(config = {}) {
                         sticky = {
                             rect: press.rect,
                             accents: press.accents,
-                            cells: press.cells,
+                            ring: press.ring,
                         };
                     }
                 }
                 else if (press.caps) {
                     // The hold already did the work; releasing is not also a tap.
                 }
-                else if (keyAt(rects, x, y) === press.rect) {
+                else if (onGrown(press.rect, x, y)) {
                     // A tap RELOCATES focus that is already active, so switching pointer →
                     // D-pad resumes from what you touched. It does NOT summon the ring when
                     // focus is absent: typing is a stream of taps, and a ring chasing every

@@ -1,3 +1,4 @@
+import type { RadialItem } from './radial-menu.js';
 import { type B3dPanel } from './b3d-panel.js';
 import { type InspectFace, type InspectView } from './inspect-view.js';
 export interface BarMenuOption {
@@ -38,6 +39,8 @@ export interface BarMenuConfig {
 }
 export type BarMenu = B3dPanel & {
     value: string;
+    /** Its options as a ring's items (sub-rings for submenus). */
+    radialItems: () => RadialItem[];
 };
 export declare function barMenu(config: BarMenuConfig): BarMenu;
 export interface ViewMenuOptions {

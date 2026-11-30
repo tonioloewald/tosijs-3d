@@ -19,20 +19,28 @@ Mark the default with `button3d({ label: 'OK', default: true })`, or any
 widget with `asDefault(widget)`. A popup opened inside the panel (a select's
 list, a confirm) takes the focus the same way and gives it back when it closes.
 
-A control can also hear that it gained or lost the focus (`focus(on)` in its
-semantics), to show what a hover would: a thing's info, whether a carried thing
-fits a slot. When the focused control leaves the list (a thing taken across in
+A control can offer a ring of choices for a press and HOLD (`menu()` in its
+semantics): `<tosi-b3d>` opens it as a [radial menu](/radial-menu/) when B is
+held on it, picked with the right stick. A thing in the inventory offers the
+places it can go.
+
+A control can also hear that it gained or lost the focus (`focus(on, via)` in
+its semantics), to show what a hover would: a thing's info, whether a carried
+thing fits a slot. A text box that a gamepad's D-pad steps onto opens its
+on-screen keyboard (a pad has no keys); Tab and the arrow keys do not. When the focused control leaves the list (a thing taken across in
 a trade), the one now in its place takes the focus, so taking one thing after
 another is one press each. The [inventory](/inventory-box/) and
 [trade](/inventory-trade/) panels give their things and places as controls.
 
 `<tosi-b3d>` uses it on its open panel. The keyboard: **Tab** and shift-Tab
 cycle, then Enter or space presses and the arrow keys move as the D-pad
-does, until the mouse is used. A gamepad: hold D-pad up to reach the system
-bar, step along it, **B** opens a panel and presses its controls; hold up in
-a panel to close it (back to its button on the bar), and on the bar to go
-back to playing. A panel that pops up while the pad is what you last used
-takes the pad at once, and hold up closes it straight back to playing. A
+does, until the mouse is used. A gamepad: hold D-pad up and the system bar
+opens as a [radial menu](/radial-menu/): point a stick at a button and let go
+to press it (a bar menu is a ring of its own). A panel opened that way, or
+one that pops up while the pad is what you last used, takes the pad: up and
+down step through its controls and **B** presses them. Holding up again
+leaves open panels open: in the ring a showing panel is ticked and picking it
+closes it, and **close all** (at the bottom) closes every one. A
 modal (the pause, a respawn) takes the focus from whatever it covers, on
 its first button.
 
@@ -110,9 +118,11 @@ export function stepControl(n, dir) {
     }
     return false;
 }
-/** Press a control: a button or section is activated, a toggle flipped. */
+/** Press a control: a button or section is activated, a toggle flipped, a text box's keyboard opened. */
 export function pressControl(n) {
-    if (n.activate != null)
+    if (n.edit != null)
+        n.edit();
+    else if (n.activate != null)
         n.activate();
     else if (n.role === 'toggle' && n.set != null)
         n.set(!n.value);
@@ -175,13 +185,13 @@ export function padNavigator(read) {
         path = ring[next].path;
         return true;
     };
-    /** Tell a control it gained or lost the focus (what a hover would show). */
-    const settle = (r) => {
+    /** Tell a control it gained or lost the focus (what a hover would show), and how. */
+    const settle = (r, via = 'other') => {
         const { tree, all, i } = current();
         const now = i >= 0 ? all[i] : null;
         if (now?.path !== shown?.path) {
-            shown?.focus?.(false);
-            now?.focus?.(true);
+            shown?.focus?.(false, via);
+            now?.focus?.(true, via);
         }
         shown = now;
         if (now != null)
@@ -193,10 +203,10 @@ export function padNavigator(read) {
             const { all, i } = current();
             return i >= 0 ? all[i] : null;
         },
-        move(dx, dy) {
-            return settle(moveBy(dx, dy));
+        move(dx, dy, via = 'pad') {
+            return settle(moveBy(dx, dy), via);
         },
-        tab: (dir) => settle(step(dir)),
+        tab: (dir) => settle(step(dir), 'key'),
         activate() {
             const { all, i } = current();
             if (i >= 0)
@@ -248,6 +258,12 @@ export function padNavigator(read) {
         },
     };
     function moveBy(dx, dy) {
+        // A control with a D-pad of its own (a keyboard) steps inside first.
+        {
+            const { all, i } = current();
+            if (i >= 0 && all[i].move?.(dx, dy) === true)
+                return true;
+        }
         if (dy !== 0)
             return step(dy > 0 ? 1 : -1);
         const { tree, all, i } = current();

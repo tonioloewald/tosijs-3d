@@ -507,7 +507,7 @@ import { w3dTheme } from './w3d-theme.js';
 import { iconGlyph } from './svg-icons.js';
 import { chromeLayout } from './popup-chrome.js';
 import { panelRim } from './panel-rim.js';
-import { showTipSurface } from './panel-layer.js';
+import { overRoomOf, showOverSurface, showTipSurface, } from './panel-layer.js';
 import { controlTree, } from './widget-semantics.js';
 const { svg, g, rect, text, circle, clipPath, tspan } = svgElements;
 // --- Theme (configurable later) --------------------------------------------
@@ -1036,6 +1036,26 @@ export function offsetHost(host, offsetOf) {
                     x: anchor.x + d.x,
                     y: anchor.y + d.y,
                 });
+            },
+        showOver: host.showOver == null
+            ? undefined
+            : (sheet, anchor, options) => {
+                const d = offsetOf();
+                return host.showOver(sheet, { ...anchor, x: anchor.x + d.x, y: anchor.y + d.y }, options);
+            },
+        overRoom: host.overRoom == null
+            ? undefined
+            : () => {
+                const r = host.overRoom();
+                if (r == null)
+                    return null;
+                const d = offsetOf();
+                return {
+                    left: r.left - d.x,
+                    right: r.right - d.x,
+                    top: r.top - d.y,
+                    bottom: r.bottom - d.y,
+                };
             },
         showPopup(config, ...items) {
             const d = offsetOf();
@@ -3066,6 +3086,8 @@ function buildPanel3d(config, ...widgets) {
         width,
         height,
         'data-w3d': 'panel',
+        // On a plane, hover comes and goes: the texture keeps its pictures.
+        'data-texture-cache': '',
     }), 'pointer-events:auto;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent');
     const bg = rect({
         x: 0,
@@ -3371,6 +3393,26 @@ function buildPanel3d(config, ...widgets) {
             tipOut = null;
             tips.hide();
         },
+        showOver(sheet, anchor, options) {
+            return showOverSurface(root, sheet, {
+                ...anchor,
+                x: anchor.x + padding,
+                y: anchor.y + paddingTop + rowY(index, inHeader),
+            }, options);
+        },
+        overRoom() {
+            const r = overRoomOf(root);
+            if (r == null)
+                return null;
+            const dx = padding;
+            const dy = paddingTop + rowY(index, inHeader);
+            return {
+                left: r.left - dx,
+                right: r.right - dx,
+                top: r.top - dy,
+                bottom: r.bottom - dy,
+            };
+        },
         showLayer(config, ...items) {
             /*
             FAN OUT TO EVERY PRESENTATION.
@@ -3500,12 +3542,28 @@ function buildPanel3d(config, ...widgets) {
             };
             if (config.dismissOutside)
                 entry.dismiss = closeAll;
+            // Its panel went and took it along: closed everywhere, and the opener
+            // told `handleGone` (not `handleClose`: nobody dismissed it).
+            const handleGone = () => {
+                if (closing)
+                    return;
+                closing = true;
+                popups.delete(entry);
+                for (const o of opened)
+                    o.close();
+                handlerOf(config, 'handleGone', 'onGone')?.();
+            };
             opened.push(
             // `chromeBand` travels with the popup: the sheet reserved it, so every
             // host has to agree about whether it exists. Computing it twice is how
             // glyphs end up drawn over content in one presentation and floating in
             // an empty strip in the other.
-            ...hosts.map((h) => h(sheet, { ...placed, handleClosed: closeAll, chromeBand })));
+            ...hosts.map((h) => h(sheet, {
+                ...placed,
+                handleClosed: closeAll,
+                handleGone,
+                chromeBand,
+            })));
             return { close: closeAll };
         },
         get hasLayer() {
@@ -4316,7 +4374,8 @@ function buildPanel3d(config, ...widgets) {
                 name,
                 path: name,
                 interactive: false,
-                children: sheet ? rebase(inner, name) : inner,
+                inPopup: true,
+                children: inPopup(sheet ? rebase(inner, name) : inner, sheet),
             });
         }
         return tree;
@@ -4332,6 +4391,15 @@ function buildPanel3d(config, ...widgets) {
         }
     };
     return root;
+}
+/** A popup's controls, marked as drawn on its own surface. */
+function inPopup(tree, surface) {
+    return tree.map((n) => ({
+        ...n,
+        inPopup: true,
+        ...(surface instanceof Element ? { surface } : {}),
+        ...(n.children ? { children: inPopup(n.children, surface) } : {}),
+    }));
 }
 /** A tree built at the top level, moved under `base`. */
 function rebase(tree, base) {

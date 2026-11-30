@@ -43,6 +43,28 @@ a line on what each one settled and a link to the page it shaped.
   light, and so on, or we've only done half the job."_ The lamp editor edits
   the whole lamp ([b3d-lamp](/b3d-lamp/)).
 
+- _"At maximum immersion we can have no UI visible by default, we allow
+  holding up d pad to spawn the system bar as a radial."_ And: _"Much cleaner
+  and more direct"_ than putting the focus on the bar. Holding D-pad up opens
+  the system bar as a ring ([radial menu](/radial-menu/)).
+- _"Having a submenu behave differently from menus is odd. I think the split
+  center is actually not working as an idea. Popping out probably needs to be
+  an explicit radial choice (12 o clock perhaps?)"_ A sub-ring's way back is a
+  slice at twelve o'clock, and a sub-ring is picked with the same press,
+  point and let go as the ring above it ([radial menu](/radial-menu/)).
+- _"When a floating panel would go out of view we should reduce it to a
+  rounded header at the edge of the visible frustum to avoid tunnel vision
+  issues especially with 3d overlay passthrough."_ A panel out of view in a
+  headset is its header at the edge of the view ([edge-tab](/edge-tab/)).
+- _"Placing the system bar safely within the view frustum is table stakes
+  though. And of course we probably want to keep it within natural peripheral
+  noticeability."_ The headset's bar sits 15° up, or lower when the view does
+  not reach that high ([system-bar](/system-bar/)).
+- _"A person off in the distance in a comic book doesn't have tiny illegible
+  speech balloons."_ Nameplates, speech balloons and rings keep one size in
+  view at any distance ([frame-panel](/frame-panel/),
+  [b3d-conversation](/b3d-conversation/)).
+
 ## Curves and light
 
 - _"Let's assume we don't allow mapping outside of `[0,1]` and instead scale

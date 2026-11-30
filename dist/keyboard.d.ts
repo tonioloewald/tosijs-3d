@@ -127,7 +127,8 @@ export interface InputFieldOptions {
      * Should tapping this field summon an on-screen keyboard?
      *
      * - `auto` (default) — the AFFORDANCE is always drawn, and a tap auto-opens
-     *   only on a coarse pointer (touch). See below for why those differ.
+     *   on a coarse pointer (touch) and always in a headset. See below for why
+     *   those differ.
      * - `always` — auto-open on any pointer. What an XR panel wants.
      * - `never` — no affordance, no auto-open.
      *
@@ -209,6 +210,20 @@ export declare function fieldGroup(config: {
     attach: (target?: EventTarget) => () => void;
 };
 /** Is the on-screen keyboard set to appear on its own? */
+/**
+ * Is an input field's keyboard showing? In a headset the scene points with
+ * both hands while it is, so either can type.
+ */
+export declare function keyboardShowing(): boolean;
+/** The field the keys type into now, if any. */
+export declare function activeTextField(): InputField | null;
+/**
+ * Typing stops: the field that has the keys lets them go and its keyboard
+ * closes, so the keys reach the game again. With `within`, only a field
+ * inside it (the panel that is closing). `<tosi-b3d>` calls it on a press
+ * on the scene and when a system panel closes. True if a field let go.
+ */
+export declare function releaseTextFocus(within?: Node): boolean;
 export declare function autoKeyboardEnabled(): boolean;
 /** Turn the on-screen keyboard on or off for every field at once. */
 export declare function setAutoKeyboard(on: boolean): void;
@@ -242,6 +257,12 @@ export interface KeyboardOptions {
      * caret trackpad. */
     holdMs?: number;
     /**
+     * A choice taken from a ring blinks off and on before it acts, each this
+     * long (default a thirtieth of a second, so a fifteenth in all); 0 acts at
+     * once.
+     */
+    pickBlinkMs?: number;
+    /**
      * Px of travel per caret step once the **spacebar has become a trackpad** (hold
      * it, then slide). Default 12 — about a character width, so the caret tracks
      * your finger instead of racing it.
@@ -252,5 +273,6 @@ export interface KeyboardOptions {
     /** Caret nudged by the spacebar-as-trackpad gesture (±1 per step). */
     handleCaretMove?: (delta: number) => void;
 }
+export declare function setKeyboardHeadset(on: boolean): void;
 export declare function keyboard(config?: KeyboardOptions): Keyboard;
 //# sourceMappingURL=keyboard.d.ts.map

@@ -151,7 +151,8 @@ export function fitBalloon(
   let dy = gap - down
   // All the way aside by the time its bottom reaches the top of the head:
   // eased over a head's height instead, it sat on the head half aside.
-  let dx = side * smoothstep(down / Math.max(gap, 1e-6)) * (width / 2 + head * 0.6)
+  let dx =
+    side * smoothstep(down / Math.max(gap, 1e-6)) * (width / 2 + head * 0.6)
   const xMin = -(room.left - margin - width / 2)
   const xMax = room.right - margin - width / 2
   dx = xMin > xMax ? (xMin + xMax) / 2 : Math.max(xMin, Math.min(xMax, dx))

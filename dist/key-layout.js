@@ -35,6 +35,8 @@ export function keyIntent(key, mods = {}) {
     switch (key) {
         case 'Backspace':
             return { action: 'backspace' };
+        case 'Delete':
+            return { action: 'deleteForward' };
         case 'Enter':
             return { action: 'enter' };
         case ' ':
@@ -340,10 +342,18 @@ export function keyLayout(mode, shift = false) {
         letters('asdfghjkl'),
         [SHIFT, ...letters('zxcvbnm'), BACK],
     ];
+    // A full stop beside the spacebar, as on a phone; hold it for punctuation.
+    const STOP = { label: '.', value: '.' };
+    // Put the keyboard away: a key a pad's D-pad can reach (its × cannot be).
+    const HIDE = { label: 'hide', icon: 'keyboard', action: 'done' };
     if (mode === 'alphanumeric') {
-        return [row('1234567890'), ...alphaRows, [toSymbols, SPACE, ENTER]];
+        return [
+            row('1234567890'),
+            ...alphaRows,
+            [toSymbols, SPACE, STOP, HIDE, ENTER],
+        ];
     }
-    return [...alphaRows, [toSymbols, SPACE, ENTER]];
+    return [...alphaRows, [toSymbols, SPACE, STOP, HIDE, ENTER]];
 }
 /**
  * Accented forms offered on a long press. Case follows the base key, so holding a
@@ -360,6 +370,8 @@ const ACCENTS = {
     u: 'ùúûü',
     y: 'ÿý',
     z: 'žź',
+    // Holding the full stop: common punctuation.
+    '.': ',?!\'":;-…',
 };
 /** The long-press alternatives for a key, or `[]` if it has none. */
 export function accentsFor(char) {
@@ -375,6 +387,40 @@ export function accentsFor(char) {
 /** Does this key offer a long-press popup? */
 export function hasAccents(key) {
     return key.value !== undefined && accentsFor(key.value).length > 0;
+}
+const typed = (chars) => Array.from(chars).map((c) => ({ label: c, text: c }));
+/** Arithmetic, a sub-ring of the digits' key: × and ÷ as well as * and /. */
+const MATH_CHOICES = [
+    { label: '+', text: '+' },
+    { label: '−', text: '-' },
+    ...typed('×÷*/=%^()<>±'),
+];
+/** The rest of the symbols, a sub-ring of the digits' key. */
+const SYMBOL_CHOICES = typed('@#$&_-?!:;~|\\');
+/*
+WHAT A HOLD OFFERS, as a ring round the key: a letter's accents, the full
+stop's punctuation, the digits with the point and comma (arithmetic and the
+other symbols one level down) on the key to symbols, and editing on
+backspace. Shift's hold is caps lock, at once.
+*/
+export function holdChoices(key) {
+    if (key.value !== undefined)
+        return accentsFor(key.value).map((c) => ({ label: c, text: c }));
+    if (key.action === 'backspace')
+        return [
+            { label: '⌦', action: 'deleteForward' },
+            { label: 'clear', action: 'clear' },
+            { label: 'copy', action: 'copy' },
+            { label: 'cut', action: 'cut' },
+            { label: 'paste', action: 'paste' },
+        ];
+    if (key.action === 'mode' && key.mode === 'symbols')
+        return [
+            ...typed('0123456789.,'),
+            { label: '+−×÷', items: MATH_CHOICES },
+            { label: '@#?', items: SYMBOL_CHOICES },
+        ];
+    return [];
 }
 /**
  * Place every key. Rows are laid out in key units then scaled so the WIDEST row fills
@@ -440,5 +486,21 @@ export function keyAt(rects, x, y) {
             return r;
     }
     return null;
+}
+/**
+ * Where a key's ring of choices is drawn: centred on the key when it fits in
+ * `room`, else moved in just far enough to fit (each axis on its own;
+ * centred in an axis the room is too small for). The layout never changes,
+ * only where it is drawn, and a slide picks what it is over on the ring as
+ * drawn.
+ */
+export function fitRingCentre(x, y, half, room, margin = 0) {
+    const fit = (v, lo, hi) => hi - lo < 2 * (half + margin)
+        ? (lo + hi) / 2
+        : Math.max(lo + margin + half, Math.min(hi - margin - half, v));
+    return {
+        x: fit(x, room.left, room.right),
+        y: fit(y, room.top, room.bottom),
+    };
 }
 //# sourceMappingURL=key-layout.js.map

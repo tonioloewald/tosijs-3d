@@ -1,4 +1,4 @@
-import type { ControlNode } from './widget-semantics.js';
+import type { ControlNode, FocusVia } from './widget-semantics.js';
 /** The controls a D-pad can land on: interactive, enabled, drawn. */
 export declare function padTargets(tree: ControlNode[]): ControlNode[];
 /** A slider takes this much of its track per press. */
@@ -9,7 +9,7 @@ export declare const SLIDER_STEP = 0.05;
  * the press moves focus instead.
  */
 export declare function stepControl(n: ControlNode, dir: number): boolean;
-/** Press a control: a button or section is activated, a toggle flipped. */
+/** Press a control: a button or section is activated, a toggle flipped, a text box's keyboard opened. */
 export declare function pressControl(n: ControlNode): void;
 /**
  * Make any widget its panel's default control (what takes the focus when the
@@ -27,9 +27,11 @@ export interface PadNavigator {
      * One D-pad press. Up and down step through the controls in order and
      * cycle (from the first, up is the last); left and right change a slider,
      * a choice or a caret, else go to the control beside it. False only when
-     * there is nothing to focus.
+     * there is nothing to focus. `via` is what pressed it: a gamepad (`pad`,
+     * the default) or an arrow key (`key`); a text box a pad lands on opens
+     * its keyboard.
      */
-    move: (dx: number, dy: number) => boolean;
+    move: (dx: number, dy: number, via?: FocusVia) => boolean;
     /** Tab (1) or shift-Tab (-1): the next control in order, cycling. */
     tab: (dir: number) => boolean;
     /** The click button. */

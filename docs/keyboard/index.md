@@ -114,11 +114,34 @@ should not be. The **lit caret** marks the RECEIVER, the field the keys land in;
 other field's caret stays visible but dim. "Who has the D-pad focus" and "where text
 goes" are different facts, so the receiver stays lit even while you tap keys.
 
-Tap the keys. `?123` switches to symbols, `⇧` shifts.
+Tap the keys. `?123` switches to symbols, `⇧` shifts, and the keyboard key beside
+enter puts the keyboard away (as its × does, and as `done` does on the symbols).
 
-**Hold `o`** (or `a e i n s u y z c`) for the accents. Two ways to take one, because
-touch and pointer want different things: **slide onto it and release**, or **lift your
-finger**, and the strip stays up so you can tap the one you want.
+**Hold `o`** (or `a e i n s u y z c`) for the accents, and **hold `.`** for
+punctuation (`, ? ! ' " : ; - …`): they open as a ring round the key. Two ways to
+take one, because touch and pointer want different things: **slide toward it and
+release** (the direction picks, however far you go), or **lift your finger**, and the
+ring stays up so you can tap the one you want. Tapping the key itself types it plain.
+**Hold `?123`** for the digits, the point and the comma, with arithmetic
+(`+ − × ÷ * / = % ^ ( ) < > ±`) and the other symbols (`@ # $ & _ - ? ! : ; ~ | \`)
+one level down, and **hold ⌫** for forward delete, clear, copy, cut and paste
+(copy and cut take what is selected, else the whole field; paste goes in at the
+caret). **Hold ⇧** for caps lock. A ring is drawn on a surface of its own,
+centred on the key, so near the board's edge it hangs past it. A key's ring is
+the same every time, so the hand learns it: near the SCREEN's edge the whole
+ring moves over until it fits, and a slide still picks by its direction from
+the key. Let go without sliding and it stays, lighting the choice under the
+pointer (the middle, or the key, lights when a tap there would type the key
+itself), for a tap; a tap anywhere else puts it away and does nothing more.
+Where the keyboard is only on the page, the ring is drawn in the board instead,
+moved over the same way to stay on it.
+
+**A field's edits** (cut, copy, paste, clear, select word, select all) are a
+ring too: hold a pad's B on the field, or hold the trigger on it in a headset.
+Clear takes the selection if there is one (it says *clear selection*, else
+*clear all*); with the field empty the rest are dimmed, never removed.
+What is selected is drawn under the text. A pad's press on a field opens its
+keyboard, and the pad then walks the keys with its D-pad.
 
 **Hold the spacebar and slide** to drag the caret through the text. The drag continues
 outside the key and outside the keyboard entirely (as iOS does), because a
@@ -229,13 +252,19 @@ gamepadFocus({ poll: () => pad.poll(), target: panel, claim: wrap })
 
 ## Long-press for accents
 
-Holding a letter that has alternatives (`a c e i n o s u y z`) pops them up; **slide
-onto one and release** to insert it, or release on the key itself for the plain
-character. The whole press is one gesture, the phone convention.
+Holding a key that has alternatives (`a c e i n o s u y z`, and `.` for
+punctuation) opens them as a [radial menu](/radial-menu/) round the key; **slide
+toward one and release** to insert it. A slide counts once it has left the key, and
+then only its direction from the ring's middle matters, so it is a flick, not an
+aim. Near the edge of the screen the whole ring is drawn moved in to fit, the same
+layout as anywhere, and a slide picks what it is over on the ring as drawn. The
+ring is its own surface in front of the board, so it can hang past the board's
+edge. The whole press is one gesture, the phone convention. A gamepad gets the
+same choices by holding **B** on a key (a ring picked with a stick).
 
-That gesture is why `BoxChild.handlePointer` **captures**: the popup opens *above* the
-key, so by the time you have slid onto `ö` the pointer is far outside the key's own
-rect, and a hit-test-per-event model would lose the gesture at the first move.
+That gesture is why `BoxChild.handlePointer` **captures**: by the time you have slid
+toward `ö` the pointer is outside the key's own rect, and a hit-test-per-event model
+would lose the gesture at the first move.
 
 ## Layouts
 

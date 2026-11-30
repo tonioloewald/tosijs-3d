@@ -212,6 +212,7 @@ animation is doing with that hand.
 | `aimMaxYaw` | `90` | The spine's limit, degrees. Past it the body is dragged round |
 | `jumpSpeed` | `4.5` | Upward speed at take-off, m/s |
 | `sneakSpeed` | `0.4` | Fraction of walking speed while sneaking |
+| `pace` | `'walk'` | What pushing forward does: `'walk'`, `'jog'` or `'run'`. The starting pace: clicking the left stick (C on a keyboard) cycles it (`currentPace` reads it); the right trigger still sprints over it |
 | `strafing` | `'off'` | `'on'` sidesteps with the left stick; `'off'` turns with it |
 | `strafeSpeed` | `0.75` | Sidestep speed as a fraction of walking |
 | `climbReach` | `2.2` | Highest ledge the character can pull itself onto, metres (see Mantling, below) |
@@ -219,6 +220,11 @@ animation is doing with that hand.
 | `lethalFall` | `0` (off) | Metres of drop that kill on landing: the `death` clip (`Death01`) where you land, then a bubbling `crash` event (`detail: { cause: 'fall', drop }`) that `<tosi-b3d-death>` answers without exploding you. Off by default, since a death needs an exit. Water breaks a fall |
 | `health` | `0` (can't be hurt) | Hit points. Above 0 the biped is a target like any destroyable: a hit plays a hit clip (`hitChest` / `hitStomach` / `hitHead` in turn, `hitKnockback` for a blast) and holds it still for the clip; at 0 it plays `death` where it stands and dispatches a bubbling `destroyed`, which `<tosi-b3d-death>` answers. `hp` reads what is left, `damage(amount, cause)` hurts it, `heal(amount)` mends it, `aimTarget` is a chest-height node for turrets and AI to track |
 | `hitScale` | head 2.5, trunk 1, limb 0.5 | (a property) What a hit does by where it lands. A round that says where it struck (a launcher with `direct-hit="on"`) is placed by `hitRegion(point)`: the head round the head bone, the trunk near the hips-to-neck axis, a limb anywhere else; a crouch moves them with the body. The head plays `hitHead`, the trunk `hitChest` and `hitStomach` in turn, a limb `hitShoulderL`/`R` by side. `hurt` events carry the `region` |
+| `meleeDamage` | `25` | What a sword stroke does to each destroyable it reaches (with a melee weapon held and gunplay off, the right trigger swings) |
+| `meleeReach` | `1.8` | Metres a stroke reaches |
+| `meleeArc` | `120` | Degrees a stroke sweeps, centred on the way you face |
+| `springs` | `'on'` | Run the spring chains a GLB carries (hair, a tail, rags), as the rig tool or `riggedBodyGlb` wrote them; `'off'` leaves them still |
+| `strokeRules` | restart before 0.1, queue from 0.8, chain from 0.9, hit at 0.4 | (a property) Where in a stroke a press restarts it, queues a follow-up or chains at once, and when the blow lands ([melee stroke](/melee-stroke/)); a held trigger chains at the chain mark |
 | `healthRegen` | `0` | Hit points regained per second, from `healthRegenDelay` (5) seconds after the last hit |
 | `wadeDepth` | `0.45` | Water depth, as a fraction of standing height, where wading becomes swimming |
 | `buoyancy` | `0` | How high the figure rides in the water, metres. `0` puts the waterline at the head |

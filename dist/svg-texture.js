@@ -10,6 +10,17 @@ Renders SVG content to a Babylon.js texture via an offscreen canvas.
   (default 30 ms), capturing changes from tosijs bindings or any other
   DOM mutations. Great for HUDs, radar displays, instrument panels.
 
+## Pictures kept
+
+An SVG marked `data-texture-cache` keeps each picture drawn of it, so going
+back to one (the panel at rest after a hover, a radial menu's pick blinking)
+is a copy rather than a new raster. One cache serves every texture: the least
+recently used picture goes first, and `svgTextureCache.maxPictures` (32) and
+`svgTextureCache.maxBytes` (32 MB; a picture is resolution² × 4) cap it. Set
+either lower on a tight device, or `maxPictures = 0` to keep nothing. Panels,
+the system bar, bar menus, the inventory dock and radial menus are marked; an
+animated SVG (a radar) is better left unmarked, since every picture is new.
+
 ## Example — SVG on a cube
 
 ```js
@@ -121,7 +132,84 @@ function rasterizeSvg(xml, ctx, w, h, img, callback) {
  * own SVG rasterising happens off this thread and is NOT in it. Perf Stats
  * reads this once a second.
  */
-export const svgTextureCost = { checks: 0, repaints: 0, ms: 0 };
+export const svgTextureCost = { checks: 0, repaints: 0, ms: 0, recalled: 0 };
+/*
+PICTURES KEPT, so going back to one is a copy, not a raster. A panel spends
+most of its life at rest and keeps coming back to it; a hover lights a row
+and goes; a radial menu's pick blinks between two states. Each of those
+re-rasterised the whole SVG. An SVG marked `data-texture-cache` keeps every
+picture drawn of it, keyed by its markup, in ONE cache shared by every
+texture, the least recently used going first, capped by count and bytes.
+*/
+export const svgTextureCache = {
+    /** At most this many pictures, across every texture. */
+    maxPictures: 32,
+    /** And at most this many bytes of them (a picture is resolution² × 4). */
+    maxBytes: 32 * 1024 * 1024,
+    /** How many pictures are kept now, and their bytes (read only). */
+    get pictures() {
+        return keptPictures.size;
+    },
+    get bytes() {
+        return keptBytes;
+    },
+};
+const keptPictures = new Map();
+let keptBytes = 0;
+const spareCanvases = [];
+/** Two 32-bit hashes of the markup and its length: the key without the text. */
+function markupKey(xml) {
+    let a = 0x811c9dc5;
+    let b = 5381;
+    for (let i = 0; i < xml.length; i++) {
+        const c = xml.charCodeAt(i);
+        a = Math.imul(a ^ c, 0x01000193);
+        b = (Math.imul(b, 33) + c) | 0;
+    }
+    return `${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}.${xml.length}`;
+}
+function dropPicture(key, kept) {
+    keptPictures.delete(key);
+    keptBytes -= kept.bytes;
+    if (spareCanvases.length < 4)
+        spareCanvases.push(kept.canvas);
+}
+function keepPicture(key, from, owner) {
+    const { maxPictures, maxBytes } = svgTextureCache;
+    const bytes = from.width * from.height * 4;
+    if (maxPictures <= 0 || bytes > maxBytes)
+        return;
+    const had = keptPictures.get(key);
+    if (had != null) {
+        keptPictures.delete(key);
+        keptPictures.set(key, had);
+        return;
+    }
+    // The least recently used go first (a Map keeps insertion order).
+    for (const [k, v] of keptPictures) {
+        if (keptPictures.size < maxPictures && keptBytes + bytes <= maxBytes)
+            break;
+        dropPicture(k, v);
+    }
+    const i = spareCanvases.findIndex((c) => c.width === from.width && c.height === from.height);
+    const canvas = i >= 0 ? spareCanvases.splice(i, 1)[0] : document.createElement('canvas');
+    canvas.width = from.width;
+    canvas.height = from.height;
+    const c2 = canvas.getContext('2d');
+    c2.clearRect(0, 0, canvas.width, canvas.height);
+    c2.drawImage(from, 0, 0);
+    keptPictures.set(key, { canvas, bytes, owner });
+    keptBytes += bytes;
+}
+function recallPicture(key) {
+    const kept = keptPictures.get(key);
+    if (kept != null) {
+        keptPictures.delete(key);
+        keptPictures.set(key, kept);
+    }
+    return kept;
+}
+let textureCount = 0;
 export class SvgTexture {
     texture;
     _resolution;
@@ -135,6 +223,8 @@ export class SvgTexture {
     _lastXml = '';
     _warnedFailure = false;
     _premul = false;
+    /** Its pictures' keys in the shared cache start with this. */
+    _id = `t${++textureCount}`;
     constructor(options) {
         const { scene, resolution = 512, url, element, updateInterval = 30, mipmaps = true, premultiplied = false, } = options;
         this._premul = premultiplied;
@@ -180,8 +270,14 @@ export class SvgTexture {
     }
     /** Manually trigger a re-render from the live SVG element. */
     render() {
-        if (!this._element || this._rendering)
+        if (!this._element)
             return;
+        // One in flight: draw again after it, so the newer picture is not lost
+        // until the next tick.
+        if (this._rendering) {
+            this._again = true;
+            return;
+        }
         const dt = this.texture;
         if (!dt?.getContext)
             return;
@@ -237,12 +333,26 @@ export class SvgTexture {
             svgTextureCost.ms += realNow() - began;
             return;
         }
-        this._rendering = true;
         // DynamicTexture types this as Babylon's abstract ICanvasRenderingContext,
         // but in browsers it's the real CanvasRenderingContext2D — rasterizeSvg
         // needs the full surface API (drawImage, save, restore).
         const ctx = dt.getContext();
         const res = this._resolution;
+        // A picture kept from before: copy it back (see svgTextureCache).
+        const cache = this._element.hasAttribute('data-texture-cache') &&
+            typeof document !== 'undefined';
+        const key = cache ? `${this._id}:${markupKey(xml)}` : '';
+        const kept = cache ? recallPicture(key) : undefined;
+        if (kept != null) {
+            ctx.clearRect(0, 0, res, res);
+            ctx.drawImage(kept.canvas, 0, 0);
+            this._lastXml = xml;
+            dt.update(false, this._premul);
+            svgTextureCost.recalled++;
+            svgTextureCost.ms += realNow() - began;
+            return;
+        }
+        this._rendering = true;
         rasterizeSvg(xml, ctx, res, res, this._img, (ok) => {
             // Release the latch on BOTH outcomes, and commit `_lastXml` only on
             // success — so a failed frame is retried on the next tick instead of
@@ -254,6 +364,8 @@ export class SvgTexture {
             }
             if (ok) {
                 this._lastXml = xml;
+                if (cache)
+                    keepPicture(key, ctx.canvas, this);
                 const upload = realNow();
                 dt.update(false, this._premul);
                 svgTextureCost.repaints++;
@@ -290,6 +402,9 @@ export class SvgTexture {
             clearInterval(this._interval);
             this._interval = 0;
         }
+        for (const [k, v] of keptPictures)
+            if (v.owner === this)
+                dropPicture(k, v);
         this.texture?.dispose();
         this.texture = null;
     }

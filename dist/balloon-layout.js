@@ -73,4 +73,96 @@ export function rowAt(layout, x, y) {
         return null;
     return layout.rows.find((r) => y >= r.y && y <= r.y + r.h)?.id ?? null;
 }
+const smoothstep = (t) => {
+    const x = Math.max(0, Math.min(1, t));
+    return x * x * (3 - 2 * x);
+};
+/**
+ * Where a balloon goes in a flat view. Over the head when there is room;
+ * when the top of the view is in the way it slides down, and as it comes
+ * down to the head it moves aside (to the side with more room, staying
+ * there while it fits there), all the way aside before
+ * its bottom passes the top of the head, so it never sits on the head;
+ * always inside the view's edges, the top first if it cannot all fit. Its
+ * tail turns to the head. `width` and `height` are the drawn balloon's,
+ * tail included; `head` is the head's height; all in metres. Pure.
+ */
+export function fitBalloon(room, width, height, options = {}) {
+    const gap = options.gap ?? 0.1;
+    const margin = options.margin ?? 0;
+    const head = options.head ?? 0.3;
+    const prefer = room.right >= room.left ? 1 : -1;
+    const prev = options.side;
+    const roomOn = (s) => (s > 0 ? room.right : room.left);
+    // It keeps its side while it fits there clear of the head, and changes as
+    // soon as it does not and the other side has room: kept until the other
+    // had much more room, an edge first pushed it onto the head.
+    const need = width + head * 0.6 + margin;
+    const other = -(prev ?? prefer);
+    const side = prev == null
+        ? prefer
+        : roomOn(prev) >= need ||
+            (roomOn(other) < need && roomOn(prev) >= 0.8 * roomOn(other))
+            ? prev
+            : prefer;
+    const down = Math.max(0, gap + height - (room.up - margin));
+    let dy = gap - down;
+    // All the way aside by the time its bottom reaches the top of the head:
+    // eased over a head's height instead, it sat on the head half aside.
+    let dx = side * smoothstep(down / Math.max(gap, 1e-6)) * (width / 2 + head * 0.6);
+    const xMin = -(room.left - margin - width / 2);
+    const xMax = room.right - margin - width / 2;
+    dx = xMin > xMax ? (xMin + xMax) / 2 : Math.max(xMin, Math.min(xMax, dx));
+    dy = Math.min(Math.max(dy, -(room.down - margin)), room.up - margin - height);
+    const tail = Math.max(0, Math.min(1, 0.5 - dx / width));
+    return { dx, dy, side, tail };
+}
+/**
+ * Where a balloon placed at `at` (`dx`, `dy` as `fitBalloon` gives them)
+ * should go now, given the fit for this frame. It stays where it is while
+ * it still fits inside the view's edges and is NEAR the fit: no more than
+ * `tolerance` of its width to either side of it, and no more than that of
+ * its height below it. So a camera that follows you does not carry it round
+ * the head, and it is never left low beside the head, or on it, once the
+ * fit has moved well away. When it must move it goes to `settle` (default
+ * the fit): the caller passes a fit with a wider margin, so the balloon
+ * lands with room to spare and the next step does not move it again. Pure.
+ */
+export function holdBalloon(at, fit, room, width, height, options = {}) {
+    const margin = options.margin ?? 0;
+    const tolerance = options.tolerance ?? 0.3;
+    const settle = options.settle ?? fit;
+    const fits = at.dx - width / 2 >= -(room.left - margin) &&
+        at.dx + width / 2 <= room.right - margin &&
+        at.dy + height <= room.up - margin &&
+        at.dy >= -(room.down - margin);
+    const near = Math.abs(at.dx - fit.dx) <= tolerance * width &&
+        at.dy >= fit.dy - tolerance * height;
+    if (fits && near)
+        return { dx: at.dx, dy: at.dy };
+    return { dx: settle.dx, dy: settle.dy };
+}
+/**
+ * Where a balloon hangs from, given where the head is now: it follows the
+ * head slowly (`tau` seconds) and is dragged along when the head gets more
+ * than `dead` metres away, so a speaker talking, nodding or breathing does
+ * not carry the balloon about, while one who walks off takes it along.
+ * Returns a new point.
+ */
+export function followHead(anchor, head, dt, { dead = 0.12, tau = 1.5 } = {}) {
+    const k = 1 - Math.exp(-Math.max(0, dt) / tau);
+    const p = {
+        x: anchor.x + (head.x - anchor.x) * k,
+        y: anchor.y + (head.y - anchor.y) * k,
+        z: anchor.z + (head.z - anchor.z) * k,
+    };
+    const dx = head.x - p.x;
+    const dy = head.y - p.y;
+    const dz = head.z - p.z;
+    const far = Math.hypot(dx, dy, dz);
+    if (far <= dead)
+        return p;
+    const pull = (far - dead) / far;
+    return { x: p.x + dx * pull, y: p.y + dy * pull, z: p.z + dz * pull };
+}
 //# sourceMappingURL=balloon-layout.js.map

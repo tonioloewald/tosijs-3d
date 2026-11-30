@@ -1632,19 +1632,27 @@ export function attachFramePanel(
   at the bottom of what you see. Only one that cannot fit (behind you, or
   bigger than the view) comes to your gaze. The margin is a little more than
   a tab needs to open, since the turn is worked out in the head's tangents.
+  Across first, then measured again for up or down: far to the side a
+  panel's vertical tangents are stretched, and turned in both at once it
+  went far higher than it needed to.
   */
   const comesToGaze = aimable && spec.edgeTab?.handleTap == null
   const turnIntoView = (): boolean => {
-    const turn = edge?.intoView(EDGE_TAB_MARGIN * 1.5)
-    if (turn == null) return false
-    const a = {
-      azimuthDeg: (anchor.azimuthDeg ?? 0) + turn.azimuthDeg,
-      elevationDeg: (anchor.elevationDeg ?? 0) + turn.elevationDeg,
+    if (edge == null) return false
+    for (const axis of ['azimuthDeg', 'elevationDeg'] as const) {
+      const turn = edge.intoView(EDGE_TAB_MARGIN * 1.5)
+      if (turn == null) return false
+      const a = {
+        azimuthDeg: anchor.azimuthDeg ?? 0,
+        elevationDeg: anchor.elevationDeg ?? 0,
+      }
+      a[axis] += turn[axis]
+      const s = spec.gazeSeat?.(a) ?? a
+      anchor.azimuthDeg = s.azimuthDeg
+      anchor.elevationDeg = Math.max(-80, Math.min(80, s.elevationDeg))
+      placeAt(anchor)
+      edge.update(plane)
     }
-    const s = spec.gazeSeat?.(a) ?? a
-    anchor.azimuthDeg = s.azimuthDeg
-    anchor.elevationDeg = Math.max(-80, Math.min(80, s.elevationDeg))
-    placeAt(anchor)
     return true
   }
   let seenOpen = false

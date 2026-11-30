@@ -214,7 +214,9 @@ describe('conversation', () => {
             { speaker: 'n', text: 'One.', seconds: 1 },
             { speaker: 'n', text: 'Two.', seconds: 1 },
           ],
-          replies: [{ id: 'r', label: 'Go on', line: 'Go on.', then: [{ end: true }] }],
+          replies: [
+            { id: 'r', label: 'Go on', line: 'Go on.', then: [{ end: true }] },
+          ],
         },
       },
     }

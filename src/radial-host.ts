@@ -187,7 +187,8 @@ export function withBack(items: RadialItem[]): RadialItem[] {
   if (items.some((it) => it.toward != null)) return [back, ...items]
   const arcs = radialLayout(items)
   const TAU = Math.PI * 2
-  const off = (a: number) => Math.abs(((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI)
+  const off = (a: number) =>
+    Math.abs(((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI)
   let at = 0
   arcs.forEach((a, i) => {
     if (off(a.from) < off(arcs[at].from) - 1e-9) at = i
@@ -422,8 +423,7 @@ export class RadialHost {
         open.opts.size ?? RADIAL_SIZE,
         open.centre,
         open.xrPlace
-      ) ??
-      this.domFallback(svg)
+      ) ?? this.domFallback(svg)
     open.stickGate = gateState()
     open.pointerGate = gateState()
     open.armed = false

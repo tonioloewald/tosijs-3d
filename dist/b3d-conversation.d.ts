@@ -17,9 +17,11 @@ export declare class B3dConversation extends B3dChild {
     static preferredTagName: string;
     static initAttributes: {
         reach: number;
+        balloonWidthDeg: number;
         balloonWidth: number;
     };
     reach: number;
+    balloonWidthDeg: number;
     balloonWidth: number;
     /** The script ([[conversation]]). */
     script: ConversationScript | null;
@@ -57,6 +59,7 @@ export declare class B3dConversation extends B3dChild {
     private _frame;
     private _face;
     private _place;
+    private _fitInView;
     private _headTop;
 }
 export declare const b3dConversation: import("tosijs").ElementCreator<B3dConversation>;

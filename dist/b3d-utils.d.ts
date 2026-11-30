@@ -88,6 +88,7 @@ export declare const sceneDelta: (scene: BABYLON.Scene) => number;
  * Falls back to a sane package for scenes `<tosi-b3d>` does not drive (tests,
  * standalone Babylon), where `dt` and `realDt` are simply the same number.
  */
+export declare function bindEyePosition(mat: BABYLON.Material, name: string): void;
 /**
  * The clock for a shader's animation: the scene's SIM seconds, so weather and
  * waves stop when the world is paused and slow with `timeScale`. Wall-clock

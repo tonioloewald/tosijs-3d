@@ -1146,7 +1146,8 @@ export class B3dSvgPlane extends AbstractMesh {
         moves and release are not that press's. Its own press ends the first
         where it was, then starts, so overlapping keystrokes both type.
         */
-        const id = (pointerInfo.event as PointerEvent | undefined)?.pointerId ?? 0
+        const id =
+          (pointerInfo.event as PointerEvent | undefined)?.pointerId ?? 0
         if (this._pressing && id !== this._pressId) {
           if (kind !== 'down' || !uvs) return
           handle('up', this._lastSvgX, this._lastSvgY)

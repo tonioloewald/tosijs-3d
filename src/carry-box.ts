@@ -582,7 +582,9 @@ export function carrySocket<T>(
       const layer = infoLayers.get(carry)
       if (layer && opts.info && holding == null) {
         const lines =
-          hovered && carry.state.thing == null && !s.pressed ? opts.info() : null
+          hovered && carry.state.thing == null && !s.pressed
+            ? opts.info()
+            : null
         if (lines != null && lines.length > 0) layer.show(el, lines)
         else layer.hide(el)
       }

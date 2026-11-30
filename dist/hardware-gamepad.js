@@ -30,6 +30,17 @@ export function applyDeadzone(value, deadzone) {
  * reload or use. `poll(true)` reads them anyway (the UI itself).
  */
 export const padUiOwns = new Set();
+/**
+ * Controls an open radial menu (or a D-pad direction given to one) holds for
+ * itself: every source, keyboard and headset included, reads them as up.
+ */
+export const padMenuOwns = new Set();
+/** Zero what a radial menu holds, in place (every source calls it). */
+export function releaseMenuOwned(pad) {
+    for (const k of padMenuOwns)
+        pad[k] = 0;
+    return pad;
+}
 export class HardwareGamepadSource {
     kind = 'hardware';
     deadzone;
@@ -40,9 +51,11 @@ export class HardwareGamepadSource {
     }
     poll(raw = false) {
         const pad = this._read();
-        if (!raw)
+        if (!raw) {
             for (const k of padUiOwns)
                 pad[k] = 0;
+            releaseMenuOwned(pad);
+        }
         return pad;
     }
     _read() {

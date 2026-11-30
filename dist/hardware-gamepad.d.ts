@@ -7,6 +7,13 @@ export declare function applyDeadzone(value: number, deadzone: number): number;
  * reload or use. `poll(true)` reads them anyway (the UI itself).
  */
 export declare const padUiOwns: Set<keyof VirtualGamepad>;
+/**
+ * Controls an open radial menu (or a D-pad direction given to one) holds for
+ * itself: every source, keyboard and headset included, reads them as up.
+ */
+export declare const padMenuOwns: Set<keyof VirtualGamepad>;
+/** Zero what a radial menu holds, in place (every source calls it). */
+export declare function releaseMenuOwned(pad: VirtualGamepad): VirtualGamepad;
 export declare class HardwareGamepadSource implements GamepadSource {
     readonly kind = "hardware";
     deadzone: number;

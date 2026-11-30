@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=30d367805117" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Biped Playground — tosijs-3d</title>
   <meta name="description" content="A place to run around and murder things in. One call returns a whole arena — ground, light, cover, crates, a catwalk and something to shoot — as ordinary…" />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="A place to run around and murder things in. One call returns a whole arena — ground, light, cover, crates, a catwalk and something to shoot — as ordinary…" />
   <meta property="og:url" content="https://3d.tosijs.net/playground/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Biped Playground","description":"A place to run around and murder things in. One call returns a whole arena — ground, light, cover, crates, a catwalk and something to shoot — as ordinary…","url":"https://3d.tosijs.net/playground/","inLanguage":"en","dateModified":"2026-11-18T22:21:41+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Biped Playground","description":"A place to run around and murder things in. One call returns a whole arena — ground, light, cover, crates, a catwalk and something to shoot — as ordinary…","url":"https://3d.tosijs.net/playground/","inLanguage":"en","dateModified":"2026-11-26T15:07:07+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Demos","item":"https://3d.tosijs.net/demos/"},{"@type":"ListItem","position":2,"name":"Biped Playground","item":"https://3d.tosijs.net/playground/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=d94d6ccc6196" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="playground.ts">
 <h1 id="biped-playground">Biped Playground</h1>
 <p><strong>A place to run around and murder things in.</strong> One call returns a whole
@@ -307,7 +307,7 @@ const SHOP_TALK = {
     },
     // He invites you to look, then the shop opens.
     browse: {
-      lines: [{ speaker: &#39;shopkeeper&#39;, text: &#39;Please, take a look.&#39;, gesture: &#39;show&#39; }],
+      lines: [{ speaker: &#39;shopkeeper&#39;, text: &#39;Please, take a look.&#39;, audio: voice(&#39;browse&#39;), gesture: &#39;show&#39; }],
       then: [{ trade: true }, { goto: &#39;after&#39; }],
     },
     after: { lines: [{ speaker: &#39;shopkeeper&#39;, text: &#39;Pleasure doing business.&#39;, audio: voice(&#39;after&#39;), gesture: &#39;yes&#39; }], then: [{ goto: &#39;more&#39; }] },
@@ -337,19 +337,21 @@ shopTalk.host = {
   },
   trade: (done) =&gt; openTrade(&#39;shop&#39;, { title: &#39;Shop&#39;, at: () =&gt; counter.mesh?.position, price: shopPrice, done }),
 }
+const talkToHim = () =&gt; {
+  if (!shopTalk.talk || shopTalk.talk.ended) shopTalk.start(hero)
+}
 const shopkeeper = b3dBiped({
   url: assetUrl(&#39;quaternius/UAL1_core.glb&#39;, 5),
   animationStates: ualAnimationStates(),
   id: &#39;Shopkeeper&#39;,
   ...SHOP_AT, ry: 90, // facing the start (-x)
-}, shopTalk)
+},
+  shopTalk,
+  // A click on him talks too, not only one on his counter.
+  b3dInteractive({ reach: 2.5, whenActivated: talkToHim })
+)
 const counter = b3dBox({ meshName: &#39;shop-counter&#39;, x: 6.2, y: 0.5, z: 9, width: 0.6, height: 1, depth: 2.4, color: &#39;#8a6a44&#39;, solid: &#39;on&#39; })
-const shop = b3dInteractive({
-  target: &#39;shop-counter&#39;, reach: 2.5,
-  whenActivated: () =&gt; {
-    if (!shopTalk.talk || shopTalk.talk.ended) shopTalk.start(hero)
-  },
-})
+const shop = b3dInteractive({ target: &#39;shop-counter&#39;, reach: 2.5, whenActivated: talkToHim })
 // MONEY lying about: a pile of gold by the gate chest, into your purse.
 const gold = (qty, x, z) =&gt; b3dPickup({
   library: &#39;platformer&#39;, meshName: &#39;coin-gold&#39;, item: &#39;gold&#39;, qty, x, y: 0.05, z, scale: 1.5,
@@ -529,6 +531,35 @@ const hold = (h) =&gt; {
 wire(hero)
 loadout.inv.subscribe(() =&gt; hold(hero))
 
+// THE D-PAD, as GTA VI uses it: a tap does the everyday thing, a hold opens a
+// ring you point at. Right: a tap takes the next weapon you carry into your
+// hand, a hold opens the weapon wheel. Down: the loadout.
+const carried = () =&gt; {
+  const seen = new Set()
+  return heroItems().filter((i) =&gt; {
+    if (!WEAPONS[i.kind]?.tags.includes(&#39;hand&#39;) || seen.has(i.kind)) return false
+    seen.add(i.kind)
+    return true
+  })
+}
+const takeUp = (id) =&gt; {
+  const held = inRight()
+  if (id === held) return
+  // Nothing: put away what is in hand (the weapon button&#39;s own way).
+  if (id == null) return hero.whenWeapon?.()
+  const why = loadout.inv.check({ item: id, to: body(&#39;hand_right&#39;), swap: true })
+  if (why.length) return say(why[0])
+  loadout.inv.move({ item: id, to: body(&#39;hand_right&#39;), swap: true })
+}
+const wheel = () =&gt; [
+  { label: &#39;Unarmed&#39;, id: null, checked: !inRight() },
+  ...carried().map((i) =&gt; ({ label: i.kind, id: i.id, checked: i.id === inRight() })),
+]
+const nextWeapon = () =&gt; {
+  const ids = [null, ...carried().map((i) =&gt; i.id)]
+  takeUp(ids[(ids.indexOf(inRight() ?? null) + 1) % ids.length])
+}
+
 // The characters saved in this browser, and swapping the hero for one. The
 // figure open in the character builder is one of them, under its own label.
 const store = characterStore()
@@ -669,6 +700,13 @@ preview.append(
         babylon = b
         // For the console: the inventory (move things, read the purse).
         el.inventory = loadout.inv
+        el.setDpad(&#39;right&#39;, {
+          title: &#39;Weapon&#39;,
+          tap: nextWeapon,
+          menu: wheel,
+          handleSelect: (item) =&gt; takeUp(item.id),
+        })
+        el.setDpad(&#39;down&#39;, { tap: () =&gt; loadout.panels()[0].toggle() })
         studioEnvironment(el.scene, { sky: &#39;#7d9cc4&#39;, horizon: &#39;#e8e4da&#39;, ground: &#39;#55604a&#39; })
         el.scene.onBeforeRenderObservable.add(() =&gt; {
           wearGear(hero)
@@ -688,9 +726,9 @@ preview.append(
       // The glass pad shows only what this demo USES. These are control names,
       // not a mapping name (`gamepad: &#39;biped&#39;` names nothing and draws nothing).
       // Move, aim, shoot, jump, sneak, sprint; `Y` switches first/third person.
-      // Clicking the left stick sneaks, the right one raises the weapon.
+      // Clicking the left stick cycles walk, jog and run; the right one jumps.
       gamepad:
-        &#39;left_stick,right_stick,left_stick_click,right_stick_click,A,B,X,Y,right_bumper,left_bumper,left_trigger,right_trigger&#39;,
+        &#39;left_stick,right_stick,left_stick_click,right_stick_click,A,B,X,Y,right_bumper,left_bumper,left_trigger,right_trigger,dpad&#39;,
       // Not armed on load. Right bumper (or the on-screen RB) raises and lowers
       // the weapon.
       scenePanel: (host) =&gt; {
@@ -754,6 +792,16 @@ Each gun fires its own way (the SMG fast, the rocket launcher slow and heavy).
 A blade, the spear or the buckler takes a guard (UAL&#39;s <code>Sword_Idle</code>) and <strong>R</strong>
 swings it (<code>Sword_Attack</code>, played through; held, it swings again). Press the
 bumper again to put away what is in your hand. Only the right hand is drawn.</p>
+<p><strong>The D-pad.</strong> Tap <strong>right</strong> (<strong>K</strong>) to take the next weapon you carry into
+your hand; hold it and the weapon wheel opens: point the right stick (or the
+mouse) at one and let go. Tap <strong>down</strong> (<strong>M</strong>) to open the loadout. There,
+step to a thing (or a slot) with the D-pad and <strong>hold B</strong>: a ring of the
+places it can go opens (on an empty slot, the things that fit); point either
+stick at one and let go, and it goes there (with the mouse, drag the thing).
+(A quick <strong>B</strong> picks it up instead; the D-pad then steps only to places it
+can go.) <strong>Drop</strong> at the bottom of the ring and <strong>close</strong> at the top are
+gated, like reverse gear: push straight out into one, then sideways to
+confirm.</p>
 <p><strong>Ammo.</strong> A gun holds a magazine (the pistol 12, the SMG and rifle 30, the
 rocket launcher one) and reloads from what is in your bag: <strong>J</strong> (d-pad
 left) reloads, and an empty gun reloads itself when you pull the trigger.
@@ -763,7 +811,7 @@ magazine while it is put away.</p>
 <p><strong>Health.</strong> A potion (30) and a heart (60) lie about: walk up and press
 <strong>E</strong>. At full health they stay where they are.</p>
 <p><strong>A shop, and someone to talk to.</strong> The mannequin behind the counter to your
-right is a shopkeeper: press <strong>E</strong> at the counter and he talks. His lines and
+right is a shopkeeper: press <strong>E</strong> at the counter, or click him or it, and he talks. His lines and
 your replies appear in a balloon over his head; click a reply or press its
 number. Ask what he sells and his stock opens beside your bag, with prices;
 when you close it he carries on. Ask whether he needs anything, then bring
@@ -806,12 +854,12 @@ respawn at the start.</p>
 <strong>E</strong> interacts, <strong>Y</strong> switches between third and first person. On a pad
 the actions are on the right hand: <strong>A</strong> attacks, <strong>B</strong> uses (doors, chests,
 the lift, picking up, talking; with the weapon up it ducks instead),
-clicking the <strong>right stick</strong> jumps, and clicking the left stick sneaks.
-<strong>Hold D-pad up</strong> to reach the system bar with the pad: left and right step
-along it, <strong>B</strong> opens a panel, up and down cycle through its controls, left
-and right move sliders, <strong>B</strong> presses. Hold up in a panel to close it, and on
-the bar to go back to playing; a chest&#39;s panel closes straight back to
-playing. On the keyboard, <strong>Tab</strong> steps
+clicking the <strong>right stick</strong> jumps, and clicking the <strong>left stick</strong> (or <strong>C</strong>)
+cycles walk, jog and run: pushing forward then moves at that pace.
+<strong>Hold D-pad up</strong> and the system bar opens as a ring: point the right stick
+at a button and let go. In the panel that opens, up and down cycle through
+its controls, left and right move sliders, <strong>B</strong> presses. In the ring, a
+panel that is showing is ticked: pick it to close it, or <strong>close all</strong>. On the keyboard, <strong>Tab</strong> steps
 through an open panel.</p>
 <p><strong>Play as a character of your own.</strong> Make one in the
 <a href="/character-builder/">character builder</a> (or press <strong>make your own
@@ -896,7 +944,10 @@ showing you&quot;</em> can be one line of data.</p>
           <li><a class="doc-link" href="../hand-socket/">hand socket</a></li>
         </ul></li>
       </ul></li>
-      <li><a class="doc-link" href="../rig-tool/">Rig tool</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rig-tool" aria-label="Rig tool"></button><a class="doc-link" href="../rig-tool/">Rig tool</a></div>
+      <ul id="tosi-nav-rig-tool">
+        <li><a class="doc-link" href="../strand-skin/">strand skin</a></li>
+      </ul></li>
       <li><a class="doc-link" href="../effect-tool/">Effect tool</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character-builder" aria-label="Character Builder"></button><a class="doc-link" href="../character-builder/">Character Builder</a></div>
       <ul id="tosi-nav-character-builder">
@@ -1125,6 +1176,7 @@ showing you&quot;</em> can be one line of data.</p>
         </ul></li>
         <li><a class="doc-link" href="../spring-chain-babylon/">spring bones</a></li>
         <li><a class="doc-link" href="../fall/">fall</a></li>
+        <li><a class="doc-link" href="../melee-stroke/">melee stroke</a></li>
       </ul></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-aircraft" aria-label="b3d-aircraft"></button><a class="doc-link" href="../b3d-aircraft/">b3d-aircraft</a></div>
       <ul id="tosi-nav-b3d-aircraft">
@@ -1157,6 +1209,7 @@ showing you&quot;</em> can be one line of data.</p>
         <li><a class="doc-link" href="../seam-material/">seam-material</a></li>
       </ul></li>
       <li><a class="doc-link" href="../game-controller/">game-controller</a></li>
+      <li><a class="doc-link" href="../rumble/">rumble</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-input-internals" aria-label="How input works"></button><a class="doc-link" href="../input-internals/">How input works</a></div>
       <ul id="tosi-nav-input-internals">
         <li><a class="doc-link" href="../control-input/">control-input</a></li>
@@ -1286,6 +1339,7 @@ showing you&quot;</em> can be one line of data.</p>
           <ul id="tosi-nav-system-bar">
             <li><a class="doc-link" href="../bar-menu/">bar-menu</a></li>
           </ul></li>
+          <li><a class="doc-link" href="../edge-tab/">edge-tab</a></li>
         </ul></li>
         <li><a class="doc-link" href="../b3d-svg-plane/">b3d-svg-plane</a></li>
         <li><a class="doc-link" href="../svg-texture/">svg-texture</a></li>
@@ -1294,6 +1348,7 @@ showing you&quot;</em> can be one line of data.</p>
           <li><a class="doc-link" href="../pad-ui/">pad-ui</a></li>
         </ul></li>
       </ul></li>
+      <li><a class="doc-link" href="../radial-menu/">radial menu</a></li>
       <li><a class="doc-link" href="../b3d-checklist/">test checklist in the scene</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-theme" aria-label="Theme and icons"></button><a class="doc-link" href="../ui-theme/">Theme and icons</a></div>
       <ul id="tosi-nav-ui-theme">
@@ -1341,6 +1396,7 @@ showing you&quot;</em> can be one line of data.</p>
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="../v0.13.1/">0.13.1</a></li>
         <li><a class="doc-link" href="../v0.13.0/">0.13.0</a></li>
@@ -1430,6 +1486,6 @@ showing you&quot;</em> can be one line of data.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-ezwjh1e8.js"></script>
+  <script type="module" src="../hydrate-tb8jvv0p.js"></script>
 </body>
 </html>

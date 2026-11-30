@@ -12,7 +12,12 @@ import { b3d, barMenu, b3dLight, b3dGround } from 'tosijs-3d'
 const weather = barMenu({
   icon: 'sun',
   title: 'Weather',
-  options: ['clear', 'cloudy', 'storm'],
+  options: [
+    { value: 'clear', icon: 'sun' },
+    { value: 'cloudy', icon: 'cloud' },
+    { value: 'storm', icon: 'cloudLightning' },
+  ],
+  layout: 'list',
   value: 'clear',
   handleChange: (v) => console.log(v),
 })
@@ -31,7 +36,9 @@ tosi-b3d { width: 100%; height: 100%; }
 
 It returns the `<tosi-b3d-panel>`: put it in the scene to show the button,
 take it out to hide it. `menu.value` reads or sets the choice (the list marks
-it).
+it). When the chosen option has an icon, the button wears it, so the bar
+shows the weather without opening the menu; otherwise it shows the menu's own
+`icon`.
 
 ## A menu of actions
 

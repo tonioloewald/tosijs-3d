@@ -2,12 +2,15 @@ import { Component } from 'tosijs';
 import * as BABYLON from '@babylonjs/core';
 import * as GUI from '@babylonjs/gui';
 import '@babylonjs/loaders';
+import type { VirtualGamepad } from './virtual-gamepad.js';
+import { type DpadAction, type DpadDirection, type HoldAction, type MeshHoldAction, type RadialHold, type RadialMenuOptions } from './radial-host.js';
+import { type RumbleEffect, type RumbleName } from './rumble.js';
 import { type Widget3d, type IconBarItem } from './widgets3d.js';
 import { type AgentExposure, type B3dAgentTool } from './b3d-agent.js';
 import { type ControlNode } from './widget-semantics.js';
 import type { Medium } from './medium.js';
 import { type Makers } from './make-mesh.js';
-import { type PopupSurface, type PopupSurfaceOptions } from './popup-surface.js';
+import { screenRoomOn, type PopupSurface, type PopupSurfaceOptions } from './popup-surface.js';
 import { type Wind } from './wind.js';
 import { type WeatherCell, type WeatherSample } from './weather.js';
 import { CombatWorld } from './destroyable.js';
@@ -139,6 +142,8 @@ export declare class B3d extends Component {
         gamepadFade: "on" | "off";
         quality: QualitySetting;
         ssao: SsaoSetting;
+        /** How hard `rumble()` buzzes: 0 off, 1 as the effect says. */
+        rumbleStrength: number;
         ssaoStrength: number;
         ssaoRadius: number;
         ssaoMethod: "screen" | "projected";
@@ -146,7 +151,7 @@ export declare class B3d extends Component {
         xrRenderScale: number;
         xrFoveation: number;
         xrMultiview: "on" | "off";
-        xrPassthrough: "on" | "off";
+        xrPassthrough: "on" | "off" | "offer";
         groundDetail: "auto" | "full" | "lite";
         pixelRatio: number;
         stats: boolean;
@@ -552,6 +557,17 @@ export declare class B3d extends Component {
      * active (last hovered/clicked) scene, or none has been touched yet. Controllables
      * gate their input on this so one gamepad doesn't drive every demo on a page. */
     get hasInputFocus(): boolean;
+    /**
+     * Flat, where the system bar is drawn over the view, in CSS pixels from the
+     * canvas's top left (null with no bar, and in a headset). Something kept in
+     * view on screen keeps out from under it, as a conversation's balloon does.
+     */
+    get barRect(): {
+        left: number;
+        top: number;
+        right: number;
+        bottom: number;
+    } | null;
     /** True only once the pointer has entered or pressed this scene (and no
      * other since). Keys it uses are kept from the page only then: before that,
      * an arrow key still scrolls the page past a demo. */
@@ -585,13 +601,15 @@ export declare class B3d extends Component {
      * torn off (promoted to world space, preserving pose, and draggable).
      */
     openPopup(opts: PopupSurfaceOptions): PopupSurface;
+    /** Where the screen is on a plane facing it, as fractions of the plane; null in a headset (`popup-surface`). */
+    screenRoomOn(mesh: unknown): ReturnType<typeof screenRoomOn>;
     minElevation: number;
     maxElevation: number;
     minDistance: number;
     maxDistance: number;
     noXr: boolean;
     xrMultiview: 'on' | 'off';
-    xrPassthrough: 'on' | 'off';
+    xrPassthrough: 'on' | 'off' | 'offer';
     xrGrid: 'on' | 'off' | 'auto';
     xrReticle: 'on' | 'off';
     scenePanelOpen: boolean;
@@ -981,6 +999,19 @@ export declare class B3d extends Component {
     private _padPulse;
     private _padUpSince;
     private _padUpFired;
+    /** Both bumpers down (L1 and R1): since when, and whether it opened the ring. */
+    private _padChordSince;
+    private _padChordFired;
+    private _padBumpersDown;
+    /**
+     * Does the game have the bumpers (a driven player, or a hold given to one)?
+     * Then both held together are the game's, not the system ring's.
+     */
+    private _gameHasBumpers;
+    /** B's tap or hold, on a control that has a menu. */
+    private _padHold;
+    /** The control (its path) B went down on: its release acts only there. */
+    private _padPressOn;
     private _padRing;
     /** The pad, not the mouse or keys, was the last thing used. */
     private _padLastUsed;
@@ -993,6 +1024,17 @@ export declare class B3d extends Component {
     setPadUi(on: boolean): void;
     /** The panel focus can go into: a stable key, where to draw, its controls. */
     private _padPanel;
+    /**
+     * Where the pad's focused control is on the page (client x, y of its
+     * middle), when its panel is a system panel shown flat; else null.
+     */
+    /**
+     * Where a focused control is on screen (its middle, client pixels), and how
+     * big `size` of its own units is there. A control in a popup has its box in
+     * the popup's units, so it is mapped through the popup's own plane: through
+     * the panel, a key's ring opened far from the key.
+     */
+    private _padFocusPlace;
     /** Draw the focus ring round `box` in `root` (null: none). */
     private _padRingAt;
     /** Tab, shift-Tab and Enter on an open panel; a mouse press hides the ring. */
@@ -1016,6 +1058,10 @@ export declare class B3d extends Component {
     private _sysOpened;
     /** The headset's settings panel closer, while a session has one. */
     private _closeXrSettings;
+    /** Open or close the headset's settings panel, while a session has one. */
+    private _toggleXrSettings;
+    /** The headset bar's buttons, in order, while a session shows it (the ring is built from them). */
+    private _xrBarButtons;
     private _toggleSystemPanel;
     /** Is this system panel open? (`panel.isOpen`) */
     _systemPanelOpen(el: Element): boolean;
@@ -1348,6 +1394,65 @@ export declare class B3d extends Component {
      * has no haptics.
      */
     haptic(strength?: number, ms?: number, hand?: 'left' | 'right' | 'both'): void;
+    /**
+     * A buzz in the player's hands: a named effect (`'hit'`, `'shot'`, …) or
+     * `{ strong, weak, ms }`, on every gamepad that can and on the headset's
+     * controllers (`hand`). Scaled by `rumbleStrength`; a scene another demo
+     * has the input focus of stays still.
+     */
+    rumble(effect: RumbleName | RumbleEffect, hand?: 'left' | 'right' | 'both'): void;
+    private _radial;
+    private _radialHost;
+    private _systemRingItems;
+    /**
+     * Open the system bar as a ring: its buttons as slices, a bar menu as a
+     * sub-ring. Held by D-pad up on a gamepad; `heldBy` is what holds it open
+     * (let go to pick), else it stays open to click. `opener`, when nothing
+     * holds it, is what pressed again holds it. Returns its close.
+     */
+    openSystemRing(heldBy?: RadialHold | null, opener?: RadialHold | null): () => void;
+    /**
+     * Give a D-pad direction (`'down'`, `'left'` or `'right'`) a quick press
+     * (`tap`) and a ring of choices on a hold (`menu`, read each time it opens,
+     * picked by pointing a stick or the mouse and letting go). While set, the
+     * game reads that button as up. Returns its undo. See [radial menu](/radial-menu/).
+     */
+    setDpad(direction: DpadDirection, action: DpadAction): () => void;
+    /**
+     * Give any pad button a tap and a ring of choices on a hold, as `setDpad`
+     * does for the D-pad (`key`: a keyboard key that does the same). GTA V's
+     * weapon wheel is `holdMenu('leftBumper', …)`. Returns its undo.
+     */
+    holdMenu(button: keyof VirtualGamepad, action: HoldAction): () => void;
+    /**
+     * Open a radial menu now: point a stick (a thumbstick in a headset) or the
+     * mouse, and a click or A picks. Given `pointer` (a press's client x, y),
+     * it is held by that press instead: drag toward a slice and let go. Returns
+     * its close.
+     */
+    openRadialMenu(options: RadialMenuOptions): () => void;
+    /**
+     * A press and hold on `target` (a mesh, which counts its children, or a
+     * test on the mesh pressed) opens a ring held by the press: drag toward a
+     * slice and let go (in a headset, the right thumbstick points). A quick
+     * press is `tap`; a press that moves first turns the view as usual.
+     * Returns its undo.
+     */
+    meshMenu(target: BABYLON.Node | ((mesh: BABYLON.AbstractMesh) => boolean), action: MeshHoldAction): () => void;
+    private _xrPress;
+    private _ringPanel;
+    private _xrPressPoint;
+    /**
+     * Where a ring no press opened goes: 75 cm of the room straight ahead of
+     * the eyes, centred in view however the rig is turned (a reseat that left
+     * the rig askew put one under the system bar, off to the side).
+     */
+    private _xrGazePoint;
+    private _presentRingAt;
+    private _xrRingPointer;
+    private _radialPointerOn;
+    /** The scene's presses and releases, to the radial host (flat and headset alike). */
+    private _radialPointer;
     addDebugSource(source: DebugPanelSource): () => void;
     private _errors;
     private _errorCaptureOff;
@@ -1456,6 +1561,8 @@ export declare class B3d extends Component {
      * wide), by moving and scaling the VIEWER (WebXR's worldScalingFactor). The
      * scene is untouched. The default AR session frames what the flat view was
      * looking at; call it again (on `xrenter`, or from a "look at") to choose.
+     * `ms` eases there from what is in front of you now (the camera glides
+     * rather than jumps); 0 (the default) goes at once.
      */
     xrFrame(centre: {
         x: number;
@@ -1465,9 +1572,14 @@ export declare class B3d extends Component {
         across?: number;
         distance?: number;
         above?: number;
+        ms?: number;
     }): void;
     /** The session Enter VR starts: AR where passthrough is asked for and offered. */
     private _xrSessionMode;
+    /** Start a session (`mode`, else what Enter VR starts), or end the one running. */
+    private _enterXr;
+    private _xrModeMenu;
+    private _syncXrModeMenu;
     /**
      * Passthrough: the room is the backdrop. The clear colour goes transparent
      * and every sky mesh (they are `infiniteDistance`) is hidden for the session;
@@ -1499,6 +1611,8 @@ export declare class B3d extends Component {
     private _disposeFlatScenePanel;
     private _syncGamepadCover;
     private _holdPanelEvents;
+    /** The panel pressed or opened last: `'settings'` or a system panel's key. */
+    private _panelFocus;
     private _openFlatScenePanel;
     /** The flat settings panel's popups go on their own surface in front of it. */
     private _attachFlatLayer;
@@ -1560,6 +1674,21 @@ export declare class B3d extends Component {
     private _xrToolbar;
     /** The VR toolbar's SVG while a session has one (for tests and tools). */
     private _xrBarSvg;
+    /**
+     * In a headset, close the settings panel and the one-at-a-time system
+     * panels (a press on nothing while they show). True if any closed. A
+     * panel that stays beside others (`exclusive: false`, a HUD, a tool) stays.
+     */
+    private _dismissXrPanels;
+    /** Where the headset's system bar is (degrees up) and half its height. */
+    private _xrBarElev;
+    private _xrBarHalfDeg;
+    /** Half the headset's system bar's width, in degrees. */
+    private _xrBarHalfWideDeg;
+    /** A panel's middle (in the eye frame) moved down out from behind the headset's bar, if it was behind it. */
+    private _clearOfXrBar;
+    /** How far down the headset's view reaches, looking level (degrees). */
+    private _xrViewBottomDeg;
     private _attachXrPanel;
     disconnectedCallback(): void;
     private _teardownTimer;

@@ -12,13 +12,14 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-## 0.13.2
+## 0.13.3
 
-The latest release. The test checklist on every scene's system bar (answer it in a headset), one **Export…** for the character builder whose GLB also carries the whole character and its rig, smaller exported pictures, held things on either side or the forearm, gamepad and keyboard focus in panels, `pager3d`, and fields that wrap. See [0.13.2](/v0.13.2/).
+The latest release. Radial menus you pick by pointing (a D-pad or bumper hold, a press and hold on a mesh, a key's choices, a text field's edits, and the whole system bar as one ring on a pad or in a headset). In a headset, panels and the bar fold to tabs at the edge of the view, every panel is drawn over the world and the lasers over the panels. Conversation balloons stay in view and off the speaker's head. Also rumble, sword strokes that chain, and strand springs that swing a mesh's own cloth. See [0.13.3](/v0.13.3/).
 
 ## Every version
 
 <!-- toc -->
+- [0.13.3](/v0.13.3/)
 - [0.13.2](/v0.13.2/)
 - [0.13.1](/v0.13.1/)
 - [0.13.0](/v0.13.0/)

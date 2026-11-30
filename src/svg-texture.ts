@@ -219,7 +219,11 @@ function dropPicture(key: string, kept: KeptPicture): void {
   keptBytes -= kept.bytes
   if (spareCanvases.length < 4) spareCanvases.push(kept.canvas)
 }
-function keepPicture(key: string, from: HTMLCanvasElement, owner: object): void {
+function keepPicture(
+  key: string,
+  from: HTMLCanvasElement,
+  owner: object
+): void {
   const { maxPictures, maxBytes } = svgTextureCache
   const bytes = from.width * from.height * 4
   if (maxPictures <= 0 || bytes > maxBytes) return

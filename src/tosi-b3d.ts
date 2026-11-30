@@ -3197,14 +3197,18 @@ export class B3d extends Component {
    * the panel, a key's ring opened far from the key.
    */
   private _padFocusPlace(
-    node: { box?: { x: number; y: number; w: number; h: number }; surface?: Element },
+    node: {
+      box?: { x: number; y: number; w: number; h: number }
+      surface?: Element
+    },
     size?: number,
     at?: { x: number; y: number }
   ): { x: number; y: number; size?: number } | null {
     const box = node.box
     if (box == null) return null
-    let map: ((x: number, y: number) => { x: number; y: number } | null) | null =
-      null
+    let map:
+      | ((x: number, y: number) => { x: number; y: number } | null)
+      | null = null
     if (node.surface != null) {
       const plane = Array.from(
         this.querySelectorAll('tosi-b3d-svg-plane')
@@ -3373,7 +3377,10 @@ export class B3d extends Component {
         this._padUpSince = now
         // A ring already open has this press (it holds a waiting sub-ring).
         if (this._radial?.isOpen === true) this._padUpFired = true
-      } else if (!this._padUpFired && now - this._padUpSince >= PAD_UI_HOLD_MS) {
+      } else if (
+        !this._padUpFired &&
+        now - this._padUpSince >= PAD_UI_HOLD_MS
+      ) {
         this._padUpFired = true
         // The system bar as a RING, held by up: point a stick, let go to
         // pick. Open panels stay open (the ring ticks them and closes them,
@@ -3820,17 +3827,11 @@ export class B3d extends Component {
       // it reopens where you left it (holding its button resets it).
       let seat = this._systemXrSpots.get(key)
       if (seat == null) {
-        seat = xrSeatFor(
-          spec?.screenAnchor,
-          (vb.width || 400) * K,
-          half,
-          K,
-          {
-            elevationDeg: this._xrBarElev,
-            halfDeg: this._xrBarHalfDeg,
-            viewBottomDeg: this._xrViewBottomDeg,
-          }
-        )
+        seat = xrSeatFor(spec?.screenAnchor, (vb.width || 400) * K, half, K, {
+          elevationDeg: this._xrBarElev,
+          halfDeg: this._xrBarHalfDeg,
+          viewBottomDeg: this._xrViewBottomDeg,
+        })
         this._systemXrSpots.set(key, seat)
       }
       panel = attachFramePanel(scene, xrCam, this.xrFrames.get('eye'), {
@@ -5693,7 +5694,8 @@ export class B3d extends Component {
     // The most recent press: on a panel (its own pick), or in the scene.
     const panel = panelPresses.get(scene)
     const press =
-      panel != null && (this._xrPress == null || panel.frame >= this._xrPress.frame)
+      panel != null &&
+      (this._xrPress == null || panel.frame >= this._xrPress.frame)
         ? panel
         : this._xrPress
     if (press == null) return null
@@ -5706,7 +5708,8 @@ export class B3d extends Component {
     few centimetres low (the hand is below the eye): on the bottom slice,
     which armed the gated drop, and a move toward swap then confirmed drop.
     */
-    const k = this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor ?? 1
+    const k =
+      this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor ?? 1
     const toward = cam.globalPosition.subtract(press.point)
     const d = toward.length()
     const step = Math.min(0.06 * k, d * 0.2)
@@ -5714,7 +5717,11 @@ export class B3d extends Component {
       (c) => c.inputSource?.gamepad?.buttons?.[0]?.pressed
     )
     if (presser?.getWorldPointerRayToRef != null) {
-      const ray = new BABYLON.Ray(BABYLON.Vector3.Zero(), BABYLON.Vector3.Forward(), 1)
+      const ray = new BABYLON.Ray(
+        BABYLON.Vector3.Zero(),
+        BABYLON.Vector3.Forward(),
+        1
+      )
       presser.getWorldPointerRayToRef(ray)
       const dir = ray.direction.normalize()
       // No further than 2 m of the room along the ray: a press on something
@@ -5735,7 +5742,8 @@ export class B3d extends Component {
   private _xrGazePoint(): BABYLON.Vector3 | null {
     const cam = this.xrHelper?.baseExperience?.camera
     if (cam == null) return null
-    const k = this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor ?? 1
+    const k =
+      this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor ?? 1
     const ahead = cam.getDirection(
       new BABYLON.Vector3(0, 0, this.scene?.useRightHandedSystem ? -1 : 1)
     )
@@ -5789,8 +5797,13 @@ export class B3d extends Component {
     const mesh = panel.drawn
     mesh.computeWorldMatrix(true)
     const reach =
-      10 * (this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor ?? 1)
-    const ray = new BABYLON.Ray(BABYLON.Vector3.Zero(), BABYLON.Vector3.Forward(), reach)
+      10 *
+      (this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor ?? 1)
+    const ray = new BABYLON.Ray(
+      BABYLON.Vector3.Zero(),
+      BABYLON.Vector3.Forward(),
+      reach
+    )
     for (const c of pressed.length ? pressed : controllers) {
       c.getWorldPointerRayToRef?.(ray)
       ray.length = reach
@@ -7170,7 +7183,8 @@ export class B3d extends Component {
       const r =
         p >= 1
           ? radius
-          : from.r * Math.pow(Math.max(1e-9, radius) / Math.max(1e-9, from.r), e)
+          : from.r *
+            Math.pow(Math.max(1e-9, radius) / Math.max(1e-9, from.r), e)
       applyViewer(rig, sm, frameViewer(viewer, c, r, eye, facing, opts))
     })
   }
@@ -8182,10 +8196,17 @@ export class B3d extends Component {
         (b3d-svg-plane), so the other hand's ray cannot slide a key's press.
         */
         const both = keyboardShowing()
-        const opts = (sel as unknown as {
-          _options?: { enablePointerSelectionOnAllControllers?: boolean }
-        } | undefined)?._options
-        if (opts != null && !!opts.enablePointerSelectionOnAllControllers !== both)
+        const opts = (
+          sel as unknown as
+            | {
+                _options?: { enablePointerSelectionOnAllControllers?: boolean }
+              }
+            | undefined
+        )?._options
+        if (
+          opts != null &&
+          !!opts.enablePointerSelectionOnAllControllers !== both
+        )
           opts.enablePointerSelectionOnAllControllers = both
         const attached = sel?.attachedControllerId ?? ''
         const inputs = this.xrHelper?.input.controllers ?? []
@@ -8238,9 +8259,7 @@ export class B3d extends Component {
             m != null && (isNoCollide(m) || m.getScene() !== this.scene)
           const under =
             c != null
-              ? this.xrHelper?.pointerSelection?.getMeshUnderPointer(
-                  c.uniqueId
-                )
+              ? this.xrHelper?.pointerSelection?.getMeshUnderPointer(c.uniqueId)
               : null
           let rayOnUi = false
           if (c != null) {
@@ -8259,15 +8278,13 @@ export class B3d extends Component {
             )
             rayOnUi = hit?.hit === true && isUi(hit.pickedMesh)
           }
-          const onUi =
-            this._radial?.isOpen === true || isUi(under) || rayOnUi
+          const onUi = this._radial?.isOpen === true || isUi(under) || rayOnUi
           const dismissed = !onUi && this._dismissXrPanels()
           uiTrigger[h] = onUi || dismissed
           if (onUi || dismissed) padMenuOwns.add(key)
         } else if (v <= 0.02 && was != null) {
           uiTrigger[h] = null
-          if (was && this._radial?.claims(key) !== true)
-            padMenuOwns.delete(key)
+          if (was && this._radial?.claims(key) !== true) padMenuOwns.delete(key)
         }
       }
       // Piloting a live controllable → the controllers fly it (via its mapping)
@@ -10037,7 +10054,12 @@ export class B3d extends Component {
     }
     syncOwl()
     const makeBar = () => {
-      this._xrBarButtons = [settingsButton, ...system, ...padButtons, exitButton]
+      this._xrBarButtons = [
+        settingsButton,
+        ...system,
+        ...padButtons,
+        exitButton,
+      ]
       const bar = systemBar(this._xrBarButtons)
       /*
       WHAT A PRESS ON THE BAR DID, to the debug sink: in the aircraft a

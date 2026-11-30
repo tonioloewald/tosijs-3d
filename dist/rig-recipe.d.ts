@@ -50,6 +50,13 @@ export interface StrandSpringRecipe extends SpringCommon {
      * tool keeps them so). At least two points.
      */
     path?: Vec3[];
+    /**
+     * Metres. When set, no tube is drawn: the model's own vertices this near
+     * the strand go onto its joints instead (a rag, a hem, a loose bandage
+     * that is part of the mesh), fading in from its root. See `strand-skin`.
+     * Applied when the body is exported (`riggedBodyGlb`).
+     */
+    reach?: number;
     /** The tube's radius at the root and the tip. */
     radius: number;
     tipRadius?: number;

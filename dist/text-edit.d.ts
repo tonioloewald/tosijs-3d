@@ -40,4 +40,10 @@ export declare function moveCaret(s: EditState, delta: number, extend?: boolean)
 export declare function moveTo(s: EditState, index: number, extend?: boolean): EditState;
 /** Select everything. */
 export declare function selectAll(s: EditState): EditState;
+/**
+ * Select the word at the caret (letters, digits, apostrophes and hyphens
+ * inside it); a caret just after a word takes that word, one in a gap
+ * between words takes the next. Nothing to take, nothing changes.
+ */
+export declare function selectWord(s: EditState): EditState;
 //# sourceMappingURL=text-edit.d.ts.map

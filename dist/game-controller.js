@@ -24,6 +24,7 @@ For standalone keyboard-only or hardware-only sources, see
 | buttonB | F, right mouse button |
 | buttonX | E |
 | leftBumper | ShiftLeft |
+| leftStickPress (L3) | C (walk, jog, run) |
 | rightBumper | ShiftRight, middle mouse button |
 | leftTrigger | Q |
 | rightTrigger | R |
@@ -52,9 +53,9 @@ Call `getInputProvider(mapping?)` to get a `MappedInputProvider`. Default mappin
 /*{ "parent": "input", "order": 50 }*/
 import { Component } from 'tosijs';
 import { emptyGamepad, MappedInputProvider, bipedMapping, } from './virtual-gamepad.js';
-import { HardwareGamepadSource } from './hardware-gamepad.js';
+import { HardwareGamepadSource, releaseMenuOwned } from './hardware-gamepad.js';
 import { realNow } from './clock.js';
-import { isTextEntry } from './text-entry.js';
+import { isTyping } from './text-entry.js';
 function keycode(evt) {
     return evt.code.replace(/Key|Digit/, '');
 }
@@ -113,6 +114,7 @@ const DEFAULT_BUTTONS = [
     { field: 'buttonB', keys: ['F', 'Mouse2'], attack: 5, decay: 10 },
     { field: 'buttonX', keys: ['E'], attack: 5, decay: 10 },
     { field: 'leftBumper', keys: ['ShiftLeft'], attack: 5, decay: 10 },
+    { field: 'leftStickPress', keys: ['C'], attack: 5, decay: 10 },
     {
         field: 'rightBumper',
         keys: ['ShiftRight', 'Mouse1'],
@@ -246,7 +248,7 @@ export class GameController extends Component {
             this._lookDx = 0;
             this._lookDy = 0;
         }
-        return pad;
+        return releaseMenuOwned(pad);
     }
     /** Returns a MappedInputProvider that merges keyboard + hardware gamepad. */
     getInputProvider(mapping) {
@@ -269,8 +271,9 @@ export class GameController extends Component {
         return (this.axes.some((a) => a.positiveKeys.includes(code) || a.negativeKeys.includes(code)) || this.buttons.some((b) => b.keys.includes(code)));
     }
     _handleKeyDown = (event) => {
-        // Typing in a field is not steering (see keyboard-gamepad).
-        if (isTextEntry(event))
+        // Typing in a field, a page's or one in a scene, is not steering (see
+        // keyboard-gamepad and text-entry).
+        if (isTyping(event))
             return;
         // A key the scene uses must not also scroll the page (arrows, Space), but
         // only while that scene is the one in use: a page of docs still scrolls

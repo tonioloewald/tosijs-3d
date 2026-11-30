@@ -109,9 +109,12 @@ export { B3dGamepad, b3dGamepad, parseGamepadControls, } from './glass-gamepad.j
 export { XrGamepadSource } from './xr-gamepad.js';
 // XR reference frames & spatial UI
 export { XrFrames, EntityFrame, angleDelta, dampYaw, facingYaw, gazeReveal, } from './xr-frames.js';
-export { attachFramePanel, panelLayerScene, pickPanelLayers, placeholderPanelSvg, opacityWeightedGlow, excludeFromGlow, viewSpanAt, } from './frame-panel.js';
+export { attachFramePanel, panelLayerScene, pointerLayerScene, xrPointerOptions, pickPanelLayers, placeholderPanelSvg, opacityWeightedGlow, excludeFromGlow, viewSpanAt, pointerClaimedByPanel, } from './frame-panel.js';
 export { B3dPanel, b3dPanel } from './b3d-panel.js';
 export { barMenu, viewMenu, } from './bar-menu.js';
+export { radialMenuSvg, RADIAL_SIZE, } from './radial-menu.js';
+export { radialPick, radialSlot, radialSlice, radialLayout, gatedPick, gateState, RADIAL_APART_GAP, pressStep, pressState, DPAD_HOLD_MS, } from './radial-layout.js';
+export { RUMBLE, rumbleEffect, rumblePads, } from './rumble.js';
 export { B3dMoon, b3dMoon } from './b3d-moon.js';
 export { GAS_GIANTS, GAS_GIANT_GLSL, resolveGasGiant, gasGiantRgb, } from './gas-giant.js';
 export { ROCKY_WORLDS, resolveRockyWorld } from './rocky-world.js';
@@ -198,10 +201,11 @@ export { normalizeCurve, evaluateCurve, blendSample, flipCurve, movePoint, inser
 ngon, messyNgon, shelfAndMountains, desertTerraces, plateauFalloff, smoothEdge, abruptEdge, } from './curve.js';
 export { moveMarker, normalizeMarkers, MIN_SPLIT_GAP } from './curve.js';
 /*
-`isTextEntry` — ask before a global listener claims a key. A page is not only a
-scene, and `a` is a strafe key.
+`isTyping` — ask before a global listener claims a key: is the person typing
+into a page's input (`isTextEntry`) or a field in a scene? A page is not only
+a scene, and `a` is a strafe key.
 */
-export { isTextEntry } from './text-entry.js';
+export { isTextEntry, isTyping } from './text-entry.js';
 /*
 Bone masking for layered animation — walk and aim at once. Pure: a hierarchy is
 names and parents.
@@ -279,7 +283,8 @@ export { ariaMirror } from './aria-mirror.js';
 export { enableSceneAgents, callSceneTool, sceneAgentTools, panelTools, } from './b3d-agent.js';
 export { panelFitWidth, panelFit, panelHeight, rowColumns, alignOffset, stackLayout, clampScroll, wrapText, wrapByMeasure, cssFont, textMeasurer, measureTextWrap, measureTextWidth, valueToFraction, fractionToValue, } from './widgets3d-layout.js';
 // SVG material system
-export { SvgTexture, svgTextureCost } from './svg-texture.js';
+export { SvgTexture, svgTextureCost, svgTextureCache } from './svg-texture.js';
+export { attachEdgeTab, } from './edge-tab-babylon.js';
 export { B3dSvgPlane, b3dSvgPlane, panelScene } from './b3d-svg-plane.js';
 export { panelGesture, uvToViewBox, planeLocalToViewBox, } from './b3d-svg-plane.js';
 // Icon proxy (svgIcons.name() → SVG ElementCreator) over the generated icon set
@@ -305,7 +310,7 @@ import { edit, insert, backspace, deleteForward, moveCaret, moveTo, selectAll, s
 import { selectionIcon, applySelection } from './selection.js';
 import { resolveColumns, visibleRows, contentHeight as tableContentHeight, maxScroll as tableMaxScroll, rowAt, columnAt, } from './table-layout.js';
 import { gamepadFocus, createFocusPulse } from './gamepad-focus.js';
-import { keyboard, inputField, fieldGroup, autoKeyboardEnabled, setAutoKeyboard, } from './keyboard.js';
+import { keyboard, inputField, fieldGroup, autoKeyboardEnabled, setAutoKeyboard, keyboardShowing, activeTextField, releaseTextFocus, } from './keyboard.js';
 import { keyLayout, accentsFor, hasAccents, keyRects, keyboardHeight, keyAt, } from './key-layout.js';
 import { table } from './table.js';
 export const ui = {
@@ -346,6 +351,9 @@ export const ui = {
     // so an app can seed it, persist it, or drive it from its own settings.
     autoKeyboardEnabled,
     setAutoKeyboard,
+    keyboardShowing,
+    activeTextField,
+    releaseTextFocus,
     keyLayout,
     accentsFor,
     hasAccents,

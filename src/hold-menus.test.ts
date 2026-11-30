@@ -59,7 +59,11 @@ describe('holdMenusOn', () => {
           name: 'Dagger',
           path: 'dagger',
           box: { x: 0, y: 0, w: 20, h: 20 },
-          menu: () => ({ title: 'Dagger', items: [{ label: 'drop' }], handleSelect: () => {} }),
+          menu: () => ({
+            title: 'Dagger',
+            items: [{ label: 'drop' }],
+            handleSelect: () => {},
+          }),
         },
       ],
     }

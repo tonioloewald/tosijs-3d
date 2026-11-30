@@ -43,7 +43,9 @@ describe('withBack', () => {
     const drop = items.findIndex((it) => it.label === 'drop')
     expect(radialSlot(back, items).angle).toBeCloseTo(0, 9)
     const a = radialSlot(drop, items).angle
-    const off = Math.abs(((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI)
+    const off = Math.abs(
+      (((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI
+    )
     expect(off).toBeLessThan(0.4)
   })
 })

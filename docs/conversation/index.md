@@ -66,5 +66,8 @@ const script = {
   the effects after it still run.
 
 The replies appear once the last line is "somewhat complete": at 75% of it,
-or 0.7 s before its end if that is later. Every line said goes in
+or 0.7 s before its end if that is later. A line that follows one which ran
+to its end waits a beat first (`pause` on the script, 0.4 s by default), as
+people leave between sentences; one that follows a pick starts at once,
+because that is the player answering. Every line said goes in
 `transcript`. Pure: no DOM, no Babylon, no clock but `tick(dt)`.

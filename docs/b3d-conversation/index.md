@@ -29,11 +29,17 @@ A line's `gesture` is one of the biped's states (`yes`, `no`, `give`, `show`,
 `surprise`, `foldArms` in `ualAnimationStates`), or any state you add; without
 one the speaker talks for the line's length. A line with `audio` plays it (a
 URL) and lasts as long as it. While a trade is open the balloons are hidden.
+A balloon hangs in the world but is drawn over it (the UI layer), so a head,
+a counter or a wall between you and it never cuts through it. On a screen it
+stays in view, below the system bar: with no room above the speaker it comes
+down beside the head, its tail turned to the speaker. Lines that follow one
+another leave a short pause (the script's `pause`, see [[conversation]]).
 
 | Attribute | Default | Description |
 | --- | --- | --- |
 | `reach` | `4` | Metres: walk further than this from the speaker and the talk ends |
-| `balloonWidth` | `1.2` | The balloon's width in metres |
+| `balloonWidthDeg` | `26` | The balloon's width in view, in degrees, whatever the distance (UI size: a comic's balloons do not shrink with distance); `0` uses `balloonWidth` |
+| `balloonWidth` | `1.2` | The balloon's width in metres, when `balloonWidthDeg` is 0 |
 
 `whenEvent(event, talk)` sees every [[conversation]] event; `whenEnded(talk)`
 is called when it ends. `talk` (the property) is the running conversation.

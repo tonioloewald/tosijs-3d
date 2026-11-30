@@ -1367,7 +1367,9 @@ export function inputField(config: InputFieldOptions = {}): InputField {
     const view = el.ownerDocument?.defaultView as
       | (Window & { Event: typeof Event })
       | null
-    el.dispatchEvent(new (view?.Event ?? Event)('panelrepaint', { bubbles: true }))
+    el.dispatchEvent(
+      new (view?.Event ?? Event)('panelrepaint', { bubbles: true })
+    )
   }
 
   paintRef = paint
@@ -2498,8 +2500,10 @@ export function keyboard(config: KeyboardOptions = {}): Keyboard {
   because typing waits on it). A press during it finishes it first, so fast
   typing loses nothing.
   */
-  let blinking: { timer: ReturnType<typeof setTimeout>; then: () => void } | null =
-    null
+  let blinking: {
+    timer: ReturnType<typeof setTimeout>
+    then: () => void
+  } | null = null
   const flushBlink = (): void => {
     const b = blinking
     if (b == null) return
@@ -2592,7 +2596,9 @@ export function keyboard(config: KeyboardOptions = {}): Keyboard {
     the finger had lifted, it read as a middle that did nothing while held.
     */
     const middle =
-      pick < 0 && ring != null && (inHub(ring, x, y) || keyAt(rects, x, y) === r)
+      pick < 0 &&
+      ring != null &&
+      (inHub(ring, x, y) || keyAt(rects, x, y) === r)
     ring?.svg.hubLit(middle ? 'pick' : null)
     if (pick === press.pick) return
     press.pick = pick

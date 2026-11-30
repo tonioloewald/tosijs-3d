@@ -636,7 +636,12 @@ export class B3dConversation extends B3dChild {
   ): BABYLON.Vector3 | null {
     const owner = this.owner as unknown as {
       xrActive?: boolean
-      barRect?: { left: number; top: number; right: number; bottom: number } | null
+      barRect?: {
+        left: number
+        top: number
+        right: number
+        bottom: number
+      } | null
     } | null
     if (owner?.xrActive || cam.mode !== BABYLON.Camera.PERSPECTIVE_CAMERA)
       return null
@@ -692,7 +697,8 @@ export class B3dConversation extends B3dChild {
       css == null
         ? 0
         : css.bottom * sy - Math.min(((css.bottom - css.top) / 2) * sy, band)
-    const barred = css == null ? free : { ...free, up: (p.y - limit) / perMetre }
+    const barred =
+      css == null ? free : { ...free, up: (p.y - limit) / perMetre }
     // Fitted with a margin, it lands with its top right at that limit.
     const barredFit = { ...barred, up: barred.up + margin }
     const under = (dx: number) =>
@@ -734,9 +740,7 @@ export class B3dConversation extends B3dChild {
     b.dy += (want.dy - b.dy) * k
     b.placed = true
     b.setTail(Math.max(0, Math.min(1, 0.5 - b.dx / width)))
-    return top
-      .add(right.scale(b.dx))
-      .add(up.scale(b.dy + height / 2))
+    return top.add(right.scale(b.dx)).add(up.scale(b.dy + height / 2))
   }
 
   private _headTop(who: Talker): BABYLON.Vector3 | null {

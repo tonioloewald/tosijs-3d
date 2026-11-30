@@ -71,7 +71,21 @@ export declare function isValidForType(text: string, type?: FieldType): boolean;
  */
 export declare function commitValueForType(text: string, type?: FieldType): string | null;
 /** A non-inserting key's behaviour. */
-export type KeyAction = 'shift' | 'backspace' | 'space' | 'enter' | 'done' | 'mode';
+export type KeyAction = 'shift' | 'backspace' | 'space' | 'enter' | 'done' | 'mode'
+/** Delete the character after the caret. */
+ | 'deleteForward'
+/** Empty the field. */
+ | 'clear'
+/** What is selected (else the whole field) to the clipboard. */
+ | 'copy'
+/** What is selected (else the whole field) to the clipboard, and gone. */
+ | 'cut'
+/** The clipboard at the caret, in place of what is selected. */
+ | 'paste'
+/** Select the word at the caret. */
+ | 'selectWord'
+/** Select everything. */
+ | 'selectAll';
 /** One key. `value` inserts; `action` does something else. */
 export interface KeyDef {
     /** What's drawn on the key — used when `icon` is absent, and as its name. */
@@ -114,6 +128,14 @@ export declare function keyLayout(mode: KeyboardMode, shift?: boolean): KeyDef[]
 export declare function accentsFor(char: string): string[];
 /** Does this key offer a long-press popup? */
 export declare function hasAccents(key: KeyDef): boolean;
+/** One choice on a held key's ring: text to type, an action, or a sub-ring. */
+export interface KeyChoice {
+    label: string;
+    text?: string;
+    action?: KeyAction;
+    items?: KeyChoice[];
+}
+export declare function holdChoices(key: KeyDef): KeyChoice[];
 /**
  * Place every key. Rows are laid out in key units then scaled so the WIDEST row fills
  * the given width; narrower rows are centred, which is what makes a staggered
@@ -137,4 +159,20 @@ export declare function keyRects(rows: KeyDef[][], opts: {
 export declare function keyboardHeight(rowCount: number, keyHeight: number, gap?: number): number;
 /** The key at a point, or `null` — the view's hit-test, kept pure and testable. */
 export declare function keyAt(rects: KeyRect[], x: number, y: number): KeyRect | null;
+/**
+ * Where a key's ring of choices is drawn: centred on the key when it fits in
+ * `room`, else moved in just far enough to fit (each axis on its own;
+ * centred in an axis the room is too small for). The layout never changes,
+ * only where it is drawn, and a slide picks what it is over on the ring as
+ * drawn.
+ */
+export declare function fitRingCentre(x: number, y: number, half: number, room: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}, margin?: number): {
+    x: number;
+    y: number;
+};
 //# sourceMappingURL=key-layout.d.ts.map

@@ -24,6 +24,15 @@ popup and never picked, so a ray or a click goes through it to what it is
 about. Panels' tooltips and the inventory's info cards use it; a panel only
 on the page has no presentation that holds tips, and draws them in itself.
 
+## Over-surfaces, and popups' own popups
+
+`showOverSurface(root, sheet, anchor, { pickable, dismissOutside })` shows a
+drawing centred on a point of the panel, on its own surface in front of it,
+at the panel's scale and with no chrome: the on-screen keyboard's rings,
+whole round their key instead of cropped by the board. A widget reaches it as
+`host.showOver`. A popup's sheet gets a layer of its own while it is up, so
+what a widget inside a popup opens (a ring, a tip, a menu) is a surface too.
+
 ## Why this is its own module
 
 It was written once, inside `panelScene`, and the in-scene `<tosi-b3d>` settings
@@ -70,6 +79,56 @@ export function showTipSurface(root, sheet, anchor, side = 'below') {
     return { close: () => opened.forEach((o) => o.close()) };
 }
 /**
+ * Where the screen ends, in the panel's own units, for a drawing an
+ * over-surface will show (so its owner can fit a ring itself rather than
+ * have the surface nudge it). Null when nothing bounds it (a headset) or no
+ * presentation can say.
+ */
+export function overRoomOf(root) {
+    for (const h of root.__layerHosts ??
+        []) {
+        const r = h.overRoom?.();
+        if (r != null)
+            return r;
+    }
+    return null;
+}
+/*
+AN OVER-SURFACE: a drawing centred on a point of the panel, on its own
+surface in front of it, the panel's scale, with no chrome and no drag. A
+keyboard key's ring of choices is one: centred on the key, as big as it
+needs to be, and not cropped by the keyboard. Pickable or not; null when no
+presentation of the panel can hold one (a panel only on the page), and the
+caller draws it in the panel.
+*/
+export function showOverSurface(root, sheet, anchor, options = {}) {
+    const hosts = (root.__layerHosts ?? []).filter((h) => h.over);
+    if (hosts.length === 0)
+        return null;
+    /*
+    ONE DRAWING, HOWEVER MANY SURFACES SHOW IT: the first to close closes the
+    rest, and its owner hears once. A copy closed alone (a press on another
+    copy counts as outside it) told the owner it was gone while the copy you
+    could see stayed up, which nothing then closed.
+    */
+    const opened = [];
+    let closing = false;
+    const closeAll = () => {
+        if (closing)
+            return;
+        closing = true;
+        for (const o of opened)
+            o.close();
+        options.handleClosed?.();
+    };
+    for (const h of hosts)
+        opened.push(h(sheet, { anchor, over: { ...options, handleClosed: closeAll } }));
+    if (closing)
+        for (const o of opened)
+            o.close();
+    return { close: closeAll };
+}
+/**
  * Give a panel-on-a-plane somewhere to put its popups.
  *
  * Registered with `addLayerHost`, not `setLayerHost`: a panel is usually shown
@@ -90,7 +149,25 @@ export function attachSceneLayer(opts) {
     if (typeof panelEl.addLayerHost !== 'function' || !owner.openPopup) {
         return false;
     }
-    const { planeW: width, planeH, openerMesh } = opts;
+    const { planeW: width, planeH } = opts;
+    const openerOf = () => typeof opts.openerMesh === 'function'
+        ? opts.openerMesh()
+        : opts.openerMesh;
+    /*
+    A LAYER WHOSE PANEL IS GONE takes itself off and shows nothing. A popup
+    hung from a disposed plane was never closed by it (the plane's dispose had
+    already happened) and stayed where the plane had been, for good.
+    */
+    let offSelf = null;
+    const openerGone = () => {
+        const o = openerOf();
+        const gone = typeof o?.isDisposed === 'function' && o.isDisposed();
+        if (gone) {
+            offSelf?.();
+            offSelf = null;
+        }
+        return gone;
+    };
     /*
     THIS host draws chrome — `popup-surface` puts move and close glyphs into the
     top of whatever SVG it is handed — so the sheet must keep a band clear for
@@ -98,8 +175,12 @@ export function attachSceneLayer(opts) {
     panel skip the band entirely.
     */
     const host = (sheet, config) => {
+        if (openerGone())
+            return { close: () => { } };
         if (config.tip != null)
             return tip(sheet, config.anchor, config.tip);
+        if (config.over != null)
+            return over(sheet, config.anchor, config.over);
         /*
           Place it against the panel's EDGE, from measured sizes.
     
@@ -140,8 +221,8 @@ export function attachSceneLayer(opts) {
         wants the room. Still one viewBox unit to one, capped at twice the panel.
         */
         const beside = config.side === 'right' || config.side === 'left';
-        const worldW = Math.min(width * (beside ? 2 : 0.95), width * (popW / panelVbW));
-        const worldH = worldW * (popH / popW);
+        let worldW = Math.min(width * (beside ? 2 : 0.95), width * (popW / panelVbW));
+        let worldH = worldW * (popH / popW);
         /*
           PROJECT THE ANCHOR into the plane's own space.
     
@@ -170,7 +251,34 @@ export function attachSceneLayer(opts) {
         // Beside the panel its top is level with the anchor's; else it hangs below.
         let topVb = frameTop + (beside ? a.y : a.y + a.height);
         if (room != null) {
-            topVb = Math.max(room.top + MARGIN, Math.min(topVb, room.bottom - MARGIN - popH));
+            /*
+            AS TALL AS IT IS DRAWN, in the panel's units: a sheet wider than its
+            panel is drawn smaller (`worldW`), and measured in its own units a
+            keyboard looked a third taller than it was, so it was pushed up over
+            the field it types into.
+            */
+            let drawnH = (worldH / planeH) * panelH;
+            /*
+            NO ROOM BELOW, THEN ABOVE. Where neither fits (a short scene on a page),
+            it is drawn smaller, down to half its size, on the side with more room:
+            a keyboard over the field it types into hides what you are typing. Only
+            when even that does not fit is it pushed over the anchor.
+            */
+            const GAP = 4;
+            const roomBelow = room.bottom - MARGIN - topVb;
+            const roomAbove = frameTop + a.y - GAP - (room.top + MARGIN);
+            if (!beside && drawnH > roomBelow && drawnH > roomAbove) {
+                const k = Math.max(0.5, Math.max(roomBelow, roomAbove) / drawnH);
+                worldW *= k;
+                worldH *= k;
+                drawnH *= k;
+            }
+            const above = frameTop + a.y - GAP - drawnH;
+            if (!beside &&
+                topVb + drawnH > room.bottom - MARGIN &&
+                (above >= room.top + MARGIN || roomAbove > roomBelow))
+                topVb = above;
+            topVb = Math.max(room.top + MARGIN, Math.min(topVb, room.bottom - MARGIN - drawnH));
         }
         const anchorBottomY = (0.5 - topVb / panelH) * planeH;
         const pop = owner.openPopup({
@@ -178,6 +286,7 @@ export function attachSceneLayer(opts) {
             // presentation goes with it and the opener is not left believing it
             // still has one open. See `LayerHost.handleClosed`.
             handleClosed: config.handleClosed,
+            handleGone: config.handleGone,
             // A press outside it and outside its panel closes it (a menu).
             dismissOutside: config.dismissOutside,
             /*
@@ -190,7 +299,7 @@ export function attachSceneLayer(opts) {
                 ? { gripHeight: config.chromeBand / Math.max(1, popH) }
                 : {}),
             svg: sheet,
-            opener: openerMesh,
+            opener: openerOf(),
             width: worldW,
             offset: {
                 /*
@@ -230,7 +339,28 @@ export function attachSceneLayer(opts) {
                 z: room != null ? -0.01 : -0.08,
             },
         });
-        return { close: () => pop.close() };
+        /*
+        A POPUP'S OWN POPUPS ARE SURFACES TOO: its sheet gets a layer of its
+        own, so a widget in it (the keyboard's rings, a select) opens in front
+        of it rather than cropped inside it. Taken off when it closes, since a
+        sheet can be shown again.
+        */
+        let offInner = null;
+        attachSceneLayer({
+            svg: sheet,
+            owner,
+            openerMesh: () => pop.plane?.mesh,
+            planeW: worldW,
+            planeH: worldH,
+            detach: (off) => (offInner = off),
+        });
+        return {
+            close: () => {
+                offInner?.();
+                offInner = null;
+                pop.close();
+            },
+        };
     };
     /*
     A TIP: one viewBox unit to one, like a popup, but placed against the
@@ -261,7 +391,7 @@ export function attachSceneLayer(opts) {
         const pop = owner.openPopup({
             tip: true,
             svg: sheet,
-            opener: openerMesh,
+            opener: openerOf(),
             width: worldW,
             offset: {
                 x: ((left + popW / 2) / panelW - 0.5) * width,
@@ -271,7 +401,69 @@ export function attachSceneLayer(opts) {
         });
         return { close: () => pop.close() };
     };
+    /*
+    OVER: centred on the anchor and in front, one viewBox unit to one, no
+    chrome, no drag (see `showOverSurface`).
+    */
+    const over = (sheet, a, o) => {
+        const frame = opts.inFrame?.();
+        const vb = (frame?.svg ?? opts.svg).viewBox?.baseVal;
+        const frameTop = frame?.top ?? 0;
+        const popW = Number(sheet.getAttribute('width')) || 100;
+        const popH = Number(sheet.getAttribute('height')) || 100;
+        const panelW = vb && vb.width > 0 ? vb.width : popW;
+        const panelH = vb && vb.height > 0 ? vb.height : popH;
+        const worldW = width * (popW / panelW);
+        const cx = a.x + a.width / 2;
+        const cy = frameTop + a.y + a.height / 2;
+        const room = opts.screenRoom?.() ?? null;
+        const pop = owner.openPopup({
+            svg: sheet,
+            opener: openerOf(),
+            width: worldW,
+            tip: !o.pickable,
+            chrome: false,
+            draggable: false,
+            dismissOutside: o.dismissOutside,
+            spendDismiss: o.spendDismiss,
+            handleClosed: o.handleClosed,
+            stay: o.stay,
+            offset: {
+                x: (cx / panelW - 0.5) * width,
+                y: (0.5 - cy / panelH) * planeH,
+                /*
+                BARELY in front. A key's ring is held from the KEYBOARD's plane (the
+                press is the board's), so any gap between the planes is parallax:
+                nearer is drawn further from the middle of the view, and 2 cm put
+                the ring down and right of the held key on a screen, with slides
+                read off from where it was not. It depth-writes and drops its clear
+                pixels, so millimetres are enough to draw over the board.
+                */
+                z: room != null ? -0.002 : -0.005,
+            },
+        });
+        return { close: () => pop.close() };
+    };
+    host.overRoom = () => {
+        if (openerGone())
+            return null;
+        const f = owner.screenRoomOn?.(openerOf());
+        if (f == null)
+            return null;
+        const frame = opts.inFrame?.();
+        const vb = (frame?.svg ?? opts.svg).viewBox?.baseVal;
+        if (vb == null || !(vb.width > 0) || !(vb.height > 0))
+            return null;
+        const top = frame?.top ?? 0;
+        return {
+            left: f.left * vb.width,
+            right: f.right * vb.width,
+            top: f.top * vb.height - top,
+            bottom: f.bottom * vb.height - top,
+        };
+    };
     host.tips = true;
+    host.over = true;
     host.drawsChrome = true;
     // How tall a popup can be here: the screen's height, less margins.
     if (opts.screenRoom != null) {
@@ -282,7 +474,9 @@ export function attachSceneLayer(opts) {
                 return r == null ? undefined : Math.max(80, r.bottom - r.top - 16);
             };
     }
-    panelEl.addLayerHost(host);
+    const off = panelEl.addLayerHost(host);
+    offSelf = off;
+    opts.detach?.(off);
     return true;
 }
 //# sourceMappingURL=panel-layer.js.map

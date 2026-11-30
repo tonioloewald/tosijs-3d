@@ -46,6 +46,22 @@ export interface WidgetSemantics {
     isDefault?: boolean;
     /** One step left or right that is not a value (a text box's caret). */
     nudge?(dir: number): void;
+    /** Start typing in it, with no keyboard to hand: a text box opens its on-screen keyboard. A pad's press. */
+    edit?(): void;
+    /** What a press and HOLD offers, as a radial menu (a text box's cut, copy, paste). */
+    menu?(): ControlMenu | null;
+    /**
+     * A control with a D-pad of its own (a keyboard's keys): one step inside
+     * it, false when the step would leave it.
+     */
+    move?(dx: number, dy: number): boolean;
+    /**
+     * Told when a D-pad or Tab gives it the focus, and takes it away. `via` is
+     * how it came: `pad` (a gamepad's D-pad stepped onto it), `key` (Tab or an
+     * arrow key), or `other` (a panel opening, a popup closing and handing it
+     * back).
+     */
+    focus?(on: boolean, via?: FocusVia): void;
     /** Controls inside it (a row, a toolbar, a list). */
     children?: SemanticSource[];
     /**
@@ -82,17 +98,77 @@ export interface ControlNode {
     interactive: boolean;
     /** Where it is drawn, in the panel's units, when the panel knows. */
     box?: ControlBox;
+    /**
+     * It is in an open popup, its own surface: `box` is in the popup's units,
+     * not the panel's, so nothing draws on the panel round it.
+     */
+    inPopup?: boolean;
+    /** The popup's own SVG, whose units `box` is in (with `inPopup`). */
+    surface?: Element;
     set?(value: unknown): void;
     activate?(): void;
     isDefault?: boolean;
     nudge?(dir: number): void;
+    edit?(): void;
+    move?(dx: number, dy: number): boolean;
     /**
      * Told when a D-pad or Tab gives it the focus (true) and takes it away
      * (false), for what a hover would show: a thing's info, whether a carried
-     * thing fits a slot.
+     * thing fits a slot. `via` says how it came (see `WidgetSemantics.focus`).
      */
-    focus?(on: boolean): void;
+    focus?(on: boolean, via?: FocusVia): void;
+    /**
+     * What a press and HOLD offers, as a radial menu (a thing's places to go,
+     * say): read when the hold fires. A quick press still `activate`s.
+     */
+    menu?(): ControlMenu | null;
     children?: ControlNode[];
+}
+/** How a control got the focus: a gamepad's D-pad, Tab or an arrow key, or anything else. */
+export type FocusVia = 'pad' | 'key' | 'other';
+/** One choice of a control's radial menu. */
+export interface ControlMenuItem {
+    label: string;
+    icon?: string;
+    disabled?: boolean;
+    checked?: boolean;
+    /** Share of the ring (default 1). */
+    weight?: number;
+    /** Set apart, opposite the rest (drop). */
+    apart?: boolean;
+    /** Reached only round the rim, not straight out (drop). */
+    gated?: boolean;
+    /** A sub-ring of choices, each acting itself (`handleSelect`). */
+    items?: ControlMenuItem[];
+    /** Picking it (beside the menu's own `handleSelect`). */
+    handleSelect?: () => void;
+}
+/** A control's radial menu: its choices and what picking one does. */
+export interface ControlMenu {
+    title?: string;
+    items: ControlMenuItem[];
+    handleSelect(index: number): void;
+    /** How its ring is drawn (`RadialLook`): a key's ring has its character in the middle. */
+    look?: {
+        centre?: string;
+        fontScale?: number;
+        fontWeight?: string;
+    };
+    /**
+     * How big its ring is, in the units of the control's `box`: a key's ring
+     * is sized from the key, as the pointer's hold draws it. Without it, the
+     * ring is the system ring's size.
+     */
+    size?: number;
+    /**
+     * Where its ring is centred, from the top left of the control's `box`, in
+     * its units: a keyboard's box is the whole board, its ring the focused
+     * key's. Without it, the middle of the box.
+     */
+    at?: {
+        x: number;
+        y: number;
+    };
 }
 /**
  * The control tree of a list of widgets (a panel's rows). Sections own the

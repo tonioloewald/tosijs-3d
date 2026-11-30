@@ -1,3 +1,5 @@
+/** Does the bar show `b` (not hidden by its attribute or a style)? */
+export declare function barShows(b: HTMLElement): boolean;
 export declare const BAR_BUTTON = 40;
 export declare const BAR_GAP = 3;
 export declare const BAR_PAD: number;

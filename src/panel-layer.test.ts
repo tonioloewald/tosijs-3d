@@ -191,7 +191,10 @@ describe('layers that outlive their panel, and drawings on several surfaces', ()
       planeH: 1.94,
     })
     disposed = true
-    const sheet: any = { getAttribute: () => '100', viewBox: { baseVal: { width: 100, height: 100 } } }
+    const sheet: any = {
+      getAttribute: () => '100',
+      viewBox: { baseVal: { width: 100, height: 100 } },
+    }
     hosts[0](sheet, { anchor: { x: 0, y: 0, width: 10, height: 10 } })
     expect(opened).toHaveLength(0)
     expect(hosts).toHaveLength(0)
@@ -211,9 +214,14 @@ describe('layers that outlive their panel, and drawings on several surfaces', ()
     const b = mk('b')
     const root: any = { __layerHosts: [a, b] }
     let heard = 0
-    showOverSurface(root, {} as any, { x: 0, y: 0, width: 1, height: 1 }, {
-      handleClosed: () => heard++,
-    })
+    showOverSurface(
+      root,
+      {} as any,
+      { x: 0, y: 0, width: 1, height: 1 },
+      {
+        handleClosed: () => heard++,
+      }
+    )
     a.closed() // copy a closed on its own (a press counted as outside it)
     expect(closes.sort()).toEqual(['a', 'b'])
     expect(heard).toBe(1)

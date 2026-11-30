@@ -8,21 +8,6 @@ import type { B3d } from './tosi-b3d.js';
  * noticed on its own. See the long note on `solid`.
  */
 export declare function addSolidProxy(mesh: BABYLON.Mesh, scene: BABYLON.Scene): BABYLON.Mesh | null;
-/**
- * The material a primitive gets, from its attributes.
- *
- * `mirror` picks a polished PBR metal, everything else a StandardMaterial —
- * and either way `glow` applies. This was written out twice, identically, in
- * B3dSphere and B3dBox, which is how the sphere came to be missing `glow`
- * about ninety seconds after the box got it: the same code in two places
- * disagrees the first time you touch one of them.
- *
- * On glow: `emissiveColor` is what it means to a StandardMaterial — colour
- * added regardless of the lighting, so the surface reads as lit from within
- * rather than merely pale. The parent's `glowLayerIntensity` is what makes it
- * BLEED past the silhouette; the two are separate, and a glow with no glow
- * layer is a common "why isn't this glowing" (it is, it just isn't blooming).
- */
 export declare const primitiveMaterial: (meshName: string, scene: BABYLON.Scene, attrs: {
     mirror?: boolean;
     color: string;

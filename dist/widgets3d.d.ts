@@ -1,6 +1,7 @@
 import { type PopupSide } from './flow-layout.js';
 import { type PanelFit, type SliderScale } from './widgets3d-layout.js';
 import { handlerOf, resetHandlerWarnings } from './handler-of.js';
+import { type OverOptions, type RoomRect } from './panel-layer.js';
 import { type ControlNode, type WidgetSemantics } from './widget-semantics.js';
 /**
  * A pointer phase, routed by the panel in the widget's local SVG coords.
@@ -150,6 +151,11 @@ sheet: SVGSVGElement, config: {
      */
     handleClosed?: () => void;
     /**
+     * Call this if the popup went because what it hangs from went (its panel
+     * closed), so the opener can forget it without treating it as dismissed.
+     */
+    handleGone?: () => void;
+    /**
      * Headroom reserved in the sheet for move/close glyphs, in viewBox units.
      *
      * `0` means the caller asked for NO chrome, and a host must then draw none:
@@ -284,6 +290,23 @@ export interface WidgetHost {
     }) => void;
     /** Hide the tooltip. */
     hideTip?: () => void;
+    /**
+     * Show `sheet` centred on `anchor` (widget-local), on its own surface in
+     * front of the panel, the panel's scale, with no chrome: a key's ring of
+     * choices, not cropped by its keyboard. `pickable` gives it the pointer
+     * (its SVG's `handlePointer`). Null when the panel has no presentation
+     * that can hold one: draw it in the widget.
+     */
+    showOver?: (sheet: SVGSVGElement, anchor: {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    }, options?: OverOptions) => {
+        close: () => void;
+    } | null;
+    /** Where the screen ends, in the widget's own units, for what `showOver` shows; null when nothing bounds it (a headset). */
+    overRoom?: () => RoomRect | null;
     /** Ask the panel to re-run layout — a widget that changed height needs this. */
     relayout: () => void;
     /**
@@ -372,8 +395,13 @@ export interface WidgetHost {
          * What a menu does; `showPopup` asks for it.
          */
         dismissOutside?: boolean;
-        /** Called when it goes away, however it went. */
+        /** Called when it is closed (by its ×, a press outside, or code). */
         handleClose?: () => void;
+        /**
+         * Called instead when it went because its panel went (closed or
+         * rebuilt): nobody dismissed it, so a preference it toggles stays.
+         */
+        handleGone?: () => void;
     }, ...items: Widget3d[]) => {
         close: () => void;
     };

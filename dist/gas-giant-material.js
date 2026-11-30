@@ -20,7 +20,7 @@ planet, and tilting it tilts the bands.
 */
 import * as BABYLON from '@babylonjs/core';
 import { GAS_GIANT_GLSL, RING_GLSL, gasGiantRgb, } from './gas-giant.js';
-import { sceneSeconds } from './b3d-utils.js';
+import { bindEyePosition, sceneSeconds } from './b3d-utils.js';
 const NAME = 'b3dGasGiant';
 function registerShader() {
     const store = BABYLON.Effect.ShadersStore;
@@ -122,9 +122,7 @@ export function createGasGiantMaterial(scene, look, options = {}) {
     const ringAt = new BABYLON.Vector4();
     const ringN = new BABYLON.Vector3(0, 1, 0);
     mat.onBind = () => {
-        const cam = scene.activeCamera;
-        if (cam != null)
-            mat.setVector3('ggEye', cam.globalPosition);
+        bindEyePosition(mat, 'ggEye');
         const given = options.light?.();
         if (given != null)
             light.set(given.x, given.y, given.z, given.w);

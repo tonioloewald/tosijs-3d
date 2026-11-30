@@ -9,6 +9,17 @@ Renders SVG content to a Babylon.js texture via an offscreen canvas.
   (default 30 ms), capturing changes from tosijs bindings or any other
   DOM mutations. Great for HUDs, radar displays, instrument panels.
 
+## Pictures kept
+
+An SVG marked `data-texture-cache` keeps each picture drawn of it, so going
+back to one (the panel at rest after a hover, a radial menu's pick blinking)
+is a copy rather than a new raster. One cache serves every texture: the least
+recently used picture goes first, and `svgTextureCache.maxPictures` (32) and
+`svgTextureCache.maxBytes` (32 MB; a picture is resolution² × 4) cap it. Set
+either lower on a tight device, or `maxPictures = 0` to keep nothing. Panels,
+the system bar, bar menus, the inventory dock and radial menus are marked; an
+animated SVG (a radar) is better left unmarked, since every picture is new.
+
 ## Example — SVG on a cube
 
 ```js

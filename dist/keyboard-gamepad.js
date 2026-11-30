@@ -27,6 +27,7 @@ import { keyboardGamepad } from 'tosijs-3d'
 | buttonB | F |
 | buttonX | E |
 | leftBumper | ShiftLeft |
+| leftStickPress (L3) | C (walk, jog, run) |
 | leftTrigger | Q |
 | rightTrigger | R |
 | buttonY | Y |
@@ -38,7 +39,8 @@ Mouse wheel adjusts the ZOOM axis (the pad's `zoom`), not the look stick or the 
 */
 import { Component } from 'tosijs';
 import { emptyGamepad } from './virtual-gamepad.js';
-import { isTextEntry } from './text-entry.js';
+import { releaseMenuOwned } from './hardware-gamepad.js';
+import { isTyping } from './text-entry.js';
 import { realNow } from './clock.js';
 function keycode(evt) {
     return evt.code.replace(/Key|Digit/, '');
@@ -81,6 +83,7 @@ const DEFAULT_BUTTONS = [
     { field: 'buttonB', keys: ['F'], attack: 5, decay: 10 },
     { field: 'buttonX', keys: ['E'], attack: 5, decay: 10 },
     { field: 'leftBumper', keys: ['ShiftLeft'], attack: 5, decay: 10 },
+    { field: 'leftStickPress', keys: ['C'], attack: 5, decay: 10 },
     { field: 'leftTrigger', keys: ['Q'], attack: 5, decay: 10 },
     { field: 'rightTrigger', keys: ['R'], attack: 5, decay: 10 },
     { field: 'buttonY', keys: ['Y'], attack: 5, decay: 10 },
@@ -133,7 +136,7 @@ export class KeyboardGamepadSource extends Component {
         if (Math.abs(wheel) > Math.abs(pad.zoom ?? 0))
             pad.zoom = wheel;
         this.wheelAccum *= 0.8; // decay wheel toward 0
-        return pad;
+        return releaseMenuOwned(pad);
     }
     _isMappedKey(code) {
         for (const axis of this.axes) {
@@ -158,9 +161,10 @@ export class KeyboardGamepadSource extends Component {
         preventing regular keyboards from working?"
     
         Yes, we were. Asking the event where it came from is a property read and
-        cannot go stale, which a "input is focused" flag would.
+        cannot go stale, which a "input is focused" flag would. A field in a scene
+        has no DOM focus, so `isTyping` also asks whether one has the keys.
         */
-        if (isTextEntry(event))
+        if (isTyping(event))
             return;
         const code = keycode(event);
         if (this._isMappedKey(code))

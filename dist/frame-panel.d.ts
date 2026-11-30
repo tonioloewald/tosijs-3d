@@ -35,6 +35,18 @@ export interface AnchorSpec {
 /** The order UI is drawn and picked in: the world, then ui, then modal. */
 export type PanelLayer = 'world' | 'ui' | 'modal';
 /**
+ * The scene a headset's laser pointers are drawn in: a layer over `modal`,
+ * so a pointer shows over the panel it points at (drawn with the world, it
+ * went under every panel). Nothing in it is picked. Give it to the XR
+ * pointer as `xrPointerOptions` does.
+ */
+export declare function pointerLayerScene(scene: BABYLON.Scene): BABYLON.Scene;
+/**
+ * Babylon's XR pointer options with the lasers in `pointerLayerScene` (and
+ * the right hand pointing first: otherwise a first press is lost).
+ */
+export declare function xrPointerOptions(scene: BABYLON.Scene): object;
+/**
  * Has a person moved a panel by this anchor (its title bar, flat)? A host that
  * re-anchors its panels leaves those where they were put.
  */
@@ -226,6 +238,29 @@ export interface FramePanelSpec {
     exclusive?: boolean;
     /** A system panel: open when the scene starts. */
     open?: boolean;
+    /**
+     * In a headset, drawn as its header at the edge of the view while it would
+     * be out of view (see [edge-tab](?edge-tab.ts)). `title` and `icon` default
+     * to the panel's; a tap brings it to where you are looking unless
+     * `handleTap` says otherwise.
+     */
+    edgeTab?: {
+        title?: string;
+        icon?: string;
+        handleTap?: () => void;
+    };
+    /**
+     * Where it goes when brought to your gaze (a tap on its edge tab, or
+     * opening out of view), given where you look: its middle's angles in its
+     * frame. The host keeps it clear of what it would hide behind (the bar).
+     */
+    gazeSeat?: (aim: {
+        azimuthDeg: number;
+        elevationDeg: number;
+    }) => {
+        azimuthDeg: number;
+        elevationDeg: number;
+    };
     /** Custom panel SVG element (live/dynamic content). */
     svg?: SVGSVGElement;
     /** Or fetch a static SVG from this URL (e.g. a reticle). */
@@ -235,11 +270,26 @@ export interface FramePanelSpec {
     /** Panel width in metres (height follows the aspect). Default 0.26. */
     width?: number;
     /**
+     * UI SIZE: drawn `widthDeg` wide in view at any distance, as text on a
+     * screen is, so a name over someone far off is as readable as one close
+     * by (a comic's speech balloons do not shrink with distance). Its anchor
+     * says where; `pin` which point of it sits there: `'centre'` (default) or
+     * `'bottom'` (it grows upward, clear of a head). `width` is then only the
+     * shape's starting size.
+     */
+    viewSize?: {
+        widthDeg: number;
+        pin?: 'centre' | 'bottom';
+    };
+    /**
      * Content that grows or shrinks keeps its TOP edge where it was placed
      * (it grows downward), instead of growing about its centre. A panel under
      * a bar uses it, or growing content climbed over the bar.
      */
     keepTop?: boolean;
+    /** Called on every press that lands on the panel (a press on it is the
+     * panel you are using: `<tosi-b3d>` gives it the keyboard and pad focus). */
+    handlePress?: () => void;
     /**
      * Texture resolution in pixels (square). Default 384, which suits a
      * reticle, the job frame panels were first built for. A MENU wants more:
@@ -293,6 +343,15 @@ export declare function presentationSpec(spec: FramePanelSpec, flat: boolean): F
  * Mount a panel on a frame node. Call `update()` each XR frame (drives the gaze
  * reveal from the camera) and `dispose()` to tear down. Returns those handles.
  */
+/**
+ * The last press on any frame panel of a scene: where it landed (world) and
+ * on which frame. A ring opened by a press and hold on a panel in a headset
+ * is drawn there.
+ */
+export declare const panelPresses: WeakMap<BABYLON.Scene, {
+    point: BABYLON.Vector3;
+    frame: number;
+}>;
 export declare function attachFramePanel(scene: BABYLON.Scene, cam: BABYLON.TargetCamera, frame: BABYLON.TransformNode, spec: FramePanelSpec): {
     update: (ctx?: {
         firstPerson?: boolean;
@@ -333,5 +392,14 @@ export declare function attachFramePanel(scene: BABYLON.Scene, cam: BABYLON.Targ
         x: number;
         y: number;
     } | null;
+    /**
+     * Move it: the given fields go into its anchor (its own, not a named
+     * preset's) and it is placed there now.
+     */
+    setAnchor: (next: Partial<AnchorSpec>) => void;
+    /** Drawn as its header at the edge of the view (`edgeTab`), this frame. */
+    readonly folded: boolean;
+    /** That header's plane (with `edgeTab`), shown while `folded`. */
+    readonly tab: BABYLON.Mesh | null;
 };
 //# sourceMappingURL=frame-panel.d.ts.map

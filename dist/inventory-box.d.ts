@@ -72,12 +72,19 @@ export interface InventoryPanelOptions {
     putLabel?: string;
     /** Icons on the "put in" and drop targets (`svgIcons` names; a dock uses `lucideBackpack` and `trash`). */
     putIcon?: string;
+    /**
+     * What the info floater says about an EMPTY slot (its path, `holder/container/slot`),
+     * pointed at or focused: a title, then lines. A dock says what could go in it.
+     */
+    slotInfo?: (path: string) => string[] | null;
     dropIcon?: string;
     handleDrop?: (item: Item, kind: ItemKind | undefined, from: Place) => string[] | void;
 }
 export interface InventoryPanel {
     /** Pointer input in the host's own coordinates (a plane feeds it this way). */
     handlePointer: (kind: PointerKind, x: number, y: number) => void;
+    /** Forget the press in progress, with no tap and no drag (a ring took it over). */
+    cancelPress: () => void;
     /**
      * Its things and places as named controls, in the host's coordinates (also
      * on the host as `host.controls`), so a D-pad or Tab reaches them: a press
@@ -86,12 +93,39 @@ export interface InventoryPanel {
      * what is carried fits.
      */
     controls: () => InventoryControl[];
+    /** The places in this panel `item` can go now, each with its move. */
+    places: (item: string) => InventoryPlace[];
+    /** What a thing is called here (its kind's name, and how many). */
+    nameOf: (item: string) => string;
     dispose: () => void;
+}
+/** A place a thing can go (a press and hold's ring), and moving it there. */
+export interface InventoryPlace {
+    label: string;
+    go: () => void;
+    /** Set apart in the ring (drop: small, opposite the rest). */
+    apart?: boolean;
+    /** Gated in the ring: pull straight out into it, then sideways to confirm (drop, close). */
+    gated?: boolean;
+    /**
+     * Where it is drawn, from its panel's middle (-1…1 across, +y down): the
+     * ring puts it the same way round, so the ring matches the picture.
+     */
+    at?: {
+        x: number;
+        y: number;
+    };
+    /** The place's control path (which slot or list it is). */
+    path?: string;
+    /** A sub-ring of further choices instead of a move (swap with…). */
+    items?: InventoryPlace[];
 }
 /** A control in an inventory panel: a thing (`item`) or a place it can go. */
 export interface InventoryControl extends ControlNode {
     /** The item a thing's row shows (not set on a place). */
     item?: string;
+    /** The thing its ring is for: a row's item, or what a slot holds. */
+    thing?: string;
 }
 /** Where a schematic's sockets are, in its viewBox. */
 export interface SchematicSocket {

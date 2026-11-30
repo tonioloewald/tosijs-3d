@@ -81,6 +81,12 @@ export interface CarrySocketOptions<T> {
      * two-handed weapon in the other hand). It can still be picked up here.
      */
     echo?: boolean;
+    /**
+     * What the info floater says about it while it is EMPTY, pointed at or
+     * selected and nothing is carried (a title, then lines): what could go in
+     * it, say. Its thing's own info covers it when full.
+     */
+    info?: () => string[] | null;
 }
 /** A place a carried thing can go: lights, dims and says why. */
 export declare function carrySocket<T>(opts: CarrySocketOptions<T>): CarrySocketChild<T>;
@@ -110,6 +116,11 @@ export declare function carryOverlay<T>(carry: Carry<T>): {
 export interface CarryPanel {
     /** Feed the panel's pointer events here instead of to the box. */
     handlePointer: (kind: PointerKind, x: number, y: number) => void;
+    /**
+     * Forget the press in progress: no tap, no drag (a `leave` mid-press IS a
+     * drag). For a press something else has taken over, as a ring on a hold does.
+     */
+    cancelPress: () => void;
     /** Stop listening to the carry (a panel that is rebuilt makes a new one). */
     dispose: () => void;
 }

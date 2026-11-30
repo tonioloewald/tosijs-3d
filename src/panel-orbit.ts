@@ -113,7 +113,7 @@ export const ORBIT_RUBBER_BAND = 18
  * Inside the view, and low enough to be noticed without looking for it. A
  * natural gaze runs 10 to 15° below the horizon, and we notice things readily
  * within about 30° of where we look, so 15° up is at the top of that, just
- * above where content sits. (It was 66° up: out of view, even on a Quest.)
+ * above where content sits.
  */
 export const XR_BAR_NOTICE_DEG = 15
 /** Room kept between a placed thing and the edge of the view, degrees. */
@@ -146,7 +146,8 @@ export function hangUnder(
 ): number {
   let centre = topDeg - halfDeg
   const short = viewBottomDeg + XR_VIEW_MARGIN_DEG - (centre - halfDeg)
-  if (short > 0) centre += Math.min(short, Math.max(0, ceilingDeg - (centre + halfDeg)))
+  if (short > 0)
+    centre += Math.min(short, Math.max(0, ceilingDeg - (centre + halfDeg)))
   return centre
 }
 
@@ -156,7 +157,10 @@ export function hangUnder(
  * edge, below it the bottom, and every seat within half a panel of the
  * horizon centres it there.
  */
-export function seatForCentre(centreDeg: number, angularHeightDeg: number): number {
+export function seatForCentre(
+  centreDeg: number,
+  angularHeightDeg: number
+): number {
   const half = angularHeightDeg / 2
   if (centreDeg > 0) return centreDeg + half
   if (centreDeg < 0) return centreDeg - half

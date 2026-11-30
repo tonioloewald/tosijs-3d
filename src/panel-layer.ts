@@ -124,8 +124,8 @@ export interface RoomRect {
  */
 export function overRoomOf(root: SVGSVGElement): RoomRect | null {
   type Host = { overRoom?: () => RoomRect | null }
-  for (const h of (root as unknown as { __layerHosts?: Host[] })
-    .__layerHosts ?? []) {
+  for (const h of (root as unknown as { __layerHosts?: Host[] }).__layerHosts ??
+    []) {
     const r = h.overRoom?.()
     if (r != null) return r
   }
@@ -168,7 +168,9 @@ export function showOverSurface(
     options.handleClosed?.()
   }
   for (const h of hosts)
-    opened.push(h(sheet, { anchor, over: { ...options, handleClosed: closeAll } }))
+    opened.push(
+      h(sheet, { anchor, over: { ...options, handleClosed: closeAll } })
+    )
   if (closing) for (const o of opened) o.close()
   return { close: closeAll }
 }

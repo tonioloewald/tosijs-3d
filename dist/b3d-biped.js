@@ -213,6 +213,7 @@ animation is doing with that hand.
 | `aimMaxYaw` | `90` | The spine's limit, degrees. Past it the body is dragged round |
 | `jumpSpeed` | `4.5` | Upward speed at take-off, m/s |
 | `sneakSpeed` | `0.4` | Fraction of walking speed while sneaking |
+| `pace` | `'walk'` | What pushing forward does: `'walk'`, `'jog'` or `'run'`. The starting pace: clicking the left stick (C on a keyboard) cycles it (`currentPace` reads it); the right trigger still sprints over it |
 | `strafing` | `'off'` | `'on'` sidesteps with the left stick; `'off'` turns with it |
 | `strafeSpeed` | `0.75` | Sidestep speed as a fraction of walking |
 | `climbReach` | `2.2` | Highest ledge the character can pull itself onto, metres (see Mantling, below) |
@@ -220,6 +221,11 @@ animation is doing with that hand.
 | `lethalFall` | `0` (off) | Metres of drop that kill on landing: the `death` clip (`Death01`) where you land, then a bubbling `crash` event (`detail: { cause: 'fall', drop }`) that `<tosi-b3d-death>` answers without exploding you. Off by default, since a death needs an exit. Water breaks a fall |
 | `health` | `0` (can't be hurt) | Hit points. Above 0 the biped is a target like any destroyable: a hit plays a hit clip (`hitChest` / `hitStomach` / `hitHead` in turn, `hitKnockback` for a blast) and holds it still for the clip; at 0 it plays `death` where it stands and dispatches a bubbling `destroyed`, which `<tosi-b3d-death>` answers. `hp` reads what is left, `damage(amount, cause)` hurts it, `heal(amount)` mends it, `aimTarget` is a chest-height node for turrets and AI to track |
 | `hitScale` | head 2.5, trunk 1, limb 0.5 | (a property) What a hit does by where it lands. A round that says where it struck (a launcher with `direct-hit="on"`) is placed by `hitRegion(point)`: the head round the head bone, the trunk near the hips-to-neck axis, a limb anywhere else; a crouch moves them with the body. The head plays `hitHead`, the trunk `hitChest` and `hitStomach` in turn, a limb `hitShoulderL`/`R` by side. `hurt` events carry the `region` |
+| `meleeDamage` | `25` | What a sword stroke does to each destroyable it reaches (with a melee weapon held and gunplay off, the right trigger swings) |
+| `meleeReach` | `1.8` | Metres a stroke reaches |
+| `meleeArc` | `120` | Degrees a stroke sweeps, centred on the way you face |
+| `springs` | `'on'` | Run the spring chains a GLB carries (hair, a tail, rags), as the rig tool or `riggedBodyGlb` wrote them; `'off'` leaves them still |
+| `strokeRules` | restart before 0.1, queue from 0.8, chain from 0.9, hit at 0.4 | (a property) Where in a stroke a press restarts it, queues a follow-up or chains at once, and when the blow lands ([melee stroke](/melee-stroke/)); a held trigger chains at the chain mark |
 | `healthRegen` | `0` | Hit points regained per second, from `healthRegenDelay` (5) seconds after the last hit |
 | `wadeDepth` | `0.45` | Water depth, as a fraction of standing height, where wading becomes swimming |
 | `buoyancy` | `0` | How high the figure rides in the water, metres. `0` puts the waterline at the head |
@@ -325,6 +331,7 @@ import { aimSpine, reachLimb, setWorldRotation, turnAbout } from './aim-ik.js';
 import { holdClassOf } from './hold-grip.js';
 import { findSuffixed } from './model-transform.js';
 import { xrControllers } from './gamepad.js';
+import { xrPointerOptions } from './frame-panel.js';
 import { B3dControllable } from './b3d-controllable.js';
 import { CompositeInputProvider } from './control-input.js';
 import { bipedMapping, bipedMappingDescriptor, } from './virtual-gamepad.js';
@@ -332,10 +339,11 @@ import { layerOnUpperBody } from './animation-layers.js';
 import { predictPath } from './ballistics.js';
 import { aimFriction, NO_LOCK, stickCurve, stickyAim, } from './aim-assist.js';
 import { XRInputProvider } from './xr-input-provider.js';
-import { forwardGait } from './gait.js';
+import { forwardGait, nextPace, paceShare } from './gait.js';
 import { realNow } from './clock.js';
 import { FALL_START_DROP, fallRules, landingOutcome } from './fall.js';
-import { DestroyableBehavior } from './destroyable-behavior.js';
+import { DestroyableBehavior, liveDestroyables, } from './destroyable-behavior.js';
+import { STROKE_RULES, idleStroke, meleeTargets, strokeStep, } from './melee-stroke.js';
 const DEG_TO_RAD = Math.PI / 180;
 function lerp(a, b, t) {
     return a + (b - a) * t;
@@ -713,6 +721,8 @@ export class B3dBiped extends B3dControllable {
         jumpSpeed: 4.5,
         /** Fraction of walking speed while sneaking. */
         sneakSpeed: 0.4,
+        /** What pushing forward does: walk, jog or run (the left stick's click cycles it). */
+        pace: 'walk',
         /** Sidestep speed as a fraction of walking. Slower than forward on purpose. */
         strafeSpeed: 0.75,
         /**
@@ -763,6 +773,13 @@ export class B3dBiped extends B3dControllable {
          * what is left from `hp`.
          */
         health: 0,
+        /** What a sword stroke does to each thing it reaches (see `strokeRules`). */
+        meleeDamage: 25,
+        /** How far a sword stroke reaches, metres from the swinger's centre. */
+        meleeReach: 1.8,
+        /** The arc a sword stroke sweeps, degrees, centred on the way you face. */
+        meleeArc: 120,
+        springs: 'on',
         /** Hit points regained per second, starting `healthRegenDelay` s after the last hit. */
         healthRegen: 0,
         healthRegenDelay: 5,
@@ -1369,8 +1386,10 @@ export class B3dBiped extends B3dControllable {
         held trigger would animate a weapon that is not firing — which looks exactly
         like a jammed one.
         */
-        if (fired)
+        if (fired) {
             this._shootFor = 0.18;
+            this._rumble('shot');
+        }
     }
     /**
      * The transform everything here is relative to.
@@ -1555,6 +1574,12 @@ export class B3dBiped extends B3dControllable {
      */
     hitScale = { head: 2.5, trunk: 1, limb: 0.5 };
     /**
+     * When a press during a sword stroke restarts it, queues a follow-up or
+     * chains at once, and when the blow lands, as fractions of the stroke
+     * ([melee stroke](/melee-stroke/)).
+     */
+    strokeRules = { ...STROKE_RULES };
+    /**
      * Which part of the body a world point is on: the HEAD (round the head
      * bone), the TRUNK (close to the axis from the hips to the neck) or a LIMB
      * (anything else: arms out from the trunk, legs below the hips). Measured
@@ -1603,10 +1628,16 @@ export class B3dBiped extends B3dControllable {
      */
     _dieFromFall(drop) {
         this._fallDead();
+        this._rumble('crash');
         this.dispatchEvent(new CustomEvent('crash', {
             bubbles: true,
             detail: { cause: 'fall', drop },
         }));
+    }
+    /** A buzz in the player's hands, when this biped is the player. */
+    _rumble(effect) {
+        if (this.player)
+            this.owner?.rumble?.(effect);
     }
     /** Down where it stands: the death clip, nothing more moves it. */
     _fallDead() {
@@ -1701,6 +1732,7 @@ export class B3dBiped extends B3dControllable {
         d.damageScale = (cause) => cause?.at ? this.hitScale[this.hitRegion(cause.at)] ?? 1 : 1;
         d.whenDamaged = (info) => {
             this._onHit(info.cause);
+            this._rumble('hit');
             // For whoever drives it (an NPC brain turns on whoever hurt it).
             const region = info.cause?.at ? this.hitRegion(info.cause.at) : 'trunk';
             this.dispatchEvent(new CustomEvent('hurt', { detail: { ...info, region } }));
@@ -1742,6 +1774,19 @@ export class B3dBiped extends B3dControllable {
         return (g.to - g.from) / fps / ratio;
     }
     _sneakWas = false;
+    _paceWas = false;
+    /*
+    The pace now. Not written back to the \`pace\` attribute: setting an attribute
+    re-renders the element, and an AbstractMesh's render puts the mesh back at
+    its authored x, y, z (every click teleported you home). The attribute is the
+    starting pace; a later change to it still applies.
+    */
+    _pace = 'walk';
+    _paceAttr = null;
+    /** What pushing forward does now: 'walk', 'jog' or 'run'. */
+    get currentPace() {
+        return this._pace;
+    }
     /** The stance-change clip playing (`sneakEnter`/`sneakExit`), and its seconds left. */
     _stanceClip = '';
     _stanceLeft = 0;
@@ -2516,21 +2561,64 @@ export class B3dBiped extends B3dControllable {
      * still is on guard. A rig without the clips keeps its own states.
      */
     _meleeState(name) {
-        if (this._attackFor > 0 && MELEE_GROUND.has(name))
+        if (this._stroke.t != null && MELEE_GROUND.has(name))
             return 'meleeAttack';
         if (name === 'idle' && this._hasClip('Sword_Idle'))
             return 'meleeIdle';
         return name;
     }
-    /** Seconds left of the swing playing now. */
-    _attackFor = 0;
-    _swing() {
-        if (!this._hasClip('Sword_Attack')) {
+    /** The sword stroke's clock (melee-stroke). */
+    _stroke = idleStroke();
+    _swing(input, dt) {
+        const trigger = !this.gunplay && this._holdingWeapon && (input.shoot ?? 0) > 0.5;
+        if (trigger && !this._hasClip('Sword_Attack')) {
             this._warnOnce(`b3d-biped: melee attack, but ${this.url || 'this rig'} has no ` +
                 `Sword_Attack clip. If it should, the asset is probably cached.`);
             return;
         }
-        this._attackFor = this._clipSeconds('Sword_Attack') || 1;
+        const { state, start, hit } = strokeStep(this._stroke, { trigger, dt, duration: this._clipSeconds('Sword_Attack') || 1 }, this.strokeRules);
+        this._stroke = state;
+        // A stroke started over one in progress plays again from its start,
+        // blended from the pose it was in rather than jumping.
+        if (start && this.animationState?.name === 'meleeAttack') {
+            const group = this.animationGroup;
+            if (group != null) {
+                group.stop();
+                group.start(false, 1, group.from, group.to);
+            }
+        }
+        if (hit)
+            this._strike();
+    }
+    /** The blow lands: hurt what is in reach and in front. */
+    _strike() {
+        const mesh = this.mesh;
+        const scene = this.owner?.scene;
+        if (mesh == null || scene == null)
+            return;
+        const me = mesh.getAbsolutePosition();
+        const own = this.destroyable;
+        const candidates = liveDestroyables(scene)
+            .filter(({ behavior }) => behavior !== own)
+            .map(({ behavior, mesh: m }) => {
+            const at = m.getAbsolutePosition();
+            return { item: { behavior, at }, x: at.x, z: at.z };
+        })
+            .filter(({ item }) => Math.abs(item.at.y - me.y) < 2);
+        const f = mesh.forward;
+        const heading = (Math.atan2(f.x, f.z) * 180) / Math.PI;
+        const hits = meleeTargets(me, heading, candidates, {
+            reach: Number(this.meleeReach) || 1.8,
+            arc: Number(this.meleeArc) || 120,
+        });
+        if (hits.length)
+            this._rumble('blow');
+        for (const { behavior } of hits)
+            behavior.damage(Number(this.meleeDamage) || 0, {
+                by: this.id || 'player',
+                // No point given: a blow is a trunk hit (see hitScale).
+                kind: 'direct',
+            });
     }
     setAnimationState(name, speed = 1) {
         name = this._gunplayState(name);
@@ -2788,6 +2876,15 @@ export class B3dBiped extends B3dControllable {
                 : 0;
         }
         this._sneakWas = sneakDown;
+        // THE PACE: a left-stick click cycles walk, jog, run (GTA VI's way).
+        const paceDown = (input.gait ?? 0) > 0.5;
+        if (attrs.pace !== this._paceAttr) {
+            this._paceAttr = attrs.pace;
+            this._pace = attrs.pace;
+        }
+        if (paceDown && !this._paceWas)
+            this._pace = nextPace(this._pace);
+        this._paceWas = paceDown;
         this._stanceLeft = Math.max(0, this._stanceLeft - dt);
         this._paceBlends(dt);
         // A hard landing holds you where you landed while it plays.
@@ -2814,7 +2911,9 @@ export class B3dBiped extends B3dControllable {
         const rotation = strafeIsTurn
             ? Math.max(-1, Math.min(1, (input.turn ?? 0) + (input.strafe ?? 0)))
             : input.turn;
-        const sprint = this._sneaking ? 0 : input.sprint;
+        const sprint = this._sneaking
+            ? 0
+            : Math.max(input.sprint, paceShare(this._pace));
         const sprintSpeed = speed * sprint;
         const walk = this._sneaking
             ? attrs.forwardSpeed * attrs.sneakSpeed
@@ -3155,13 +3254,8 @@ export class B3dBiped extends B3dControllable {
                 for (const w of this._weapons())
                     w.reload?.();
             this._reloadWasPressed = reloadDown;
-            // A melee weapon swings, once per swing: held, it swings again after.
-            this._attackFor = Math.max(0, this._attackFor - dt);
-            if (!this.gunplay &&
-                this._holdingWeapon &&
-                this._attackFor === 0 &&
-                (input.shoot ?? 0) > 0.5)
-                this._swing();
+            // A melee weapon swings; presses mid-stroke restart, queue or chain.
+            this._swing(input, dt);
             // After the shot, so the ring sits where THIS frame's aim points rather
             // than lagging it by one.
             if (this.owner != null)
@@ -3620,6 +3714,8 @@ export class B3dBiped extends B3dControllable {
                     return;
                 }
                 this._hardLanding = outcome === 'hard';
+                if (this._hardLanding)
+                    this._rumble('landing');
             }
             /*
             START → LOOP → LAND, each for as long as it is actually true.
@@ -3893,8 +3989,8 @@ export class B3dBiped extends B3dControllable {
         // Create XR experience first
         const xr = await scene.createDefaultXRExperienceAsync({
             uiOptions: { sessionMode: mode },
-            // The right hand points first (see tosi-b3d: otherwise a first press is lost).
-            pointerSelectionOptions: { preferredHandedness: 'right' },
+            // The right hand points first, lasers over the panels (see tosi-b3d).
+            pointerSelectionOptions: xrPointerOptions(scene),
         });
         if (xr.pointerSelection != null)
             pressWithEitherHand(xr, scene);
@@ -4432,11 +4528,72 @@ export class B3dBiped extends B3dControllable {
                 this.inputProvider = new CompositeInputProvider(focusManager.inputMappedProvider);
             }
         }
+        if (/\.glb(\?|#|$)/i.test(attrs.url) && !isOff(attrs.springs))
+            void this._fileSprings(owner, scene, attrs.url);
         this.lastUpdate = realNow();
         scene.registerBeforeRender(this._update);
         this.queueRender();
     }
+    _springs = null;
+    _springsOrigin = null;
+    /*
+    A GLB's own springs: the rig recipe its exporter wrote into it, the strands
+    already baked into joints, so they run as bone chains. Read from the file's
+    bytes (the browser has them cached from the load).
+    */
+    async _fileSprings(owner, scene, url) {
+        const entries = this.entries;
+        try {
+            const [{ readGlbRigRecipe, bakedSprings }, { applyRigRecipe }] = await Promise.all([
+                import('./rigged-body-glb.js'),
+                import('./rig-recipe-babylon.js'),
+            ]);
+            const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+            const recipe = readGlbRigRecipe(bytes);
+            const skeleton = entries?.skeletons?.[0];
+            if (!recipe?.springs?.length ||
+                entries == null ||
+                skeleton == null ||
+                this.entries !== entries)
+                return;
+            // The model is instantiated, so its nodes are `Clone of <bone>`, and
+            // the springs are found by node name.
+            const nodeName = (bone) => skeleton.bones.find((b) => b.name === bone)?.getTransformNode()?.name ??
+                bone;
+            const baked = bakedSprings(recipe);
+            baked.springs = baked.springs?.map((s) => ({
+                ...s,
+                ...(s.kind === 'bones' ? { root: nodeName(s.root) } : {}),
+                ...(Array.isArray(s.colliders)
+                    ? {
+                        colliders: s.colliders.map((c) => ({
+                            ...c,
+                            bone: nodeName(c.bone),
+                        })),
+                    }
+                    : {}),
+            }));
+            const applied = applyRigRecipe(scene, entries.rootNodes[0], skeleton, baked);
+            if (applied.problems.length)
+                console.warn('<tosi-b3d-biped> springs:', applied.problems.join('; '));
+            this._springs = applied;
+            // A big jump of the whole world would fling them: start again instead.
+            this._springsOrigin = () => {
+                for (const s of applied.springs)
+                    s.bones.reset();
+            };
+            owner.addOriginListener(this._springsOrigin);
+        }
+        catch (e) {
+            console.warn('<tosi-b3d-biped>: could not read the springs of', url, e);
+        }
+    }
     sceneDispose() {
+        if (this._springsOrigin)
+            this.owner?.removeOriginListener(this._springsOrigin);
+        this._springsOrigin = null;
+        this._springs?.dispose();
+        this._springs = null;
         this.destroyable?.dispose();
         this.destroyable = null;
         this.aimTarget?.dispose();

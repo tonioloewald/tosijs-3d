@@ -21,11 +21,48 @@ export declare function showTipSurface(root: SVGSVGElement, sheet: SVGSVGElement
 }, side?: TipSide): {
     close: () => void;
 } | null;
+/** How an over-surface behaves (see `showOverSurface`). */
+export interface OverOptions {
+    /** Takes the pointer (its SVG's `handlePointer`); else a ray goes through it. */
+    pickable?: boolean;
+    /** A press on neither it nor its panel closes it. */
+    dismissOutside?: boolean;
+    /** With `dismissOutside`: a press anywhere off it, its panel included, only closes it. */
+    spendDismiss?: boolean;
+    /** Told when it goes, however it went. */
+    handleClosed?: () => void;
+    /** Leave it where it was put, even partly off the screen: its owner fitted it (`overRoomOf`). */
+    stay?: boolean;
+}
+/** A rectangle by its edges, in a panel's (or a widget's) own units. */
+export interface RoomRect {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+/**
+ * Where the screen ends, in the panel's own units, for a drawing an
+ * over-surface will show (so its owner can fit a ring itself rather than
+ * have the surface nudge it). Null when nothing bounds it (a headset) or no
+ * presentation can say.
+ */
+export declare function overRoomOf(root: SVGSVGElement): RoomRect | null;
+export declare function showOverSurface(root: SVGSVGElement, sheet: SVGSVGElement, anchor: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}, options?: OverOptions): {
+    close: () => void;
+} | null;
 /** The bit of `B3d` a layer needs — duck-typed, to stay out of the cycle. */
 export interface PopupOwner {
     openPopup?: (o: Record<string, unknown>) => {
         close: () => void;
     };
+    /** Where the screen is on a plane, as fractions of it (u across, v down). */
+    screenRoomOn?: (mesh: unknown) => RoomRect | null;
 }
 /** The bit of a panel element a layer registers through. */
 export interface LayerHostTarget {
@@ -48,7 +85,11 @@ export declare function attachSceneLayer(opts: {
     svg: SVGSVGElement;
     /** Usually a `<tosi-b3d>`. */
     owner: PopupOwner;
-    /** The panel's own mesh, so a popup can be owned by it. */
+    /**
+     * The panel's own mesh, so a popup can be owned by it; or a function that
+     * gives it when a popup opens (a popup's plane builds its mesh a moment
+     * after it is made).
+     */
     openerMesh: unknown;
     /** The panel plane's world width and height. */
     planeW: number;
@@ -72,5 +113,7 @@ export declare function attachSceneLayer(opts: {
         svg: SVGSVGElement;
         top: number;
     };
+    /** Handed the way to take this layer off the panel again (a popup's own layer, on its close). */
+    detach?: (off: () => void) => void;
 }): boolean;
 //# sourceMappingURL=panel-layer.d.ts.map

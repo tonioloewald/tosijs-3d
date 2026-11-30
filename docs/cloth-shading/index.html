@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=30d367805117" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>cloth-shading — tosijs-3d</title>
   <meta name="description" content="What makes cloth read as cloth at any distance is how it takes light, not its texture: soft, rough cotton; a velvet that glows where it turns away; a satin" />
@@ -42,7 +42,7 @@
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=d94d6ccc6196" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="cloth-shading.ts">
 <h1 id="cloth-shading">cloth-shading</h1>
 <p>What makes cloth read as cloth at any distance is how it takes light, not its
@@ -79,7 +79,10 @@ shade<span class="token punctuation">.</span><span class="token function">set</s
           <li><a class="doc-link" href="../hand-socket/">hand socket</a></li>
         </ul></li>
       </ul></li>
-      <li><a class="doc-link" href="../rig-tool/">Rig tool</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rig-tool" aria-label="Rig tool"></button><a class="doc-link" href="../rig-tool/">Rig tool</a></div>
+      <ul id="tosi-nav-rig-tool">
+        <li><a class="doc-link" href="../strand-skin/">strand skin</a></li>
+      </ul></li>
       <li><a class="doc-link" href="../effect-tool/">Effect tool</a></li>
       <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-character-builder" aria-label="Character Builder"></button><a class="doc-link" href="../character-builder/">Character Builder</a></div>
       <ul id="tosi-nav-character-builder">
@@ -308,6 +311,7 @@ shade<span class="token punctuation">.</span><span class="token function">set</s
         </ul></li>
         <li><a class="doc-link" href="../spring-chain-babylon/">spring bones</a></li>
         <li><a class="doc-link" href="../fall/">fall</a></li>
+        <li><a class="doc-link" href="../melee-stroke/">melee stroke</a></li>
       </ul></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-aircraft" aria-label="b3d-aircraft"></button><a class="doc-link" href="../b3d-aircraft/">b3d-aircraft</a></div>
       <ul id="tosi-nav-b3d-aircraft">
@@ -340,6 +344,7 @@ shade<span class="token punctuation">.</span><span class="token function">set</s
         <li><a class="doc-link" href="../seam-material/">seam-material</a></li>
       </ul></li>
       <li><a class="doc-link" href="../game-controller/">game-controller</a></li>
+      <li><a class="doc-link" href="../rumble/">rumble</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-input-internals" aria-label="How input works"></button><a class="doc-link" href="../input-internals/">How input works</a></div>
       <ul id="tosi-nav-input-internals">
         <li><a class="doc-link" href="../control-input/">control-input</a></li>
@@ -469,6 +474,7 @@ shade<span class="token punctuation">.</span><span class="token function">set</s
           <ul id="tosi-nav-system-bar">
             <li><a class="doc-link" href="../bar-menu/">bar-menu</a></li>
           </ul></li>
+          <li><a class="doc-link" href="../edge-tab/">edge-tab</a></li>
         </ul></li>
         <li><a class="doc-link" href="../b3d-svg-plane/">b3d-svg-plane</a></li>
         <li><a class="doc-link" href="../svg-texture/">svg-texture</a></li>
@@ -477,6 +483,7 @@ shade<span class="token punctuation">.</span><span class="token function">set</s
           <li><a class="doc-link" href="../pad-ui/">pad-ui</a></li>
         </ul></li>
       </ul></li>
+      <li><a class="doc-link" href="../radial-menu/">radial menu</a></li>
       <li><a class="doc-link" href="../b3d-checklist/">test checklist in the scene</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-theme" aria-label="Theme and icons"></button><a class="doc-link" href="../ui-theme/">Theme and icons</a></div>
       <ul id="tosi-nav-ui-theme">
@@ -524,6 +531,7 @@ shade<span class="token punctuation">.</span><span class="token function">set</s
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="../v0.13.1/">0.13.1</a></li>
         <li><a class="doc-link" href="../v0.13.0/">0.13.0</a></li>
@@ -613,6 +621,6 @@ shade<span class="token punctuation">.</span><span class="token function">set</s
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-ezwjh1e8.js"></script>
+  <script type="module" src="../hydrate-tb8jvv0p.js"></script>
 </body>
 </html>

@@ -29,11 +29,13 @@ so a tab is never in one eye only.
   the view is on it, since it can never fit.
 - A panel behind you, or beside you, is a tab.
 
-A panel that would open out of view, as a tab, does not: it turns into view
-by the least it can (`turnIntoView`), so a panel placed low in the view (a
-HUD) opens at the bottom of what you can see rather than in the middle of it.
-Only one that cannot fit (behind you, or bigger than the view) comes to where
-you are looking.
+A frame panel (a system panel, or any given `edgeTab`) that would open out
+of view, as a tab, does not: it turns into view by the least it can
+(`turnIntoView`), across first and then up or down, so a panel placed low in
+the view (a HUD) opens at the bottom of what you can see rather than in the
+middle of it. Only one that cannot fit (behind you, or bigger than the view)
+comes to where you are looking. The settings panel, opened to be used, comes
+to where you are looking.
 
 The tab is at the panel's distance, so it sits about as deep as the panel, and
 the same angular size wherever it is (about 2.6° tall). It points toward the
@@ -190,8 +192,7 @@ export function edgeCollapsed(
       const band = collapsed ? span * margin * 2 : 0
       return lo <= c - band && hi >= c + band
     }
-    if (collapsed)
-      return lo >= vLo + span * margin && hi <= vHi - span * margin
+    if (collapsed) return lo >= vLo + span * margin && hi <= vHi - span * margin
     const over = Math.max(vLo - lo, hi - vHi, 0)
     return over <= ext * overhang
   }
@@ -353,7 +354,12 @@ export function tabRect(
     y: z.z * r.x - z.x * r.z,
     z: z.x * r.y - z.y * r.x,
   }
-  const out = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity }
+  const out = {
+    left: Infinity,
+    right: -Infinity,
+    bottom: Infinity,
+    top: -Infinity,
+  }
   for (const sx of [-1, 1])
     for (const sy of [-1, 1]) {
       const cx = z.x + r.x * sx * halfW + u.x * sy * halfH
@@ -397,4 +403,3 @@ export function fitTab(
   }
   return { x, y }
 }
-

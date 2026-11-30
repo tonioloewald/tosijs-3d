@@ -27,6 +27,10 @@ screen's edges, placed by [anchor-layout](?anchor-layout.ts)), which is how
 system panels work. `setSvg` swaps the content on the same plane without a
 blink.
 
+A panel's texture is redrawn on a timer (400 ms) and at once on a press. Content
+that changes by itself, not through a press, dispatches `panelrepaint` on its
+SVG to be drawn on the next frame (a radial menu's highlight does).
+
 ## Which way a panel faces
 
 A plane's visible face is its local −Z, so a panel is aimed by pointing −Z at

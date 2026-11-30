@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=30d367805117" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>pad-ui — tosijs-3d</title>
   <meta name="description" content="Reaching a panel&#39;s controls with a gamepad. A panel already describes itself as named controls (its widget semantics: role, value, where it is drawn, set…" />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="Reaching a panel&#39;s controls with a gamepad. A panel already describes itself as named controls (its widget semantics: role, value, where it is drawn, set…" />
   <meta property="og:url" content="https://3d.tosijs.net/pad-ui/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"pad-ui","description":"Reaching a panel's controls with a gamepad. A panel already describes itself as named controls (its widget semantics: role, value, where it is drawn, set…","url":"https://3d.tosijs.net/pad-ui/","inLanguage":"en","dateModified":"2026-11-18T15:31:26+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"pad-ui","description":"Reaching a panel's controls with a gamepad. A panel already describes itself as named controls (its widget semantics: role, value, where it is drawn, set…","url":"https://3d.tosijs.net/pad-ui/","inLanguage":"en","dateModified":"2026-11-27T10:57:03+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"In the scene and XR","item":"https://3d.tosijs.net/ui-in-scene/"},{"@type":"ListItem","position":3,"name":"gamepad-focus","item":"https://3d.tosijs.net/gamepad-focus/"},{"@type":"ListItem","position":4,"name":"pad-ui","item":"https://3d.tosijs.net/pad-ui/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=d94d6ccc6196" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="pad-ui.ts">
 <h1 id="pad-ui">pad-ui</h1>
 <p><strong>Reaching a panel&#39;s controls with a gamepad.</strong> A panel already describes
@@ -60,19 +60,26 @@ moves; anything else goes to the control beside it (a row of icons).</p>
 Mark the default with <code>button3d({ label: &#39;OK&#39;, default: true })</code>, or any
 widget with <code>asDefault(widget)</code>. A popup opened inside the panel (a select&#39;s
 list, a confirm) takes the focus the same way and gives it back when it closes.</p>
-<p>A control can also hear that it gained or lost the focus (<code>focus(on)</code> in its
-semantics), to show what a hover would: a thing&#39;s info, whether a carried thing
-fits a slot. When the focused control leaves the list (a thing taken across in
+<p>A control can offer a ring of choices for a press and HOLD (<code>menu()</code> in its
+semantics): <code>&lt;tosi-b3d&gt;</code> opens it as a <a href="/radial-menu/">radial menu</a> when B is
+held on it, picked with the right stick. A thing in the inventory offers the
+places it can go.</p>
+<p>A control can also hear that it gained or lost the focus (<code>focus(on, via)</code> in
+its semantics), to show what a hover would: a thing&#39;s info, whether a carried
+thing fits a slot. A text box that a gamepad&#39;s D-pad steps onto opens its
+on-screen keyboard (a pad has no keys); Tab and the arrow keys do not. When the focused control leaves the list (a thing taken across in
 a trade), the one now in its place takes the focus, so taking one thing after
 another is one press each. The <a href="/inventory-box/">inventory</a> and
 <a href="/inventory-trade/">trade</a> panels give their things and places as controls.</p>
 <p><code>&lt;tosi-b3d&gt;</code> uses it on its open panel. The keyboard: <strong>Tab</strong> and shift-Tab
 cycle, then Enter or space presses and the arrow keys move as the D-pad
-does, until the mouse is used. A gamepad: hold D-pad up to reach the system
-bar, step along it, <strong>B</strong> opens a panel and presses its controls; hold up in
-a panel to close it (back to its button on the bar), and on the bar to go
-back to playing. A panel that pops up while the pad is what you last used
-takes the pad at once, and hold up closes it straight back to playing. A
+does, until the mouse is used. A gamepad: hold D-pad up and the system bar
+opens as a <a href="/radial-menu/">radial menu</a>: point a stick at a button and let go
+to press it (a bar menu is a ring of its own). A panel opened that way, or
+one that pops up while the pad is what you last used, takes the pad: up and
+down step through its controls and <strong>B</strong> presses them. Holding up again
+leaves open panels open: in the ring a showing panel is ticked and picking it
+closes it, and <strong>close all</strong> (at the bottom) closes every one. A
 modal (the pause, a respawn) takes the focus from whatever it covers, on
 its first button.</p>
 <pre><code class="language-javascript" data-highlighted><span class="token keyword">import</span> <span class="token punctuation">{</span> padNavigator <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'tosijs-3d/pad-ui'</span>
@@ -101,7 +108,10 @@ nav<span class="token punctuation">.</span>focused        <span class="token com
           <li><a class="doc-link" href="../hand-socket/">hand socket</a></li>
         </ul></li>
       </ul></li>
-      <li><a class="doc-link" href="../rig-tool/">Rig tool</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rig-tool" aria-label="Rig tool"></button><a class="doc-link" href="../rig-tool/">Rig tool</a></div>
+      <ul id="tosi-nav-rig-tool">
+        <li><a class="doc-link" href="../strand-skin/">strand skin</a></li>
+      </ul></li>
       <li><a class="doc-link" href="../effect-tool/">Effect tool</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character-builder" aria-label="Character Builder"></button><a class="doc-link" href="../character-builder/">Character Builder</a></div>
       <ul id="tosi-nav-character-builder">
@@ -330,6 +340,7 @@ nav<span class="token punctuation">.</span>focused        <span class="token com
         </ul></li>
         <li><a class="doc-link" href="../spring-chain-babylon/">spring bones</a></li>
         <li><a class="doc-link" href="../fall/">fall</a></li>
+        <li><a class="doc-link" href="../melee-stroke/">melee stroke</a></li>
       </ul></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-aircraft" aria-label="b3d-aircraft"></button><a class="doc-link" href="../b3d-aircraft/">b3d-aircraft</a></div>
       <ul id="tosi-nav-b3d-aircraft">
@@ -362,6 +373,7 @@ nav<span class="token punctuation">.</span>focused        <span class="token com
         <li><a class="doc-link" href="../seam-material/">seam-material</a></li>
       </ul></li>
       <li><a class="doc-link" href="../game-controller/">game-controller</a></li>
+      <li><a class="doc-link" href="../rumble/">rumble</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-input-internals" aria-label="How input works"></button><a class="doc-link" href="../input-internals/">How input works</a></div>
       <ul id="tosi-nav-input-internals">
         <li><a class="doc-link" href="../control-input/">control-input</a></li>
@@ -491,6 +503,7 @@ nav<span class="token punctuation">.</span>focused        <span class="token com
           <ul id="tosi-nav-system-bar">
             <li><a class="doc-link" href="../bar-menu/">bar-menu</a></li>
           </ul></li>
+          <li><a class="doc-link" href="../edge-tab/">edge-tab</a></li>
         </ul></li>
         <li><a class="doc-link" href="../b3d-svg-plane/">b3d-svg-plane</a></li>
         <li><a class="doc-link" href="../svg-texture/">svg-texture</a></li>
@@ -499,6 +512,7 @@ nav<span class="token punctuation">.</span>focused        <span class="token com
           <li><a class="doc-link current" href="../pad-ui/" aria-current="page">pad-ui</a></li>
         </ul></li>
       </ul></li>
+      <li><a class="doc-link" href="../radial-menu/">radial menu</a></li>
       <li><a class="doc-link" href="../b3d-checklist/">test checklist in the scene</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-theme" aria-label="Theme and icons"></button><a class="doc-link" href="../ui-theme/">Theme and icons</a></div>
       <ul id="tosi-nav-ui-theme">
@@ -546,6 +560,7 @@ nav<span class="token punctuation">.</span>focused        <span class="token com
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="../v0.13.1/">0.13.1</a></li>
         <li><a class="doc-link" href="../v0.13.0/">0.13.0</a></li>
@@ -635,6 +650,6 @@ nav<span class="token punctuation">.</span>focused        <span class="token com
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-ezwjh1e8.js"></script>
+  <script type="module" src="../hydrate-tb8jvv0p.js"></script>
 </body>
 </html>

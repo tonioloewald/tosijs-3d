@@ -23,6 +23,7 @@ For standalone keyboard-only or hardware-only sources, see
 | buttonB | F, right mouse button |
 | buttonX | E |
 | leftBumper | ShiftLeft |
+| leftStickPress (L3) | C (walk, jog, run) |
 | rightBumper | ShiftRight, middle mouse button |
 | leftTrigger | Q |
 | rightTrigger | R |

@@ -19,5 +19,6 @@ to know why.
 - [touch-orbit](/touch-orbit/)
 - [inspect-view](/inspect-view/)
 - [game-controller](/game-controller/)
+- [rumble](/rumble/)
 - [How input works](/input-internals/)
 <!-- /toc -->

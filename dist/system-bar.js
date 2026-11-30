@@ -2,7 +2,9 @@
 # system-bar
 
 **The scene's system bar: one row of buttons, flat and in a headset.** Flat it
-sits in the top-left corner of the screen; in a headset, up ahead of you. It opens the scene's settings panel (the owl),
+sits in the top-left corner of the screen; in a headset, ahead of you, 15° above
+the horizon (lower if the headset's view does not reach that high), where you
+notice it without looking for it. It opens the scene's settings panel (the owl),
 the panels you put on it (a `<tosi-b3d-panel icon="personStanding" title="Inventory">`
 with what it shows inside: it opens under the bar), and carries Enter or Exit VR and
 full screen. One UI, arranged a little differently on each.
@@ -10,8 +12,9 @@ full screen. One UI, arranged a little differently on each.
 It does not re-implement its buttons. It MIRRORS a list of real HTML buttons:
 a button that is hidden (by its `hidden` attribute or by a style, such as
 `::part(enterVrButton) { display: none }`) is not drawn, one that is disabled
-is drawn dimmed and ignores a press, one with `aria-pressed="true"` is drawn
-lit (the scene sets it on a panel's button while that panel shows), its icon and title come along, and a press
+is drawn dimmed and ignores a press, one with `aria-pressed="true"` or
+`aria-expanded="true"` is drawn lit (the scene sets it on a panel's button,
+the owl included, while that panel shows), its icon and title come along, and a press
 calls that button's own `click()` (held for `HOLD_MS`, it gets a `systemhold`
 event instead: the scene puts that button's panel back where it started). So entering VR and going full screen keep
 their one definition, and both still run inside the press the browser requires
@@ -33,6 +36,10 @@ function styledAway(b) {
     if (!b.isConnected)
         return b.style.display === 'none';
     return getComputedStyle(b).display === 'none';
+}
+/** Does the bar show `b` (not hidden by its attribute or a style)? */
+export function barShows(b) {
+    return !b.hidden && !styledAway(b);
 }
 /*
 A button, the space between two, and the space between the outline and the
@@ -60,6 +67,8 @@ export function systemBar(buttons) {
     const { svg, g, rect, title } = svgElements;
     const root = svg({
         xmlns: 'http://www.w3.org/2000/svg',
+        // Hover lights a button and goes: the texture keeps its pictures.
+        'data-texture-cache': '',
     });
     let shown = [];
     let pressed = -1;
@@ -75,7 +84,7 @@ export function systemBar(buttons) {
     const build = () => {
         // Hidden by the attribute, or by the page's own styling (a
         // `::part(enterVrButton) { display: none }` should hide it here too).
-        shown = buttons.filter((b) => !b.hidden && !styledAway(b));
+        shown = buttons.filter(barShows);
         const w = shown.length
             ? PAD * 2 + shown.length * SIZE + (shown.length - 1) * GAP
             : 1;
@@ -100,7 +109,9 @@ export function systemBar(buttons) {
             const lit = !b.disabled && (i === pressed || i === hover);
             const ringed = i === padFocus;
             // A toggle that is on (its panel showing): lit until it is off.
-            const on = !b.disabled && b.getAttribute('aria-pressed') === 'true';
+            const on = !b.disabled &&
+                (b.getAttribute('aria-pressed') === 'true' ||
+                    b.getAttribute('aria-expanded') === 'true');
             const icon = b.querySelector('svg')?.cloneNode(true);
             if (icon) {
                 icon.setAttribute('x', String(x + 8));
@@ -208,6 +219,7 @@ export function systemBar(buttons) {
                 'part',
                 'data-attention',
                 'aria-pressed',
+                'aria-expanded',
             ],
             childList: true,
         });

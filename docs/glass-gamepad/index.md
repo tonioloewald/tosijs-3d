@@ -26,7 +26,8 @@ The art is one sheet (`static/glass-gamepad.svg`, built into the library), and t
 cuts it into the clusters, each cropped to what it shows plus each stick's full
 reach. Its paths are labelled by `id` (copied to `data-part` on load). When the
 three do not fit side by side (a d-pad on a phone in portrait), the centre
-cluster sits above the others.
+cluster is lifted: a d-pad between the bumpers is centred on them and the
+triggers, or failing that sits just clear of what is under it.
 
 Usually you don't place this yourself: set the `gamepad` attribute on
 [[tosi-b3d]] and it mounts one and wires it into the active input system. Placed

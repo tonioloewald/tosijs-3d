@@ -265,7 +265,7 @@ const SHOP_TALK = {
     },
     // He invites you to look, then the shop opens.
     browse: {
-      lines: [{ speaker: 'shopkeeper', text: 'Please, take a look.', gesture: 'show' }],
+      lines: [{ speaker: 'shopkeeper', text: 'Please, take a look.', audio: voice('browse'), gesture: 'show' }],
       then: [{ trade: true }, { goto: 'after' }],
     },
     after: { lines: [{ speaker: 'shopkeeper', text: 'Pleasure doing business.', audio: voice('after'), gesture: 'yes' }], then: [{ goto: 'more' }] },
@@ -295,19 +295,21 @@ shopTalk.host = {
   },
   trade: (done) => openTrade('shop', { title: 'Shop', at: () => counter.mesh?.position, price: shopPrice, done }),
 }
+const talkToHim = () => {
+  if (!shopTalk.talk || shopTalk.talk.ended) shopTalk.start(hero)
+}
 const shopkeeper = b3dBiped({
   url: assetUrl('quaternius/UAL1_core.glb', 5),
   animationStates: ualAnimationStates(),
   id: 'Shopkeeper',
   ...SHOP_AT, ry: 90, // facing the start (-x)
-}, shopTalk)
+},
+  shopTalk,
+  // A click on him talks too, not only one on his counter.
+  b3dInteractive({ reach: 2.5, whenActivated: talkToHim })
+)
 const counter = b3dBox({ meshName: 'shop-counter', x: 6.2, y: 0.5, z: 9, width: 0.6, height: 1, depth: 2.4, color: '#8a6a44', solid: 'on' })
-const shop = b3dInteractive({
-  target: 'shop-counter', reach: 2.5,
-  whenActivated: () => {
-    if (!shopTalk.talk || shopTalk.talk.ended) shopTalk.start(hero)
-  },
-})
+const shop = b3dInteractive({ target: 'shop-counter', reach: 2.5, whenActivated: talkToHim })
 // MONEY lying about: a pile of gold by the gate chest, into your purse.
 const gold = (qty, x, z) => b3dPickup({
   library: 'platformer', meshName: 'coin-gold', item: 'gold', qty, x, y: 0.05, z, scale: 1.5,
@@ -487,6 +489,35 @@ const hold = (h) => {
 wire(hero)
 loadout.inv.subscribe(() => hold(hero))
 
+// THE D-PAD, as GTA VI uses it: a tap does the everyday thing, a hold opens a
+// ring you point at. Right: a tap takes the next weapon you carry into your
+// hand, a hold opens the weapon wheel. Down: the loadout.
+const carried = () => {
+  const seen = new Set()
+  return heroItems().filter((i) => {
+    if (!WEAPONS[i.kind]?.tags.includes('hand') || seen.has(i.kind)) return false
+    seen.add(i.kind)
+    return true
+  })
+}
+const takeUp = (id) => {
+  const held = inRight()
+  if (id === held) return
+  // Nothing: put away what is in hand (the weapon button's own way).
+  if (id == null) return hero.whenWeapon?.()
+  const why = loadout.inv.check({ item: id, to: body('hand_right'), swap: true })
+  if (why.length) return say(why[0])
+  loadout.inv.move({ item: id, to: body('hand_right'), swap: true })
+}
+const wheel = () => [
+  { label: 'Unarmed', id: null, checked: !inRight() },
+  ...carried().map((i) => ({ label: i.kind, id: i.id, checked: i.id === inRight() })),
+]
+const nextWeapon = () => {
+  const ids = [null, ...carried().map((i) => i.id)]
+  takeUp(ids[(ids.indexOf(inRight() ?? null) + 1) % ids.length])
+}
+
 // The characters saved in this browser, and swapping the hero for one. The
 // figure open in the character builder is one of them, under its own label.
 const store = characterStore()
@@ -627,6 +658,13 @@ preview.append(
         babylon = b
         // For the console: the inventory (move things, read the purse).
         el.inventory = loadout.inv
+        el.setDpad('right', {
+          title: 'Weapon',
+          tap: nextWeapon,
+          menu: wheel,
+          handleSelect: (item) => takeUp(item.id),
+        })
+        el.setDpad('down', { tap: () => loadout.panels()[0].toggle() })
         studioEnvironment(el.scene, { sky: '#7d9cc4', horizon: '#e8e4da', ground: '#55604a' })
         el.scene.onBeforeRenderObservable.add(() => {
           wearGear(hero)
@@ -646,9 +684,9 @@ preview.append(
       // The glass pad shows only what this demo USES. These are control names,
       // not a mapping name (`gamepad: 'biped'` names nothing and draws nothing).
       // Move, aim, shoot, jump, sneak, sprint; `Y` switches first/third person.
-      // Clicking the left stick sneaks, the right one raises the weapon.
+      // Clicking the left stick cycles walk, jog and run; the right one jumps.
       gamepad:
-        'left_stick,right_stick,left_stick_click,right_stick_click,A,B,X,Y,right_bumper,left_bumper,left_trigger,right_trigger',
+        'left_stick,right_stick,left_stick_click,right_stick_click,A,B,X,Y,right_bumper,left_bumper,left_trigger,right_trigger,dpad',
       // Not armed on load. Right bumper (or the on-screen RB) raises and lowers
       // the weapon.
       scenePanel: (host) => {
@@ -715,6 +753,17 @@ A blade, the spear or the buckler takes a guard (UAL's `Sword_Idle`) and **R**
 swings it (`Sword_Attack`, played through; held, it swings again). Press the
 bumper again to put away what is in your hand. Only the right hand is drawn.
 
+**The D-pad.** Tap **right** (**K**) to take the next weapon you carry into
+your hand; hold it and the weapon wheel opens: point the right stick (or the
+mouse) at one and let go. Tap **down** (**M**) to open the loadout. There,
+step to a thing (or a slot) with the D-pad and **hold B**: a ring of the
+places it can go opens (on an empty slot, the things that fit); point either
+stick at one and let go, and it goes there (with the mouse, drag the thing).
+(A quick **B** picks it up instead; the D-pad then steps only to places it
+can go.) **Drop** at the bottom of the ring and **close** at the top are
+gated, like reverse gear: push straight out into one, then sideways to
+confirm.
+
 **Ammo.** A gun holds a magazine (the pistol 12, the SMG and rifle 30, the
 rocket launcher one) and reloads from what is in your bag: **J** (d-pad
 left) reloads, and an empty gun reloads itself when you pull the trigger.
@@ -726,7 +775,7 @@ magazine while it is put away.
 **E**. At full health they stay where they are.
 
 **A shop, and someone to talk to.** The mannequin behind the counter to your
-right is a shopkeeper: press **E** at the counter and he talks. His lines and
+right is a shopkeeper: press **E** at the counter, or click him or it, and he talks. His lines and
 your replies appear in a balloon over his head; click a reply or press its
 number. Ask what he sells and his stock opens beside your bag, with prices;
 when you close it he carries on. Ask whether he needs anything, then bring
@@ -775,12 +824,12 @@ respawn at the start.
 **E** interacts, **Y** switches between third and first person. On a pad
 the actions are on the right hand: **A** attacks, **B** uses (doors, chests,
 the lift, picking up, talking; with the weapon up it ducks instead),
-clicking the **right stick** jumps, and clicking the left stick sneaks.
-**Hold D-pad up** to reach the system bar with the pad: left and right step
-along it, **B** opens a panel, up and down cycle through its controls, left
-and right move sliders, **B** presses. Hold up in a panel to close it, and on
-the bar to go back to playing; a chest's panel closes straight back to
-playing. On the keyboard, **Tab** steps
+clicking the **right stick** jumps, and clicking the **left stick** (or **C**)
+cycles walk, jog and run: pushing forward then moves at that pace.
+**Hold D-pad up** and the system bar opens as a ring: point the right stick
+at a button and let go. In the panel that opens, up and down cycle through
+its controls, left and right move sliders, **B** presses. In the ring, a
+panel that is showing is ticked: pick it to close it, or **close all**. On the keyboard, **Tab** steps
 through an open panel.
 
 **Play as a character of your own.** Make one in the

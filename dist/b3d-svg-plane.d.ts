@@ -106,8 +106,13 @@ export declare class B3dSvgPlane extends AbstractMesh {
     private _material;
     private _pointerObserver;
     private _pressing;
+    /** The pointer that is pressing (each hand in a headset has its own). */
+    private _pressId;
+    /** The pointer is over the plane with nothing pressed (hover moves go to the SVG). */
+    private _hovering;
     private _lastSvgX;
     private _lastSvgY;
+    private _offPlaneUv;
     /**
      * WORLD-PLACED MODAL, with gaze recovery — the `placement="world"` strategy.
      *
@@ -163,6 +168,14 @@ export declare class B3dSvgPlane extends AbstractMesh {
     /** The scene it draws in: the owner's, or a panel layer over it. */
     private _drawScene;
     sceneReady(owner: B3d, mainScene: BABYLON.Scene): void;
+    /**
+     * Where a point of its SVG (viewBox units) is on screen, in client pixels:
+     * null when it is not shown, or in a headset (there is no screen).
+     */
+    toClient(x: number, y: number): {
+        x: number;
+        y: number;
+    } | null;
     sceneDispose(): void;
     render(): void;
     /** Get the SvgTexture instance for programmatic access. */

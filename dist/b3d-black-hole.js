@@ -115,7 +115,7 @@ Scroll to zoom, drag to orbit. The settings are in the scene panel (the owl).
 
 */
 /*{ "parent": "space", "order": 50 }*/
-import { B3dChild, isOff, sceneDelta } from './b3d-utils.js';
+import { B3dChild, bindEyePosition, isOff, sceneDelta } from './b3d-utils.js';
 import * as BABYLON from '@babylonjs/core';
 // 2D noise for disk turbulence (simple hash-based)
 function hash(x, y) {
@@ -423,10 +423,7 @@ export class B3dBlackHole extends B3dChild {
         mat.alphaMode = BABYLON.Constants.ALPHA_ADD;
         mat.disableDepthWrite = true;
         mat.onBind = () => {
-            const cam = this.owner.scene.activeCamera;
-            if (cam) {
-                mat.setVector3('cameraPosition', cam.globalPosition);
-            }
+            bindEyePosition(mat, 'cameraPosition');
         };
         mesh.material = mat;
         mesh.parent = this.rootNode;
@@ -509,10 +506,7 @@ export class B3dBlackHole extends B3dChild {
         mat.disableDepthWrite = true;
         mat.onBind = () => {
             mat.setFloat('time', this._time * attrs.rotationSpeed);
-            const cam = this.owner.scene.activeCamera;
-            if (cam) {
-                mat.setVector3('cameraPosition', cam.globalPosition);
-            }
+            bindEyePosition(mat, 'cameraPosition');
         };
         return mat;
     }
@@ -584,10 +578,7 @@ export class B3dBlackHole extends B3dChild {
         mat.alphaMode = BABYLON.Constants.ALPHA_ADD;
         mat.disableDepthWrite = true;
         mat.onBind = () => {
-            const cam = this.owner.scene.activeCamera;
-            if (cam) {
-                mat.setVector3('cameraPosition', cam.globalPosition);
-            }
+            bindEyePosition(mat, 'cameraPosition');
         };
         mesh.material = mat;
         mesh.parent = this.rootNode;

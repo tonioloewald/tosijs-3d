@@ -675,7 +675,15 @@ describe('keyboard — a field edits a selection', () => {
     f.action('cut')
     expect(f.value).toBe('hello  world')
     const menu = f.semantics!().menu!()!
-    expect(menu.items.map((i) => i.label)).toEqual(['cut', 'copy', 'paste', 'clear all', 'select word', 'select all', 'show keyboard'])
+    expect(menu.items.map((i) => i.label)).toEqual([
+      'cut',
+      'copy',
+      'paste',
+      'clear all',
+      'select word',
+      'select all',
+      'show keyboard',
+    ])
     menu.handleSelect(3)
     expect(f.value).toBe('')
   })
@@ -694,12 +702,26 @@ describe('keyboard — a field edits a selection', () => {
     const f = K.inputField({ value: '' })
     const menu = f.semantics!().menu!()!
     expect(menu.items.length).toBe(7)
-    expect(menu.items.map((i) => !!i.disabled)).toEqual([true, true, false, true, true, true, false])
+    expect(menu.items.map((i) => !!i.disabled)).toEqual([
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+    ])
   })
 
   test('a pad stepping onto a field opens its keyboard; Tab, an arrow key or the focus handed back do not', () => {
     let opened = 0
-    const f = K.inputField({ value: '', openKeyboard: () => { opened++; return () => {} } })
+    const f = K.inputField({
+      value: '',
+      openKeyboard: () => {
+        opened++
+        return () => {}
+      },
+    })
     f.semantics!().focus!(true, 'key')
     f.semantics!().focus!(true, 'other')
     expect(opened).toBe(0)

@@ -24,47 +24,35 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=30d367805117" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Solar System — tosijs-3d</title>
-  <meta name="description" content="Our own solar system, built from the parts the rest of this site documents: every planet and moon a planet, the giants banded and ringed (gas-giant), the…" />
+  <meta name="description" content="Our own solar system, every planet, moon and the asteroid belt, built from the parts the rest of this site documents." />
   <link rel="canonical" href="https://3d.tosijs.net/solar-system/" />
   <link rel="alternate" type="text/markdown" href="index.md" title="Solar System — tosijs-3d (markdown)" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="tosijs-3d" />
   <meta property="og:title" content="Solar System — tosijs-3d" />
-  <meta property="og:description" content="Our own solar system, built from the parts the rest of this site documents: every planet and moon a planet, the giants banded and ringed (gas-giant), the…" />
+  <meta property="og:description" content="Our own solar system, every planet, moon and the asteroid belt, built from the parts the rest of this site documents." />
   <meta property="og:url" content="https://3d.tosijs.net/solar-system/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Solar System","description":"Our own solar system, built from the parts the rest of this site documents: every planet and moon a planet, the giants banded and ringed (gas-giant), the…","url":"https://3d.tosijs.net/solar-system/","inLanguage":"en","dateModified":"2026-11-17T12:34:43+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Solar System","description":"Our own solar system, every planet, moon and the asteroid belt, built from the parts the rest of this site documents.","url":"https://3d.tosijs.net/solar-system/","inLanguage":"en","dateModified":"2026-11-26T10:21:54+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Demos","item":"https://3d.tosijs.net/demos/"},{"@type":"ListItem","position":2,"name":"Solar System","item":"https://3d.tosijs.net/solar-system/"}]}</script>
   <link rel="icon" href="favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=d94d6ccc6196" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="solar-system.ts">
 <h1 id="solar-system">Solar System</h1>
-<p>Our own solar system, built from the parts the rest of this site documents:
-every planet and moon a <a href="/b3d-planet/">planet</a>, the giants banded and
-ringed (<a href="/gas-giant/">gas-giant</a>), the rocky worlds and moons drawn by
-<a href="/rocky-world/">rocky-world</a>&#39;s looks (the Moon, Mercury, Mars, Venus, Io,
-Titan, ice moons), Phobos, Deimos, Vesta and Pallas as lumpy rocks, and an
-asteroid belt between Mars and Jupiter.</p>
-<p>Pick a body under <strong>look at</strong> and the camera follows it round its orbit.
-Switch on <strong>real maps</strong> and the Earth, the Moon and Mars are drawn from NASA&#39;s
-and NOAA&#39;s own height and colour maps instead of being made up.</p>
-<p>In a headset with passthrough (a Quest), switch on <strong>passthrough (AR)</strong> before
-entering: the system sits a metre and a half across, in front of you in your
-own room. Walk round it; hold a grip to drag it, both grips to make it bigger
-or smaller and turn it, and pick a body under <strong>look at</strong> to bring it in
-front of you.</p>
-<h2 id="demo">Demo</h2>
-<pre><code class="language-js">import { b3d, b3dLight, b3dStarSystem, spaceBackdrop, SOL, label3d, slider3d, toggle3d, select3d } from &#39;tosijs-3d&#39;
+<p>Our own solar system, every planet, moon and the asteroid belt, built from
+the parts the rest of this site documents.</p>
+<pre><code class="language-js">import { b3d, b3dLight, b3dStarSystem, spaceBackdrop, SOL, slider3d, toggle3d, barMenu, sceneDelta, pointerClaimedByPanel } from &#39;tosijs-3d&#39;
 import { tosi } from &#39;tosijs&#39;
 
+const WHOLE = &#39;Solar System&#39;
 const { sol } = tosi({
-  sol: { maps: false, focus: &#39;Earth&#39;, animate: true, showOrbits: true, belt: 1500, time: 3600, ar: false },
+  sol: { maps: false, focus: &#39;Earth&#39;, animate: true, showOrbits: true, belt: 1500, time: 3600 },
 })
 
 const system = b3dStarSystem({ scale: 5, orbitScale: 3, animate: &#39;on&#39;, showOrbits: &#39;on&#39;, maps: &#39;off&#39;, beltCount: sol.belt.value, timeScale: sol.time })
@@ -92,80 +80,156 @@ const perSecond = (v) =&gt;
   : v &lt; 86400 ? `${(v / 3600).toPrecision(2)} h/s`
   : `${(v / 86400).toPrecision(3)} days/s`
 
-// Every body, inmost first: the star, each planet then its moons, the belt.
-const names = [
-  SOL.star.name,
-  ...SOL.planets.flatMap((p) =&gt; [p.name, ...(p.moons ?? []).map((m) =&gt; m.name)]),
-  ...(SOL.belt ?? []).map((b) =&gt; b.name),
-]
+// THE VIEW MENU on the system bar: the whole system, the Sun, each planet
+// (one with moons opens a list of it and them), the belt&#39;s big rocks.
+const view = barMenu({
+  icon: &#39;camera&#39;,
+  title: &#39;View&#39;,
+  layout: &#39;list&#39;,
+  value: sol.focus.value,
+  options: [
+    WHOLE,
+    SOL.star.name,
+    ...SOL.planets.map((p) =&gt;
+      p.moons?.length ? { label: p.name, items: [p.name, ...p.moons.map((m) =&gt; m.name)] } : p.name
+    ),
+    ...(SOL.belt?.length ? [{ label: &#39;Belt&#39;, items: SOL.belt.map((b) =&gt; b.name) }] : []),
+  ],
+  handleChange: (v) =&gt; (sol.focus.value = v),
+})
+sol.focus.observe(() =&gt; (view.value = sol.focus.value))
 
 preview.append(
   b3d(
     {
       clearColor: &#39;#000000&#39;,
-      scenePanelOpen: true,
       panelTitle: &#39;Solar System&#39;,
-      scenePanel: (host) =&gt; [
-        select3d({ label: &#39;look at&#39;, value: sol.focus, options: names }),
+      // Where the device has both, the VR button offers VR or Passthrough.
+      xrPassthrough: &#39;offer&#39;,
+      scenePanel: () =&gt; [
         toggle3d({ label: &#39;real maps (Earth, Moon, Mars)&#39;, value: sol.maps }),
         toggle3d({ label: &#39;orbit&#39;, value: sol.animate }),
         // Real time up to a year every ten seconds.
         slider3d({ label: &#39;time&#39;, value: sol.time, min: 1, max: 3.16e6, scale: &#39;log&#39;, format: perSecond }),
         toggle3d({ label: &#39;show orbits&#39;, value: sol.showOrbits }),
         slider3d({ label: &#39;belt rocks&#39;, value: sol.belt, min: 0, max: 6000, step: 250 }),
-        // Only where AR exists, and not in a session: it takes effect on entering.
-        ...(host.xrSupport.ar &amp;&amp; !host.xrActive ? [toggle3d({ label: &#39;passthrough (AR)&#39;, value: sol.ar })] : []),
       ],
       sceneCreated(el, BABYLON) {
         const camera = new BABYLON.ArcRotateCamera(&#39;sol&#39;, -Math.PI / 2, Math.PI / 2.6, 40, BABYLON.Vector3.Zero(), el.scene)
         camera.lowerRadiusLimit = 1
-        camera.upperRadiusLimit = 900
+        camera.upperRadiusLimit = 1600
         camera.minZ = 0.05
-        camera.maxZ = 6000
+        camera.maxZ = 8000
         camera.wheelDeltaPercentage = 0.02
         camera.attachControl(el.querySelector(&#39;canvas&#39;), true)
         el.setActiveCamera(camera)
-        sol.ar.observe(() =&gt; (el.xrPassthrough = sol.ar.value ? &#39;on&#39; : &#39;off&#39;))
-        // IN YOUR ROOM: the whole system a metre and a half across, a step
-        // ahead; &#39;look at&#39; brings a body in front of you instead. (Grips grab:
-        // one drags, both resize and turn.)
         const centre = () =&gt; new BABYLON.Vector3(system.x, system.y, system.z)
+        const bodyNamed = (name) =&gt; system.bodies.find((b) =&gt; b.name === name)
+        // How far the outermost body is from the Sun: the whole system&#39;s size.
+        const extent = () =&gt;
+          Math.max(1, ...system.bodies.map((b) =&gt; BABYLON.Vector3.Distance(b.node.getAbsolutePosition(), centre())))
+
+        // IN A HEADSET, a view moves YOU (el.xrFrame scales and places the
+        // viewer): the whole system three metres across, or a body a few of
+        // its radii across, gliding there. Passthrough starts on the whole.
+        const frameView = (ms) =&gt; {
+          if (!el.xrActive) return
+          const body = bodyNamed(sol.focus.value)
+          if (body == null) el.xrFrame(centre(), extent(), { across: 1.5, ms })
+          else el.xrFrame(body.node.getAbsolutePosition(), Math.max(body.radius * 3, 0.5), { ms })
+        }
         el.addEventListener(&#39;xrenter&#39;, (event) =&gt; {
           if (!event.detail.passthrough) return
-          const c = centre()
-          el.xrFrame(c, Math.max(1, ...system.bodies.map((b) =&gt; BABYLON.Vector3.Distance(b.node.getAbsolutePosition(), c))))
+          sol.focus.value = WHOLE
+          frameView(0)
         })
-        sol.focus.observe(() =&gt; {
-          const body = system.bodies.find((b) =&gt; b.name === sol.focus.value)
-          if (el.passthrough &amp;&amp; body != null) el.xrFrame(body.node.getAbsolutePosition(), Math.max(body.radius * 3, 0.5))
+        sol.focus.observe(() =&gt; frameView(1200))
+
+        // CLICK (or point and pull the trigger): a body flies to it, the
+        // background back out to the whole system. A small body is hard to
+        // hit, so the nearest within a couple of degrees of the ray counts.
+        const bodyOnRay = (ray) =&gt; {
+          let best = null
+          let bestScore = 1
+          for (const b of system.bodies) {
+            const to = b.node.getAbsolutePosition().subtract(ray.origin)
+            const dist = to.length()
+            const along = BABYLON.Vector3.Dot(to, ray.direction) / dist
+            if (!(along &gt; 0)) continue
+            const angle = Math.acos(Math.min(1, along))
+            const reach = Math.max(Math.asin(Math.min(1, (b.radius * 1.3) / dist)), 0.035)
+            if (angle / reach &lt; bestScore) {
+              bestScore = angle / reach
+              best = b
+            }
+          }
+          return best
+        }
+        // A TAP is a press let go with the ray where it was (a drag turns
+        // the view instead). Babylon&#39;s own tap is unreliable for a
+        // headset&#39;s ray, so it is measured here, the same for both.
+        const rayOf = (info) =&gt;
+          info.pickInfo?.ray ??
+          el.scene.createPickingRay(el.scene.pointerX, el.scene.pointerY, BABYLON.Matrix.Identity(), el.scene.activeCamera)
+        let down = null
+        el.scene.onPointerObservable.add((info) =&gt; {
+          const { POINTERDOWN, POINTERUP } = BABYLON.PointerEventTypes
+          if (info.type === POINTERDOWN) {
+            const ray = rayOf(info)
+            down = { event: info.event, dir: ray.direction.clone(), ray }
+          } else if (info.type === POINTERUP &amp;&amp; down != null) {
+            const press = down
+            down = null
+            // A press on a panel or the bar is theirs.
+            if (pointerClaimedByPanel(press.event)) return
+            const turned = Math.acos(Math.min(1, BABYLON.Vector3.Dot(press.dir, rayOf(info).direction)))
+            if (turned &gt; 0.026) return
+            sol.focus.value = bodyOnRay(press.ray)?.name ?? WHOLE
+          }
         })
-        // FOLLOW THE CHOSEN BODY: ease onto it every frame, and on choosing,
-        // pull in to a few of its radii.
+
+        // FLAT, THE CAMERA GLIDES: onto the chosen body (or the system&#39;s
+        // middle), out or in to a few of its radii (or the whole system),
+        // round to its sunlit side, then follows it round its orbit. Only
+        // while arriving: after that the wheel and a drag are yours.
+        const wrap = (a) =&gt; Math.atan2(Math.sin(a), Math.cos(a))
         let following = &#39;&#39;
         let around = 0
+        let distance = 0
+        let aim = null
         el.scene.onBeforeRenderObservable.add(() =&gt; {
-          const body = system.bodies.find((b) =&gt; b.name === sol.focus.value)
-          if (body == null) return
-          const at = body.node.getAbsolutePosition()
+          const ease = 1 - Math.exp(-sceneDelta(el.scene) * 3)
+          const body = bodyNamed(sol.focus.value)
+          const at = body ? body.node.getAbsolutePosition() : centre()
           // In place: ASSIGNING an orbit camera&#39;s target keeps the camera
           // where it is and changes its distance instead.
-          BABYLON.Vector3.LerpToRef(camera.target, at, 0.15, camera.target)
-          // Where round the Sun the body is. The camera turns with it, so
-          // the light on the body stays where it was (and dragging still
-          // orbits it): a fixed camera slid onto the night side as it went.
-          const now = Math.atan2(-at.z, -at.x)
+          BABYLON.Vector3.LerpToRef(camera.target, at, Math.max(ease, 0.04), camera.target)
+          // Where round the Sun the body is.
+          const round = body != null &amp;&amp; at.length() &gt; 0.01 ? Math.atan2(-at.z, -at.x) : null
           if (sol.focus.value !== following) {
             following = sol.focus.value
-            camera.radius = Math.max(2, body.radius * 7)
+            distance = body ? Math.max(2, body.radius * 7) : Math.min(camera.upperRadiusLimit, extent() * 1.4)
             // Come in from the sunlit side (the Sun is at the centre).
-            if (at.length() &gt; 0.01) camera.alpha = now + 0.5
-          } else if (at.length() &gt; 0.01) {
-            let turn = now - around
-            if (turn &gt; Math.PI) turn -= Math.PI * 2
-            if (turn &lt; -Math.PI) turn += Math.PI * 2
-            camera.alpha += turn
+            aim = round == null ? null : round + 0.5
+            around = round ?? 0
           }
-          around = now
+          // Out and in geometrically, so a moon to the whole system is even.
+          if (distance &gt; 0) {
+            camera.radius *= Math.pow(distance / camera.radius, ease)
+            if (Math.abs(Math.log(camera.radius / distance)) &lt; 0.01) distance = 0
+          }
+          if (round == null) return
+          // The camera turns with the body round the Sun, so the light on it
+          // stays where it was: a fixed camera slid onto the night side.
+          const turn = wrap(round - around)
+          around = round
+          camera.alpha += turn
+          if (aim != null) {
+            aim += turn
+            const d = wrap(aim - camera.alpha)
+            camera.alpha += d * ease
+            if (Math.abs(d) &lt; 0.01) aim = null
+          }
         })
       },
     },
@@ -177,12 +241,30 @@ preview.append(
     // turn about X tips the band and leaves the centre on the line where the
     // two planes cross (the real one is 5.5 degrees south of the ecliptic).
     ...spaceBackdrop({ sky: &#39;/sky&#39;, sun: false, tilt: &#39;60.2,0,0&#39; }),
-    system
+    system,
+    view
   )
 )
 </code></pre>
 <pre><code class="language-css">.preview { height: 100%; }
 </code></pre>
+<p>Pick a body from the <strong>view</strong> menu (the camera on the bar) or click it, and
+the camera flies to it and follows it round its orbit; click the background
+to fly back out to the whole system. Switch on <strong>real maps</strong> in the scene&#39;s
+settings and the Earth, the Moon and Mars are drawn from NASA&#39;s and NOAA&#39;s
+own height and colour maps instead of being made up.</p>
+<p>In a headset with passthrough (a Quest), the VR button on the bar offers
+<strong>VR</strong> or <strong>Passthrough</strong>. In passthrough the system sits three metres
+across in your own room, the Sun a step ahead. Walk round it; hold a grip to
+drag it, both grips to make it bigger or smaller and turn it. Point at a
+body and pull the trigger to bring it in front of you; trigger on empty
+space to go back to the whole system.</p>
+<h2 id="what-it-is-made-of">What it is made of</h2>
+<p>Every planet and moon is a <a href="/b3d-planet/">planet</a>, the giants banded and
+ringed (<a href="/gas-giant/">gas-giant</a>), the rocky worlds and moons drawn by
+<a href="/rocky-world/">rocky-world</a>&#39;s looks (the Moon, Mercury, Mars, Venus, Io,
+Titan, ice moons), Phobos, Deimos, Vesta and Pallas as lumpy rocks, and an
+asteroid belt between Mars and Jupiter.</p>
 <h2 id="what-is-true-and-what-is-not">What is true and what is not</h2>
 <ul>
 <li><strong>True:</strong> the order of the planets and moons, their relative sizes (squeezed
@@ -220,7 +302,10 @@ inside it you would see nothing.</li>
           <li><a class="doc-link" href="hand-socket/">hand socket</a></li>
         </ul></li>
       </ul></li>
-      <li><a class="doc-link" href="rig-tool/">Rig tool</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rig-tool" aria-label="Rig tool"></button><a class="doc-link" href="rig-tool/">Rig tool</a></div>
+      <ul id="tosi-nav-rig-tool">
+        <li><a class="doc-link" href="strand-skin/">strand skin</a></li>
+      </ul></li>
       <li><a class="doc-link" href="effect-tool/">Effect tool</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character-builder" aria-label="Character Builder"></button><a class="doc-link" href="character-builder/">Character Builder</a></div>
       <ul id="tosi-nav-character-builder">
@@ -449,6 +534,7 @@ inside it you would see nothing.</li>
         </ul></li>
         <li><a class="doc-link" href="spring-chain-babylon/">spring bones</a></li>
         <li><a class="doc-link" href="fall/">fall</a></li>
+        <li><a class="doc-link" href="melee-stroke/">melee stroke</a></li>
       </ul></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-aircraft" aria-label="b3d-aircraft"></button><a class="doc-link" href="b3d-aircraft/">b3d-aircraft</a></div>
       <ul id="tosi-nav-b3d-aircraft">
@@ -481,6 +567,7 @@ inside it you would see nothing.</li>
         <li><a class="doc-link" href="seam-material/">seam-material</a></li>
       </ul></li>
       <li><a class="doc-link" href="game-controller/">game-controller</a></li>
+      <li><a class="doc-link" href="rumble/">rumble</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-input-internals" aria-label="How input works"></button><a class="doc-link" href="input-internals/">How input works</a></div>
       <ul id="tosi-nav-input-internals">
         <li><a class="doc-link" href="control-input/">control-input</a></li>
@@ -610,6 +697,7 @@ inside it you would see nothing.</li>
           <ul id="tosi-nav-system-bar">
             <li><a class="doc-link" href="bar-menu/">bar-menu</a></li>
           </ul></li>
+          <li><a class="doc-link" href="edge-tab/">edge-tab</a></li>
         </ul></li>
         <li><a class="doc-link" href="b3d-svg-plane/">b3d-svg-plane</a></li>
         <li><a class="doc-link" href="svg-texture/">svg-texture</a></li>
@@ -618,6 +706,7 @@ inside it you would see nothing.</li>
           <li><a class="doc-link" href="pad-ui/">pad-ui</a></li>
         </ul></li>
       </ul></li>
+      <li><a class="doc-link" href="radial-menu/">radial menu</a></li>
       <li><a class="doc-link" href="b3d-checklist/">test checklist in the scene</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-theme" aria-label="Theme and icons"></button><a class="doc-link" href="ui-theme/">Theme and icons</a></div>
       <ul id="tosi-nav-ui-theme">
@@ -665,6 +754,7 @@ inside it you would see nothing.</li>
       <li><a class="doc-link" href="Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="v0.13.1/">0.13.1</a></li>
         <li><a class="doc-link" href="v0.13.0/">0.13.0</a></li>
@@ -754,6 +844,6 @@ inside it you would see nothing.</li>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="hydrate-ezwjh1e8.js"></script>
+  <script type="module" src="hydrate-tb8jvv0p.js"></script>
 </body>
 </html>

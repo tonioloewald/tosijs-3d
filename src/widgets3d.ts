@@ -4799,7 +4799,12 @@ function buildPanel3d(
         // glyphs end up drawn over content in one presentation and floating in
         // an empty strip in the other.
         ...hosts.map((h) =>
-          h(sheet, { ...placed, handleClosed: closeAll, handleGone, chromeBand })
+          h(sheet, {
+            ...placed,
+            handleClosed: closeAll,
+            handleGone,
+            chromeBand,
+          })
         )
       )
       return { close: closeAll }

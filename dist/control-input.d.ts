@@ -30,6 +30,12 @@ export interface ControlInput {
     reload: number;
     cameraZoom: number;
     sneak: number;
+    /**
+     * Cycle the pace pushing forward moves you at (walk, jog, run) — a
+     * press, edge-detected by whoever consumes it. Optional, so an input
+     * object written before it still type-checks.
+     */
+    gait?: number;
     view: number;
     cameraPeek: number;
     /**

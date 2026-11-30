@@ -401,6 +401,27 @@ import { box, textBlock, svgPoint } from './box.js';
 import { carryGhostLayer, carryOverlay, carryPanel, carrySocket, carryTile, } from './carry-box.js';
 import { panelRim } from './panel-rim.js';
 import { currencyFor, formatMoney } from './currency.js';
+/** A thing's ring of places, from every panel it can reach. */
+function placesMenu(title, places) {
+    // Round the ring as on the panel: clockwise from the bottom (where drop is,
+    // set apart), so what is drawn on the left is on the ring's left.
+    const round = (p) => p.at ? (Math.atan2(p.at.x, -p.at.y) + Math.PI * 3) % (Math.PI * 2) : Math.PI; // no picture: the top
+    places = [...places].sort((a, b) => Number(!!a.apart) - Number(!!b.apart) || round(a) - round(b));
+    return {
+        title,
+        items: places.map((p) => p.apart
+            ? { label: p.label, apart: true, gated: true, weight: 0.6 }
+            : p.gated
+                ? { label: p.label, gated: true }
+                : p.items
+                    ? {
+                        label: p.label,
+                        items: p.items.map((q) => ({ label: q.label, handleSelect: q.go })),
+                    }
+                    : { label: p.label }),
+        handleSelect: (i) => places[i]?.go(),
+    };
+}
 const schematicCache = new Map();
 /** A box around an element's coordinates when it cannot be measured (no layout). */
 function roughBox(el) {
@@ -665,8 +686,9 @@ export function inventoryPanel(opts) {
     let pads = [];
     let kids = [];
     let padPath = null;
-    const pad = (child, path, name, item, into) => {
-        pads.push({ child, path: `${holder}/${path}`, name, item, into });
+    let dropChild = null;
+    const pad = (child, path, name, item, into, slot) => {
+        pads.push({ child, path: `${holder}/${path}`, name, item, into, slot });
         return child;
     };
     const padFocus = () => {
@@ -763,6 +785,7 @@ export function inventoryPanel(opts) {
                 inline,
             });
             disposers.push(socket.dispose);
+            dropChild = socket;
             return pad(socket, 'drop', 'drop');
         };
         for (const [cname, c] of Object.entries(h.containers)) {
@@ -843,10 +866,13 @@ export function inventoryPanel(opts) {
                             look: 'art',
                             ...size,
                             ...holdingOf(sk.slot, at, size),
+                            info: opts.slotInfo
+                                ? () => opts.slotInfo(`${holder}/${cname}/${sk.slot}`)
+                                : undefined,
                         });
                         socket.at = fit.at(sk.x, sk.y);
                         disposers.push(socket.dispose);
-                        children.push(pad(socket, `${cname}/${sk.slot}`, slotName(sk.slot, sk.slot.replace(/_/g, ' '))));
+                        children.push(pad(socket, `${cname}/${sk.slot}`, slotName(sk.slot, sk.slot.replace(/_/g, ' ')), undefined, undefined, { holds: c.slots[sk.slot].holds ?? null }));
                     }
                 }
                 for (const s of Object.keys(c.slots)) {
@@ -859,9 +885,14 @@ export function inventoryPanel(opts) {
                         label: s,
                         width: width - 24,
                         ...holdingOf(s, at),
+                        info: opts.slotInfo
+                            ? () => opts.slotInfo(`${holder}/${cname}/${s}`)
+                            : undefined,
                     });
                     disposers.push(socket.dispose);
-                    children.push(pad(socket, `${cname}/${s}`, slotName(s, s)));
+                    children.push(pad(socket, `${cname}/${s}`, slotName(s, s), undefined, undefined, {
+                        holds: c.slots[s].holds ?? null,
+                    }));
                 }
             }
             else if (c.type === 'list') {
@@ -964,6 +995,9 @@ export function inventoryPanel(opts) {
         const refuses = (p) => {
             if (held == null || p.item === held || p.path === home)
                 return false;
+            // Carrying, the other things in a list are not where it goes.
+            if (p.item != null)
+                return true;
             const t = p.child.carryTarget ?? p.into;
             return t == null || !carry.verdictFor(t)?.ok;
         };
@@ -989,8 +1023,84 @@ export function inventoryPanel(opts) {
                         padPath = null;
                     padFocus();
                 },
+                thing: p.item ?? p.slot?.holds ?? undefined,
+                /*
+                Held, a thing offers the places it can go, as a radial menu: a thing
+                in a list or in a slot alike. An empty slot offers the things that
+                fit in it.
+                */
+                menu: held != null
+                    ? undefined
+                    : (p.item ?? p.slot?.holds) != null
+                        ? () => {
+                            const id = (p.item ?? p.slot?.holds);
+                            return placesMenu(nameOf(id), placesFor(id));
+                        }
+                        : p.slot != null
+                            ? () => placesMenu(p.name, fillsFor(p))
+                            : undefined,
             };
         });
+    };
+    /** The things in this panel's lists that fit in an empty slot, each with its move. */
+    const fillsFor = (p) => {
+        const t = p.child.carryTarget ?? p.into;
+        if (t == null)
+            return [];
+        const out = [];
+        for (const q of pads) {
+            if (q.item == null || out.length >= 7)
+                continue;
+            const where = inv.where(q.item);
+            const from = where != null ? enc(where) : null;
+            if (t.accepts(q.item, from).length)
+                continue;
+            const id = q.item;
+            out.push({ label: nameOf(id), go: () => void t.receive(id, from) });
+        }
+        return out;
+    };
+    /** The places `item` can go now, and moving it there. */
+    const placesFor = (item) => {
+        const where = inv.where(item);
+        const home = where != null
+            ? `${holder}/${where.container}${where.slot != null ? '/' + where.slot : ''}`
+            : '';
+        const from = where != null ? enc(where) : null;
+        const seen = new Set();
+        const out = [];
+        // Where each pad is drawn, for the ring's order (see InventoryPlace.at).
+        const rects = pads.map((p) => current?.visibleRect(kids.indexOf(p.child)));
+        const drawn = rects.filter((r) => r != null);
+        const x0 = Math.min(...drawn.map((r) => r.x));
+        const x1 = Math.max(...drawn.map((r) => r.x + r.width));
+        const y0 = Math.min(...drawn.map((r) => r.y));
+        const y1 = Math.max(...drawn.map((r) => r.y + r.height));
+        const atOf = (i) => {
+            const r = rects[i];
+            if (r == null || !(x1 > x0) || !(y1 > y0))
+                return undefined;
+            return {
+                x: ((r.x + r.width / 2 - x0) / (x1 - x0)) * 2 - 1,
+                y: ((r.y + r.height / 2 - y0) / (y1 - y0)) * 2 - 1,
+            };
+        };
+        for (const [i, p] of pads.entries()) {
+            if (p.item != null || p.path === home)
+                continue;
+            const t = p.child.carryTarget ?? p.into;
+            if (t == null || seen.has(t.id) || t.accepts(item, from).length)
+                continue;
+            seen.add(t.id);
+            out.push({
+                label: p.name,
+                go: () => void t.receive(item, from),
+                apart: p.child === dropChild || undefined,
+                at: atOf(i),
+                path: p.path,
+            });
+        }
+        return out;
     };
     host.controls = controls;
     const at = (e) => {
@@ -1025,7 +1135,10 @@ export function inventoryPanel(opts) {
         handlePointer(kind, x, y) {
             panel?.handlePointer(kind, x, y);
         },
+        cancelPress: () => panel?.cancelPress(),
         controls,
+        places: placesFor,
+        nameOf,
         dispose() {
             stop();
             stopGlow();
@@ -1056,6 +1169,8 @@ export function inventoryDock(opts) {
     const { svg, g, circle, rect } = svgElements;
     const root = svg({
         xmlns: 'http://www.w3.org/2000/svg',
+        // Hover and focus come and go: the texture keeps its pictures.
+        'data-texture-cache': '',
     });
     // A panel grows from its host's height, so the schematic's starts at 0
     // (it was the list's 540, which made the whole dock that tall).
@@ -1087,12 +1202,40 @@ export function inventoryDock(opts) {
             : undefined,
     };
     const mainHeight = () => Number(mainHost.getAttribute('height')) || 400;
+    /*
+    WHAT FITS A SLOT, from both halves (worn and carried): every thing whose
+    places include it. The rings use it, and an empty slot's info says it.
+    */
+    const halves = () => (list ? [main, list] : [main]);
+    const placesOf = (id) => halves().flatMap((h) => h.places(id));
+    const fitting = (path, except) => {
+        const ids = new Set();
+        for (const h of halves())
+            for (const c of h.controls())
+                if ((c.thing ?? c.item) != null)
+                    ids.add((c.thing ?? c.item));
+        return [...ids].filter((id) => id !== except && placesOf(id).some((q) => q.path === path));
+    };
+    // An empty slot pointed at: how many things could go in it, and which.
+    const slotInfo = (path) => {
+        const name = path.split('/').pop()?.replace(/_/g, ' ') ?? path;
+        const ids = fitting(path);
+        if (ids.length === 0)
+            return [name, 'nothing you have fits'];
+        const names = ids.slice(0, 4).map((id) => main.nameOf(id));
+        return [
+            name,
+            `${ids.length} ${ids.length === 1 ? 'item fits' : 'items fit'}`,
+            names.join(', ') + (ids.length > 4 ? ', …' : ''),
+        ];
+    };
     const main = inventoryPanel({
         ...common,
         host: mainHost,
         title: opts.title,
         schematics: { [opts.schematic.container]: opts.schematic.art },
         only: [opts.schematic.container],
+        slotInfo,
     });
     const list = listHost && opts.list
         ? inventoryPanel({
@@ -1110,6 +1253,7 @@ export function inventoryDock(opts) {
             putLabel: 'unequip',
             putIcon: 'lucideBackpack',
             dropIcon: 'trash',
+            slotInfo,
         })
         : null;
     const closeButton = g({ cursor: 'pointer' }, circle({ r: 14, fill: '#2c3546', stroke: '#9fb0c8', 'stroke-width': 1.5 }), rect({ x: -7, y: -1.5, width: 14, height: 3, rx: 1.5, fill: '#dfe6f2' }));
@@ -1253,6 +1397,10 @@ export function inventoryDock(opts) {
     };
     root.handlePointer =
         handlePointer;
+    root.cancelPress = () => {
+        under?.panel.cancelPress();
+        ghosts.handlePointer('leave', 0, 0);
+    };
     const controls = () => {
         if (!open)
             return [
@@ -1266,9 +1414,72 @@ export function inventoryDock(opts) {
                 },
             ];
         const shift = (n, dx) => n.box ? { ...n, box: { ...n.box, x: n.box.x + dx } } : n;
+        // A thing's ring lists the places in both halves (worn and carried).
+        const both = (n) => n.menu != null
+            ? {
+                ...n,
+                menu: () => {
+                    const own = n.menu();
+                    // What could go INTO a slot (moving one into a full slot
+                    // swaps them): up to seven, to fit a ring.
+                    const into = (path, except) => fitting(path, except)
+                        .slice(0, 7)
+                        .map((id) => ({
+                        label: main.nameOf(id),
+                        go: placesOf(id).find((q) => q.path === path).go,
+                    }));
+                    /*
+                    A thing: where it can go (from both halves). A FULL SLOT also
+                    offers a swap: a sub-ring of what could take its place (the
+                    pistol for the sword in your hand). An EMPTY SLOT: what could
+                    go in it.
+                    */
+                    const all = n.thing != null
+                        ? placesOf(n.thing)
+                        : n.path != null
+                            ? into(n.path)
+                            : [];
+                    if (n.thing != null && n.item == null && n.path != null) {
+                        const swaps = into(n.path, n.thing);
+                        if (swaps.length > 0)
+                            all.push({ label: 'swap', go: () => { }, items: swaps });
+                    }
+                    // Nothing to offer (an empty slot nothing fits): no ring, not
+                    // a ring of close alone. A hold is then just a press.
+                    if (all.length === 0)
+                        return {
+                            title: n.name ?? '',
+                            items: [],
+                            handleSelect: () => { },
+                        };
+                    /*
+                    CLOSE is in the ring too, gated (out into it, then sideways),
+                    so the pad can put the loadout away without leaving it: no
+                    position on the picture, so it sits at the top, opposite drop.
+                    */
+                    all.push({
+                        label: 'close',
+                        gated: true,
+                        go: () => {
+                            // A framed dock is a system panel: ask its host to close it.
+                            if (framed)
+                                root.dispatchEvent(new CustomEvent('panelfocus', {
+                                    detail: { focus: false },
+                                }));
+                            else
+                                setOpen(false);
+                        },
+                    });
+                    return {
+                        ...own,
+                        ...placesMenu(own?.title ?? n.name ?? '', all),
+                    };
+                },
+            }
+            : n;
         return [
-            ...main.controls(),
-            ...(list ? list.controls().map((n) => shift(n, W + GAP)) : []),
+            ...main.controls().map(both),
+            ...(list ? list.controls().map((n) => both(shift(n, W + GAP))) : []),
             ...(framed
                 ? []
                 : [

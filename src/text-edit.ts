@@ -136,7 +136,8 @@ const WORD = /[\p{L}\p{N}_'’-]/u
  */
 export function selectWord(s: EditState): EditState {
   const chars = cp(s.text)
-  const isWord = (i: number) => i >= 0 && i < chars.length && WORD.test(chars[i])
+  const isWord = (i: number) =>
+    i >= 0 && i < chars.length && WORD.test(chars[i])
   let at = s.caret
   if (!isWord(at) && isWord(at - 1)) at -= 1
   if (!isWord(at)) {

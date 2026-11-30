@@ -36,6 +36,7 @@ const input = { ...emptyInput(), forward: 1, turn: -0.5, shoot: 1 }
 | `cameraZoom` | -1..1 | Camera zoom |
 | `lookMode` | 0..1 | Toggle (edge-detected) what the look stick's up and down do: a tank's gun, or its camera |
 | `sneak` | 0\|1 | Sneak toggle |
+| `gait` | 0\|1 | Cycle the walking pace (walk, jog, run) — edge-detected; the stick then moves you at that pace |
 
 ## InputProvider
 

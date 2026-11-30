@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=30d367805117" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>frame-panel — tosijs-3d</title>
   <meta name="description" content="A spatial UI panel pinned to an XR reference frame (see xr-frames). You give it a frame, a position (or a preset), and a placeholder title or your own" />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="A spatial UI panel pinned to an XR reference frame (see xr-frames). You give it a frame, a position (or a preset), and a placeholder title or your own" />
   <meta property="og:url" content="https://3d.tosijs.net/frame-panel/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"frame-panel","description":"A spatial UI panel pinned to an XR reference frame (see xr-frames). You give it a frame, a position (or a preset), and a placeholder title or your own","url":"https://3d.tosijs.net/frame-panel/","inLanguage":"en","dateModified":"2026-11-13T11:37:15+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"frame-panel","description":"A spatial UI panel pinned to an XR reference frame (see xr-frames). You give it a frame, a position (or a preset), and a placeholder title or your own","url":"https://3d.tosijs.net/frame-panel/","inLanguage":"en","dateModified":"2026-11-30T07:23:07.694Z","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"In the scene and XR","item":"https://3d.tosijs.net/ui-in-scene/"},{"@type":"ListItem","position":3,"name":"b3d-panel","item":"https://3d.tosijs.net/b3d-panel/"},{"@type":"ListItem","position":4,"name":"frame-panel","item":"https://3d.tosijs.net/frame-panel/"}]}</script>
   <link rel="icon" href="favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=d94d6ccc6196" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="frame-panel.ts">
 <h1 id="frame-panel">frame-panel</h1>
 <p>A spatial UI panel pinned to an XR reference frame (see <a href="frame-panel/xr-frames/">xr-frames</a>).
@@ -65,6 +65,9 @@ and reveals it as you look toward it. Flat, it shows only when asked:
 screen&#39;s edges, placed by <a href="frame-panel/anchor-layout/">anchor-layout</a>), which is how
 system panels work. <code>setSvg</code> swaps the content on the same plane without a
 blink.</p>
+<p>A panel&#39;s texture is redrawn on a timer (400 ms) and at once on a press. Content
+that changes by itself, not through a press, dispatches <code>panelrepaint</code> on its
+SVG to be drawn on the next frame (a radial menu&#39;s highlight does).</p>
 <h2 id="which-way-a-panel-faces">Which way a panel faces</h2>
 <p>A plane&#39;s visible face is its local −Z, so a panel is aimed by pointing −Z at
 the viewer. Aiming +Z shows its back, mirrored. Every panel in the library aims
@@ -161,7 +164,10 @@ See <a href="frame-panel/popup-surface/">popup-surface</a>.</p>
           <li><a class="doc-link" href="hand-socket/">hand socket</a></li>
         </ul></li>
       </ul></li>
-      <li><a class="doc-link" href="rig-tool/">Rig tool</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rig-tool" aria-label="Rig tool"></button><a class="doc-link" href="rig-tool/">Rig tool</a></div>
+      <ul id="tosi-nav-rig-tool">
+        <li><a class="doc-link" href="strand-skin/">strand skin</a></li>
+      </ul></li>
       <li><a class="doc-link" href="effect-tool/">Effect tool</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character-builder" aria-label="Character Builder"></button><a class="doc-link" href="character-builder/">Character Builder</a></div>
       <ul id="tosi-nav-character-builder">
@@ -390,6 +396,7 @@ See <a href="frame-panel/popup-surface/">popup-surface</a>.</p>
         </ul></li>
         <li><a class="doc-link" href="spring-chain-babylon/">spring bones</a></li>
         <li><a class="doc-link" href="fall/">fall</a></li>
+        <li><a class="doc-link" href="melee-stroke/">melee stroke</a></li>
       </ul></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-aircraft" aria-label="b3d-aircraft"></button><a class="doc-link" href="b3d-aircraft/">b3d-aircraft</a></div>
       <ul id="tosi-nav-b3d-aircraft">
@@ -422,6 +429,7 @@ See <a href="frame-panel/popup-surface/">popup-surface</a>.</p>
         <li><a class="doc-link" href="seam-material/">seam-material</a></li>
       </ul></li>
       <li><a class="doc-link" href="game-controller/">game-controller</a></li>
+      <li><a class="doc-link" href="rumble/">rumble</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-input-internals" aria-label="How input works"></button><a class="doc-link" href="input-internals/">How input works</a></div>
       <ul id="tosi-nav-input-internals">
         <li><a class="doc-link" href="control-input/">control-input</a></li>
@@ -551,6 +559,7 @@ See <a href="frame-panel/popup-surface/">popup-surface</a>.</p>
           <ul id="tosi-nav-system-bar">
             <li><a class="doc-link" href="bar-menu/">bar-menu</a></li>
           </ul></li>
+          <li><a class="doc-link" href="edge-tab/">edge-tab</a></li>
         </ul></li>
         <li><a class="doc-link" href="b3d-svg-plane/">b3d-svg-plane</a></li>
         <li><a class="doc-link" href="svg-texture/">svg-texture</a></li>
@@ -559,6 +568,7 @@ See <a href="frame-panel/popup-surface/">popup-surface</a>.</p>
           <li><a class="doc-link" href="pad-ui/">pad-ui</a></li>
         </ul></li>
       </ul></li>
+      <li><a class="doc-link" href="radial-menu/">radial menu</a></li>
       <li><a class="doc-link" href="b3d-checklist/">test checklist in the scene</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-theme" aria-label="Theme and icons"></button><a class="doc-link" href="ui-theme/">Theme and icons</a></div>
       <ul id="tosi-nav-ui-theme">
@@ -606,6 +616,7 @@ See <a href="frame-panel/popup-surface/">popup-surface</a>.</p>
       <li><a class="doc-link" href="Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="v0.13.1/">0.13.1</a></li>
         <li><a class="doc-link" href="v0.13.0/">0.13.0</a></li>
@@ -695,6 +706,6 @@ See <a href="frame-panel/popup-surface/">popup-surface</a>.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="hydrate-ezwjh1e8.js"></script>
+  <script type="module" src="hydrate-tb8jvv0p.js"></script>
 </body>
 </html>

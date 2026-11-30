@@ -143,6 +143,13 @@ export type ClothBaker = (picture: {
  * the file's materials and pictures. Pure; the GLB's bytes.
  */
 export declare function riggedBodyGlb(body: RiggedBody, options?: RiggedBodyGlbOptions): Uint8Array;
+/**
+ * The springs of a GLB `riggedBodyGlb` wrote, as they run on the loaded
+ * file: each strand was baked into joints (`<name>_<n>_01`, …), so it comes
+ * back as a `bones` spring from its first joint, with its own settings.
+ * Pass the result to `applyRigRecipe`; bone springs pass through.
+ */
+export declare function bakedSprings(recipe: Partial<RigRecipe>): RigRecipe;
 /** Where an export keeps its rig recipe: a key of `asset.extras`. */
 export declare const RIG_RECIPE_EXTRA = "tosijsRigRecipe";
 /**

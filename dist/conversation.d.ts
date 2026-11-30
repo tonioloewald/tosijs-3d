@@ -57,7 +57,11 @@ export interface ConversationScript {
     nodes: Record<string, ConversationNode>;
     /** Who the player is, in lines and the transcript. Default `'player'`. */
     player?: string;
+    /** Seconds of quiet before a line that follows one which ran to its end. Default 0.4. */
+    pause?: number;
 }
+/** The quiet between two lines when the script does not say. */
+export declare const LINE_PAUSE = 0.4;
 export type ConversationEvent = {
     type: 'line';
     line: ConversationLine;

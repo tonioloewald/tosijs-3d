@@ -591,6 +591,7 @@ export const SCENE_OMITTED = {
         'quality',
         'pixelRatio',
         'stats',
+        'rumbleStrength',
         'pauseWhenHidden',
         'startPaused',
         'reseatFreeze',

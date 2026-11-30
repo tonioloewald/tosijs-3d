@@ -209,7 +209,12 @@ describe('where its tab goes', () => {
 describe('a tab fitted by its corners', () => {
   // A Quest-wide view: 50° each side, where a tab covers far more tangent at
   // the edge than in the middle.
-  const WIDE: TangentBounds = { left: -t(50), right: t(50), bottom: -t(45), top: t(45) }
+  const WIDE: TangentBounds = {
+    left: -t(50),
+    right: t(50),
+    bottom: -t(45),
+    top: t(45),
+  }
 
   test('in the middle it covers what its size says', () => {
     const r = tabRect(0, 0, 0.1, 0.02)
@@ -244,4 +249,3 @@ describe('a tab fitted by its corners', () => {
     expect(fitTab(0.2, 0.1, 0.1, 0.02, WIDE)).toEqual({ x: 0.2, y: 0.1 })
   })
 })
-

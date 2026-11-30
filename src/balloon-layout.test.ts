@@ -95,16 +95,36 @@ describe('balloon layout', () => {
     const edge = fitBalloon({ left: 0.2, right: 4, up: 3, down: 2 }, 1, 0.6)
     expect(edge.dx).toBeCloseTo(0.3) // its left edge at the view's
     expect(edge.tail).toBeCloseTo(0.2)
-    const kept = fitBalloon({ left: 1.5, right: 1.7, up: 0.2, down: 2 }, 1, 0.6, { side: -1 })
+    const kept = fitBalloon(
+      { left: 1.5, right: 1.7, up: 0.2, down: 2 },
+      1,
+      0.6,
+      { side: -1 }
+    )
     expect(kept.side).toBe(-1)
-    const moved = fitBalloon({ left: 0.6, right: 2, up: 0.2, down: 2 }, 1, 0.6, { side: -1 })
+    const moved = fitBalloon(
+      { left: 0.6, right: 2, up: 0.2, down: 2 },
+      1,
+      0.6,
+      { side: -1 }
+    )
     expect(moved.side).toBe(1)
     // Fitting on its side, it stays, however much more room the other has.
-    const roomy = fitBalloon({ left: 1.3, right: 4, up: 0.2, down: 2 }, 1, 0.6, { side: -1 })
+    const roomy = fitBalloon(
+      { left: 1.3, right: 4, up: 0.2, down: 2 },
+      1,
+      0.6,
+      { side: -1 }
+    )
     expect(roomy.side).toBe(-1)
     // Not fitting there any more, it changes before the edge pushes it onto
     // the head, though the other side has barely more room.
-    const squeezed = fitBalloon({ left: 1.1, right: 1.25, up: 0.2, down: 2 }, 1, 0.6, { side: -1 })
+    const squeezed = fitBalloon(
+      { left: 1.1, right: 1.25, up: 0.2, down: 2 },
+      1,
+      0.6,
+      { side: -1 }
+    )
     expect(squeezed.side).toBe(1)
   })
 })
@@ -121,7 +141,8 @@ describe('followHead', () => {
   })
   test('one who walks off takes it along, never further than the dead zone behind', () => {
     let a = { ...at }
-    for (let i = 1; i <= 60; i++) a = followHead(a, { x: i * 0.05, y: 1.8, z: 0 }, 1 / 60)
+    for (let i = 1; i <= 60; i++)
+      a = followHead(a, { x: i * 0.05, y: 1.8, z: 0 }, 1 / 60)
     expect(3 - a.x).toBeLessThanOrEqual(0.12 + 1e-9)
   })
   test('standing still, it settles on the head', () => {
@@ -143,17 +164,26 @@ describe('holdBalloon', () => {
   })
   test('over the head, it stays over the head', () => {
     const fit = fitBalloon(room, 1, 0.6)
-    expect(holdBalloon({ dx: 0, dy: 0.1 }, fit, room, 1, 0.6)).toEqual({ dx: 0, dy: 0.1 })
+    expect(holdBalloon({ dx: 0, dy: 0.1 }, fit, room, 1, 0.6)).toEqual({
+      dx: 0,
+      dy: 0.1,
+    })
   })
   test('moves to the fit once it would be cut off', () => {
     const tight = { left: 3, right: 3, up: 0.5, down: 2 }
     const fit = fitBalloon(tight, 1, 0.6)
-    expect(holdBalloon({ dx: 0, dy: 0.1 }, fit, tight, 1, 0.6)).toEqual({ dx: fit.dx, dy: fit.dy })
+    expect(holdBalloon({ dx: 0, dy: 0.1 }, fit, tight, 1, 0.6)).toEqual({
+      dx: fit.dx,
+      dy: fit.dy,
+    })
   })
   test('goes back over the head when there is plenty of room there again', () => {
     const fit = fitBalloon(room, 1, 0.6)
     expect(fit.dx).toBe(0)
-    expect(holdBalloon({ dx: 0.9, dy: -0.3 }, fit, room, 1, 0.6)).toEqual({ dx: fit.dx, dy: fit.dy })
+    expect(holdBalloon({ dx: 0.9, dy: -0.3 }, fit, room, 1, 0.6)).toEqual({
+      dx: fit.dx,
+      dy: fit.dy,
+    })
   })
   test('is never left well below where it can be', () => {
     // Slid down beside the head when the view was tight; now there is more
@@ -161,14 +191,20 @@ describe('holdBalloon', () => {
     const near = { left: 3, right: 3, up: 0.45, down: 2 }
     const fit = fitBalloon(near, 1, 0.6)
     const low = { dx: fit.dx, dy: fit.dy - 0.5 }
-    expect(holdBalloon(low, fit, near, 1, 0.6)).toEqual({ dx: fit.dx, dy: fit.dy })
+    expect(holdBalloon(low, fit, near, 1, 0.6)).toEqual({
+      dx: fit.dx,
+      dy: fit.dy,
+    })
   })
   test('pushed onto the head by a view edge, it comes off once the edge goes', () => {
     const near = { left: 3, right: 3, up: 0.45, down: 2 }
     const fit = fitBalloon(near, 1, 0.6)
     expect(fit.dx).toBeGreaterThan(0.6)
     const onHead = { dx: 0.05, dy: fit.dy }
-    expect(holdBalloon(onHead, fit, near, 1, 0.6)).toEqual({ dx: fit.dx, dy: fit.dy })
+    expect(holdBalloon(onHead, fit, near, 1, 0.6)).toEqual({
+      dx: fit.dx,
+      dy: fit.dy,
+    })
   })
   test('when it must move it lands with room to spare, so the next step leaves it', () => {
     // Walking closer: the room above shrinks a little every frame.
@@ -181,13 +217,19 @@ describe('holdBalloon', () => {
       }
     }
     const a = settleAt(0.6)
-    const at = holdBalloon({ dx: 0, dy: 0.1 }, a.fit, a.r, 1, 0.6, { margin: 0.02, settle: a.settle })
+    const at = holdBalloon({ dx: 0, dy: 0.1 }, a.fit, a.r, 1, 0.6, {
+      margin: 0.02,
+      settle: a.settle,
+    })
     expect(at).toEqual({ dx: a.settle.dx, dy: a.settle.dy })
     let moves = 0
     let held = at
     for (let up = 0.59; up > 0.52; up -= 0.01) {
       const b = settleAt(up)
-      const next = holdBalloon(held, b.fit, b.r, 1, 0.6, { margin: 0.02, settle: b.settle })
+      const next = holdBalloon(held, b.fit, b.r, 1, 0.6, {
+        margin: 0.02,
+        settle: b.settle,
+      })
       if (next.dx !== held.dx || next.dy !== held.dy) moves++
       held = next
     }

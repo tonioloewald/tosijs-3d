@@ -266,6 +266,7 @@ document.body.append(
 | `quality` | `'auto'` | Device tier. `'auto'` follows the measured or cached device profile (and probes in the background on a first visit); `'low'`, `'medium'` or `'high'` force one. Drives the `auto` defaults of shadows, reflections, terrain and render scaling. See [[b3d-quality]] |
 | `pixelRatio` | `0` | Device pixels per CSS pixel, flat. `0` is auto: the display's own ratio, capped by the device tier (high 2, medium 1.5, low 1). A positive value is an explicit cap and wins: `1` renders at CSS resolution, `2` full Retina, `0.75` below CSS for speed. Ignored in a headset |
 | `groundDetail` | `'auto'` | The ground shader's form: `full`, `lite` (three noise samples a pixel for eight, for a GPU that cannot afford the full one), or `auto` (from the device tier: lite on the low tier, and in a headset on the medium one) |
+| `rumbleStrength` | `1` | How hard the player's pad or controllers buzz (`rumble()`); `0` is off. See [rumble](/rumble/) |
 | `ssao` | `'off'` | Ambient occlusion: `'off'`, `'auto'` (follows the device tier, and stays off in a headset) or `'on'`. Off by default because it is a cost a scene should choose. See [[b3d-ssao]] |
 | `ssaoMethod` | `'projected'` | `'projected'` computes occlusion once and every material looks it up by world position, so it works flat and in a headset. `'screen'` is Babylon's post-process, flat only |
 | `ssaoStrength` | `1` | How dark a fully occluded crease gets |
@@ -279,7 +280,7 @@ document.body.append(
 | `enterXrOnResume` | `'off'` | `'on'`: resuming enters immersive VR where the device supports it. The Continue tap is the user gesture `enterXRAsync` requires |
 | `reseatFreeze` | `'on'` | Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input |
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
-| `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid, transparent clear colour); elsewhere it enters VR. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
+| `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid, transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |
@@ -349,13 +350,19 @@ import { GridMaterial } from '@babylonjs/materials';
 import '@babylonjs/loaders';
 import { touchOrbit } from './touch-orbit.js';
 import { xrControllers } from './gamepad.js';
+import { pressState, pressStep } from './radial-layout.js';
+import { holdMenusOn } from './hold-menus.js';
+import { barMenu } from './bar-menu.js';
+import { RADIAL_DWELL_MS, RadialHost, } from './radial-host.js';
+import { oneMotor, rumbleEffect, rumblePads, } from './rumble.js';
+import { activeTextField, keyboardShowing, releaseTextFocus, setKeyboardHeadset, } from './keyboard.js';
 import { fitPanel, panel3d, titled3d, button3d, iconBar3d, label3d, textBlock3d, foldSections, } from './widgets3d.js';
 import { handlerOf } from './handler-of.js';
 import { controlTools, panelTools, sceneTools, registerAgentScene, sceneEntities, syncAgents, } from './b3d-agent.js';
 import { controlTree } from './widget-semantics.js';
 import { padNavigator } from './pad-ui.js';
 import { createFocusPulse } from './gamepad-focus.js';
-import { HardwareGamepadSource, padUiOwns } from './hardware-gamepad.js';
+import { HardwareGamepadSource, padMenuOwns, padUiOwns, } from './hardware-gamepad.js';
 import { ariaMirror, modalFocusTarget } from './aria-mirror.js';
 import { describeScene } from './scene-description.js';
 import { watchSceneChecklist } from './b3d-checklist.js';
@@ -366,20 +373,22 @@ import { debugSink, sendDebug } from './debug-sink.js';
 import { frameProfile } from './frame-profile.js';
 import { b3dSvgPlane } from './b3d-svg-plane.js';
 import { createMakers } from './make-mesh.js';
-import { openPopup, } from './popup-surface.js';
+import { openPopup, screenRoomOn, } from './popup-surface.js';
 import { cameraIsAttached, isNoCollide, insideCarrier, isOff, markUiMesh, pressWithEitherHand, replaceKeepingLayers, refuseOwnAncestor, refuseOwnAncestors, } from './b3d-utils.js';
 import { NO_WIND, gustAt, windFromPolar } from './wind.js';
 import { CALM, weatherAt as composeWeather, } from './weather.js';
 import { faceViewer } from './dialog-placement.js';
 import { attachSceneLayer } from './panel-layer.js';
-import { angularHeight, bandOrbit, clampOrbit, orbitCentre, orbitFromAim, orbitPosition, } from './panel-orbit.js';
+import { angularHeight, bandOrbit, clampOrbit, orbitCentre, orbitFromAim, seatForCentre, hangUnder, clearOfBar, xrBarElevation, XR_BAR_NOTICE_DEG, orbitPosition, } from './panel-orbit.js';
 import { svgIcons } from './svg-icons.js';
-import { systemBar, BAR_HEIGHT, BAR_BUTTON, BAR_GAP, BAR_PAD, ATTENTION_FILL, } from './system-bar.js';
+import { systemBar, BAR_HEIGHT, BAR_BUTTON, BAR_GAP, BAR_PAD, ATTENTION_FILL, barShows, } from './system-bar.js';
+import { RADIAL_SIZE } from './radial-menu.js';
 import { CombatWorld } from './destroyable.js';
 import { b3dGamepad } from './glass-gamepad.js';
 import { XrGamepadSource } from './xr-gamepad.js';
 import { XrFrames, EntityFrame } from './xr-frames.js';
-import { attachFramePanel, pickPanelLayers, pointerClaimedByPanel, presentationSpec, screenAnchorDragged, placeholderPanelSvg, setPanelsHidden, opacityWeightedGlow, } from './frame-panel.js';
+import { attachFramePanel, panelPresses, pickPanelLayers, pointerClaimedByPanel, presentationSpec, screenAnchorDragged, placeholderPanelSvg, setPanelsHidden, opacityWeightedGlow, panelLayerScene, xrPointerOptions, } from './frame-panel.js';
+import { attachEdgeTab, headView } from './edge-tab-babylon.js';
 import { runProbe, hydrateProfileFromCache } from './b3d-probe.js';
 import { compositeFog, approachFog, } from './atmosphere.js';
 import { setQuality, qualityBudgets, onQualityChange, effectiveTier, renderScalingLevel, } from './b3d-quality.js';
@@ -388,7 +397,7 @@ import { ProjectedAoController } from './b3d-ssao-projected.js';
 import { reticleSvg } from './dial-art.js';
 import { costSweep, formatRuns, formatSweep, recordRun, } from './cost-sweep.js';
 import { nearFirst } from './draw-order.js';
-import { frameViewer, grabOne, grabTwo, worldToRoom, } from './xr-grab.js';
+import { frameViewer, grabOne, grabTwo, roomToWorld, worldToRoom, } from './xr-grab.js';
 import { setBiomeLite, biomeLite, setBiomeComputedNoise, biomeComputedNoise, } from './biome-plugin.js';
 const SWEEP_KEY = 'tosi-b3d-cost-sweep';
 import { allocateAmbient, ratchetPool, recoverPool, } from './ambient-budget.js';
@@ -421,12 +430,11 @@ const perfDebugEnabled = () => {
 };
 const noop = () => { };
 const noopRefresh = () => { };
-// The system bar in a headset: up ahead, where the settings panel hung. Its
-// panels (settings, inventory) open under it.
+// The system bar in a headset: ahead, in view (panel-orbit's xrBarElevation).
+// Its panels (settings, inventory) open under it.
 // Babylon's audio engine is one per page: every loading scene shares one mute.
 const babylonAudio = () => BABYLON.AbstractEngine.audioEngine;
 const muteBabylonAudio = sharedMute(() => babylonAudio()?.getGlobalVolume() ?? 1, (v) => babylonAudio()?.setGlobalVolume(v));
-const XR_BAR_ELEVATION = 66;
 /** How long D-pad up is held to turn the gamepad UI mode on or off (ms). */
 const PAD_UI_HOLD_MS = 600;
 /** Flat, where a panel opened from the system bar starts: under the bar. */
@@ -440,12 +448,12 @@ edge a little off the middle; a pixel `top` below the bar puts it that much
 lower, at the scale the panel is drawn (K metres per viewBox unit). Unpinned,
 it is under the bar, centred. So an app's two columns stay two columns.
 */
-function xrSeatFor(pin, width, halfHeightDeg, K) {
+function xrSeatFor(pin, width, halfHeightDeg, K, bar) {
     const deg = (m) => (Math.atan2(m, XR_BAR_DISTANCE) * 180) / Math.PI;
     /*
     A FRACTION OF THE SCREEN IS A DIRECTION IN FRONT OF YOU. `top: '50%'` on a
-    monitor is the middle of the view; under the bar it was 66° up, in the sky
-    over your head. So a percentage pin maps onto a comfortable cone ahead
+    monitor is the middle of the view, which hung from the bar is wherever the
+    bar is. So a percentage pin maps onto a comfortable cone ahead
     (±30° across, eye level a little below the middle), and only a pixel pin
     hangs from the bar.
     */
@@ -468,7 +476,7 @@ function xrSeatFor(pin, width, halfHeightDeg, K) {
             : side * (8 + deg(width / 2)),
         elevationDeg: fy != null
             ? (0.5 - fy) * 60 - 10 + (ay - 0.5) * 2 * halfHeightDeg
-            : XR_BAR_ELEVATION - 5 - halfHeightDeg - deg(down),
+            : hangUnder(bar.elevationDeg - 5 - deg(down), halfHeightDeg, bar.viewBottomDeg, bar.elevationDeg - bar.halfDeg - 0.5),
         distance: XR_BAR_DISTANCE,
     };
 }
@@ -629,6 +637,8 @@ export class B3d extends Component {
         scene and samples it per pixel, which is a cost a scene should choose.
         */
         ssao: 'off',
+        /** How hard `rumble()` buzzes: 0 off, 1 as the effect says. */
+        rumbleStrength: 1,
         // How dark a fully occluded crease gets.
         ssaoStrength: 1,
         // Metres a surface looks for something occluding it.
@@ -665,7 +675,9 @@ export class B3d extends Component {
         PASSTHROUGH. 'on' makes Enter VR start an immersive-ar session where the
         device offers one (a Quest's passthrough): the room shows behind the
         scene, the sky and the floor grid are left out and the clear colour is
-        transparent. Elsewhere it enters VR as before. Read on entering.
+        transparent. Elsewhere it enters VR as before. 'offer' lets the person
+        choose: where the device has both, the bar's VR button is a menu (VR,
+        Passthrough); where it has one, the button enters it. Read on entering.
         */
         xrPassthrough: 'off',
         // The ground (biome) shader's form. `auto` is the device tier's: the
@@ -1294,6 +1306,18 @@ export class B3d extends Component {
     get hasInputFocus() {
         return B3d._active === null || B3d._active === this;
     }
+    /**
+     * Flat, where the system bar is drawn over the view, in CSS pixels from the
+     * canvas's top left (null with no bar, and in a headset). Something kept in
+     * view on screen keeps out from under it, as a conversation's balloon does.
+     */
+    get barRect() {
+        const bar = this._sceneBar;
+        if (this.xrActive || bar == null || bar.count === 0)
+            return null;
+        const w = bar.svg.viewBox?.baseVal?.width ?? 0;
+        return { left: 8, top: 8, right: 8 + w, bottom: 8 + BAR_HEIGHT };
+    }
     /** True only once the pointer has entered or pressed this scene (and no
      * other since). Keys it uses are kept from the page only then: before that,
      * an arrow key still scrolls the page past a demo. */
@@ -1389,6 +1413,10 @@ export class B3d extends Component {
      */
     openPopup(opts) {
         return openPopup(this, opts);
+    }
+    /** Where the screen is on a plane facing it, as fractions of the plane; null in a headset (`popup-surface`). */
+    screenRoomOn(mesh) {
+        return mesh instanceof BABYLON.AbstractMesh ? screenRoomOn(mesh) : null;
     }
     /**
      * The on-screen "glass" gamepad. Absent/`false` = none; `true` or an empty
@@ -1889,7 +1917,7 @@ export class B3d extends Component {
         }
     }
     /** One modal, in the presentation now running; returns its dispose. */
-    _presentModal(svg, height, stack) {
+    _presentModal(svg, height, stack, at = null) {
         // A later modal sits a little nearer than the one before, so two open
         // at once (dead, then the tab hidden) do not share a plane: the newer is
         // drawn over the older and is what a press reaches.
@@ -1939,6 +1967,15 @@ export class B3d extends Component {
         const frames = XrFrames.flat(scene, cam);
         const cnv = this.parts.canvas;
         const tall = Math.min(height, (cnv.clientHeight || 600) * 0.8);
+        // Centred on `at` (client x, y) when given, kept wholly on the canvas.
+        let left = '50%';
+        let top = '50%';
+        if (at != null) {
+            const r = cnv.getBoundingClientRect();
+            const keep = (v, size) => Math.max(tall / 2, Math.min(size - tall / 2, v));
+            left = keep(at.x - r.left, r.width);
+            top = keep(at.y - r.top, r.height);
+        }
         const panel = attachFramePanel(scene, cam, frames.get('face'), {
             frame: 'face',
             anchor: { position: [0, 0, 1] },
@@ -1949,8 +1986,8 @@ export class B3d extends Component {
             width: 0.3,
             resolution: 1024,
             screenAnchor: {
-                left: '50%',
-                top: '50%',
+                left,
+                top,
                 anchor: 'center',
                 height: tall,
                 distance: nearer,
@@ -2524,10 +2561,12 @@ export class B3d extends Component {
     cycle; left and right move a slider, a choice or a caret (`pad-ui`). The
     ring shows only for a pad or the keyboard: a mouse press hides it.
   
-    GAMEPAD UI MODE. A pad has no pointer. Holding D-pad up puts its focus on
-    the system bar: left and right step along it, B presses (a click, so a
-    non-aggressive button never fires anything), down goes into the open panel.
-    Holding up in a panel goes back to the bar, and on the bar back to playing.
+    GAMEPAD UI MODE. A pad has no pointer. Holding D-pad up opens the system
+    bar as a ring (`openSystemRing`): point a stick, let go to press. Open
+    panels stay open: their slices are ticked and picking one closes it, and
+    `close all` (at the bottom) closes them all. `setPadUi(true)` still puts
+    the focus on the bar itself: left and right step, B presses, down goes into
+    the open panel.
     A panel that pops up while the pad is what you last used (a chest you
     opened with B) takes the pad straight away, and gives it back when it
     closes. While the mode is on the UI owns the D-pad and B (`padUiOwns`), so
@@ -2546,6 +2585,24 @@ export class B3d extends Component {
     });
     _padUpSince = -1;
     _padUpFired = false;
+    /** Both bumpers down (L1 and R1): since when, and whether it opened the ring. */
+    _padChordSince = -1;
+    _padChordFired = false;
+    _padBumpersDown = false;
+    /**
+     * Does the game have the bumpers (a driven player, or a hold given to one)?
+     * Then both held together are the game's, not the system ring's.
+     */
+    _gameHasBumpers() {
+        const focus = this.querySelector('tosi-b3d-input-focus');
+        return (focus?.focused != null ||
+            this._radial?.claims('leftBumper') === true ||
+            this._radial?.claims('rightBumper') === true);
+    }
+    /** B's tap or hold, on a control that has a menu. */
+    _padHold = pressState();
+    /** The control (its path) B went down on: its release acts only there. */
+    _padPressOn = null;
     _padRing = null;
     /** The pad, not the mouse or keys, was the last thing used. */
     _padLastUsed = false;
@@ -2592,6 +2649,21 @@ export class B3d extends Component {
                 controls: () => modal.controls(),
             };
         const live = this._livePanel();
+        /*
+        THE PANEL LAST PRESSED (or opened) HAS THE FOCUS, while it is open:
+        with the settings panel or a tool beside the inventory, Tab and the pad
+        go to the one you touched, as in any windowed UI.
+        */
+        const focus = this._panelFocus;
+        const focused = focus === 'settings' || focus == null
+            ? undefined
+            : this._sysPanels.get(focus)?.content;
+        if (focus !== 'settings' && focused?.controls != null)
+            return {
+                key: focus,
+                root: focused,
+                controls: () => this._sysPanels.get(focus)?.content?.controls?.() ?? [],
+            };
         // The settings panel is rebuilt as its sections open: one key for it.
         if (live?.controls != null)
             return {
@@ -2609,6 +2681,48 @@ export class B3d extends Component {
                 };
         }
         return null;
+    }
+    /**
+     * Where the pad's focused control is on the page (client x, y of its
+     * middle), when its panel is a system panel shown flat; else null.
+     */
+    /**
+     * Where a focused control is on screen (its middle, client pixels), and how
+     * big `size` of its own units is there. A control in a popup has its box in
+     * the popup's units, so it is mapped through the popup's own plane: through
+     * the panel, a key's ring opened far from the key.
+     */
+    _padFocusPlace(node, size, at) {
+        const box = node.box;
+        if (box == null)
+            return null;
+        let map = null;
+        if (node.surface != null) {
+            const plane = Array.from(this.querySelectorAll('tosi-b3d-svg-plane')).find((p) => p.svgElement === node.surface);
+            if (plane != null)
+                map = (x, y) => plane.toClient(x, y);
+        }
+        else {
+            const key = this._panelNav?.key;
+            if (key instanceof Element)
+                map = (x, y) => this._systemContentToClient(key, x, y);
+        }
+        if (map == null)
+            return null;
+        const c = at
+            ? map(box.x + at.x, box.y + at.y)
+            : map(box.x + box.w / 2, box.y + box.h / 2);
+        if (c == null)
+            return null;
+        if (!(size != null && size > 0))
+            return c;
+        // Pixels per unit, measured across the box.
+        const a = map(box.x, box.y);
+        const b = map(box.x + box.w, box.y + box.h);
+        const units = Math.hypot(box.w, box.h);
+        if (a == null || b == null || units <= 0)
+            return c;
+        return { ...c, size: (size * Math.hypot(b.x - a.x, b.y - a.y)) / units };
     }
     /** Draw the focus ring round `box` in `root` (null: none). */
     _padRingAt(root, box) {
@@ -2664,11 +2778,11 @@ export class B3d extends Component {
                 e.preventDefault();
             }
             else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !field) {
-                pn.nav.move(e.key === 'ArrowLeft' ? -1 : 1, 0);
+                pn.nav.move(e.key === 'ArrowLeft' ? -1 : 1, 0, 'key');
                 e.preventDefault();
             }
             else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                pn.nav.move(0, e.key === 'ArrowUp' ? -1 : 1);
+                pn.nav.move(0, e.key === 'ArrowUp' ? -1 : 1, 'key');
                 e.preventDefault();
             }
             else if (e.key === 'Escape')
@@ -2733,7 +2847,11 @@ export class B3d extends Component {
         this._padTick(bar);
         const ui = this._padUi;
         const pn = this._panelNav;
-        const ringed = pn != null && (ui?.zone === 'panel' || this._keyNav);
+        // A control in a popup (the keyboard) is on its own surface and shows
+        // its own focus: a ring at its box drew a keyboard-sized frame on the panel.
+        const ringed = pn != null &&
+            (ui?.zone === 'panel' || this._keyNav) &&
+            pn.nav.focused?.inPopup !== true;
         this._padRingAt(ringed ? pn.root : null, ringed ? pn.nav.focused?.box : null);
     }
     /** The pad's part: the hold on up, then its moves in the mode. */
@@ -2755,31 +2873,21 @@ export class B3d extends Component {
         // Always run (it keeps the edges), apply only in the mode.
         const pulse = this._padPulse(pad, now);
         if (pad.dpadUp) {
-            if (this._padUpSince < 0)
+            if (this._padUpSince < 0) {
                 this._padUpSince = now;
-            else if (!this._padUpFired && now - this._padUpSince >= PAD_UI_HOLD_MS) {
+                // A ring already open has this press (it holds a waiting sub-ring).
+                if (this._radial?.isOpen === true)
+                    this._padUpFired = true;
+            }
+            else if (!this._padUpFired &&
+                now - this._padUpSince >= PAD_UI_HOLD_MS) {
                 this._padUpFired = true;
-                const ui = this._padUi;
-                // Off: the bar. In a panel: close it, back to its button on the
-                // bar (a panel that popped up by itself: back to playing). On the
-                // bar: playing. A modal stays until it is answered.
-                if (ui == null)
-                    this.setPadUi(true);
-                else if (ui.zone === 'panel') {
-                    const key = this._panelNav?.key;
-                    if (key != null && this._modals.size === 0) {
-                        if (!ui.auto) {
-                            ui.zone = 'bar';
-                            bar?.setPadFocus(Math.max(0, this._padBarFrom));
-                        }
-                        if (key === 'settings')
-                            this._closeScenePanel();
-                        else
-                            this._closeSystemPanel(key);
-                    }
-                }
-                else
-                    this.setPadUi(false);
+                // The system bar as a RING, held by up: point a stick, let go to
+                // pick. Open panels stay open (the ring ticks them and closes them,
+                // one by one or all). A modal stays until answered.
+                if (this._modals.size > 0)
+                    return;
+                this.openSystemRing({ button: 'dpadUp' });
                 return;
             }
         }
@@ -2787,13 +2895,39 @@ export class B3d extends Component {
             this._padUpSince = -1;
             this._padUpFired = false;
         }
+        /*
+        BOTH BUMPERS HELD (L1 and R1) for half a second open the system ring too,
+        held by them (a stick points, letting go picks), when the game does not
+        have the bumpers: the chord a headset makes with its grips.
+        */
+        this._padBumpersDown = pad.leftBumper > 0.5 && pad.rightBumper > 0.5;
+        if (this._padBumpersDown && !this.xrActive) {
+            if (this._padChordSince < 0) {
+                this._padChordSince = now;
+                this._padChordFired = this._radial?.isOpen === true;
+            }
+            else if (!this._padChordFired &&
+                now - this._padChordSince >= RADIAL_DWELL_MS) {
+                this._padChordFired = true;
+                if (this._modals.size === 0 && !this._gameHasBumpers()) {
+                    this.openSystemRing({ test: () => this._padBumpersDown });
+                    return;
+                }
+            }
+        }
+        else {
+            this._padChordSince = -1;
+            this._padChordFired = false;
+        }
         const ui = this._padUi;
         if (ui == null)
             return;
         if (bar == null)
             return this.setPadUi(false);
         const nav = this._panelNav?.nav;
-        for (const m of pulse.moves) {
+        // An open ring has the pad: the panel behind it does not move or press.
+        const ringOpen = this._radial?.isOpen === true;
+        for (const m of ringOpen ? [] : pulse.moves) {
             if (ui.zone === 'bar') {
                 if (m.dx !== 0)
                     bar.padMove(m.dx);
@@ -2808,11 +2942,59 @@ export class B3d extends Component {
             else
                 nav?.move(m.dx, m.dy);
         }
-        if (pulse.activate) {
+        // A small tick in the hands for each step the focus takes.
+        if (pulse.moves.length > 0)
+            this.rumble('tick');
+        /*
+        B PRESSES, AND HOLDING IT ON A CONTROL WITH A MENU OPENS THE RING (a
+        thing's places to go): either stick points, letting go picks. On such
+        a control a quick press acts on release, since a press cannot know yet
+        whether it is a hold; everywhere else it acts at once.
+        */
+        const focused = ui.zone === 'panel' ? nav?.focused : null;
+        // A press while a ring is open is the ring's (it may hold a waiting
+        // sub-ring): forgotten here, so its release presses nothing.
+        if (ringOpen) {
+            this._padHold = pressState();
+            return;
+        }
+        const startedNow = this._padHold.since < 0 && pad.buttonB > 0.5;
+        const ev = pressStep(this._padHold, pad.buttonB > 0.5, now);
+        if (startedNow)
+            this._padPressOn = focused?.path ?? null;
+        /*
+        A RELEASE ACTS ONLY WHERE ITS PRESS BEGAN. The keyboard's hide key acts
+        on the press and the focus falls back to the field, which acts on
+        release: the same press put the keyboard away and opened it again.
+        */
+        const sameControl = focused != null && focused.path === this._padPressOn;
+        if (pulse.activate && focused?.menu == null) {
             if (ui.zone === 'bar')
                 bar.padActivate();
             else
                 nav?.activate();
+        }
+        else if (focused?.menu != null && (ev == null || sameControl)) {
+            if (ev === 'tap')
+                nav?.activate();
+            else if (ev === 'hold') {
+                const m = focused.menu();
+                if (m == null || m.items.length === 0)
+                    nav?.activate();
+                else {
+                    // Centred on the control it is for (the slot, the key), flat, and
+                    // as big as its menu says in its own units.
+                    const at = this._padFocusPlace(focused, m.size, m.at);
+                    this._radialHost().openMenu({
+                        title: m.title,
+                        look: m.look,
+                        size: at?.size,
+                        // A control's menu is a ring's items (with no colours or spacers).
+                        items: m.items,
+                        handleSelect: (_item, i) => m.handleSelect(i),
+                    }, { button: 'buttonB' }, at);
+                }
+            }
         }
     }
     _sceneBarButtons = [];
@@ -2834,6 +3016,13 @@ export class B3d extends Component {
     when it is put away: content that opens and closes itself (the
     inventory's dock) does, and a `panelfocus` with `focus: false` from it
     (its own ×) puts the panel away.
+  
+    A PRESS ON NOTHING puts the one-at-a-time panels away, and the settings
+    panel with them, the same flat (a click on the scene) and in a headset (a
+    trigger with its ray on nothing). That press is not the game's: no jump,
+    no shot. Panels beside others (`exclusive="off"`) stay. A PRESS ON A PANEL
+    brings it to the front and gives it the keyboard and pad focus (Tab, the
+    D-pad), as a window does; a panel that opens takes the focus too.
     */
     /*
     KEYED BY THE ELEMENT, not by its content (tosijs-3d#111). A host whose rows
@@ -2878,6 +3067,13 @@ export class B3d extends Component {
                 });
                 this._systemButtonOf.set(svg, b);
             }
+            // Its picture follows the panel's icon (a bar menu wears its choice).
+            const name = spec.icon ?? '';
+            if (b.dataset.icon !== name) {
+                if (b.dataset.icon != null)
+                    b.replaceChildren(icons[name]?.() ?? svgIcons.square());
+                b.dataset.icon = name;
+            }
             // A panel something else opens has no button of its own; the bars
             // leave out a hidden one.
             const away = svg.barButton === 'off';
@@ -2892,6 +3088,10 @@ export class B3d extends Component {
     _sysOpened = new WeakSet();
     /** The headset's settings panel closer, while a session has one. */
     _closeXrSettings = noop;
+    /** Open or close the headset's settings panel, while a session has one. */
+    _toggleXrSettings = noop;
+    /** The headset bar's buttons, in order, while a session shows it (the ring is built from them). */
+    _xrBarButtons = null;
     _toggleSystemPanel(el, byUser = false) {
         if (this._sysPanels.has(el))
             this._closeSystemPanel(el);
@@ -3061,6 +3261,19 @@ export class B3d extends Component {
         draws its own close and outline (the dock) to leave them to the frame.
         */
         const framed = spec?.chrome !== 'none';
+        // In a headset, a press and hold on a control with a menu() opens its
+        // ring (a mouse drags the thing instead).
+        holdMenusOn(content, (menu) => {
+            this._radialPointer();
+            this._radialHost().openAtPointer({
+                title: menu.title,
+                look: menu.look,
+                items: menu.items,
+                handleSelect: (_item, i) => menu.handleSelect(i),
+            });
+        }, () => this.xrActive, 
+        // A trigger click lasts longer than a tap: only a real hold is a ring.
+        500);
         // Open the content FIRST, so it is placed at the size it will be.
         content.dispatchEvent(new CustomEvent('panelopen', {
             detail: { open: true, framed },
@@ -3092,7 +3305,11 @@ export class B3d extends Component {
             // it reopens where you left it (holding its button resets it).
             let seat = this._systemXrSpots.get(key);
             if (seat == null) {
-                seat = xrSeatFor(spec?.screenAnchor, (vb.width || 400) * K, half, K);
+                seat = xrSeatFor(spec?.screenAnchor, (vb.width || 400) * K, half, K, {
+                    elevationDeg: this._xrBarElev,
+                    halfDeg: this._xrBarHalfDeg,
+                    viewBottomDeg: this._xrViewBottomDeg,
+                });
                 this._systemXrSpots.set(key, seat);
             }
             panel = attachFramePanel(scene, xrCam, this.xrFrames.get('eye'), {
@@ -3107,6 +3324,20 @@ export class B3d extends Component {
                 // Content that grows (the rig tool once a body is rigged) grows
                 // down, not up over the bar.
                 keepTop: true,
+                // Out of view, its header at the edge of the view (edge-tab).
+                edgeTab: { title: spec?.title, icon: spec?.icon },
+                // Brought to your gaze, but never up behind the bar.
+                gazeSeat: (a) => {
+                    const now = shown.viewBox.baseVal;
+                    const deg = (m) => (Math.atan2(m, XR_BAR_DISTANCE) * 180) / Math.PI;
+                    return {
+                        azimuthDeg: a.azimuthDeg,
+                        elevationDeg: this._clearOfXrBar(a.azimuthDeg, a.elevationDeg, deg(((now.width || 400) * K) / 2), deg(((now.height || 400) * K) / 2)),
+                    };
+                },
+                handlePress: () => {
+                    this._panelFocus = key;
+                },
             });
         }
         else {
@@ -3154,6 +3385,9 @@ export class B3d extends Component {
                 resolution: 1024,
                 focusable: false,
                 screenAnchor: spot,
+                handlePress: () => {
+                    this._panelFocus = key;
+                },
             });
             panel = p;
             obs = scene.onBeforeCameraRenderObservable.add((rendering) => {
@@ -3186,6 +3420,19 @@ export class B3d extends Component {
         cropped inside it. Under a title bar the plane shows the frame, so
         anchors are measured in it.
         */
+        /*
+        TAKEN OFF AGAIN WHEN IT CLOSES. The content is the panel's own SVG, kept
+        from one opening to the next, and a layer left on it from an earlier
+        opening (or from the other side of a headset session) still pointed at
+        that opening's plane, long disposed: a field's keyboard then opened once
+        per layer, and so did a key's ring, and the copies with no plane never
+        went away.
+        */
+        const layerOffs = [];
+        const dropLayers = () => {
+            for (const off of layerOffs.splice(0))
+                off();
+        };
         const layerFor = (c) => {
             const shownVb = svg.viewBox.baseVal;
             const planeW = this.xrActive ? (shownVb.width || 400) * 0.0018 : 0.3;
@@ -3193,6 +3440,7 @@ export class B3d extends Component {
                 svg: c,
                 owner: this,
                 openerMesh: panel.drawn,
+                detach: (off) => layerOffs.push(off),
                 planeW,
                 planeH: planeW * ((shownVb.height || 1) / (shownVb.width || 1)),
                 // titled3d nests the content at its bar's height (its `y`).
@@ -3247,15 +3495,20 @@ export class B3d extends Component {
                 }
                 next.addEventListener('panelfocus', onFocus);
                 entry.content = next;
+                dropLayers();
                 layerFor(next);
             },
             off: () => {
+                dropLayers();
                 entry.content.removeEventListener('panelfocus', onFocus);
                 titled?.dispose();
                 offCamera();
             },
         };
         this._sysPanels.set(key, entry);
+        // What just opened is what you are about to use (not a quiet reopen).
+        if (!this._holdPanelEvents)
+            this._panelFocus = key;
         this._syncGamepadCover();
         this._panelToggled(key, true, byUser);
     }
@@ -3316,6 +3569,8 @@ export class B3d extends Component {
         if (p == null)
             return;
         this._sysPanels.delete(key);
+        // A field in it gives the keys back (they typed into a closed panel).
+        releaseTextFocus(p.content);
         p.content.dispatchEvent(new CustomEvent('panelopen', {
             detail: { open: false },
             cancelable: true,
@@ -3579,6 +3834,7 @@ export class B3d extends Component {
                 */
                 this._updateFlatPanels();
                 this._padUiTick();
+                this._radial?.tick();
                 if (this.scene.activeCamera != null)
                     this.scene.render();
             }
@@ -3595,6 +3851,7 @@ export class B3d extends Component {
             this._ambientWatchdog();
             this._updateFlatPanels();
             this._padUiTick();
+            this._radial?.tick();
             if (this.update !== noop) {
                 this.update(this, BABYLON);
             }
@@ -4611,6 +4868,322 @@ export class B3d extends Component {
             void c.motionController?.pulse(strength, ms).catch(() => false);
         }
     }
+    /**
+     * A buzz in the player's hands: a named effect (`'hit'`, `'shot'`, …) or
+     * `{ strong, weak, ms }`, on every gamepad that can and on the headset's
+     * controllers (`hand`). Scaled by `rumbleStrength`; a scene another demo
+     * has the input focus of stays still.
+     */
+    rumble(effect, hand = 'both') {
+        if (!this.hasInputFocus)
+            return;
+        const e = rumbleEffect(effect, this.rumbleStrength ?? 1);
+        if (e == null)
+            return;
+        rumblePads(e);
+        if (this.xrHelper)
+            this.haptic(oneMotor(e), e.ms, hand);
+    }
+    _radial = null;
+    _radialHost() {
+        // eslint-disable-next-line @typescript-eslint/no-this-alias
+        const self = this;
+        return (this._radial ??= new RadialHost({
+            get hasInputFocus() {
+                return self.hasInputFocus;
+            },
+            get xrActive() {
+                return self.xrActive;
+            },
+            // Gamepad UI mode owns the D-pad and B: a hold on one waits.
+            uiOwns: (button) => self._padUi != null && padUiOwns.has(button),
+            present: (svg, height, at, xrAt) => this.xrActive && xrAt instanceof BABYLON.Vector3
+                ? this._presentRingAt(svg, xrAt)
+                : this._presentModal(svg, height, 0, at),
+            xrPressPoint: () => this._xrPressPoint(),
+            xrGazePoint: () => this._xrGazePoint(),
+            xrPointer: () => this._xrRingPointer(),
+            xrTriggerHeld: () => (this.xrHelper?.input?.controllers ?? []).some((c) => c.inputSource?.gamepad?.buttons?.[0]?.pressed === true),
+            canvas: () => this.parts?.canvas ?? null,
+            xrGamepads: () => (this.xrHelper?.input?.controllers ?? [])
+                .map((c) => c.inputSource?.gamepad)
+                .filter((g) => g != null),
+            rumble: (name) => this.rumble(name),
+        }));
+    }
+    /*
+    THE SYSTEM BAR AS A RING: every button the bar shows, as a slice (its icon,
+    its name; a panel showing is ticked). A bar menu (`barMenu`) is a sub-ring,
+    and so are its submenus. Picking a button is its own click, as on the bar.
+    */
+    _systemRingItems() {
+        const part = (p) => this.parts[p];
+        const panelOf = new Map();
+        for (const { el } of this._systemEntries()) {
+            const b = this._systemButtonOf.get(el);
+            if (b != null)
+                panelOf.set(b, el);
+        }
+        // The bar you can see: in a headset its own buttons (the owl that opens
+        // the headset's panel, Exit VR), not the page's.
+        const buttons = (this.xrActive && this._xrBarButtons != null
+            ? this._xrBarButtons
+            : [
+                part('scenePanelGear'),
+                ...this._systemButtons(),
+                part('enterVrButton'),
+                part('fullscreenButton'),
+            ]).filter((b) => b != null && barShows(b));
+        const items = buttons.map((b) => {
+            const menu = panelOf.get(b);
+            const icon = b.querySelector('svg');
+            return {
+                label: b.title || b.getAttribute('aria-label') || '',
+                ...(icon != null ? { icon } : {}),
+                disabled: b.disabled,
+                // Its panel showing: ticked, and picking it closes it (its click toggles).
+                checked: b.getAttribute('aria-pressed') === 'true' ||
+                    b.getAttribute('aria-expanded') === 'true',
+                ...(menu?.radialItems != null
+                    ? { items: () => menu.radialItems() }
+                    : { handleSelect: () => b.click() }),
+            };
+        });
+        /*
+        One more: close them all (set apart, at the bottom). Always there, dimmed
+        with nothing open: a ring is learned by the hand, so nothing in it comes
+        and goes.
+        */
+        const open = [...this._sysPanels.keys()];
+        const settingsOpen = this._scenePanelOpen() || (this.xrActive && this._xrPanelEl != null);
+        items.push({
+            label: 'close all',
+            icon: 'close',
+            apart: true,
+            disabled: open.length === 0 && !settingsOpen,
+            handleSelect: () => {
+                if (this._scenePanelOpen())
+                    this._closeScenePanel();
+                if (this.xrActive)
+                    this._closeXrSettings();
+                for (const el of open)
+                    this._closeSystemPanel(el);
+            },
+        });
+        return items;
+    }
+    /**
+     * Open the system bar as a ring: its buttons as slices, a bar menu as a
+     * sub-ring. Held by D-pad up on a gamepad; `heldBy` is what holds it open
+     * (let go to pick), else it stays open to click. `opener`, when nothing
+     * holds it, is what pressed again holds it. Returns its close.
+     */
+    openSystemRing(heldBy = null, opener = heldBy) {
+        const items = this._systemRingItems();
+        if (items.length === 0)
+            return () => { };
+        return this._radialHost().openMenu({ items }, heldBy, null, opener);
+    }
+    /**
+     * Give a D-pad direction (`'down'`, `'left'` or `'right'`) a quick press
+     * (`tap`) and a ring of choices on a hold (`menu`, read each time it opens,
+     * picked by pointing a stick or the mouse and letting go). While set, the
+     * game reads that button as up. Returns its undo. See [radial menu](/radial-menu/).
+     */
+    setDpad(direction, action) {
+        return this._radialHost().setDpad(direction, action);
+    }
+    /**
+     * Give any pad button a tap and a ring of choices on a hold, as `setDpad`
+     * does for the D-pad (`key`: a keyboard key that does the same). GTA V's
+     * weapon wheel is `holdMenu('leftBumper', …)`. Returns its undo.
+     */
+    holdMenu(button, action) {
+        return this._radialHost().setHold(button, action);
+    }
+    /**
+     * Open a radial menu now: point a stick (a thumbstick in a headset) or the
+     * mouse, and a click or A picks. Given `pointer` (a press's client x, y),
+     * it is held by that press instead: drag toward a slice and let go. Returns
+     * its close.
+     */
+    openRadialMenu(options) {
+        return this._radialHost().openMenu(options);
+    }
+    /**
+     * A press and hold on `target` (a mesh, which counts its children, or a
+     * test on the mesh pressed) opens a ring held by the press: drag toward a
+     * slice and let go (in a headset, the right thumbstick points). A quick
+     * press is `tap`; a press that moves first turns the view as usual.
+     * Returns its undo.
+     */
+    meshMenu(target, action) {
+        const test = typeof target === 'function'
+            ? (m) => target(m)
+            : (m) => {
+                for (let n = m; n; n = n.parent)
+                    if (n === target)
+                        return true;
+                return false;
+            };
+        this._radialPointer();
+        return this._radialHost().setMeshHold(test, action);
+    }
+    /*
+    A RING IN A HEADSET is drawn where the press landed (a thing in the
+    loadout, the box), a hand-span wide and turned to you, and the pressing
+    controller's ray points at it. Hung a metre ahead, as a modal is, it was
+    too big, far from what it was for, and only the thumbsticks reached it.
+    */
+    _xrPress = null;
+    _ringPanel = null;
+    _xrPressPoint() {
+        const scene = this.scene;
+        if (scene == null)
+            return null;
+        // The most recent press: on a panel (its own pick), or in the scene.
+        const panel = panelPresses.get(scene);
+        const press = panel != null &&
+            (this._xrPress == null || panel.frame >= this._xrPress.frame)
+            ? panel
+            : this._xrPress;
+        if (press == null)
+            return null;
+        const cam = this.xrHelper?.baseExperience?.camera;
+        if (cam == null)
+            return press.point.clone();
+        /*
+        A little in front of what was pressed (6 cm of the room: world units are
+        the session's scale of a metre), BACK ALONG THE PRESSING RAY, so the ray
+        meets the ring at its middle. Moved toward the eye instead, it met it a
+        few centimetres low (the hand is below the eye): on the bottom slice,
+        which armed the gated drop, and a move toward swap then confirmed drop.
+        */
+        const k = this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor ?? 1;
+        const toward = cam.globalPosition.subtract(press.point);
+        const d = toward.length();
+        const step = Math.min(0.06 * k, d * 0.2);
+        const presser = (this.xrHelper?.input?.controllers ?? []).find((c) => c.inputSource?.gamepad?.buttons?.[0]?.pressed);
+        if (presser?.getWorldPointerRayToRef != null) {
+            const ray = new BABYLON.Ray(BABYLON.Vector3.Zero(), BABYLON.Vector3.Forward(), 1);
+            presser.getWorldPointerRayToRef(ray);
+            const dir = ray.direction.normalize();
+            // No further than 2 m of the room along the ray: a press on something
+            // far off draws its ring within reach, still where the ray points.
+            const along = Math.min(BABYLON.Vector3.Distance(ray.origin, press.point) - step, 2 * k);
+            return ray.origin.add(dir.scale(Math.max(0, along)));
+        }
+        return press.point.add(toward.scale(step / (d || 1)));
+    }
+    /**
+     * Where a ring no press opened goes: 75 cm of the room straight ahead of
+     * the eyes, centred in view however the rig is turned (a reseat that left
+     * the rig askew put one under the system bar, off to the side).
+     */
+    _xrGazePoint() {
+        const cam = this.xrHelper?.baseExperience?.camera;
+        if (cam == null)
+            return null;
+        const k = this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor ?? 1;
+        const ahead = cam.getDirection(new BABYLON.Vector3(0, 0, this.scene?.useRightHandedSystem ? -1 : 1));
+        return cam.globalPosition.add(ahead.scale(0.75 * k));
+    }
+    _presentRingAt(svg, at) {
+        const scene = this.scene;
+        const xrFrames = this.xrFrames;
+        const cam = this.xrHelper?.baseExperience?.camera;
+        if (scene == null || xrFrames == null || cam == null)
+            return null;
+        const eye = cam.globalPosition;
+        const panel = attachFramePanel(scene, cam, xrFrames.get('world'), {
+            frame: 'world',
+            anchor: {
+                position: [at.x, at.y, at.z],
+                focus: [eye.x, eye.y, eye.z],
+            },
+            presence: 'both',
+            reveal: 'always',
+            layer: 'modal',
+            svg,
+            /*
+            UI SIZE: the same size in view wherever it is drawn, about 23° across
+            (0.4 of its distance; 30 cm at arm's length). A fixed 30 cm was tiny on
+            a box a few metres off. Distance is in world units, so a passthrough
+            miniature scales with the room.
+            */
+            width: 0.4 * BABYLON.Vector3.Distance(eye, at),
+            viewSize: { widthDeg: 22.6 },
+            resolution: 512,
+        });
+        this._ringPanel = panel;
+        const obs = scene.onBeforeRenderObservable.add(() => panel.update());
+        return () => {
+            scene.onBeforeRenderObservable.remove(obs);
+            if (this._ringPanel === panel)
+                this._ringPanel = null;
+            panel.dispose();
+        };
+    }
+    _xrRingPointer() {
+        const panel = this._ringPanel;
+        if (panel == null)
+            return null;
+        const controllers = (this.xrHelper?.input?.controllers ?? []);
+        // The controller whose trigger is down, else any whose ray meets it.
+        const pressed = controllers.filter((c) => c.inputSource?.gamepad?.buttons?.[0]?.pressed);
+        const mesh = panel.drawn;
+        mesh.computeWorldMatrix(true);
+        const reach = 10 *
+            (this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor ?? 1);
+        const ray = new BABYLON.Ray(BABYLON.Vector3.Zero(), BABYLON.Vector3.Forward(), reach);
+        for (const c of pressed.length ? pressed : controllers) {
+            c.getWorldPointerRayToRef?.(ray);
+            ray.length = reach;
+            const hit = ray.intersectsMesh(mesh, false);
+            const uv = hit.hit ? hit.getTextureCoordinates() : null;
+            if (uv)
+                return {
+                    x: (uv.x - 0.5) * RADIAL_SIZE,
+                    y: (0.5 - uv.y) * RADIAL_SIZE,
+                };
+        }
+        return null;
+    }
+    _radialPointerOn = false;
+    /** The scene's presses and releases, to the radial host (flat and headset alike). */
+    _radialPointer() {
+        if (this._radialPointerOn)
+            return;
+        this._radialPointerOn = true;
+        this.whenReady(() => {
+            const scene = this.scene;
+            if (scene == null)
+                return;
+            scene.onPointerObservable.add((info) => {
+                const host = this._radial;
+                if (host == null)
+                    return;
+                if (info.type === BABYLON.PointerEventTypes.POINTERDOWN) {
+                    if (this.xrActive) {
+                        const p = info.pickInfo;
+                        const point = p?.hit && p.pickedPoint
+                            ? p.pickedPoint.clone()
+                            : p?.ray
+                                ? p.ray.origin.add(p.ray.direction.scale(0.75))
+                                : null;
+                        if (point)
+                            this._xrPress = { point, frame: scene.getFrameId() };
+                    }
+                    const e = info.event;
+                    host.scenePointer('down', info.pickInfo?.pickedMesh ?? null, !this.xrActive && typeof e?.clientX === 'number'
+                        ? { x: e.clientX, y: e.clientY }
+                        : null);
+                }
+                else if (info.type === BABYLON.PointerEventTypes.POINTERUP)
+                    host.scenePointer('up');
+            });
+        });
+    }
     addDebugSource(source) {
         this._debugSources.push(source);
         this.refreshScenePanel();
@@ -5438,6 +6011,8 @@ export class B3d extends Component {
         // A system panel given new content (`el.svg = next`), #111.
         this.addEventListener('panelcontent', this._swapSystemContent);
         this.addEventListener('panelanchor', this._reanchorSystemPanel);
+        // A system panel's icon changed: its button's picture follows.
+        this.addEventListener('panelicon', () => this._systemButtons());
         this.addEventListener('pointerdown', () => this.takeInputFocus());
         window.addEventListener('pointerup', this._freeTouchSlot, true);
         window.addEventListener('pointercancel', this._freeTouchSlot, true);
@@ -5805,6 +6380,8 @@ export class B3d extends Component {
      * wide), by moving and scaling the VIEWER (WebXR's worldScalingFactor). The
      * scene is untouched. The default AR session frames what the flat view was
      * looking at; call it again (on `xrenter`, or from a "look at") to choose.
+     * `ms` eases there from what is in front of you now (the camera glides
+     * rather than jumps); 0 (the default) goes at once.
      */
     xrFrame(centre, radius, opts = {}) {
         const base = this.xrHelper?.baseExperience;
@@ -5817,19 +6394,64 @@ export class B3d extends Component {
         // A changed scale reaches the head a frame late, so settle over a few.
         let frames = 0;
         const at = { x: centre.x, y: centre.y, z: centre.z };
+        const ms = Math.max(0, opts.ms ?? 0);
+        const across = opts.across ?? 0.75;
+        const distance = opts.distance ?? 1.2;
+        const above = opts.above ?? 0.35;
+        /*
+        A GLIDE eases the framed centre and size from what is in front of you
+        now (the world point at the spot the frame puts its centre, and the
+        size that fills it) to the target: the centre in a line, the size
+        geometrically, so a trip from the whole system down to a moon is even.
+        */
+        /*
+        WHERE YOU ARE AND WHICH WAY YOU FACE ARE READ ONCE, when it starts. Read
+        every frame they were wrong every frame: a changed scale reaches the
+        head camera a frame late, so each reading was off by the last step, and
+        the glide juddered (it was smooth flat, where nothing lags); and the
+        world turned with every movement of your head until it settled.
+        */
+        let from = null;
+        const started = realNow();
         this._xrFrameObs = sm.onXRFrameObservable.add(() => {
-            if (++frames > 10 && this._xrFrameObs != null) {
-                sm.onXRFrameObservable.remove(this._xrFrameObs);
-                this._xrFrameObs = null;
-            }
             if (rig.parent != null)
                 return;
             const viewer = rigViewer(rig, sm.worldScalingFactor);
-            const cam = base.camera;
-            const eye = worldToRoom(viewer, cam.globalPosition);
-            const look = cam.getDirection(BABYLON.Axis.Z);
-            const facing = Math.atan2(look.x, look.z) - viewer.yaw;
-            applyViewer(rig, sm, frameViewer(viewer, at, radius, eye, facing, opts));
+            if (from == null) {
+                const cam = base.camera;
+                const eye = worldToRoom(viewer, cam.globalPosition);
+                const look = cam.getDirection(BABYLON.Axis.Z);
+                const facing = Math.atan2(look.x, look.z) - viewer.yaw;
+                from = {
+                    c: roomToWorld(viewer, {
+                        x: eye.x + Math.sin(facing) * distance,
+                        y: eye.y - above,
+                        z: eye.z + Math.cos(facing) * distance,
+                    }),
+                    r: viewer.scale * across,
+                    eye,
+                    facing,
+                };
+            }
+            const { eye, facing } = from;
+            const p = ms > 0 ? Math.min(1, (realNow() - started) / ms) : 1;
+            if (p >= 1 && ++frames > 10 && this._xrFrameObs != null) {
+                sm.onXRFrameObservable.remove(this._xrFrameObs);
+                this._xrFrameObs = null;
+            }
+            const e = p * p * (3 - 2 * p);
+            const c = p >= 1
+                ? at
+                : {
+                    x: from.c.x + (at.x - from.c.x) * e,
+                    y: from.c.y + (at.y - from.c.y) * e,
+                    z: from.c.z + (at.z - from.c.z) * e,
+                };
+            const r = p >= 1
+                ? radius
+                : from.r *
+                    Math.pow(Math.max(1e-9, radius) / Math.max(1e-9, from.r), e);
+            applyViewer(rig, sm, frameViewer(viewer, c, r, eye, facing, opts));
         });
     }
     /** The session Enter VR starts: AR where passthrough is asked for and offered. */
@@ -5837,6 +6459,72 @@ export class B3d extends Component {
         if (this.xrPassthrough === 'on' && this._arSupported)
             return 'immersive-ar';
         return this._vrSupported ? 'immersive-vr' : 'immersive-ar';
+    }
+    /** Start a session (`mode`, else what Enter VR starts), or end the one running. */
+    async _enterXr(mode) {
+        const base = this.xrHelper?.baseExperience;
+        if (base == null)
+            return;
+        try {
+            if (this.xrActive) {
+                await base.exitXRAsync();
+            }
+            else {
+                // Flush any pending tosijs renders WHILE flat rAF still works, so no
+                // component's per-element `_renderQueued` flag is left stranded when the
+                // immersive session suspends window.requestAnimationFrame. Otherwise a
+                // component with a render already queued at entry (e.g. the skybox, whose
+                // realtimeScale setInterval constantly queues one) never schedules
+                // another render in-session and its reactive bindings freeze — the
+                // "time-of-day slider dead on first XR entry" bug.
+                await updates();
+                await base.enterXRAsync(mode ?? this._xrSessionMode(), 'local-floor');
+            }
+        }
+        catch (err) {
+            console.warn('XR session change failed', err);
+        }
+    }
+    /*
+    MORE THAN ONE WAY IN: with `xrPassthrough="offer"` on a device that has
+    VR and passthrough, the bar's VR button is a bar menu (VR, Passthrough),
+    a sub-ring in the system ring. In a session it is the plain Exit button
+    again: one way out.
+    */
+    _xrModeMenu = null;
+    _syncXrModeMenu() {
+        const vrButton = this.parts?.enterVrButton;
+        if (vrButton == null || this.xrHelper == null)
+            return;
+        const choose = this.xrPassthrough === 'offer' &&
+            this._vrSupported &&
+            this._arSupported &&
+            !this.xrActive;
+        if (choose && this._xrModeMenu == null) {
+            const menu = barMenu({
+                icon: 'xrColor',
+                title: 'Enter VR',
+                layout: 'list',
+                options: [
+                    {
+                        label: 'VR',
+                        handleSelect: () => void this._enterXr('immersive-vr'),
+                    },
+                    {
+                        label: 'Passthrough',
+                        handleSelect: () => void this._enterXr('immersive-ar'),
+                    },
+                ],
+            });
+            this._xrModeMenu = menu;
+            this.append(menu);
+        }
+        if (this._xrModeMenu != null) {
+            const want = choose ? 'on' : 'off';
+            if (this._xrModeMenu.barButton !== want)
+                this._xrModeMenu.barButton = want;
+        }
+        vrButton.hidden = choose;
     }
     /**
      * Passthrough: the room is the backdrop. The clear colour goes transparent
@@ -5883,7 +6571,7 @@ export class B3d extends Component {
         this._arSupported = await offers('immersive-ar');
         // A panel may offer AR only where it exists.
         this.refreshScenePanel?.();
-        const supported = this._vrSupported || (this._arSupported && this.xrPassthrough === 'on');
+        const supported = this._vrSupported || (this._arSupported && this.xrPassthrough !== 'off');
         if (!supported || this.xrHelper != null)
             return;
         // Creating the default experience can steal scene.activeCamera (switching
@@ -5898,10 +6586,14 @@ export class B3d extends Component {
             first to connect (often the left), and the first trigger press on the
             other one only SWITCHES to it: the press itself is dropped. So a
             right-handed player's first press in a session did nothing (seen in the
-            emulated headset as "the first press after entry is lost"). The left
-            hand still takes over the first time it is used.
+            emulated headset as "the first press after entry is lost"). The other
+            hand takes over when a finger lands on its trigger (the session's frame
+            loop), so its first press acts too.
+      
+            THE LASERS ARE DRAWN OVER THE PANELS (`pointerLayerScene`): drawn with
+            the world, every panel in the UI layer covered them.
             */
-            pointerSelectionOptions: { preferredHandedness: 'right' },
+            pointerSelectionOptions: xrPointerOptions(this.scene),
         });
         this.xrHelper = xr;
         this._applyXrMultiview();
@@ -5988,27 +6680,7 @@ export class B3d extends Component {
             };
         });
         const vrButton = this.parts.enterVrButton;
-        vrButton.addEventListener('click', async () => {
-            try {
-                if (this.xrActive) {
-                    await base.exitXRAsync();
-                }
-                else {
-                    // Flush any pending tosijs renders WHILE flat rAF still works, so no
-                    // component's per-element `_renderQueued` flag is left stranded when the
-                    // immersive session suspends window.requestAnimationFrame. Otherwise a
-                    // component with a render already queued at entry (e.g. the skybox, whose
-                    // realtimeScale setInterval constantly queues one) never schedules
-                    // another render in-session and its reactive bindings freeze — the
-                    // "time-of-day slider dead on first XR entry" bug.
-                    await updates();
-                    await base.enterXRAsync(this._xrSessionMode(), 'local-floor');
-                }
-            }
-            catch (err) {
-                console.warn('XR session change failed', err);
-            }
-        });
+        vrButton.addEventListener('click', () => void this._enterXr());
         // A live map of XR controller component states (thumbsticks/buttons), built
         // once so we don't double-register listeners across sessions.
         const controllers = xrControllers(xr);
@@ -6042,6 +6714,13 @@ export class B3d extends Component {
         let endPassthrough;
         base.onStateChangedObservable.add((state) => {
             this.xrActive = state === BABYLON.WebXRState.IN_XR;
+            setKeyboardHeadset(this.xrActive);
+            // Full screen means nothing in a headset: its button leaves the bar.
+            const fullscreen = this.parts.fullscreenButton;
+            if (fullscreen != null && this._fullscreenWired)
+                fullscreen.hidden = this.xrActive;
+            // The menu of ways in is the Exit button again in a session.
+            this._syncXrModeMenu();
             // SSAO must be gone BEFORE the headset camera becomes active, which
             // happens during ENTERING_XR, ahead of IN_XR.
             this._xrPresenting = state !== BABYLON.WebXRState.NOT_IN_XR;
@@ -6109,6 +6788,15 @@ export class B3d extends Component {
                 restoreRaf ??= this._installXrRafPump(base);
                 if (base.sessionManager.sessionMode === 'immersive-ar')
                     endPassthrough ??= this._enterPassthrough();
+                /*
+                THE NEAR PLANE IS IN ROOM METRES (Babylon hands `minZ` to the headset
+                unscaled). Its 10 cm is right life-size, but in AR you lean in to a
+                miniature: at a solar system a metre and a half across, the inner
+                planets are a few centimetres from the Sun and a 10 cm near plane cut
+                them all away. 1 cm in passthrough; VR keeps 0.1, where a nearer plane
+                would cost a big world its depth precision far off.
+                */
+                base.camera.minZ = this.passthrough ? 0.01 : 0.1;
                 xrSession ??= this._startDefaultXrExperience(base, controllers);
                 // A modal open on the monitor comes into the headset with you.
                 this._representModals();
@@ -6169,8 +6857,9 @@ export class B3d extends Component {
         });
         // XR is available — reveal the Enter VR button (grouped next to the gear in the
         // scene toolbar, so it's obvious when VR is available and never clipped by the
-        // panel's scroll).
+        // panel's scroll), or the menu of ways in.
         vrButton.hidden = false;
+        this._syncXrModeMenu();
     }
     // The built-in XR experience used when no `setupXr` hook is supplied: stand
     // the viewer on a grid floor near the scene, walk with the left stick
@@ -6282,6 +6971,7 @@ export class B3d extends Component {
             panel = this._attachXrPanel(base, frames.eye);
         };
         this._closeXrSettings = closeXrPanel;
+        this._toggleXrSettings = toggleXrPanel;
         this._refreshXrPanel = () => {
             if (panel == null)
                 return;
@@ -6294,6 +6984,7 @@ export class B3d extends Component {
         };
         const xrBar = this._xrToolbar(scene, cam, frames, {
             settings: toggleXrPanel,
+            settingsOpen: () => panel != null,
             exit: () => void this.xrHelper?.baseExperience?.exitXRAsync(),
         });
         // A subtle grid floor — something to stand on and judge motion against.
@@ -6634,6 +7325,17 @@ export class B3d extends Component {
         const RESUME_S = 1;
         const ZOOM_RATE = 0.8;
         const MAX_PEEK = 0.8; // radians of temporary look (right stick X), ~46°
+        /** Was each trigger touched (or pulled) last frame? (The pointer follows a new touch.) */
+        const triggerTouch = { left: false, right: false };
+        /** Each trigger's press: on the UI (withheld from the game), not, or none. */
+        const uiTrigger = {
+            left: null,
+            right: null,
+        };
+        /** Both grips held: since when, and where they were (a hold, unless they move). */
+        let gripChord = null;
+        /** When each grip closed (-1: open). */
+        const gripSince = { left: -1, right: -1 };
         const frame = base.sessionManager.onXRFrameObservable.add(() => {
             const now = realNow();
             // Re-seat confirmation: capture the yaw from where you are looking WHEN
@@ -6657,6 +7359,90 @@ export class B3d extends Component {
             }
             const dt = Math.min((now - last) * 0.001, 0.1);
             last = now;
+            /*
+            THE POINTER GOES TO THE HAND ABOUT TO PRESS. Babylon points with one
+            hand and spends a press on the other only on switching to it, so a
+            left-hand press on a slot did nothing the first time. A finger landing
+            on a trigger (or starting to pull it) moves the pointer there first,
+            so the press that follows acts. On the edge only, so fingers resting
+            on both triggers do not flick it back and forth, and never while the
+            pointing hand's trigger is down (that would end its press).
+            */
+            {
+                const sel = this.xrHelper?.pointerSelection;
+                /*
+                BOTH HANDS POINT WHILE A KEYBOARD SHOWS, so either can type. Babylon
+                reads this option every frame; a plane keeps one press per pointer
+                (b3d-svg-plane), so the other hand's ray cannot slide a key's press.
+                */
+                const both = keyboardShowing();
+                const opts = sel?._options;
+                if (opts != null &&
+                    !!opts.enablePointerSelectionOnAllControllers !== both)
+                    opts.enablePointerSelectionOnAllControllers = both;
+                const attached = sel?.attachedControllerId ?? '';
+                const inputs = this.xrHelper?.input.controllers ?? [];
+                const holding = inputs.some((c) => c.uniqueId === attached &&
+                    c.inputSource.gamepad?.buttons?.[0]?.pressed === true);
+                for (const h of ['left', 'right']) {
+                    const t = controllers[h]?.['xr-standard-trigger'];
+                    const on = t?.touched === true || (t?.value ?? 0) > 0.05;
+                    if (on && !triggerTouch[h] && !holding) {
+                        const c = inputs.find((x) => x.inputSource.handedness === h);
+                        if (c != null && c.uniqueId !== attached)
+                            sel?.setAttachedController(c.uniqueId);
+                    }
+                    triggerTouch[h] = on;
+                }
+            }
+            /*
+            A TRIGGER PULLED ON THE UI IS THE UI'S: pressed with its ray on a
+            panel, or while a ring is open, the game reads it as up until it is
+            let go, so pressing a loadout slot does not also fire the gun in your
+            hand. Decided at the press, so a shot already going is not cut off.
+      
+            The hand's OWN ray is cast, not Babylon's pick: the pointer moves to a
+            hand as its finger lands on the trigger and Babylon picks for it a frame
+            later, so a quick press with the other hand read as "not on the UI" and
+            fired (Tonio, pass 6).
+      
+            AND A PRESS ON NOTHING DISMISSES: with the settings panel or a
+            one-at-a-time system panel open (an inventory, a chest, a shop), a
+            trigger pulled with its ray on no UI closes them, and is not the game's
+            either (it fired the gun).
+            */
+            for (const h of ['left', 'right']) {
+                const key = h === 'left' ? 'leftTrigger' : 'rightTrigger';
+                const v = controllers[h]?.['xr-standard-trigger']?.value ?? 0;
+                const was = uiTrigger[h];
+                if (v > 0.05 && was == null) {
+                    const c = this.xrHelper?.input.controllers.find((x) => x.inputSource.handedness === h);
+                    const isUi = (m) => m != null && (isNoCollide(m) || m.getScene() !== this.scene);
+                    const under = c != null
+                        ? this.xrHelper?.pointerSelection?.getMeshUnderPointer(c.uniqueId)
+                        : null;
+                    let rayOnUi = false;
+                    if (c != null) {
+                        const k = sm.worldScalingFactor || 1;
+                        const ray = new BABYLON.Ray(BABYLON.Vector3.Zero(), BABYLON.Vector3.Forward(), 100 * k);
+                        c.getWorldPointerRayToRef(ray);
+                        ray.length = 100 * k;
+                        // In the XR frame, so the panel layers are asked first.
+                        const hit = scene.pickWithRay(ray, (m) => m.isPickable && m.isEnabled() && m.isVisible);
+                        rayOnUi = hit?.hit === true && isUi(hit.pickedMesh);
+                    }
+                    const onUi = this._radial?.isOpen === true || isUi(under) || rayOnUi;
+                    const dismissed = !onUi && this._dismissXrPanels();
+                    uiTrigger[h] = onUi || dismissed;
+                    if (onUi || dismissed)
+                        padMenuOwns.add(key);
+                }
+                else if (v <= 0.02 && was != null) {
+                    uiTrigger[h] = null;
+                    if (was && this._radial?.claims(key) !== true)
+                        padMenuOwns.delete(key);
+                }
+            }
             // Piloting a live controllable → the controllers fly it (via its mapping)
             // and the rig FOLLOWS it: positioned behind/at it AND rotated to face the
             // same way, so turning the entity turns your view (head tracking on top).
@@ -7016,8 +7802,14 @@ export class B3d extends Component {
                 }
                 freeYawNeeded = false;
             }
-            const left = controllers['left']?.['xr-standard-thumbstick']?.axes;
-            const right = controllers['right']?.['xr-standard-thumbstick']?.axes;
+            // An open ring points with the sticks: they do not also walk or turn.
+            const ringUp = this._radial?.isOpen === true;
+            const left = ringUp
+                ? undefined
+                : controllers['left']?.['xr-standard-thumbstick']?.axes;
+            const right = ringUp
+                ? undefined
+                : controllers['right']?.['xr-standard-thumbstick']?.axes;
             /*
             PANEL SCROLL — the RIGHT stick's Y, and nothing else.
       
@@ -7081,9 +7873,72 @@ export class B3d extends Component {
             */
             const squeeze = (h) => controllers[h]?.['xr-standard-squeeze']?.value ?? 0;
             const ar = this.passthrough && rig.parent == null;
-            if (ar)
+            /*
+            THE SYSTEM RING ON THE GRIPS. Both squeezed and let go quickly opens it
+            to stay: a thumbstick points and its click picks, or the trigger taps a
+            slice; both grips again hold it (let go to pick, nothing lit closes).
+            Both held still for half a second opens it held by them (a thumbstick
+            points; let go to pick). Each grip alone keeps its job (altitude; in
+            AR, grabbing the room), and both at once does nothing else. Not while a
+            player is driven (the game has the bumpers) or a page has given a
+            bumper a hold.
+            */
+            const gripsDown = () => squeeze('left') > 0.5 && squeeze('right') > 0.5;
+            for (const h of ['left', 'right'])
+                if (squeeze(h) <= 0.5)
+                    gripSince[h] = -1;
+                else if (gripSince[h] < 0)
+                    gripSince[h] = now;
+            if (gripsDown() && !ringUp && !this._gameHasBumpers()) {
+                const l = gripWorld('left');
+                const r = gripWorld('right');
+                const k = 1 / Math.max(1e-6, sm.worldScalingFactor);
+                if (gripChord == null && l != null && r != null)
+                    gripChord = {
+                        since: now,
+                        l: l.clone(),
+                        r: r.clone(),
+                        together: Math.abs(gripSince.left - gripSince.right) < 250,
+                    };
+                else if (gripChord != null && gripChord.since >= 0) {
+                    /*
+                    IN PASSTHROUGH both grips drag and scale the room, so there the
+                    chord is a hold that stays put: moved more than 6 cm, it is a grab.
+                    Squeezing a grip moves the controller a little, so it is measured
+                    from a moment after both closed. Otherwise both grips do nothing
+                    else, and a hand that drifts is still a hold (3 cm stopped a real
+                    one).
+                    */
+                    if (ar && l != null && r != null && now - gripChord.since < 150) {
+                        gripChord.l.copyFrom(l);
+                        gripChord.r.copyFrom(r);
+                    }
+                    const moved = ar &&
+                        (l == null ||
+                            r == null ||
+                            BABYLON.Vector3.Distance(l, gripChord.l) * k > 0.06 ||
+                            BABYLON.Vector3.Distance(r, gripChord.r) * k > 0.06);
+                    if (moved)
+                        gripChord.since = -1;
+                    else if (now - gripChord.since >= RADIAL_DWELL_MS) {
+                        gripChord.since = -1;
+                        this.openSystemRing({ test: gripsDown });
+                    }
+                }
+            }
+            else if (!gripsDown()) {
+                // Let go before the hold: the ring opens to stay.
+                if (gripChord != null &&
+                    gripChord.since >= 0 &&
+                    gripChord.together &&
+                    !ringUp &&
+                    !this._gameHasBumpers())
+                    this.openSystemRing(null, { test: gripsDown });
+                gripChord = null;
+            }
+            if (ar && !ringUp)
                 arGrab((h) => squeeze(h) > 0.5);
-            const lift = ar ? 0 : squeeze('right') - squeeze('left');
+            const lift = ar || ringUp ? 0 : squeeze('right') - squeeze('left');
             if (Math.abs(lift) > DEAD)
                 rig.position.y += lift * VERT_SPEED * dt;
             if (right != null && !rightScroll && Math.abs(right.y) > DEAD) {
@@ -7121,8 +7976,20 @@ export class B3d extends Component {
                     base.sessionManager.onXRFrameObservable.remove(this._xrFrameObs);
                     this._xrFrameObs = null;
                 }
-                // The next session starts life-size.
-                base.sessionManager.worldScalingFactor = 1;
+                /*
+                The next session starts life-size. This runs as the session ENDS:
+                Babylon's setter stores the value, then tells the depth range, which
+                calls updateRenderState on the ended session and throws. Uncaught,
+                that aborted the rest of this teardown and Babylon's own exit (back
+                to the flat camera): a black canvas after Exit VR.
+                */
+                if (base.sessionManager.worldScalingFactor !== 1)
+                    try {
+                        base.sessionManager.worldScalingFactor = 1;
+                    }
+                    catch {
+                        // Stored before the throw; the ended session needed nothing.
+                    }
                 clearReseatPrompt();
                 xrInputDbgOff();
                 sm.onXRReferenceSpaceChanged.remove(refSpaceObs);
@@ -7132,6 +7999,7 @@ export class B3d extends Component {
                 this._xrPanelEl = null;
                 panel?.dispose();
                 this._closeXrSettings = noop;
+                this._toggleXrSettings = noop;
                 this._carrySystemPanels(false);
                 xrBar.dispose();
                 for (const p of bodyPanels)
@@ -7271,7 +8139,11 @@ export class B3d extends Component {
                 // Compact card (280×116 vs the default 320×200) — ~50% less padding
                 // around the label so the plaque hugs the name and doesn't hang low.
                 svg: placeholderPanelSvg(b.id || '$6M biped', 280, 116),
-                width: 0.6, // 2× — readable at a glance
+                width: 0.6,
+                // UI size: the same size in view however far off they stand (a
+                // fixed 60 cm was too small to read at a few metres), sitting on the
+                // point over their head.
+                viewSize: { widthDeg: 12, pin: 'bottom' },
                 // No distance gate: an earlier `maxDistance: 8` hid nameplates in VR
                 // (the head is easily >8m from NPCs), while flat worked. The 26° gaze
                 // cone already declutters — you only see the ones you look at.
@@ -7434,6 +8306,9 @@ export class B3d extends Component {
         if (!this._scenePanelWired) {
             this._scenePanelWired = true;
             gear.addEventListener('click', () => {
+                // In a headset its panel is the headset's (the page's is not seen).
+                if (this.xrActive)
+                    return this._toggleXrSettings();
                 if (this._scenePanelOpen())
                     this._closeScenePanel();
                 else
@@ -7441,6 +8316,11 @@ export class B3d extends Component {
             });
             // Held on the system bar: back where it started, and open.
             gear.addEventListener('systemhold', () => {
+                if (this.xrActive) {
+                    this._closeXrSettings();
+                    this._xrPanelSeat = null;
+                    return this._toggleXrSettings();
+                }
                 this._flatPanelSpot = null;
                 this._closeScenePanel();
                 this._openScenePanel();
@@ -7466,7 +8346,13 @@ export class B3d extends Component {
             dismiss another's panel.
             */
             this.addEventListener('pointerdown', (e) => {
-                if (!this._scenePanelOpen())
+                // The one-at-a-time system panels (the inventory, a chest) go too, as
+                // a trigger pulled on nothing closes them in a headset.
+                const exclusiveOpen = [...this._sysPanels.values()].some((p) => p.exclusive);
+                // A field with the keys lets them go too: walking with WASD typed
+                // into the comment field you had left.
+                const typing = activeTextField() != null;
+                if (!this._scenePanelOpen() && !exclusiveOpen && !typing)
                     return;
                 // A press a panel in the scene took (the settings panel itself, the
                 // corner toolbar) is theirs, not the background's.
@@ -7493,7 +8379,21 @@ export class B3d extends Component {
                 // before its click.
                 if (path.includes(this.parts.ariaMirrorHost))
                     return;
-                this._closeScenePanel();
+                // A system panel goes only for a press on the scene itself: the
+                // glass pad beside a chest's panel is walking, not dismissing.
+                const onScene = path[0] === this.parts.canvas;
+                if (!onScene && !this._scenePanelOpen())
+                    return;
+                if (this._scenePanelOpen())
+                    this._closeScenePanel();
+                if (onScene && exclusiveOpen)
+                    this._closeSystemPanels(true);
+                if (onScene)
+                    releaseTextFocus();
+                // The press that closed them is not the game's (no jump, no shot):
+                // cancelled, it sends no mousedown, which the game's mouse reads.
+                if (onScene)
+                    e.preventDefault();
             });
         }
         // Reveal the gear when the panel has anything in it: the scenePanel hook's
@@ -7563,6 +8463,8 @@ export class B3d extends Component {
         this._suppressGamepad('in-scene-ui', covered);
     }
     _holdPanelEvents = false;
+    /** The panel pressed or opened last: `'settings'` or a system panel's key. */
+    _panelFocus = null;
     _openFlatScenePanel() {
         const scene = this.scene;
         const cam = scene?.activeCamera;
@@ -7613,7 +8515,11 @@ export class B3d extends Component {
             width: W,
             resolution: 1024,
             screenAnchor: spot,
+            handlePress: () => {
+                this._panelFocus = 'settings';
+            },
         });
+        this._panelFocus = 'settings';
         const obs = scene.onBeforeCameraRenderObservable.add((rendering) => {
             if (rendering !== cam)
                 return;
@@ -7942,6 +8848,11 @@ export class B3d extends Component {
         return Math.max(160, Math.min(620, h - 24));
     }
     _closeScenePanel() {
+        // A field in it gives the keys back to the game, as a system panel's does.
+        const drawn = this._flatScenePanel?.el;
+        if (drawn != null)
+            releaseTextFocus(drawn);
+        releaseTextFocus(this.parts.scenePanelHost);
         this._disposeFlatScenePanel();
         this.parts.scenePanelHost.setAttribute('hidden', '');
         this._syncAriaMirror();
@@ -8154,13 +9065,21 @@ export class B3d extends Component {
         into the same plane: checked every 30 frames, as the flat bar is.
         */
         let system = this._systemButtons();
+        // The owl is lit while its panel shows, as on the flat bar.
+        const syncOwl = () => {
+            const open = String(act.settingsOpen());
+            if (settingsButton.getAttribute('aria-expanded') !== open)
+                settingsButton.setAttribute('aria-expanded', open);
+        };
+        syncOwl();
         const makeBar = () => {
-            const bar = systemBar([
+            this._xrBarButtons = [
                 settingsButton,
                 ...system,
                 ...padButtons,
                 exitButton,
-            ]);
+            ];
+            const bar = systemBar(this._xrBarButtons);
             /*
             WHAT A PRESS ON THE BAR DID, to the debug sink: in the aircraft a
             headset lit a button and the press never landed, while the emulated
@@ -8180,11 +9099,34 @@ export class B3d extends Component {
         let bar = makeBar();
         const vb = bar.svg.viewBox.baseVal;
         const width = 0.0022 * (vb.width || 100);
+        /*
+        IN VIEW, WHERE IT IS NOTICED (panel-orbit's `xrBarElevation`): 15° up, or
+        lower when the headset's view does not reach that high with a margin, as
+        on see-through glasses with a small window. The view is known once the
+        eyes have their projections, on the first frame or so, and the bar moves
+        there then.
+        */
+        this._xrBarHalfDeg =
+            (Math.atan2((0.0022 * (vb.height || 40)) / 2, XR_BAR_DISTANCE) * 180) /
+                Math.PI;
+        this._xrBarHalfWideDeg =
+            (Math.atan2(width / 2, XR_BAR_DISTANCE) * 180) / Math.PI;
+        let measured = false;
+        const measure = () => {
+            const view = headView(cam);
+            if (view == null)
+                return;
+            measured = true;
+            const topDeg = (Math.atan(view.top) * 180) / Math.PI;
+            this._xrViewBottomDeg = (Math.atan(view.bottom) * 180) / Math.PI;
+            this._xrBarElev = xrBarElevation(topDeg, this._xrBarHalfDeg);
+            panel.setAnchor({ elevationDeg: this._xrBarElev });
+        };
         const panel = attachFramePanel(scene, cam, frames.eye, {
             frame: 'eye',
             anchor: {
                 azimuthDeg: 0,
-                elevationDeg: XR_BAR_ELEVATION,
+                elevationDeg: this._xrBarElev,
                 distance: XR_BAR_DISTANCE,
             },
             reveal: 'always',
@@ -8192,10 +9134,27 @@ export class B3d extends Component {
             svg: bar.svg,
             width,
             resolution: 512,
+            /*
+            OUT OF VIEW (looking down at a table, say), A TAB AT THE EDGE, as every
+            panel has. It cannot come to your gaze (its place is up, where you
+            learned it), so a tap opens the bar as a ring where you look: the same
+            buttons, the same picks.
+            */
+            edgeTab: {
+                title: 'System',
+                icon: 'menu',
+                handleTap: () => {
+                    if (this._radial?.isOpen !== true)
+                        this.openSystemRing();
+                },
+            },
         });
         let checkIn = 30;
         return {
             update: () => {
+                if (!measured)
+                    measure();
+                syncOwl();
                 if (--checkIn <= 0) {
                     checkIn = 30;
                     const now = this._systemButtons();
@@ -8213,6 +9172,7 @@ export class B3d extends Component {
             dispose: () => {
                 if (this._xrBarSvg === bar.svg)
                     this._xrBarSvg = null;
+                this._xrBarButtons = null;
                 panel.dispose();
                 bar.dispose();
             },
@@ -8220,6 +9180,41 @@ export class B3d extends Component {
     }
     /** The VR toolbar's SVG while a session has one (for tests and tools). */
     _xrBarSvg = null;
+    /**
+     * In a headset, close the settings panel and the one-at-a-time system
+     * panels (a press on nothing while they show). True if any closed. A
+     * panel that stays beside others (`exclusive: false`, a HUD, a tool) stays.
+     */
+    _dismissXrPanels() {
+        let any = false;
+        for (const key of [...this._sysPanels.keys()]) {
+            const spec = this._systemEntries().find((x) => x.el === key)?.spec;
+            if (spec?.exclusive === false)
+                continue;
+            this._closeSystemPanel(key);
+            any = true;
+        }
+        if (this._xrPanelEl != null) {
+            this._closeXrSettings();
+            any = true;
+        }
+        return any;
+    }
+    /** Where the headset's system bar is (degrees up) and half its height. */
+    _xrBarElev = XR_BAR_NOTICE_DEG;
+    _xrBarHalfDeg = 2;
+    /** Half the headset's system bar's width, in degrees. */
+    _xrBarHalfWideDeg = 6;
+    /** A panel's middle (in the eye frame) moved down out from behind the headset's bar, if it was behind it. */
+    _clearOfXrBar(azimuthDeg, elevationDeg, halfWideDeg, halfDeg) {
+        return clearOfBar(azimuthDeg, elevationDeg, halfWideDeg, halfDeg, {
+            elevationDeg: this._xrBarElev,
+            halfDeg: this._xrBarHalfDeg,
+            halfWideDeg: this._xrBarHalfWideDeg,
+        }, this._xrViewBottomDeg);
+    }
+    /** How far down the headset's view reaches, looking level (degrees). */
+    _xrViewBottomDeg = -45;
     _attachXrPanel(base, anchorFrame) {
         const scene = this.scene;
         const build = () => {
@@ -8274,14 +9269,12 @@ export class B3d extends Component {
         // set where the panel is created). Live NUMBERS don't need any of that — `_startLiveDebug`
         // rewrites the <text> nodes in place, which changes no structure and no closure.
         let vb = panelEl.viewBox.baseVal;
-        // Anchored to the eye frame (origin = your head), 60° up the sight-line —
-        // and that 60° is also the CEILING a drag may reach, pinned equal to
-        // `ORBIT_MAX_ELEVATION` by a test. The position is derived through
+        // Anchored to the eye frame (origin = your head), under the system bar,
+        // as the other system panels are. The position is derived through
         // `panel-orbit` rather than written out here, so the seat you start at and
         // the seats you drag to cannot disagree.
         const PLANE_W = 1.0; // metres wide (height follows the panel's aspect)
         const D = 1.4; // distance (matches the other eye-frame panels)
-        const ELEV = (60 * Math.PI) / 180;
         // Height in metres, kept because the orbit needs to know how tall the panel
         // LOOKS from the anchor in order to seat it by an edge rather than a centre.
         // As built; a rebuild into a different height scales the plane (`sy`).
@@ -8295,23 +9288,53 @@ export class B3d extends Component {
         // Pointer-pickable, collision-invisible — this panel hangs in front of your
         // face, which in cockpit view is inside the aircraft's impact sweep.
         markUiMesh(plane);
+        /*
+        DRAWN IN THE UI LAYER, over the world, as the bar and the system panels
+        are. In the world it was drawn by depth, so whatever was nearer covered
+        it: a planet framed 1.2 m ahead stood in front of a panel 1.4 m away.
+        `plane` stays here, unseen, riding its frame and doing the placement and
+        the picking as before; `shown`, in the layer, takes its pose each frame
+        (frame-panel's layered copy). Popups open from `shown`, so they are in
+        the layer too.
+        */
+        const drawScene = panelLayerScene(scene, 'ui');
+        const shown = BABYLON.MeshBuilder.CreatePlane('xr-panel-shown', {
+            width: PLANE_W,
+            height: planeH,
+            sideOrientation: BABYLON.Mesh.DOUBLESIDE,
+        }, drawScene);
+        shown.rotationQuaternion = new BABYLON.Quaternion();
+        markUiMesh(shown);
+        plane.isVisible = false;
         // The panel is near-static, so re-rasterising the SVG at high res every
         // 30ms (the SvgTexture default) was the main XR perf regression — throttle
         // hard and drop the resolution. A settings panel doesn't need 33fps.
         const tex = new SvgTexture({
-            scene,
+            scene: drawScene,
             element: panelEl,
             resolution: 512,
             updateInterval: 200,
         });
-        const mat = new BABYLON.StandardMaterial('xr-panel-mat', scene);
+        const mat = new BABYLON.StandardMaterial('xr-panel-mat', drawScene);
         mat.backFaceCulling = false;
         mat.emissiveTexture = tex.texture;
         mat.opacityTexture = tex.texture;
         mat.diffuseColor = BABYLON.Color3.Black();
         mat.disableLighting = true;
-        plane.material = mat;
+        shown.material = mat;
         plane.visibility = 0;
+        shown.visibility = 0;
+        const syncShown = () => {
+            plane.computeWorldMatrix(true);
+            plane
+                .getWorldMatrix()
+                .decompose(shown.scaling, shown.rotationQuaternion, shown.position);
+            shown.visibility = plane.visibility;
+            const on = plane.isEnabled();
+            if (shown.isEnabled() !== on)
+                shown.setEnabled(on);
+        };
+        const shownSync = scene.onBeforeCameraRenderObservable.add(syncShown);
         // The XR rig is the camera's parent. Make the panel a SECOND child of that
         // rig — the SAME coordinate space as the camera — at a FIXED local pose: the
         // head (camera) rotates within the rig to look at it, while the panel itself
@@ -8336,7 +9359,7 @@ export class B3d extends Component {
         attachSceneLayer({
             svg: panelEl,
             owner: this,
-            openerMesh: plane,
+            openerMesh: shown,
             planeW: PLANE_W,
             planeH,
         });
@@ -8362,11 +9385,18 @@ export class B3d extends Component {
         It lives on the ELEMENT, not in this closure, because the closure is exactly
         what a rebuild throws away.
         */
-        this._xrPanelSeat ??= {
-            azimuthDeg: 0,
-            elevationDeg: (ELEV / Math.PI) * 180,
-            radius: D,
-        };
+        // First seat: its top just under the bar (a seat names an edge, so the
+        // seat is the one whose middle is half the panel below that).
+        if (this._xrPanelSeat == null) {
+            const tall = angularHeight(planeH, D);
+            const edge = this._xrBarElev - this._xrBarHalfDeg;
+            const centre = hangUnder(edge - 2, tall / 2, this._xrViewBottomDeg, edge - 0.5);
+            this._xrPanelSeat = clampOrbit({
+                azimuthDeg: 0,
+                elevationDeg: seatForCentre(centre, tall),
+                radius: D,
+            });
+        }
         let wanted = { ...this._xrPanelSeat };
         const orbitTo = (ray) => {
             const inv = new BABYLON.Matrix();
@@ -8462,14 +9492,13 @@ export class B3d extends Component {
             if (placed)
                 return;
             placed = true;
-            // Seat ONCE 60° up in the eye frame (origin = head), facing back down at
-            // it. `faceViewer` aims the plane's VISIBLE face (local -Z) at your head;
+            // Seat ONCE under the bar in the eye frame (origin = head), facing your
+            // head. `faceViewer` aims the plane's VISIBLE face (local -Z) at your head;
             // this used to aim +Z and cancel the resulting mirror twice over — once on
             // the texture and once on every pick. See dialog-placement.faceViewer.
             // Through the ORBIT, so the seat you start at and the seats you drag to
             // are computed the same way — otherwise the first drag jumps by however
-            // much the two disagreed. `ELEV` is the ceiling, and `panel-orbit` pins
-            // that equal to `ORBIT_MAX_ELEVATION`.
+            // much the two disagreed.
             seatPanel(wanted);
             plane.visibility = 1;
         });
@@ -8477,6 +9506,56 @@ export class B3d extends Component {
         let vx = 0;
         let vy = 0;
         let dragging = false;
+        /*
+        OUT OF VIEW, ITS HEADER AT THE EDGE (edge-tab). A tap seats it on your
+        gaze: a seat names an edge, so the seat is solved for the one whose
+        centre is where you look. Not while it is dragged.
+        */
+        const seatAtGaze = () => {
+            const c = scene.activeCamera;
+            if (c == null)
+                return;
+            const inv = new BABYLON.Matrix();
+            anchorFrame.computeWorldMatrix(true).invertToRef(inv);
+            const o = BABYLON.Vector3.TransformCoordinates(c.globalPosition, inv);
+            const d = BABYLON.Vector3.TransformNormal(c.getDirection(new BABYLON.Vector3(0, 0, scene.useRightHandedSystem ? -1 : 1)), inv);
+            const gaze = orbitFromAim({ x: o.x, y: o.y, z: o.z }, { x: d.x, y: d.y, z: d.z }, { ...wanted, radius: D });
+            const tall = angularHeight(planeH * sy, D);
+            // Where you look, but never up behind the bar.
+            const centre = this._clearOfXrBar(gaze.azimuthDeg, gaze.elevationDeg, (Math.atan2(PLANE_W / 2, D) * 180) / Math.PI, tall / 2);
+            const seat = { ...gaze };
+            for (let i = 0; i < 6; i++)
+                seat.elevationDeg += centre - orbitCentre(seat, tall).elevationDeg;
+            springOff?.();
+            wanted = clampOrbit(seat);
+            this._xrPanelSeat = { ...wanted };
+            seatPanel(wanted);
+        };
+        const edge = attachEdgeTab(scene, {
+            title: this.panelTitle || 'Settings',
+            icon: this.panelIcon || 'tosiXr',
+            drawScene: panelLayerScene(scene, 'ui'),
+            handleTap: seatAtGaze,
+        });
+        let folded = false;
+        // Never opens out of view: off to the side, it comes to your gaze.
+        let seenOpen = false;
+        const edgeFrame = base.sessionManager.onXRFrameObservable.add(() => {
+            const live = placed && !dragging && plane.visibility > 0.5;
+            let now = live ? edge.update(plane) : (edge.hide(), false);
+            if (live && now && !seenOpen) {
+                seatAtGaze();
+                now = edge.update(plane);
+            }
+            if (live)
+                seenOpen = true;
+            if (now !== folded) {
+                folded = now;
+                if (now)
+                    panelEl.handlePointer?.('leave', 0, 0);
+                plane.setEnabled(!now);
+            }
+        });
         /*
         SEAT THE PANEL WHERE YOU ARE POINTING, on its own sphere.
     
@@ -8508,7 +9587,18 @@ export class B3d extends Component {
                 `repick ${dbg.repick}  uv ${dbg.uv}`,
             ],
         });
-        const obs = scene.onPointerObservable.add((pi) => {
+        /*
+        BOTH SCENES' POINTER EVENTS. A press on the drawn copy is delivered to the
+        UI layer's scene (Babylon's utility layer takes it and the world never
+        hears of it); one beside it, a drag's moves off it, to the world's.
+        */
+        let lastEvent = null;
+        let lastType = -1;
+        const onPanelPointer = (pi) => {
+            if (pi.event === lastEvent && pi.type === lastType)
+                return;
+            lastEvent = pi.event;
+            lastType = pi.type;
             const kind = pi.type === T.POINTERDOWN
                 ? 'down'
                 : pi.type === T.POINTERUP
@@ -8526,13 +9616,18 @@ export class B3d extends Component {
                         ? 'nothing (ray ok)'
                         : 'NO RAY';
             }
-            // Only interactive while it's actually visible (you're looking at it).
+            // Only interactive while it's actually visible (you're looking at it),
+            // and not while it is folded to its header (the re-pick below would
+            // still find the plane).
             if (!kind ||
                 plane.visibility < 0.5 ||
+                !plane.isEnabled() ||
                 typeof panelEl.handlePointer !== 'function')
                 return;
             const pick = pi.pickInfo;
-            let uv = pick?.hit && pick.pickedMesh === plane
+            // The drawn copy is the same plane, so its texture coordinates are the panel's.
+            const onPanel = (m) => m === plane || m === shown;
+            let uv = pick?.hit && onPanel(pick.pickedMesh)
                 ? pick.getTextureCoordinates()
                 : null;
             /*
@@ -8550,13 +9645,13 @@ export class B3d extends Component {
             */
             const blockedByUi = pick?.hit === true &&
                 pick.pickedMesh != null &&
-                pick.pickedMesh !== plane &&
+                !onPanel(pick.pickedMesh) &&
                 isNoCollide(pick.pickedMesh);
             if (!uv && !blockedByUi && pick?.ray) {
                 // A full-length copy: the XR pointer's ray is cut to the distance of
                 // the occluder it hit, so re-casting it can never reach a panel behind.
                 const p2 = scene.pickWithRay(new BABYLON.Ray(pick.ray.origin, pick.ray.direction, Number.MAX_VALUE), (m) => m === plane);
-                if (p2?.hit)
+                if (p2?.hit && onPanel(p2.pickedMesh))
                     uv = p2.getTextureCoordinates();
                 if (kind)
                     dbg.repick = p2?.hit ? 'HIT' : 'miss';
@@ -8612,7 +9707,9 @@ export class B3d extends Component {
                 return;
             else
                 panelEl.handlePointer(kind, vx, vy);
-        });
+        };
+        const obs = scene.onPointerObservable.add(onPanelPointer);
+        const obsUi = drawScene.onPointerObservable.add(onPanelPointer);
         return {
             plane,
             get scrollable() {
@@ -8638,7 +9735,7 @@ export class B3d extends Component {
                 attachSceneLayer({
                     svg: panelEl,
                     owner: this,
-                    openerMesh: plane,
+                    openerMesh: shown,
                     planeW: PLANE_W,
                     planeH: planeH * sy,
                 });
@@ -8649,11 +9746,16 @@ export class B3d extends Component {
                 // frame, forever — the leak class this file already carries scars about.
                 springOff?.();
                 base.sessionManager.onXRFrameObservable.remove(frame);
+                base.sessionManager.onXRFrameObservable.remove(edgeFrame);
+                edge.dispose();
                 scene.onPointerObservable.remove(obs);
+                drawScene.onPointerObservable.remove(obsUi);
                 offDbg();
                 this._liveDebug.xr = []; // its <text> nodes die with the panel
+                scene.onBeforeCameraRenderObservable.remove(shownSync);
                 tex.dispose();
                 mat.dispose();
+                shown.dispose();
                 plane.dispose();
             },
         };
@@ -8689,6 +9791,9 @@ export class B3d extends Component {
     }
     _audioUnmute = null;
     _teardown() {
+        this._radial?.dispose();
+        this._radial = null;
+        this._radialPointerOn = false;
         this._offPadKeys?.();
         this._offPadKeys = null;
         this.setPadUi(false);

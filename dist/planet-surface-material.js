@@ -23,7 +23,7 @@ cloud shell, and keeps the night side dim, not black.
 import * as BABYLON from '@babylonjs/core';
 import { GAS_GIANT_GLSL } from './gas-giant.js';
 import { sceneLight } from './gas-giant-material.js';
-import { sceneSeconds } from './b3d-utils.js';
+import { bindEyePosition, sceneSeconds } from './b3d-utils.js';
 import { NOISE_TEXTURE_GLSL, NOISE_TEXTURE_SAMPLER, hasNoiseTexture, noiseTextureOf, } from './noise-texture.js';
 import { attachBiomePlugin, noiseTextureOf as biomeNoiseTextureOf, climateTextureOf, } from './biome-plugin.js';
 const NAME = 'b3dPlanetSurface';
@@ -317,9 +317,7 @@ export function createPlanetSurfaceMaterial(scene, options) {
             biome.bindForSubMesh(sink, scene, scene.getEngine(), { getMesh: () => mesh });
         sceneLight(scene, light);
         mat.setVector4('psLight', light);
-        const cam = scene.activeCamera;
-        if (cam != null)
-            mat.setVector3('psEye', cam.globalPosition);
+        bindEyePosition(mat, 'psEye');
         sea.set(options.sea ? 1 : 0, options.glint ?? 1, options.seaIce ?? 0, sceneSeconds(scene) % 1000);
         mat.setVector4('psSea', sea);
         mat.setFloat('psLakes', options.inlandWater === true ? 1 : 0);

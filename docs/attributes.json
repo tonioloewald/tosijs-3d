@@ -812,6 +812,11 @@
         "description": "Fraction of walking speed while sneaking"
       },
       {
+        "name": "pace",
+        "default": "'walk'",
+        "description": "What pushing forward does: `'walk'`, `'jog'` or `'run'`. The starting pace: clicking the left stick (C on a keyboard) cycles it (`currentPace` reads it); the right trigger still sprints over it"
+      },
+      {
         "name": "strafeSpeed",
         "default": "0.75",
         "description": "Sidestep speed as a fraction of walking"
@@ -835,6 +840,26 @@
         "name": "health",
         "default": "0",
         "description": "Hit points. Above 0 the biped is a target like any destroyable: a hit plays a hit clip (`hitChest` / `hitStomach` / `hitHead` in turn, `hitKnockback` for a blast) and holds it still for the clip; at 0 it plays `death` where it stands and dispatches a bubbling `destroyed`, which `<tosi-b3d-death>` answers. `hp` reads what is left, `damage(amount, cause)` hurts it, `heal(amount)` mends it, `aimTarget` is a chest-height node for turrets and AI to track"
+      },
+      {
+        "name": "meleeDamage",
+        "default": "25",
+        "description": "What a sword stroke does to each destroyable it reaches (with a melee weapon held and gunplay off, the right trigger swings)"
+      },
+      {
+        "name": "meleeReach",
+        "default": "1.8",
+        "description": "Metres a stroke reaches"
+      },
+      {
+        "name": "meleeArc",
+        "default": "120",
+        "description": "Degrees a stroke sweeps, centred on the way you face"
+      },
+      {
+        "name": "springs",
+        "default": "'on'",
+        "description": "Run the spring chains a GLB carries (hair, a tail, rags), as the rig tool or `riggedBodyGlb` wrote them; `'off'` leaves them still"
       },
       {
         "name": "healthRegen",
@@ -1553,9 +1578,14 @@
         "description": "Metres: walk further than this from the speaker and the talk ends"
       },
       {
+        "name": "balloonWidthDeg",
+        "default": "26",
+        "description": "The balloon's width in view, in degrees, whatever the distance (UI size: a comic's balloons do not shrink with distance); `0` uses `balloonWidth`"
+      },
+      {
         "name": "balloonWidth",
         "default": "1.2",
-        "description": "The balloon's width in metres"
+        "description": "The balloon's width in metres, when `balloonWidthDeg` is 0"
       }
     ]
   },
@@ -4938,7 +4968,7 @@
       {
         "name": "pointerEvents",
         "default": "'on'",
-        "description": "Map 3D pick hits → SVG pointer events"
+        "description": "Map 3D pick hits → SVG pointer events (`handlePointer`): presses, hover moves and a `leave` when the pointer goes off; a press that slides off the plane goes on reporting where its ray meets the plane's extension"
       },
       {
         "name": "layer",
@@ -5960,6 +5990,11 @@
         "name": "sneak",
         "default": "0\\",
         "description": "1"
+      },
+      {
+        "name": "gait",
+        "default": "0\\",
+        "description": "1"
       }
     ]
   },
@@ -6431,6 +6466,42 @@
     ]
   },
   {
+    "module": "rumble",
+    "summary": "rumble",
+    "attributes": [
+      {
+        "name": "tick",
+        "default": "0",
+        "description": "0.25"
+      },
+      {
+        "name": "shot",
+        "default": "0.3",
+        "description": "0.6"
+      },
+      {
+        "name": "blow",
+        "default": "0.5",
+        "description": "0.4"
+      },
+      {
+        "name": "hit",
+        "default": "0.7",
+        "description": "0.5"
+      },
+      {
+        "name": "landing",
+        "default": "0.8",
+        "description": "0.3"
+      },
+      {
+        "name": "crash",
+        "default": "1",
+        "description": "0.8"
+      }
+    ]
+  },
+  {
     "module": "scatter",
     "summary": "scatter",
     "attributes": [
@@ -6709,6 +6780,11 @@
         "description": "Ambient occlusion: `'off'`, `'auto'` (follows the device tier, and stays off in a headset) or `'on'`. Off by default because it is a cost a scene should choose. See [[b3d-ssao]]"
       },
       {
+        "name": "rumbleStrength",
+        "default": "1",
+        "description": "How hard the player's pad or controllers buzz (`rumble()`); `0` is off. See [rumble](/rumble/)"
+      },
+      {
         "name": "ssaoStrength",
         "default": "1",
         "description": "How dark a fully occluded crease gets"
@@ -6746,7 +6822,7 @@
       {
         "name": "xrPassthrough",
         "default": "'off'",
-        "description": "`'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid, transparent clear colour); elsewhere it enters VR. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering"
+        "description": "`'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid, transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering"
       },
       {
         "name": "groundDetail",

@@ -34,6 +34,11 @@ export interface PopupSurfaceOptions {
      */
     draggable?: boolean;
     /**
+     * Told when it goes because its opener went (Babylon disposes a child with
+     * its parent): closed, but nobody dismissed it, so `handleClosed` is not.
+     */
+    handleGone?: () => void;
+    /**
      * Told whenever this popup closes — including from its OWN × glyph.
      *
      * A popup shown in two presentations is ONE popup wearing two faces, and only
@@ -51,6 +56,13 @@ export interface PopupSurfaceOptions {
      * menu). A press on the opener is the opener's: its panel decides.
      */
     dismissOutside?: boolean;
+    /**
+     * With `dismissOutside`: a press anywhere off it, its opener included,
+     * closes it and does nothing else (a key's ring of choices: a tap beside it
+     * on the keyboard puts it away rather than typing, and one on the scene does
+     * not also close the panel behind).
+     */
+    spendDismiss?: boolean;
     /**
      * Fraction of the panel's height that acts as the TITLE BAR — the only place
      * a drag starts. Default 0.2; `0` makes the whole panel draggable.
@@ -77,7 +89,25 @@ export interface PopupSurfaceOptions {
      * and outside the popup stack (it neither raises nor dismisses anything).
      */
     tip?: boolean;
+    /**
+     * Where it was put, even partly off the screen: not moved back into view.
+     * For a drawing that means something where it is (a key's ring, centred on
+     * the key), whose owner fits it to the screen itself (`screenRoomOn`).
+     */
+    stay?: boolean;
 }
+/**
+ * Where the screen is on a plane that faces it, as fractions of the plane
+ * (u across, v down; past 0 or 1 where the screen runs beyond it), less a
+ * margin in CSS pixels. Null with no flat screen (a headset), where nothing
+ * frames the view.
+ */
+export declare function screenRoomOn(mesh: BABYLON.AbstractMesh, margin?: number): {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+} | null;
 export interface PopupSurface {
     /** The plane element (an `AbstractMesh`, so it has x/y/z and rx/ry/rz). */
     plane: B3dSvgPlane;
@@ -85,8 +115,15 @@ export interface PopupSurface {
     readonly opener?: BABYLON.TransformNode | BABYLON.AbstractMesh | null;
     /** Closed by a press on neither it nor its opener (`dismissOutside`). */
     readonly dismissOutside?: boolean;
+    /** A press off it, its opener included, only closes it (`spendDismiss`). */
+    readonly spendDismiss?: boolean;
     /** Dispose it. Safe to call twice. */
     close(): void;
+    /**
+     * Has it closed: closed, or gone with its opener (a panel that closed took
+     * its popups with it, and they close too, without `handleClosed`).
+     */
+    readonly closed: boolean;
     /**
      * Promote to world space, preserving world pose: it stops being owned, stays
      * where it is, and becomes draggable. Idempotent.
@@ -107,6 +144,8 @@ export interface PopupSurface {
     vbWidth: number;
     vbHeight: number;
     chromeLayout: ReturnType<typeof chromeLayout>;
+    /** Internal: no chrome and no drag, so every press on it is its content's. */
+    bare?: boolean;
     /** Internal: start the move gesture (called after the grip hit test). */
     /**
      * Internal: start a drag, grabbing at `pickedPoint` so the panel keeps the

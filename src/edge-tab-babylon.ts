@@ -56,7 +56,9 @@ export interface EdgeTab {
    * would bring the panel into view with `margin` to spare, or null when it
    * cannot fit (see `turnIntoView`).
    */
-  intoView: (margin?: number) => { azimuthDeg: number; elevationDeg: number } | null
+  intoView: (
+    margin?: number
+  ) => { azimuthDeg: number; elevationDeg: number } | null
   readonly mesh: BABYLON.Mesh
   setTitle: (title: string) => void
   dispose: () => void
@@ -105,7 +107,11 @@ function tabSvg(
     }),
     // SVG's y runs down, so an angle up the view turns the other way.
     g(
-      { transform: `translate(${14 + chevron / 2} ${H / 2}) rotate(${-angleDeg})` },
+      {
+        transform: `translate(${14 + chevron / 2} ${
+          H / 2
+        }) rotate(${-angleDeg})`,
+      },
       path({
         d: 'M -4 -7 L 4 0 L -4 7',
         fill: 'none',
@@ -118,9 +124,7 @@ function tabSvg(
   )
   let x = 14 + chevron + 4
   if (icon) {
-    root.append(
-      iconGlyph(icon, { color: ink, size: 20, x, y: (H - 20) / 2 })
-    )
+    root.append(iconGlyph(icon, { color: ink, size: 20, x, y: (H - 20) / 2 }))
     x += iconW
   }
   if (title)

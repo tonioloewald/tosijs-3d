@@ -80,10 +80,14 @@ export { XrGamepadSource } from './xr-gamepad.js';
 export type { ClusterConfig, ClusterAnchor } from './glass-gamepad.js';
 export { XrFrames, EntityFrame, angleDelta, dampYaw, facingYaw, gazeReveal, } from './xr-frames.js';
 export type { FrameName, XrFramesOptions } from './xr-frames.js';
-export { attachFramePanel, panelLayerScene, pickPanelLayers, placeholderPanelSvg, opacityWeightedGlow, excludeFromGlow, viewSpanAt, } from './frame-panel.js';
+export { attachFramePanel, panelLayerScene, pointerLayerScene, xrPointerOptions, pickPanelLayers, placeholderPanelSvg, opacityWeightedGlow, excludeFromGlow, viewSpanAt, pointerClaimedByPanel, } from './frame-panel.js';
 export type { FramePanelSpec, AnchorSpec, AnchorPreset, ScreenAnchor, ScreenLength, PanelLayer, } from './frame-panel.js';
 export { B3dPanel, b3dPanel } from './b3d-panel.js';
 export { barMenu, viewMenu, type BarMenu, type BarMenuConfig, type BarMenuOption, type ViewMenuOptions, type ViewMenuExtra, } from './bar-menu.js';
+export { radialMenuSvg, RADIAL_SIZE, type RadialItem, type RadialMenuSvg, } from './radial-menu.js';
+export { radialPick, radialSlot, radialSlice, radialLayout, gatedPick, gateState, type GateState, type GatedPickResult, RADIAL_APART_GAP, type RadialShape, type RadialArc, pressStep, pressState, DPAD_HOLD_MS, type PressState, type RadialDirection, } from './radial-layout.js';
+export type { DpadAction, DpadDirection, HoldAction, MeshHoldAction, RadialMenuOptions, } from './radial-host.js';
+export { RUMBLE, rumbleEffect, rumblePads, type RumbleEffect, type RumbleName, } from './rumble.js';
 export { B3dMoon, b3dMoon } from './b3d-moon.js';
 export { GAS_GIANTS, GAS_GIANT_GLSL, resolveGasGiant, gasGiantRgb, type GasGiantLook, type GasGiantOverrides, } from './gas-giant.js';
 export { ROCKY_WORLDS, resolveRockyWorld } from './rocky-world.js';
@@ -168,7 +172,7 @@ export type { AngleField, ArcField, Angle3dOptions, Arc3dOptions, } from './angl
 export { panel3d, titled3d, fitPanel, row3d, label3d, text3d, textBlock3d, button3d, iconBar3d, tabs3d, foldSections, toggle3d, slider3d, select3d, list3d, menu3d, openMenu3d, spinner3d, progress3d, } from './widgets3d.js';
 export { normalizeCurve, evaluateCurve, blendSample, flipCurve, movePoint, insertPoint, deletePoint, pointAt, curvePresets, presetsFor, defaultCurve, polygonExtent, polygonVertices, closePolygon, moveVertex, isStarShaped, MIN_EXTENT, ngon, messyNgon, shelfAndMountains, desertTerraces, plateauFalloff, smoothEdge, abruptEdge, } from './curve.js';
 export { moveMarker, normalizeMarkers, MIN_SPLIT_GAP } from './curve.js';
-export { isTextEntry } from './text-entry.js';
+export { isTextEntry, isTyping } from './text-entry.js';
 export { UPPER_BODY_ROOTS, BONE_SOCKETS, boneMask, complementMask, descendantDepths, findBone, maskIsEmpty, type BoneMask, type BoneMaskOptions, type BoneNode, type MaskMode, } from './bone-mask.js';
 export { boneHierarchy, layerGroups, layerOnUpperBody, type AnimationTier, type LayeredAnimation, } from './animation-layers.js';
 export { clearOfBand, easeDistance, fitChase, fitDistance, forceFirstPerson, type Band, type ChaseFit, type EaseOptions, type FitOptions, } from './camera-fit.js';
@@ -229,7 +233,8 @@ export { enableSceneAgents, callSceneTool, sceneAgentTools, panelTools, } from '
 export type { AgentExposure, B3dAgentTool, B3dAgentGlobal, AgentSceneHost, PanelAgentHost, } from './b3d-agent.js';
 export { panelFitWidth, panelFit, panelHeight, rowColumns, alignOffset, stackLayout, clampScroll, wrapText, wrapByMeasure, cssFont, textMeasurer, measureTextWrap, measureTextWidth, valueToFraction, fractionToValue, } from './widgets3d-layout.js';
 export type { StackLayout, FontSpec, PanelFit, RowColumn, } from './widgets3d-layout.js';
-export { SvgTexture, svgTextureCost } from './svg-texture.js';
+export { SvgTexture, svgTextureCost, svgTextureCache } from './svg-texture.js';
+export { attachEdgeTab, type EdgeTab, type EdgeTabOptions, } from './edge-tab-babylon.js';
 export type { SvgTextureOptions } from './svg-texture.js';
 export { B3dSvgPlane, b3dSvgPlane, panelScene } from './b3d-svg-plane.js';
 export type { PanelSceneOptions, PanelGestureEvent, PanelGestureAction, } from './b3d-svg-plane.js';
@@ -245,7 +250,7 @@ import { edit, insert, backspace, deleteForward, moveCaret, moveTo, selectAll, s
 import { selectionIcon, applySelection } from './selection.js';
 import { resolveColumns, visibleRows, contentHeight as tableContentHeight, maxScroll as tableMaxScroll, rowAt, columnAt } from './table-layout.js';
 import { gamepadFocus, createFocusPulse } from './gamepad-focus.js';
-import { keyboard, inputField, fieldGroup, autoKeyboardEnabled, setAutoKeyboard } from './keyboard.js';
+import { keyboard, inputField, fieldGroup, autoKeyboardEnabled, setAutoKeyboard, keyboardShowing, activeTextField, releaseTextFocus } from './keyboard.js';
 import { keyLayout, accentsFor, hasAccents, keyRects, keyboardHeight, keyAt } from './key-layout.js';
 import { table } from './table.js';
 export declare const ui: {
@@ -277,6 +282,9 @@ export declare const ui: {
     fieldGroup: typeof fieldGroup;
     autoKeyboardEnabled: typeof autoKeyboardEnabled;
     setAutoKeyboard: typeof setAutoKeyboard;
+    keyboardShowing: typeof keyboardShowing;
+    activeTextField: typeof activeTextField;
+    releaseTextFocus: typeof releaseTextFocus;
     keyLayout: typeof keyLayout;
     accentsFor: typeof accentsFor;
     hasAccents: typeof hasAccents;

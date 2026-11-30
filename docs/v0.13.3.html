@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>0.13.3 — tosijs-3d</title>
+  <meta name="description" content="Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key&#39;s choices and a text field&#39;s edits open rings you pick by pointing, and the whole…" />
+  <link rel="canonical" href="https://3d.tosijs.net/v0.13.3/" />
+  <link rel="alternate" type="text/markdown" href="index.md" title="0.13.3 — tosijs-3d (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-3d" />
+  <meta property="og:title" content="0.13.3 — tosijs-3d" />
+  <meta property="og:description" content="Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key&#39;s choices and a text field&#39;s edits open rings you pick by pointing, and the whole…" />
+  <meta property="og:url" content="https://3d.tosijs.net/v0.13.3/" />
+  <meta name="twitter:card" content="summary" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"0.13.3","description":"Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key's choices and a text field's edits open rings you pick by pointing, and the whole…","url":"https://3d.tosijs.net/v0.13.3/","inLanguage":"en","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Upgrading","item":"https://3d.tosijs.net/upgrading/"},{"@type":"ListItem","position":2,"name":"Changelog","item":"https://3d.tosijs.net/CHANGELOG/"},{"@type":"ListItem","position":3,"name":"0.13.3","item":"https://3d.tosijs.net/v0.13.3/"}]}</script>
+  <link rel="icon" href="favicon.svg" />
+<script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <article class="doc-content" data-doc="v0.13.3.md">
+<h1 id="0133">0.13.3</h1>
+<!--{ "parent": "CHANGELOG", "order": 9986997 }-->
+
+<p>Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key&#39;s choices and a text field&#39;s edits open rings you pick by pointing, and the whole system bar is one ring on a pad or in a headset. In a headset, panels and the bar fold to tabs at the edge of the view, every panel is drawn over the world, and the lasers over the panels. Conversation balloons stay in view and off the speaker&#39;s head. Also rumble, sword strokes that chain, and strand springs that swing a mesh&#39;s own cloth.</p>
+<p>Size: barrel (min, packages external) 1881.9 KB raw / 656.0 KB gz, up 83.1 KB / 29.7 KB gz (+4.6%) on 0.13.2: radial menus, edge tabs, rumble and sword strokes.</p>
+<h3 id="added">Added</h3>
+<ul>
+<li>In a headset: the system bar folds to a tab at the edge of the view when you look away from it, as panels do; a tap on the tab opens the system ring where you look. A frame panel&#39;s <code>edgeTab.handleTap</code> keeps it in its place (it is not brought to your gaze when it opens out of view). Tabs at the top of the view stand further in (<code>EDGE_TAB_TOP_INSET</code>).</li>
+<li>a gamepad&#39;s B held on a key of the on-screen keyboard offers its choices (accents, punctuation, ?123&#39;s digits and their sub-rings) as a ring. A D-pad step onto a text field opens its keyboard (<code>focus(on, via)</code> in a control&#39;s semantics: <code>pad</code>, <code>key</code> or <code>other</code>; <code>padNavigator</code>&#39;s <code>move</code> takes <code>via</code>). The Edit ring has a seventh choice, show or hide the keyboard.</li>
+<li>a text field&#39;s edits as a ring: hold a pad&#39;s B on it (or the trigger in a headset) for cut, copy, paste, clear, select word and select all (<code>menu</code> in widget semantics; <code>selectWord</code> in text-edit). Copy and cut take the selection when there is one, and paste goes in at the caret. A selection is drawn under the text.</li>
+<li>In a headset: both controllers point while an input field&#39;s keyboard shows, so either hand types (<code>keyboardShowing()</code>). A plane keeps one press per pointer: the other hand&#39;s moves cannot slide a key&#39;s press, and its own press ends the first where it was.</li>
+<li>holding both bumpers (L1 and R1) for half a second opens the system ring, held by them (a stick points, letting go picks), unless the game has the bumpers (a driven player, or a hold given to one), as a headset&#39;s grips do. In a headset the grips chord no longer dies when a hand moves 3 cm (squeezing a grip moves the controller that much); only in passthrough, where both grips drag the room, must it stay within 6 cm.</li>
+<li>In a headset: a panel that would go out of view is drawn as its header, a rounded tab at the edge of the view on the side it went; turn back and it opens where it was, tap the tab and it comes to where you are looking. System panels and the settings panel do it; any frame panel takes <code>edgeTab</code>.</li>
+<li>an empty loadout slot pointed at or focused says what could go in it (how many, and which), or that nothing you have fits (<code>slotInfo</code> on <code>inventoryPanel</code>, <code>info</code> on <code>carrySocket</code>).</li>
+<li>clicking the right stick (either thumbstick in a headset) picks what a radial menu has lit and closes it; with nothing lit it dismisses. A pick blinks before it acts, as a Mac menu&#39;s did: off, on, off, on at a thirtieth of a second each (<code>RADIAL_BLINK_MS</code>); a keyboard ring&#39;s pick blinks off, on (<code>pickBlinkMs</code>, 0 to act at once), and a press during it types the pick first.</li>
+<li><code>xr-passthrough=&quot;offer&quot;</code>: where the device has VR and passthrough, the bar&#39;s VR button is a menu (VR, Passthrough), and a sub-ring in the system ring; in a session it is the Exit button.</li>
+<li>in a headset, both grips held still for half a second open the system ring (a thumbstick points, let go to pick); not while a player is driven or when a page has given a bumper a hold. An open ring has the sticks: they do not also walk or turn. <code>RadialHold</code> takes a <code>test</code>.</li>
+<li><code>xrFrame(centre, radius, { ms })</code> glides there from what is in front of you. <code>pointerClaimedByPanel</code> is exported.</li>
+<li>a bar menu&#39;s button wears the chosen option&#39;s icon when it has one (the weather shows on the bar and on its slice in the system ring). The <code>cloudLightning</code> icon.</li>
+<li>sub-rings. A radial menu item with <code>items</code> opens them in its place, with <strong>back</strong> as a slice at twelve o&#39;clock (<code>withBack</code>). Let go on the item and the sub-ring waits: press what opened the ring (or A) again, point, let go, as in the ring above; B goes back unless B opened it. An item&#39;s own <code>handleSelect</code> is called when it is picked. Resting on a sub-ring item for half a second opens it without letting go (one drag can go down several levels), and resting on back goes back up.</li>
+<li>the inventory dock&#39;s rings carry a gated <strong>close</strong> at the top (drop is at the bottom), so the pad can put the loadout away from inside it. A framed dock asks its system panel to close with <code>panelfocus</code> (<code>focus: false</code>).</li>
+<li>radial menus by pointer. <code>b3d.meshMenu(mesh, { tap, menu, handleSelect })</code> opens a ring on a press and hold on a mesh; <code>openRadialMenu({ …, pointer })</code> from a <code>pointerdown</code> is held by that press (drag toward a slice, let go; let go without dragging and it stays open to click); in a headset, a press and hold on a scene panel control with a <code>menu()</code> (an inventory thing) opens its ring. Items take a <code>color</code>. The radial menu demo&#39;s box opens its ring this way.</li>
+<li>a radial menu item can take a <code>weight</code> (its share of the ring) and be set <code>apart</code>: narrower, pointing down opposite the rest, with dead space either side, for a choice you should not make by accident. A <code>gated</code> item is reached like reverse gear: pull straight out into it (which arms it), then sideways either way to confirm; arriving from another slice never counts. It is narrow, with empty space either side, drawn as a T. An inventory thing&#39;s ring sets drop apart and gated, and carries a gated close.</li>
+<li>rumble. <code>b3d.rumble(&#39;hit&#39;)</code> (or <code>{ strong, weak, ms }</code>) buzzes the player&#39;s gamepad and a headset&#39;s controllers; the player&#39;s biped rumbles when hurt, landing hard, firing and landing a blow, a driven vehicle when it hits something, and the pad&#39;s UI focus ticks as it moves. <code>rumble-strength</code> scales it (0 is off) (<a href="/rumble/">rumble</a>).</li>
+<li>radial menus. <code>b3d.setDpad(direction, { tap, menu, handleSelect })</code> gives a D-pad direction a tap and a ring of choices on a hold, picked by pointing a stick or the mouse; <code>b3d.openRadialMenu(...)</code> opens one from code; <code>radialMenuSvg</code> is the drawing (<a href="/radial-menu/">radial menu</a>).</li>
+<li>sword strokes chain. A press early in a stroke restarts it, a late one queues or starts the next, and a held trigger skips the follow-through. Tune it with <code>strokeRules</code> (<a href="/melee-stroke/">melee stroke</a>).</li>
+<li>a strand spring with <code>reach</code> draws no tube; it takes the model&#39;s own vertices near it instead, so a rag or hem that is part of the mesh swings (<a href="/strand-skin/">strand skin</a>). <code>riggedBodyGlb</code> applies it on export.</li>
+<li>a biped loaded from a GLB runs the springs the file carries (<code>springs</code>, default <code>&#39;on&#39;</code>), as the rig tool or <code>riggedBodyGlb</code> wrote them. <code>bakedSprings(recipe)</code> turns an exported recipe into the bone springs <code>applyRigRecipe</code> runs on the loaded file.</li>
+</ul>
+<h3 id="changed">Changed</h3>
+<ul>
+<li>a balloon that has to move lands a margin in from the view&#39;s edges and stays until it reaches one (it landed with a sixth of its height to spare as well, which kept it lower than it needed to be).</li>
+<li>a conversation&#39;s balloons are drawn in the UI layer, still placed over the speaker&#39;s head in the world, so a head, a counter or a wall in between no longer cuts through one. On a screen a balloon keeps out from under the system bar (<code>B3d.barRect</code>, where the flat bar is drawn), and only where the bar is: beside it, it may go up past it. Under it, the bar may cover the balloon&#39;s empty top band (up to half the bar&#39;s height), with no margin between them.</li>
+<li>when the glass pad&#39;s centre cluster cannot sit between the others (a d-pad on a phone in portrait), a d-pad is centred on the triggers and bumpers beside it (or, where it does not fit there, just clear of what is under it) rather than lifted above the side clusters.</li>
+<li>a key&#39;s ring lights its middle (the key) while the press is on the key or over the middle, not only once the finger has lifted.</li>
+<li>a slide on a key&#39;s ring that was moved over to fit picks what it is over on the ring as drawn, as a tap does (it picked by its direction from the key, which did not match the drawing).</li>
+<li>In a headset: a quick squeeze of both grips opens the system ring to stay: a thumbstick points and its click picks, or the trigger taps a slice; both grips held still open it held, as before. A ring drawn where you look takes a trigger tap on a slice.</li>
+<li>a key&#39;s ring of choices is the same every time, so the hand learns it. Near the screen&#39;s (or the board&#39;s) edge the whole ring is drawn moved over until it fits, instead of fanning its choices into an arc (<code>fitRingCentre</code> in key-layout). A tap on the ring&#39;s middle types the key. A tap anywhere off a waiting ring, the board included, only puts it away: it no longer types, and a tap on the scene no longer closes the panel behind (<code>spendDismiss</code> on a popup and an over-surface).</li>
+<li>a text field&#39;s Edit ring keeps its six choices in their places: with the field empty, cut, copy, clear and the selects are dimmed rather than gone. Clear takes the selection when there is one and says which it will do (<em>clear selection</em>, <em>clear all</em>). The system ring&#39;s <em>close all</em> is always there, dimmed with nothing open.</li>
+<li>holding the keyboard&#39;s ?123 offers the digits, the point and the comma, with arithmetic (+ − × ÷ * / = % ^ ( ) &lt; &gt; ±) and the other symbols (@ # $ &amp; _ - ? ! : ; ~ | ) as sub-rings. The letter boards gain a key that puts the keyboard away, and the symbols board&#39;s <code>done</code> does too (it did nothing).</li>
+<li>In a headset: a panel that opens while its place is out of view (after a skewed reseat) opens where you are looking. The full-screen button leaves the system bar in a session.</li>
+<li>a conversation leaves a short pause between lines (<code>pause</code> on the script, 0.4 s by default); a line after a pick still starts at once.</li>
+<li>Flat: a click on the scene closes a one-at-a-time system panel (an inventory, a chest, a shop) as well as the settings panel, as a trigger on nothing does in a headset, and the click that closes them does not reach the game. A press on a panel gives it the keyboard and pad focus (Tab, the D-pad): with the settings panel beside a tool, the one you touched last has it. Frame panels take <code>handlePress</code>.</li>
+<li>UI keeps its size in view at any distance. A frame panel takes <code>viewSize: { widthDeg, pin }</code> (pinned by its centre or its bottom, so a label grows away from what it labels); NPC nameplates are 12° wide over the head, conversation balloons 26° (<code>balloonWidthDeg</code> on <code>&lt;tosi-b3d-conversation&gt;</code>, 0 for the old <code>balloonWidth</code> metres), headset rings about 23°.</li>
+<li>In the Biped Playground, clicking the shopkeeper talks to him, not only clicking his counter; his &quot;Please, take a look.&quot; is voiced (<code>speech/shopkeeper-browse.mp3</code>; deploy static-assets).</li>
+<li>In a headset: a ring no press opened (a hold, the grips, code) is drawn straight ahead of your eyes, not in front of the body frame (after a reseat that left the rig askew it opened off to the side). A ring keeps the same size in view wherever it is drawn (about 23° across); one opened on something far off is drawn no further than 2 m along the ray.</li>
+<li>after a level opens by resting, the slice you are pointing at does not light until you move off it; any other choice is one move away (it waited for the pointing to come back to the middle).</li>
+<li>a keyboard ring&#39;s choices and middle are drawn at the keys&#39; weight and a little smaller (<code>fontWeight</code> on <code>radialMenuSvg</code>). The inventory says &quot;items&quot;, not &quot;things&quot; (an empty slot&#39;s info, a chest&#39;s count). <code>svgTextureCache.pictures</code> and <code>.bytes</code> say what is kept.</li>
+<li>In a headset: the system bar sits in view, 15° above the horizon, or lower when the headset&#39;s view does not reach that high (measured from the headset on its first frame); it was 66° up, out of view even on a Quest. Panels opened from it and the settings panel hang under it, lifted to stay in view on a short display, never over the bar. Frame panels take <code>setAnchor</code>.</li>
+<li>a radial menu opened by a hold lasts as long as the hold: rest on a chevron to go down a level (still held), on back to go up; letting go picks the lit choice or closes, on a chevron or back too (it used to open the sub-ring to wait for another press). A stick click on a chevron opens it at once.</li>
+<li>keyboard rings draw their choices larger, and their middle as the key itself (a key&#39;s colour, its character large), since a tap there types it. <code>radialMenuSvg</code> takes <code>fontScale</code> and <code>centre</code>; a one-character label is drawn larger.</li>
+<li>SVG textures keep the pictures they draw, so going back to one is a copy, not a raster: one cache for every texture, least recently used first, <code>svgTextureCache.maxPictures</code> (32) and <code>.maxBytes</code> (32 MB). Opt in with <code>data-texture-cache</code>; panels, the system bar, bar menus, the inventory dock and radial menus do. It replaces <code>data-texture-flip</code>.</li>
+<li>Solar System: a <strong>View</strong> menu on the bar replaces &quot;look at&quot; (each planet&#39;s moons in its submenu, the whole system first); click a body (in a headset, point and pull the trigger) to fly to it, the background to fly back out; the camera glides. The VR button offers VR or Passthrough, and passthrough opens on the whole system three metres across.</li>
+<li>holding D-pad up no longer closes the panel you are in; in the system ring a showing panel is ticked (picking it closes it) and <strong>close all</strong> appears at the bottom. A radial menu&#39;s centre shows the current (checked) item on its colour. A slice the stick lit a moment before springing back to the middle still picks when the button is let go.</li>
+<li>in a radial menu, the stick back in the middle (or the mouse) lights nothing, so letting go there picks nothing: the way out without choosing, and out of an armed or confirmed gate. The centre keeps the title while you choose, and a slice with an icon carries its name under it. The keyboard&#39;s alternatives ring is centred on its key.</li>
+<li>the on-screen keyboard&#39;s long-press alternatives open as a ring centred on the key (slide toward one, or lift and tap; near an edge it fans over the side on the board); the alpha layout has a full stop beside the spacebar, and holding it offers punctuation (<code>, ? ! &#39; &quot; : ; - …</code>). Holding <code>?123</code> gives the digits with the symbols as a sub-ring; holding ⌫ gives forward delete, clear, copy, cut and paste (new <code>KeyAction</code>s, which <code>inputField</code> handles: copy and cut take the whole field, paste replaces it). <code>holdChoices(key)</code> (key-layout) is what a hold offers.</li>
+<li>holding D-pad up opens the system bar as a radial ring (its buttons as slices, a bar menu as a sub-ring) instead of putting the focus on the bar; <code>b3d.openSystemRing()</code> opens it from code. In a ring that stays open, A picks and B goes back or dismisses (B used to pick).</li>
+<li>a shot&#39;s rumble is stronger (it was too faint to feel through the trigger).</li>
+<li>the on-screen keyboard&#39;s pressed key grows and comes to the front, and a release anywhere on the grown key types it (a ray drifting off the key as the trigger is pulled lost the key). In a headset the hold before accents, caps lock or the spacebar trackpad is 600 ms (350 elsewhere).</li>
+<li>either stick picks in a radial menu (the left one keeps moving you until it is pushed past half way); a ring opened by a pointer is drawn where it was pressed. <code>b3d.holdMenu(button, …)</code> gives any pad button a tap and a ring on a hold. In a panel, holding B on a control with a <code>menu()</code> opens its ring (a press and hold does in a headset; a mouse drags instead); a thing in the inventory, in a list or a slot, offers the places it can go, an empty slot the things that fit, and carrying a thing the D-pad steps only to places (<a href="/radial-menu/">radial menu</a>).</li>
+<li>clicking the left stick (C on a keyboard) cycles a biped&#39;s pace through walk, jog and run, and pushing forward then moves at that pace (<code>pace</code>, <code>ControlInput.gait</code>). The right trigger still sprints. The left stick no longer sneaks; the left bumper still does.</li>
+</ul>
+<h3 id="fixed">Fixed</h3>
+<ul>
+<li>In a headset: a system panel (any frame panel with an edge tab) that would open out of view turns in only as far as it must, across and then up or down (<code>turnIntoView</code> in <code>edge-tab</code>), so a HUD seated low opens at the bottom of the view. It used to come to the middle of the view, which put a HUD just under the system bar when a session started with the head tilted up.</li>
+<li>In a headset: a controller&#39;s laser is drawn over the panels, so it reaches the one it points at (drawn with the world, it went under every panel). Babylon&#39;s pointer draws its lasers in <code>pointerLayerScene(scene)</code>, a layer over the panels; <code>xrPointerOptions(scene)</code> gives the options for an XR experience of your own.</li>
+<li>Flat: a speech balloon is drawn under the system bar (it was drawn over it, and while it moved it could hide the bar).</li>
+<li>In a headset: the UI layer (panels, the system bar, rings, balloons) is drawn over the world in a headset. Its depth was cleared on the canvas&#39;s framebuffer rather than the session&#39;s, so on a Quest a planet could stand through a panel; the emulated headset draws into the canvas&#39;s framebuffer, so it never showed there.</li>
+<li>a pad&#39;s B held on a key opens the ring on the key at the size the pointer&#39;s ring is (it opened at the system ring&#39;s size, centred off the key). A control&#39;s menu can say its ring&#39;s <code>size</code> and centre (<code>at</code>) in its box&#39;s units; a control in a popup carries its popup&#39;s <code>surface</code>; <code>RadialMenuOptions.size</code>; <code>B3dSvgPlane.toClient(x, y)</code>.</li>
+<li>a balloon with too little room above the head no longer sits on it half aside while it slides down: it is all the way aside before its bottom passes the top of the head (<code>fitBalloon</code>). It keeps its side while it fits there, and changes as soon as it does not and the other side has room (it waited until the other had much more, and an edge pushed it onto the head meanwhile).</li>
+<li>a balloon beside the head moved with every step again, and could be left low or on the head after the room came back. It stays while it fits and is near where it would be placed now (<code>holdBalloon</code>&#39;s <code>tolerance</code>), and when it must move it lands with room to spare (<code>settle</code>, a fit with a wider margin). <code>holdBalloon</code> no longer takes <code>gap</code>.</li>
+<li>a pad&#39;s B held on a key draws the ring the pointer&#39;s hold draws, the key in the middle at the keys&#39; weight (<code>ControlMenu.look</code>, <code>RadialMenuOptions.look</code>, <code>RadialLook</code>). Either thumbstick&#39;s click picks from an open ring.</li>
+<li>the pad&#39;s focus ring is not drawn on a panel round a control in one of its popups (it framed the panel at the keyboard&#39;s size); such controls carry <code>inPopup</code>.</li>
+<li>keys typed into a field in a scene no longer reach the game (Space jumped, F closed the panel as the pad&#39;s B, a digit picked a conversation reply). <code>isTyping(event)</code> is <code>isTextEntry</code> plus whether a scene field has the keys; a key listener of your own should ask it. Closing the settings panel gives the keys back.</li>
+<li>Flat: a keyboard that fitted neither below nor above its field (a short scene on a page) was pushed over the field. It is drawn smaller, down to half size, on the side with more room.</li>
+<li>Flat: a speech balloon beside the speaker&#39;s head moved round it with every step you took. It stays where it is while it fits (<code>holdBalloon</code> in balloon-layout) and moves when it would be cut off or can go back over the head.</li>
+<li>arrow keys did not move the caret in a scene&#39;s text field (only in a field group), and Delete deletes forward.</li>
+<li>Flat: a field&#39;s keyboard covered the field. A sheet drawn smaller than its own size (wider than its panel) was measured at its own size, so it looked too tall for the room below and was pushed up. With no room below, a popup now goes above its field.</li>
+<li>a pad&#39;s B on the keyboard&#39;s hide key put the keyboard away and opened it again (the focus fell back to the field, which acted on the same press&#39;s release). A release acts only on the control its press began on.</li>
+<li>a speech balloon followed the speaker&#39;s head as it nodded and swayed in the talk clip. It hangs from the head without its small movements and follows a step (<code>followHead</code> in balloon-layout).</li>
+<li>In a headset: the settings panel was drawn in the world, so whatever was nearer covered it: a planet the Solar System framed 1.2 m ahead stood in front of the panel. It is drawn in the UI layer, over the world, like the bar and the system panels, and its popups open there too.</li>
+<li>In a headset: the owl was never lit while its panel showed, and the system ring opened the page&#39;s settings panel, which is not seen in a headset, and showed Enter VR in place of Exit VR. The ring is built from the headset bar&#39;s own buttons; the owl is lit while its panel shows (flat too: a bar button lights for <code>aria-expanded</code> as for <code>aria-pressed</code>).</li>
+<li>In a headset: a panel brought to your gaze near the system bar went up behind it. Where they would overlap it hangs under the bar instead (<code>clearOfBar</code> in panel-orbit; <code>gazeSeat</code> on a frame panel).</li>
+<li>In a headset: the Sun&#39;s prominences were drawn double, and every shader shaded along the view ray (star surface and corona, black hole, gas giants, planet surfaces and atmospheres) used the other eye&#39;s position. A material&#39;s <code>onBind</code> runs after its uniforms are uploaded, so a camera position set there reached the next draw, the other eye&#39;s. <code>bindEyePosition(mat, name)</code> (b3d-utils) writes this draw&#39;s eye to the bound effect.</li>
+<li>In a headset: <code>xrFrame</code> glides (the Solar System&#39;s views) read the head&#39;s place and facing once, at the start, instead of every frame, where a scale change reaching the head a frame late made each reading wrong and the glide judder, and the world turned with your head until it settled.</li>
+<li>a star system&#39;s rebuild left its Sun&#39;s materials behind.</li>
+<li>a key&#39;s ring (and sometimes a keyboard) could stay up for good, flat and in a headset, two at once at worst. A system panel left a popup layer on its content each time it opened and never took it off, so after a few openings (or a headset session starting or ending) a field&#39;s keyboard and a key&#39;s ring opened once per layer, the copies hung from long-disposed planes, and a press on one copy closed the others and told the keyboard its ring was gone. A panel takes its layer off when it closes, a layer whose plane is disposed removes itself, and one drawing shown on several surfaces closes on all of them at once.</li>
+<li>a pad could not use the on-screen keyboard: it opened, but the D-pad could not reach its keys or put it away. The pad now walks the keys and presses the one it is on (<code>move</code> and <code>focus</code> in widget semantics: a control with a D-pad of its own).</li>
+<li>Flat: near the screen&#39;s edge a key&#39;s ring was pushed back on screen, off its key, so slides and taps were read against where it was not (a tap on the key typed an accent). The keyboard places the ring itself, moved over whole to fit (<code>overRoom</code> on a widget host, <code>stay</code> on a popup), and reads taps and slides against it as drawn. Over the key, a waiting ring&#39;s middle lights, since a tap there types the key (<code>hubLit(&#39;pick&#39;)</code>).</li>
+<li>Flat: a balloon placed beside the head no longer swims as the head bobs: it eases to its place.</li>
+<li>Flat: a speech balloon near the top of the view was cut off. It comes down beside the speaker&#39;s head instead, its tail turned to them (<code>fitBalloon</code> in balloon-layout).</li>
+<li>a text field kept the keys after you went back to the game, so walking typed into it. A press on the scene, or closing the field&#39;s panel, gives them back (<code>releaseTextFocus</code>, <code>activeTextField</code>).</li>
+<li>typing into a field on a scene panel lagged (shown on the panel&#39;s 400 ms redraw); a field asks for the next frame. A pad&#39;s press on a text field opens its on-screen keyboard (<code>edit</code> in widget semantics) instead of committing it.</li>
+<li>a held key&#39;s ring of choices on a scene panel was drawn down and right of the key, and slides were read from where it was not (its surface sat 2 cm in front of the keyboard: parallax). Now 2 mm, 5 mm in a headset.</li>
+<li>In a headset: a trigger pulled on a panel with the hand that was not pointing still reached the game (with a gun drawn it fired): whether a press is on the UI is now read from that hand&#39;s own ray, not from Babylon&#39;s pick, which follows the hand a frame late. And a trigger pulled with its ray on nothing, while the settings panel or a one-at-a-time system panel (an inventory, a chest, a shop) shows, closes them and does not reach the game; panels that stay beside others (a HUD) stay.</li>
+<li>a popup whose panel closed or was rebuilt stayed listed as open, its pointer observer running, and an input field kept believing its keyboard showed. It closes with its panel, and the opener hears <code>handleGone</code> (not <code>handleClose</code>: nobody dismissed it, so the keyboard preference stays). <code>PopupSurface.closed</code> says whether one is gone.</li>
+<li>a radial menu&#39;s pick blink is seen. A panel redrew changes its content made by itself only on its 400 ms timer, so the whole blink (133 ms) passed unseen and a pick looked instant. Content dispatches <code>panelrepaint</code> on its SVG to be drawn on the next frame (a radial menu does on every highlight), and a redraw asked for while one is in flight follows it.</li>
+<li>In a headset: tapping a text field opens the scene keyboard. It followed the shared preference, which a headset&#39;s browser does not seed (it is not a touch screen) and closing the keyboard with its × turns off, so in a session a tapped field did nothing.</li>
+<li>In a headset: the pointer moves to a hand as soon as a finger lands on its trigger (or starts pulling it), so that hand&#39;s first press acts; Babylon spent it on switching hands, so a left-hand press on a loadout slot did nothing the first time. Not while the pointing hand&#39;s trigger is down.</li>
+<li>In a headset: resting on a sub-ring item opens it without recentring first (the ring sat 6 cm toward your eye, so the ray met it low, on the gated drop, and a move toward swap confirmed drop; it now sits back along the ray). A ring held by the trigger no longer lights its middle in the accent over the current colour. Rings are drawn and pointed at in room centimetres at any world scale. Picking from a loadout ring ends the press (the thing stayed carried; <code>cancelPress</code> on the carry, inventory panel and dock). A trigger pulled with its ray on a panel, or while a ring is open, does not reach the game (pressing a loadout slot fired the gun).</li>
+<li>in passthrough the headset&#39;s near plane is 1 cm (it was 10 cm): leaning in to a miniature, a solar system or a model, cut away everything within a hand&#39;s width.</li>
+<li>the on-screen keyboard&#39;s rings are drawn on a surface of their own, whole and centred on the key, instead of cropped to the keyboard; a ring left open lights the choice under the pointer. Panels on planes pass hover to their SVG, and a press that slides off a plane keeps its true position. A popup&#39;s own popups and tips open in front of it (<code>showOverSurface</code>, <code>WidgetHost.showOver</code>).</li>
+<li>holding B on a loadout slot with the pad opens the ring over the slot, not in the middle of the view.</li>
+<li>in a headset a ring opened on a panel never closed (the panel&#39;s layer took the press, so the scene never heard the release; the ring now reads the trigger). A loadout slot nothing fits opens no ring (it opened one holding only close). A ring on a panel needs a 500 ms hold in a headset, so a trigger click is a click.</li>
+<li>in a headset, a ring opened by a press and hold (the loadout, a mesh) is drawn where the press landed, 30 cm wide, and the controller&#39;s ray points at it; it hung a metre ahead at modal size and only the thumbsticks reached it. In the loadout an empty slot offers what fits from both halves (it only looked at the slots), and a full slot offers a <strong>swap</strong> sub-ring. A keyboard ring left open lights what the pointer is over. A ring&#39;s <code>handleSelect</code> hears only its top level.</li>
+<li>leaving VR left a black canvas. The session teardown reset the world scale after the session had ended, which threw inside Babylon&#39;s exit and stopped it returning to the flat view.</li>
+<li>a D-pad or B hold (<code>setDpad</code>, <code>holdMenu</code>) waits while the panels&#39; gamepad UI has the pad, so D-pad right in the loadout moves the focus instead of cycling weapons.</li>
+<li>primitives (<code>el.make.*</code>, <code>b3dBox</code>, <code>b3dSphere</code>) take any colour <code>parseColor</code> reads; a short hex like <code>&#39;#d33&#39;</code> drew black (Babylon reads only <code>#rrggbb</code>).</li>
+<li>clicking the left stick to change pace no longer teleports a biped back to where it started (the pace is kept inside the biped; the <code>pace</code> attribute is the starting pace, <code>currentPace</code> reads it).</li>
+<li>the player&#39;s sword strokes now hurt what they reach (<code>meleeDamage</code>, <code>meleeReach</code>, <code>meleeArc</code> on the biped); before, the swing was only an animation.</li>
+</ul>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">tosijs-3d</a></li>
+    <li><a class="doc-link" href="getting-started/">Getting started</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-demos" aria-label="Demos"></button><a class="doc-link" href="demos/">Demos</a></div>
+    <ul id="tosi-nav-demos">
+      <li><a class="doc-link" href="playground/">Biped Playground</a></li>
+      <li><a class="doc-link" href="solar-system/">Solar System</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-weapon-fit" aria-label="Weapon Fit"></button><a class="doc-link" href="weapon-fit/">Weapon Fit</a></div>
+      <ul id="tosi-nav-weapon-fit">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-hold-grip" aria-label="hold grips"></button><a class="doc-link" href="hold-grip/">hold grips</a></div>
+        <ul id="tosi-nav-hold-grip">
+          <li><a class="doc-link" href="hand-socket/">hand socket</a></li>
+        </ul></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rig-tool" aria-label="Rig tool"></button><a class="doc-link" href="rig-tool/">Rig tool</a></div>
+      <ul id="tosi-nav-rig-tool">
+        <li><a class="doc-link" href="strand-skin/">strand skin</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="effect-tool/">Effect tool</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character-builder" aria-label="Character Builder"></button><a class="doc-link" href="character-builder/">Character Builder</a></div>
+      <ul id="tosi-nav-character-builder">
+        <li><a class="doc-link" href="human-pack/">human-pack</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character-file" aria-label="character-file"></button><a class="doc-link" href="character-file/">character-file</a></div>
+        <ul id="tosi-nav-character-file">
+          <li><a class="doc-link" href="character-store/">character-store</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="human-morph/">human-morph</a></li>
+        <li><a class="doc-link" href="human-rig/">human-rig</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-tailor-tool" aria-label="tailor tool"></button><a class="doc-link" href="tailor-tool/">tailor tool</a></div>
+        <ul id="tosi-nav-tailor-tool">
+          <li><a class="doc-link" href="tailor-recipe/">tailor-recipe</a></li>
+          <li><a class="doc-link" href="tailor-panel/">tailor panel</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="skin-tone/">skin-tone</a></li>
+        <li><a class="doc-link" href="skin-shading/">skin-shading</a></li>
+        <li><a class="doc-link" href="human-face/">human-face</a></li>
+        <li><a class="doc-link" href="human-expression/">human-expression</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-human-hair" aria-label="human-hair"></button><a class="doc-link" href="human-hair/">human-hair</a></div>
+        <ul id="tosi-nav-human-hair">
+          <li><a class="doc-link" href="hair-shading/">hair-shading</a></li>
+          <li><a class="doc-link" href="hair-fit/">hair-fit</a></li>
+        </ul></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-human-proxy" aria-label="human-proxy"></button><a class="doc-link" href="human-proxy/">human-proxy</a></div>
+        <ul id="tosi-nav-human-proxy">
+          <li><a class="doc-link" href="proxy-fit/">proxy-fit</a></li>
+          <li><a class="doc-link" href="cloth-shading/">cloth-shading</a></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-garment-cut" aria-label="garment-cut"></button><a class="doc-link" href="garment-cut/">garment-cut</a></div>
+          <ul id="tosi-nav-garment-cut">
+            <li><a class="doc-link" href="outline-field/">outline field</a></li>
+            <li><a class="doc-link" href="remesh/">remesh</a></li>
+            <li><a class="doc-link" href="cloth-drape/">cloth drape</a></li>
+            <li><a class="doc-link" href="body-sweep/">body-sweep</a></li>
+          </ul></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-garment-bind" aria-label="garment-bind"></button><a class="doc-link" href="garment-bind/">garment-bind</a></div>
+          <ul id="tosi-nav-garment-bind">
+            <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-garment-file" aria-label="garment-file"></button><a class="doc-link" href="garment-file/">garment-file</a></div>
+            <ul id="tosi-nav-garment-file">
+              <li><a class="doc-link" href="uv-unwrap/">uv-unwrap</a></li>
+              <li><a class="doc-link" href="garment-proxy/">garment proxy</a></li>
+            </ul></li>
+            <li><a class="doc-link" href="proxy-rigid/">proxy-rigid</a></li>
+          </ul></li>
+        </ul></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character" aria-label="character"></button><a class="doc-link" href="character/">character</a></div>
+        <ul id="tosi-nav-character">
+          <li><a class="doc-link" href="character-sources/">character sources</a></li>
+        </ul></li>
+      </ul></li>
+      <li><a class="doc-link" href="skybox-baker/">Skybox Baker</a></li>
+      <li><a class="doc-link" href="land-and-sky/">Land and Sky</a></li>
+      <li><a class="doc-link" href="city-drive/">City Drive</a></li>
+      <li><a class="doc-link" href="cross-country/">Cross Country</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-core" aria-label="Core"></button><a class="doc-link" href="core/">Core</a></div>
+    <ul id="tosi-nav-core">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-tosi-b3d" aria-label="b3d"></button><a class="doc-link" href="tosi-b3d/">b3d</a></div>
+      <ul id="tosi-nav-tosi-b3d">
+        <li><a class="doc-link" href="demo-utils/">demo-utils</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-loader" aria-label="b3d-loader"></button><a class="doc-link" href="b3d-loader/">b3d-loader</a></div>
+      <ul id="tosi-nav-b3d-loader">
+        <li><a class="doc-link" href="asset-url/">asset-url</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-primitives/">Primitives: box, sphere, ground</a></li>
+      <li><a class="doc-link" href="make-mesh/">make-mesh</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-library" aria-label="b3d-library"></button><a class="doc-link" href="b3d-library/">b3d-library</a></div>
+      <ul id="tosi-nav-b3d-library">
+        <li><a class="doc-link" href="glb-manifest/">glb-manifest</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-agent" aria-label="agents"></button><a class="doc-link" href="b3d-agent/">agents</a></div>
+      <ul id="tosi-nav-b3d-agent">
+        <li><a class="doc-link" href="agent-driver/">agent driver</a></li>
+        <li><a class="doc-link" href="scene-description/">scene description</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-prop/">b3d-prop</a></li>
+      <li><a class="doc-link" href="b3d-utils/">Material Conventions</a></li>
+      <li><a class="doc-link" href="scene-schemas/">Scene schemas</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-sky-and-light" aria-label="Sky and light"></button><a class="doc-link" href="sky-and-light/">Sky and light</a></div>
+    <ul id="tosi-nav-sky-and-light">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-skybox" aria-label="b3d-skybox"></button><a class="doc-link" href="b3d-skybox/">b3d-skybox</a></div>
+      <ul id="tosi-nav-b3d-skybox">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-moon" aria-label="b3d-moon"></button><a class="doc-link" href="b3d-moon/">b3d-moon</a></div>
+        <ul id="tosi-nav-b3d-moon">
+          <li><a class="doc-link" href="moon-light/">moon light</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="starfield-codec/">starfield-codec</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="light-pollution/">light pollution</a></li>
+      <li><a class="doc-link" href="b3d-shadows/">Sun and shadows (b3d-shadows)</a></li>
+      <li><a class="doc-link" href="b3d-light/">Ambient light (b3d-light)</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-lamp" aria-label="Lamps"></button><a class="doc-link" href="b3d-lamp/">Lamps</a></div>
+      <ul id="tosi-nav-b3d-lamp">
+        <li><a class="doc-link" href="curve-program/">Light program editor</a></li>
+        <li><a class="doc-link" href="light-modulation/">Light programs</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-light-shafts/">b3d-light-shafts</a></li>
+      <li><a class="doc-link" href="b3d-fog/">b3d-fog</a></li>
+      <li><a class="doc-link" href="b3d-reflections/">b3d-reflections</a></li>
+      <li><a class="doc-link" href="b3d-ssao/">Ambient occlusion (SSAO)</a></li>
+      <li><a class="doc-link" href="environment/">environment</a></li>
+      <li><a class="doc-link" href="shadow-decal/">shadow-decal</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-weather-and-clouds" aria-label="Weather and clouds"></button><a class="doc-link" href="weather-and-clouds/">Weather and clouds</a></div>
+    <ul id="tosi-nav-weather-and-clouds">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-cloud-deck" aria-label="b3d-cloud-deck"></button><a class="doc-link" href="b3d-cloud-deck/">b3d-cloud-deck</a></div>
+      <ul id="tosi-nav-b3d-cloud-deck">
+        <li><a class="doc-link" href="cloud-shadows/">cloud-shadows</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-clouds/">b3d-clouds</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-weather-cell" aria-label="b3d-weather-cell"></button><a class="doc-link" href="b3d-weather-cell/">b3d-weather-cell</a></div>
+      <ul id="tosi-nav-b3d-weather-cell">
+        <li><a class="doc-link" href="weather/">weather</a></li>
+        <li><a class="doc-link" href="wind/">wind</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-lightning/">b3d-lightning</a></li>
+      <li><a class="doc-link" href="b3d-ambient/">b3d-ambient</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-terrain" aria-label="Terrain"></button><a class="doc-link" href="terrain/">Terrain</a></div>
+    <ul id="tosi-nav-terrain">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-terrain" aria-label="b3d-terrain"></button><a class="doc-link" href="b3d-terrain/">b3d-terrain</a></div>
+      <ul id="tosi-nav-b3d-terrain">
+        <li><a class="doc-link" href="biome-chart/">biome-chart</a></li>
+        <li><a class="doc-link" href="biome-plugin/">biome-plugin</a></li>
+        <li><a class="doc-link" href="slope-profile/">slope-profile</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-landform" aria-label="landform"></button><a class="doc-link" href="landform/">landform</a></div>
+        <ul id="tosi-nav-landform">
+          <li><a class="doc-link" href="landform-schemas/">landform schemas</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="province-climate/">Province climate</a></li>
+        <li><a class="doc-link" href="terrain-editor/">terrainEditor3d</a></li>
+        <li><a class="doc-link" href="gradient-filter/">gradient-filter</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-decorator" aria-label="b3d-decorator"></button><a class="doc-link" href="b3d-decorator/">b3d-decorator</a></div>
+      <ul id="tosi-nav-b3d-decorator">
+        <li><a class="doc-link" href="scatter/">scatter</a></li>
+        <li><a class="doc-link" href="procedural-rock/">procedural-rock</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-sdf-lattice" aria-label="Carved landforms"></button><a class="doc-link" href="sdf-lattice/">Carved landforms</a></div>
+      <ul id="tosi-nav-sdf-lattice">
+        <li><a class="doc-link" href="carve/">carve</a></li>
+        <li><a class="doc-link" href="patch-field/">patch-field</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="city-layout/">city-layout</a></li>
+      <li><a class="doc-link" href="b3d-city/">b3d-city</a></li>
+      <li><a class="doc-link" href="city-traffic/">city-traffic</a></li>
+      <li><a class="doc-link" href="window-lights/">window-lights</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-water" aria-label="Water"></button><a class="doc-link" href="water/">Water</a></div>
+    <ul id="tosi-nav-water">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-water" aria-label="b3d-water"></button><a class="doc-link" href="b3d-water/">b3d-water</a></div>
+      <ul id="tosi-nav-b3d-water">
+        <li><a class="doc-link" href="medium/">medium</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-effects" aria-label="Effects"></button><a class="doc-link" href="effects/">Effects</a></div>
+    <ul id="tosi-nav-effects">
+      <li><a class="doc-link" href="b3d-effect/">b3d-effect</a></li>
+      <li><a class="doc-link" href="b3d-particles/">b3d-particles</a></li>
+      <li><a class="doc-link" href="b3d-sound/">b3d-sound</a></li>
+      <li><a class="doc-link" href="b3d-trail/">b3d-trail</a></li>
+      <li><a class="doc-link" href="b3d-exploder/">b3d-exploder</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-characters-and-vehicles" aria-label="Characters and vehicles"></button><a class="doc-link" href="characters-and-vehicles/">Characters and vehicles</a></div>
+    <ul id="tosi-nav-characters-and-vehicles">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-biped" aria-label="b3d-biped"></button><a class="doc-link" href="b3d-biped/">b3d-biped</a></div>
+      <ul id="tosi-nav-b3d-biped">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-npc" aria-label="b3d-npc"></button><a class="doc-link" href="b3d-npc/">b3d-npc</a></div>
+        <ul id="tosi-nav-b3d-npc">
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-conversation" aria-label="b3d-conversation"></button><a class="doc-link" href="b3d-conversation/">b3d-conversation</a></div>
+          <ul id="tosi-nav-b3d-conversation">
+            <li><a class="doc-link" href="balloon-layout/">balloon layout</a></li>
+          </ul></li>
+          <li><a class="doc-link" href="conversation/">conversation</a></li>
+          <li><a class="doc-link" href="noise/">noise</a></li>
+          <li><a class="doc-link" href="npc-brain/">npc-brain</a></li>
+          <li><a class="doc-link" href="sensorium/">sensorium</a></li>
+        </ul></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-aim" aria-label="aim"></button><a class="doc-link" href="aim/">aim</a></div>
+        <ul id="tosi-nav-aim">
+          <li><a class="doc-link" href="aim-ik/">aim IK</a></li>
+          <li><a class="doc-link" href="aim-assist/">aim-assist</a></li>
+          <li><a class="doc-link" href="two-bone-ik/">two-bone IK</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="animation-layers/">animation-layers</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character-core" aria-label="character core"></button><a class="doc-link" href="character-core/">character core</a></div>
+        <ul id="tosi-nav-character-core">
+          <li><a class="doc-link" href="character-settings/">character settings</a></li>
+          <li><a class="doc-link" href="proxy-cover/">proxy-cover</a></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-skinned-glb" aria-label="skinned-glb"></button><a class="doc-link" href="skinned-glb/">skinned-glb</a></div>
+          <ul id="tosi-nav-skinned-glb">
+            <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rigged-body-glb" aria-label="rigged-body-glb"></button><a class="doc-link" href="rigged-body-glb/">rigged-body-glb</a></div>
+            <ul id="tosi-nav-rigged-body-glb">
+              <li><a class="doc-link" href="spring-vrm/">spring-vrm</a></li>
+              <li><a class="doc-link" href="body-export/">body export</a></li>
+              <li><a class="doc-link" href="glb-textures/">glb textures</a></li>
+            </ul></li>
+          </ul></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-chunks" aria-label="glb-chunks"></button><a class="doc-link" href="glb-chunks/">glb-chunks</a></div>
+          <ul id="tosi-nav-glb-chunks">
+            <li><a class="doc-link" href="glb-rig/">glb-rig</a></li>
+          </ul></li>
+          <li><a class="doc-link" href="skin-paint/">skin paint</a></li>
+          <li><a class="doc-link" href="cloth-bake/">cloth bake</a></li>
+          <li><a class="doc-link" href="jpeg/">jpeg</a></li>
+          <li><a class="doc-link" href="eye-art/">eye art</a></li>
+          <li><a class="doc-link" href="hair-place/">hair place</a></li>
+          <li><a class="doc-link" href="mesh-sdf/">mesh sdf</a></li>
+          <li><a class="doc-link" href="fit-extremes/">fit extremes</a></li>
+        </ul></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-retarget" aria-label="retarget"></button><a class="doc-link" href="retarget/">retarget</a></div>
+        <ul id="tosi-nav-retarget">
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-clips" aria-label="glb clips"></button><a class="doc-link" href="glb-clips/">glb clips</a></div>
+          <ul id="tosi-nav-glb-clips">
+            <li><a class="doc-link" href="bvh/">bvh</a></li>
+            <li><a class="doc-link" href="clip-store/">clip-store</a></li>
+          </ul></li>
+        </ul></li>
+        <li><a class="doc-link" href="rigged-body/">rigged-body</a></li>
+        <li><a class="doc-link" href="surroundings/">surroundings</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rig-build" aria-label="auto-rig"></button><a class="doc-link" href="rig-build/">auto-rig</a></div>
+        <ul id="tosi-nav-rig-build">
+          <li><a class="doc-link" href="rig-markers/">rig markers</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="spring-chain-babylon/">spring bones</a></li>
+        <li><a class="doc-link" href="fall/">fall</a></li>
+        <li><a class="doc-link" href="melee-stroke/">melee stroke</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-aircraft" aria-label="b3d-aircraft"></button><a class="doc-link" href="b3d-aircraft/">b3d-aircraft</a></div>
+      <ul id="tosi-nav-b3d-aircraft">
+        <li><a class="doc-link" href="fly-by-wire/">fly-by-wire</a></li>
+        <li><a class="doc-link" href="b3d-hud/">b3d-hud</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="ground-vehicle/">ground-vehicle</a></li>
+      <li><a class="doc-link" href="b3d-car/">b3d-car</a></li>
+      <li><a class="doc-link" href="b3d-tank/">b3d-tank</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-elevator" aria-label="b3d-elevator"></button><a class="doc-link" href="b3d-elevator/">b3d-elevator</a></div>
+      <ul id="tosi-nav-b3d-elevator">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-spatial-transform" aria-label="spatial-transform"></button><a class="doc-link" href="spatial-transform/">spatial-transform</a></div>
+        <ul id="tosi-nav-spatial-transform">
+          <li><a class="doc-link" href="portal-transform/">portal-transform</a></li>
+        </ul></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-crowd" aria-label="b3d-crowd"></button><a class="doc-link" href="b3d-crowd/">b3d-crowd</a></div>
+      <ul id="tosi-nav-b3d-crowd">
+        <li><a class="doc-link" href="vertex-animation/">vertex-animation</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-input" aria-label="Input"></button><a class="doc-link" href="input/">Input</a></div>
+    <ul id="tosi-nav-input">
+      <li><a class="doc-link" href="b3d-controller/">b3d-controller</a></li>
+      <li><a class="doc-link" href="b3d-input-focus/">b3d-input-focus</a></li>
+      <li><a class="doc-link" href="glass-gamepad/">glass-gamepad (b3dGamepad)</a></li>
+      <li><a class="doc-link" href="touch-orbit/">touch-orbit</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-inspect-view" aria-label="inspect-view"></button><a class="doc-link" href="inspect-view/">inspect-view</a></div>
+      <ul id="tosi-nav-inspect-view">
+        <li><a class="doc-link" href="seam-material/">seam-material</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="game-controller/">game-controller</a></li>
+      <li><a class="doc-link" href="rumble/">rumble</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-input-internals" aria-label="How input works"></button><a class="doc-link" href="input-internals/">How input works</a></div>
+      <ul id="tosi-nav-input-internals">
+        <li><a class="doc-link" href="control-input/">control-input</a></li>
+        <li><a class="doc-link" href="b3d-controllable/">b3d-controllable</a></li>
+        <li><a class="doc-link" href="virtual-gamepad/">virtual-gamepad</a></li>
+        <li><a class="doc-link" href="touch-gamepad/">touch-gamepad</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-interacting" aria-label="Interacting with the world"></button><a class="doc-link" href="interacting/">Interacting with the world</a></div>
+    <ul id="tosi-nav-interacting">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-interactive" aria-label="b3d-interactive"></button><a class="doc-link" href="b3d-interactive/">b3d-interactive</a></div>
+      <ul id="tosi-nav-b3d-interactive">
+        <li><a class="doc-link" href="interaction/">interaction</a></li>
+        <li><a class="doc-link" href="b3d-pickup/">b3d-pickup</a></li>
+        <li><a class="doc-link" href="interactive-behavior/">interactive-behavior</a></li>
+        <li><a class="doc-link" href="b3d-door/">b3d-door</a></li>
+        <li><a class="doc-link" href="b3d-chest/">b3d-chest</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-trigger/">b3d-trigger</a></li>
+      <li><a class="doc-link" href="b3d-collisions/">b3d-collisions</a></li>
+      <li><a class="doc-link" href="b3d-physics/">b3d-physics</a></li>
+      <li><a class="doc-link" href="b3d-beacon/">b3d-beacon</a></li>
+      <li><a class="doc-link" href="b3d-manipulator/">b3d-manipulator</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-combat" aria-label="Combat"></button><a class="doc-link" href="combat/">Combat</a></div>
+    <ul id="tosi-nav-combat">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-destroyable" aria-label="b3d-destroyable"></button><a class="doc-link" href="b3d-destroyable/">b3d-destroyable</a></div>
+      <ul id="tosi-nav-b3d-destroyable">
+        <li><a class="doc-link" href="destroyable-behavior/">destroyable-behavior</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-launcher" aria-label="b3d-launcher"></button><a class="doc-link" href="b3d-launcher/">b3d-launcher</a></div>
+      <ul id="tosi-nav-b3d-launcher">
+        <li><a class="doc-link" href="ballistics/">ballistics</a></li>
+        <li><a class="doc-link" href="guidance/">guidance</a></li>
+        <li><a class="doc-link" href="gun-sound/">gun-sound</a></li>
+        <li><a class="doc-link" href="magazine/">magazine</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-warhead/">b3d-warhead</a></li>
+      <li><a class="doc-link" href="b3d-turret/">b3d-turret</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-radar" aria-label="b3d-radar"></button><a class="doc-link" href="b3d-radar/">b3d-radar</a></div>
+      <ul id="tosi-nav-b3d-radar">
+        <li><a class="doc-link" href="b3d-radar-blip/">b3d-radar-blip</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-world-sim" aria-label="World Sim"></button><a class="doc-link" href="world-sim/">World Sim</a></div>
+    <ul id="tosi-nav-world-sim">
+      <li><a class="doc-link" href="world-contract/">world-contract</a></li>
+      <li><a class="doc-link" href="world-store/">world-store</a></li>
+      <li><a class="doc-link" href="world-view/">world-view</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-inventory" aria-label="inventory"></button><a class="doc-link" href="inventory/">inventory</a></div>
+      <ul id="tosi-nav-inventory">
+        <li><a class="doc-link" href="inventory-box/">inventory-box</a></li>
+        <li><a class="doc-link" href="trade/">trade</a></li>
+        <li><a class="doc-link" href="inventory-trade/">inventory-trade</a></li>
+        <li><a class="doc-link" href="currency/">currency</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="min-sim-conformance/">min-sim-conformance</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-spawner" aria-label="b3d-spawner"></button><a class="doc-link" href="b3d-spawner/">b3d-spawner</a></div>
+      <ul id="tosi-nav-b3d-spawner">
+        <li><a class="doc-link" href="formations/">formations</a></li>
+        <li><a class="doc-link" href="prefab/">prefab</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-death/">b3d-death</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui" aria-label="UI"></button><a class="doc-link" href="ui/">UI</a></div>
+    <ul id="tosi-nav-ui">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-widgets3d" aria-label="widgets3d"></button><a class="doc-link" href="widgets3d/">widgets3d</a></div>
+      <ul id="tosi-nav-widgets3d">
+        <li><a class="doc-link" href="playback-field/">Playback</a></li>
+        <li><a class="doc-link" href="widget-box/">widget-box</a></li>
+        <li><a class="doc-link" href="pager-field/">Pager</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-widget-semantics" aria-label="widget semantics"></button><a class="doc-link" href="widget-semantics/">widget semantics</a></div>
+        <ul id="tosi-nav-widget-semantics">
+          <li><a class="doc-link" href="aria-mirror/">aria mirror</a></li>
+        </ul></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-carry" aria-label="carry"></button><a class="doc-link" href="carry/">carry</a></div>
+      <ul id="tosi-nav-carry">
+        <li><a class="doc-link" href="carry-box/">carry-box</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="dials/">dials</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-controls" aria-label="Controls"></button><a class="doc-link" href="ui-controls/">Controls</a></div>
+      <ul id="tosi-nav-ui-controls">
+        <li><a class="doc-link" href="vector-field/">Coordinate fields</a></li>
+        <li><a class="doc-link" href="angle-field/">angle-field</a></li>
+        <li><a class="doc-link" href="curve-field/">Curve editor</a></li>
+        <li><a class="doc-link" href="footprint-field/">Footprint editor</a></li>
+        <li><a class="doc-link" href="color-picker/">colorPicker3d</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-material-picker" aria-label="materialPicker3d"></button><a class="doc-link" href="material-picker/">materialPicker3d</a></div>
+        <ul id="tosi-nav-material-picker">
+          <li><a class="doc-link" href="fabric-textures/">fabric textures</a></li>
+          <li><a class="doc-link" href="material-pictures/">material pictures</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="material-recipe/">material-recipe</a></li>
+        <li><a class="doc-link" href="icon-grid/">Icon grid</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-color-field" aria-label="color3d"></button><a class="doc-link" href="color-field/">color3d</a></div>
+        <ul id="tosi-nav-color-field">
+          <li><a class="doc-link" href="color/">color</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="picker/">picker</a></li>
+        <li><a class="doc-link" href="keyboard/">keyboard</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-table" aria-label="table"></button><a class="doc-link" href="table/">table</a></div>
+        <ul id="tosi-nav-table">
+          <li><a class="doc-link" href="selection/">selection</a></li>
+        </ul></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-containers" aria-label="Containers"></button><a class="doc-link" href="ui-containers/">Containers</a></div>
+      <ul id="tosi-nav-ui-containers">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-box" aria-label="box"></button><a class="doc-link" href="box/">box</a></div>
+        <ul id="tosi-nav-box">
+          <li><a class="doc-link" href="flow-layout/">flow-layout</a></li>
+          <li><a class="doc-link" href="anchor-layout/">anchor-layout</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="surface/">surface</a></li>
+        <li><a class="doc-link" href="popup-surface/">popup-surface</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-in-scene" aria-label="In the scene and XR"></button><a class="doc-link" href="ui-in-scene/">In the scene and XR</a></div>
+      <ul id="tosi-nav-ui-in-scene">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-panel" aria-label="b3d-panel"></button><a class="doc-link" href="b3d-panel/">b3d-panel</a></div>
+        <ul id="tosi-nav-b3d-panel">
+          <li><a class="doc-link" href="frame-panel/">frame-panel</a></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-xr-frames" aria-label="xr-frames"></button><a class="doc-link" href="xr-frames/">xr-frames</a></div>
+          <ul id="tosi-nav-xr-frames">
+            <li><a class="doc-link" href="xr-grab/">xr-grab</a></li>
+          </ul></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-system-bar" aria-label="system-bar"></button><a class="doc-link" href="system-bar/">system-bar</a></div>
+          <ul id="tosi-nav-system-bar">
+            <li><a class="doc-link" href="bar-menu/">bar-menu</a></li>
+          </ul></li>
+          <li><a class="doc-link" href="edge-tab/">edge-tab</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="b3d-svg-plane/">b3d-svg-plane</a></li>
+        <li><a class="doc-link" href="svg-texture/">svg-texture</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-gamepad-focus" aria-label="gamepad-focus"></button><a class="doc-link" href="gamepad-focus/">gamepad-focus</a></div>
+        <ul id="tosi-nav-gamepad-focus">
+          <li><a class="doc-link" href="pad-ui/">pad-ui</a></li>
+        </ul></li>
+      </ul></li>
+      <li><a class="doc-link" href="radial-menu/">radial menu</a></li>
+      <li><a class="doc-link" href="b3d-checklist/">test checklist in the scene</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-theme" aria-label="Theme and icons"></button><a class="doc-link" href="ui-theme/">Theme and icons</a></div>
+      <ul id="tosi-nav-ui-theme">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-w3d-theme" aria-label="w3d-theme"></button><a class="doc-link" href="w3d-theme/">w3d-theme</a></div>
+        <ul id="tosi-nav-w3d-theme">
+          <li><a class="doc-link" href="theme-editor/">theme-editor</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="svg-icons/">svg-icons</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-space" aria-label="Space"></button><a class="doc-link" href="space/">Space</a></div>
+    <ul id="tosi-nav-space">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-galaxy" aria-label="b3d-galaxy"></button><a class="doc-link" href="b3d-galaxy/">b3d-galaxy</a></div>
+      <ul id="tosi-nav-b3d-galaxy">
+        <li><a class="doc-link" href="voxel-galaxy/">voxel-galaxy</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-star-system/">b3d-star-system</a></li>
+      <li><a class="doc-link" href="b3d-star/">b3d-star</a></li>
+      <li><a class="doc-link" href="b3d-planet/">b3d-planet</a></li>
+      <li><a class="doc-link" href="gas-giant/">gas-giant</a></li>
+      <li><a class="doc-link" href="rocky-world/">rocky-world</a></li>
+      <li><a class="doc-link" href="b3d-black-hole/">b3d-black-hole</a></li>
+      <li><a class="doc-link" href="sphere-map/">sphere-map</a></li>
+      <li><a class="doc-link" href="planet-map/">planet-map</a></li>
+      <li><a class="doc-link" href="space-backdrop/">space-backdrop</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-performance" aria-label="Performance"></button><a class="doc-link" href="performance/">Performance</a></div>
+    <ul id="tosi-nav-performance">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-probe" aria-label="b3d-probe"></button><a class="doc-link" href="b3d-probe/">b3d-probe</a></div>
+      <ul id="tosi-nav-b3d-probe">
+        <li><a class="doc-link" href="perf-probe/">perf-probe</a></li>
+        <li><a class="doc-link" href="b3d-quality/">b3d-quality</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="cost-sweep/">Cost sweep</a></li>
+      <li><a class="doc-link" href="draw-order/">Draw order</a></li>
+      <li><a class="doc-link" href="debug-sink/">debug-sink</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="utilities/">utilities</a></div>
+    <ul id="tosi-nav-utilities">
+      <li><a class="doc-link" href="clock/">clock</a></li>
+      <li><a class="doc-link" href="undo-history/">undo history</a></li>
+    </ul></li>
+    <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="upgrading/">Upgrading</a></div>
+    <ul id="tosi-nav-upgrading">
+      <li><a class="doc-link" href="Migration/">Migration</a></li>
+      <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="CHANGELOG/">Changelog</a></div>
+      <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link current" href="v0.13.3/" aria-current="page">0.13.3</a></li>
+        <li><a class="doc-link" href="v0.13.2/">0.13.2</a></li>
+        <li><a class="doc-link" href="v0.13.1/">0.13.1</a></li>
+        <li><a class="doc-link" href="v0.13.0/">0.13.0</a></li>
+        <li><a class="doc-link" href="v0.12.6/">0.12.6</a></li>
+        <li><a class="doc-link" href="v0.12.5/">0.12.5</a></li>
+        <li><a class="doc-link" href="v0.12.4/">0.12.4</a></li>
+        <li><a class="doc-link" href="v0.12.3/">0.12.3</a></li>
+        <li><a class="doc-link" href="v0.12.2/">0.12.2</a></li>
+        <li><a class="doc-link" href="v0.12.1/">0.12.1</a></li>
+        <li><a class="doc-link" href="v0.12.0/">0.12.0</a></li>
+        <li><a class="doc-link" href="v0.11.6/">0.11.6</a></li>
+        <li><a class="doc-link" href="v0.11.5/">0.11.5</a></li>
+        <li><a class="doc-link" href="v0.11.4/">0.11.4</a></li>
+        <li><a class="doc-link" href="v0.11.3/">0.11.3</a></li>
+        <li><a class="doc-link" href="v0.11.2/">0.11.2</a></li>
+        <li><a class="doc-link" href="v0.11.1/">0.11.1</a></li>
+        <li><a class="doc-link" href="v0.11.0/">0.11.0</a></li>
+        <li><a class="doc-link" href="v0.10.20/">0.10.20</a></li>
+        <li><a class="doc-link" href="v0.10.19/">0.10.19</a></li>
+        <li><a class="doc-link" href="v0.10.18/">0.10.18</a></li>
+        <li><a class="doc-link" href="v0.10.17/">0.10.17</a></li>
+        <li><a class="doc-link" href="v0.10.16/">0.10.16</a></li>
+        <li><a class="doc-link" href="v0.10.15/">0.10.15</a></li>
+        <li><a class="doc-link" href="v0.10.14/">0.10.14</a></li>
+        <li><a class="doc-link" href="v0.10.13/">0.10.13</a></li>
+        <li><a class="doc-link" href="v0.10.12/">0.10.12</a></li>
+        <li><a class="doc-link" href="v0.10.11/">0.10.11</a></li>
+        <li><a class="doc-link" href="v0.10.10/">0.10.10</a></li>
+        <li><a class="doc-link" href="v0.10.9/">0.10.9</a></li>
+        <li><a class="doc-link" href="v0.10.8/">0.10.8</a></li>
+        <li><a class="doc-link" href="v0.10.7/">0.10.7</a></li>
+        <li><a class="doc-link" href="v0.10.6/">0.10.6</a></li>
+        <li><a class="doc-link" href="v0.10.5/">0.10.5</a></li>
+        <li><a class="doc-link" href="v0.10.4/">0.10.4</a></li>
+        <li><a class="doc-link" href="v0.10.3/">0.10.3</a></li>
+        <li><a class="doc-link" href="v0.10.2/">0.10.2</a></li>
+        <li><a class="doc-link" href="v0.10.1/">0.10.1</a></li>
+        <li><a class="doc-link" href="v0.10.0/">0.10.0</a></li>
+        <li><a class="doc-link" href="v0.9.0/">0.9.0</a></li>
+        <li><a class="doc-link" href="v0.8.15/">0.8.15</a></li>
+        <li><a class="doc-link" href="v0.8.14/">0.8.14</a></li>
+        <li><a class="doc-link" href="v0.8.13/">0.8.13</a></li>
+        <li><a class="doc-link" href="v0.8.12/">0.8.12</a></li>
+        <li><a class="doc-link" href="v0.8.11/">0.8.11</a></li>
+        <li><a class="doc-link" href="v0.8.10/">0.8.10</a></li>
+        <li><a class="doc-link" href="v0.8.9/">0.8.9</a></li>
+        <li><a class="doc-link" href="v0.8.8/">0.8.8</a></li>
+        <li><a class="doc-link" href="v0.8.7/">0.8.7</a></li>
+        <li><a class="doc-link" href="v0.8.6/">0.8.6</a></li>
+        <li><a class="doc-link" href="v0.8.5/">0.8.5</a></li>
+        <li><a class="doc-link" href="v0.8.4/">0.8.4</a></li>
+        <li><a class="doc-link" href="v0.8.3/">0.8.3</a></li>
+        <li><a class="doc-link" href="v0.8.2/">0.8.2</a></li>
+        <li><a class="doc-link" href="v0.8.1/">0.8.1</a></li>
+        <li><a class="doc-link" href="v0.8.0/">0.8.0</a></li>
+        <li><a class="doc-link" href="v0.7.8/">0.7.8</a></li>
+        <li><a class="doc-link" href="v0.7.7/">0.7.7</a></li>
+        <li><a class="doc-link" href="v0.7.6/">0.7.6</a></li>
+        <li><a class="doc-link" href="v0.7.5/">0.7.5</a></li>
+        <li><a class="doc-link" href="v0.7.4/">0.7.4</a></li>
+        <li><a class="doc-link" href="v0.7.3/">0.7.3</a></li>
+        <li><a class="doc-link" href="v0.7.2/">0.7.2</a></li>
+        <li><a class="doc-link" href="v0.7.1/">0.7.1</a></li>
+        <li><a class="doc-link" href="v0.7.0/">0.7.0</a></li>
+        <li><a class="doc-link" href="v0.7.0-rc.1/">0.7.0-rc.1</a></li>
+        <li><a class="doc-link" href="v0.6.2/">0.6.2</a></li>
+        <li><a class="doc-link" href="v0.6.1/">0.6.1</a></li>
+        <li><a class="doc-link" href="v0.6.0/">0.6.0</a></li>
+        <li><a class="doc-link" href="v0.5.2/">0.5.2</a></li>
+        <li><a class="doc-link" href="v0.5.1/">0.5.1</a></li>
+        <li><a class="doc-link" href="v0.5.0/">0.5.0</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-reference" aria-label="Reference"></button><a class="doc-link" href="reference/">Reference</a></div>
+    <ul id="tosi-nav-reference">
+      <li><a class="doc-link" href="mersenne-twister/">Pseudo Random Numbers</a></li>
+      <li><a class="doc-link" href="perlin-noise/">perlin-noise</a></li>
+      <li><a class="doc-link" href="noise-texture/">Noise texture</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="design-notes/">Design notes</a></li>
+    <li><a class="doc-link" href="acknowledgements/">Acknowledgements</a></li>
+  </ul>
+  </nav>
+  <ul class="doc-navbar">
+    <li><a href="https://tosijs.net" data-icon="tosi">tosijs</a></li>
+    <li><a href="https://github.com/tonioloewald/tosijs-3d" data-icon="github">github</a></li>
+    <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
+  </ul>
+  </tosi-doc-system>
+  <script type="module" src="hydrate-tb8jvv0p.js"></script>
+</body>
+</html>

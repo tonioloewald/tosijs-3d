@@ -6,7 +6,9 @@ import type { GameController } from './game-controller.js';
 import { B3dControllable } from './b3d-controllable.js';
 import type { ControlInput } from './control-input.js';
 import { type VirtualGamepad } from './virtual-gamepad.js';
+import { type Pace } from './gait.js';
 import { DestroyableBehavior } from './destroyable-behavior.js';
+import { type StrokeRules } from './melee-stroke.js';
 import type { Cause } from './destroyable.js';
 /** Where a hit lands on a body. */
 export type HitRegion = 'head' | 'trunk' | 'limb';
@@ -135,6 +137,8 @@ export declare class B3dBiped extends B3dControllable {
         jumpSpeed: number;
         /** Fraction of walking speed while sneaking. */
         sneakSpeed: number;
+        /** What pushing forward does: walk, jog or run (the left stick's click cycles it). */
+        pace: string;
         /** Sidestep speed as a fraction of walking. Slower than forward on purpose. */
         strafeSpeed: number;
         /**
@@ -185,6 +189,13 @@ export declare class B3dBiped extends B3dControllable {
          * what is left from `hp`.
          */
         health: number;
+        /** What a sword stroke does to each thing it reaches (see `strokeRules`). */
+        meleeDamage: number;
+        /** How far a sword stroke reaches, metres from the swinger's centre. */
+        meleeReach: number;
+        /** The arc a sword stroke sweeps, degrees, centred on the way you face. */
+        meleeArc: number;
+        springs: string;
         /** Hit points regained per second, starting `healthRegenDelay` s after the last hit. */
         healthRegen: number;
         healthRegenDelay: number;
@@ -589,6 +600,12 @@ export declare class B3dBiped extends B3dControllable {
      */
     hitScale: Record<HitRegion, number>;
     /**
+     * When a press during a sword stroke restarts it, queues a follow-up or
+     * chains at once, and when the blow lands, as fractions of the stroke
+     * ([melee stroke](/melee-stroke/)).
+     */
+    strokeRules: StrokeRules;
+    /**
      * Which part of the body a world point is on: the HEAD (round the head
      * bone), the TRUNK (close to the axis from the hips to the neck) or a LIMB
      * (anything else: arms out from the trunk, legs below the hips). Measured
@@ -610,6 +627,8 @@ export declare class B3dBiped extends B3dControllable {
      * `<tosi-b3d-death>` or the game to answer.
      */
     private _dieFromFall;
+    /** A buzz in the player's hands, when this biped is the player. */
+    private _rumble;
     /** Down where it stands: the death clip, nothing more moves it. */
     private _fallDead;
     /**
@@ -644,6 +663,11 @@ export declare class B3dBiped extends B3dControllable {
      */
     private _clipSeconds;
     private _sneakWas;
+    private _paceWas;
+    private _pace;
+    private _paceAttr;
+    /** What pushing forward does now: 'walk', 'jog' or 'run'. */
+    get currentPace(): Pace;
     /** The stance-change clip playing (`sneakEnter`/`sneakExit`), and its seconds left. */
     private _stanceClip;
     private _stanceLeft;
@@ -822,9 +846,11 @@ export declare class B3dBiped extends B3dControllable {
      * still is on guard. A rig without the clips keeps its own states.
      */
     private _meleeState;
-    /** Seconds left of the swing playing now. */
-    private _attackFor;
+    /** The sword stroke's clock (melee-stroke). */
+    private _stroke;
     private _swing;
+    /** The blow lands: hurt what is in reach and in front. */
+    private _strike;
     setAnimationState(name: string, speed?: number): void;
     getCameraTarget(): BABYLON.Node | null;
     applyInput(input: ControlInput, dt: number): void;
@@ -866,6 +892,9 @@ export declare class B3dBiped extends B3dControllable {
     private _loadCharacter;
     private _makeCharacter;
     private _modelReady;
+    private _springs;
+    private _springsOrigin;
+    private _fileSprings;
     sceneDispose(): void;
     render(): void;
 }

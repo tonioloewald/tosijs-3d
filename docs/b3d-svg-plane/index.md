@@ -358,7 +358,7 @@ or implement your own shape-specific point-in-polygon tests.
 | `placement` | `'camera'` | With `cameraRelative`: `'camera'` keeps it on the camera; `'world'` puts it at a real spot in clear view and eases it back in front of you after a couple of seconds out of sight (right for a modal dialog, see [frame-panel](?frame-panel.ts)) |
 | `castShadow` | `false` | Cast shadows onto the scene |
 | `receiveShadows` | `false` | Take the world's shading. Off, a panel reads the same whatever passes in front of the sun; turn it on for UI that IS in the world, like a cockpit instrument |
-| `pointerEvents` | `'on'` | Map 3D pick hits → SVG pointer events |
+| `pointerEvents` | `'on'` | Map 3D pick hits → SVG pointer events (`handlePointer`): presses, hover moves and a `leave` when the pointer goes off; a press that slides off the plane goes on reporting where its ray meets the plane's extension |
 | `doubleSided` | `'on'` | Render both faces |
 | `cornerRadius` | `0` | Corner radius in WORLD units. `0` = a plain rectangle. Rounds the MESH, so corners cost triangles instead of alpha — see **Keeping panels in order** below |
 | `transparent` | `'on'` | `'off'` drops the opacity texture so the plane writes depth. Pair with `cornerRadius`. `'depth'` blends and writes depth (transparent pixels discarded): ordered by the z-buffer like an opaque panel, and a translucent theme still shows through |

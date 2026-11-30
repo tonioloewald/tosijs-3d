@@ -147,6 +147,14 @@ boxOf) {
             node.isDefault = true;
         if (s.nudge)
             node.nudge = s.nudge;
+        if (s.edit)
+            node.edit = s.edit;
+        if (s.menu)
+            node.menu = s.menu;
+        if (s.move)
+            node.move = s.move;
+        if (s.focus)
+            node.focus = s.focus;
         if (box != null)
             node.box = box;
         if (CONTAINERS.has(s.role) && s.children) {

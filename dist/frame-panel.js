@@ -28,6 +28,10 @@ screen's edges, placed by [anchor-layout](?anchor-layout.ts)), which is how
 system panels work. `setSvg` swaps the content on the same plane without a
 blink.
 
+A panel's texture is redrawn on a timer (400 ms) and at once on a press. Content
+that changes by itself, not through a press, dispatches `panelrepaint` on its
+SVG to be drawn on the next frame (a radial menu's highlight does).
+
 ## Which way a panel faces
 
 A plane's visible face is its local −Z, so a panel is aimed by pointing −Z at
@@ -109,6 +113,8 @@ import { gazeReveal } from './xr-frames.js';
 import { faceViewer } from './dialog-placement.js';
 import { panelRim } from './panel-rim.js';
 import { orbitFromAim } from './panel-orbit.js';
+import { attachEdgeTab } from './edge-tab-babylon.js';
+import { EDGE_TAB_MARGIN } from './edge-tab.js';
 const XR_FORWARD = new BABYLON.Vector3(0, 0, 1);
 const DEG = Math.PI / 180;
 const layers = new WeakMap();
@@ -118,6 +124,65 @@ const layers = new WeakMap();
  * hits it never reaches the world). Made in pairs, ui before modal, because a
  * newer layer is drawn later and asked first: so modal is over ui.
  */
+/*
+A LAYER OVER THE SCENE, with its own depth.
+*/
+function makeLayer(scene, handleEvents) {
+    const u = new BABYLON.UtilityLayerRenderer(scene, handleEvents);
+    // Moves and releases reach it as well as presses (a drag that leaves
+    // the panel must still end on it).
+    u.onlyCheckPointerDownEvents = true;
+    u.utilityLayerScene.autoClearDepthAndStencil = true;
+    /*
+    OVER THE WORLD IN A HEADSET TOO. The layer clears depth once, into
+    whatever is bound when it starts: the canvas's framebuffer. A headset
+    draws each eye into the session's own framebuffer, and Babylon clears
+    that one only for a scene with `autoClear`, which a layer drawn over
+    another cannot have. So panels were depth-tested against the world and
+    stood inside planets on a Quest. In the emulated headset the session's
+    framebuffer IS the canvas's, so it never showed there. Each eye's
+    framebuffer is bound by the time this runs.
+    */
+    const layerScene = u.utilityLayerScene;
+    layerScene.onBeforeCameraRenderObservable.add((cam) => {
+        if (cam.outputRenderTarget != null)
+            layerScene.getEngine().clear(null, false, true, true);
+    });
+    return u;
+}
+const pointerLayers = new WeakMap();
+/**
+ * The scene a headset's laser pointers are drawn in: a layer over `modal`,
+ * so a pointer shows over the panel it points at (drawn with the world, it
+ * went under every panel). Nothing in it is picked. Give it to the XR
+ * pointer as `xrPointerOptions` does.
+ */
+export function pointerLayerScene(scene) {
+    let u = pointerLayers.get(scene);
+    if (u == null) {
+        // The panels' layers first: a layer made later is drawn later.
+        panelLayerScene(scene, 'modal');
+        const made = makeLayer(scene, false);
+        u = made;
+        pointerLayers.set(scene, made);
+        scene.onDisposeObservable.addOnce(() => {
+            made.dispose();
+            pointerLayers.delete(scene);
+        });
+    }
+    return u.utilityLayerScene;
+}
+/**
+ * Babylon's XR pointer options with the lasers in `pointerLayerScene` (and
+ * the right hand pointing first: otherwise a first press is lost).
+ */
+export function xrPointerOptions(scene) {
+    return {
+        preferredHandedness: 'right',
+        useUtilityLayer: true,
+        customUtilityLayerScene: pointerLayerScene(scene),
+    };
+}
 /** Screen anchors a person has dragged a panel by (see `screenAnchorDragged`). */
 const draggedAnchors = new WeakSet();
 /**
@@ -151,14 +216,7 @@ const STACK_STEP = 0.002;
 export function panelLayerScene(scene, layer) {
     let pair = layers.get(scene);
     if (pair == null) {
-        const make = () => {
-            const u = new BABYLON.UtilityLayerRenderer(scene, true);
-            // Moves and releases reach it as well as presses (a drag that leaves
-            // the panel must still end on it).
-            u.onlyCheckPointerDownEvents = true;
-            u.utilityLayerScene.autoClearDepthAndStencil = true;
-            return u;
-        };
+        const make = () => makeLayer(scene, true);
         pair = { ui: make(), modal: make() };
         layers.set(scene, pair);
         layerOfScene.set(pair.ui.utilityLayerScene, 'ui');
@@ -399,6 +457,12 @@ export function presentationSpec(spec, flat) {
  * Mount a panel on a frame node. Call `update()` each XR frame (drives the gaze
  * reveal from the camera) and `dispose()` to tear down. Returns those handles.
  */
+/**
+ * The last press on any frame panel of a scene: where it landed (world) and
+ * on which frame. A ring opened by a press and hold on a panel in a headset
+ * is drawn there.
+ */
+export const panelPresses = new WeakMap();
 export function attachFramePanel(scene, cam, frame, spec) {
     const anchor = typeof spec.anchor === 'string' ? PRESETS[spec.anchor] : spec.anchor;
     const startDeg = anchor.revealStartDeg ?? 50;
@@ -551,6 +615,30 @@ export function attachFramePanel(scene, cam, frame, spec) {
             return { position: [0, 0, d * pushed], flatOn: true };
         return pushed === 1 ? focusAnchor : { ...focusAnchor, distance: d * pushed };
     };
+    /*
+    UI SIZE (`viewSize`): the scale that makes it `widthDeg` wide seen from the
+    camera at its anchor, in its frame's units (a frame may be scaled: a
+    headset's frames take the session's world scale). Pinned by its bottom, it
+    moves up by half its height, so it grows away from what it labels.
+    */
+    const viewAt = new BABYLON.Vector3();
+    const viewK = (sy) => {
+        const vs = spec.viewSize;
+        const c = (scene.activeCamera ?? cam);
+        const pw = frame.computeWorldMatrix(true);
+        BABYLON.Vector3.TransformCoordinatesToRef(placed.pos, pw, viewAt);
+        const dist = BABYLON.Vector3.Distance(viewAt, c.globalPosition);
+        const frameScale = BABYLON.Vector3.TransformNormal(BABYLON.Axis.X, pw).length() || 1;
+        const want = 2 * dist * Math.tan((vs.widthDeg * DEG) / 2);
+        const k = want / (width * frameScale);
+        if (vs.pin === 'bottom' && plane.rotationQuaternion) {
+            const up = BABYLON.Vector3.TransformNormal(BABYLON.Vector3.Up(), BABYLON.Matrix.FromQuaternionToRef(plane.rotationQuaternion, BABYLON.Matrix.Identity()));
+            plane.position
+                .copyFrom(placed.pos)
+                .addInPlace(up.scale((k * sy * width * aspect) / 2));
+        }
+        return k;
+    };
     // The focused scale, fitted once (see below); cleared on every focus change.
     let fitted = null;
     const fit = () => {
@@ -593,6 +681,9 @@ export function attachFramePanel(scene, cam, frame, spec) {
             const h = width * aspect * sy;
             k = Math.min(k, tall / h, wide / w);
             fitted = { key: fitKey, k };
+        }
+        if (spec.viewSize != null && !focused && placed != null) {
+            k = viewK(sy);
         }
         plane.scaling.x = k * sx;
         plane.scaling.y = k * sy;
@@ -730,6 +821,23 @@ export function attachFramePanel(scene, cam, frame, spec) {
             url: spec.url,
             resolution: spec.resolution ?? 384,
         });
+    /*
+    CONTENT THAT CHANGES ITSELF asks to be drawn: a `panelrepaint` event on its
+    SVG draws it on the next frame instead of on the texture's 400 ms timer (a
+    press repaints at once anyway). A radial menu's highlight does, so its pick
+    blink, 1/30 s a step, is seen at all.
+    */
+    let repaintAsked = false;
+    const onRepaintAsk = () => {
+        if (repaintAsked)
+            return;
+        repaintAsked = true;
+        scene.onBeforeRenderObservable.addOnce(() => {
+            repaintAsked = false;
+            tex.render();
+        });
+    };
+    el?.addEventListener('panelrepaint', onRepaintAsk);
     const mat = new BABYLON.StandardMaterial('frame-panel-mat', drawScene);
     mat.backFaceCulling = false;
     mat.emissiveTexture = tex.texture;
@@ -866,11 +974,14 @@ export function attachFramePanel(scene, cam, frame, spec) {
     };
     let pointerObs = null;
     let stopWheel = () => { };
+    // A gesture in progress on the panel (set by the pointer wiring).
+    let gesture = () => aimDrag;
     if (target != null && typeof target.handlePointer === 'function' && el) {
         scene.constantlyUpdateMeshUnderPointer = true;
         const { POINTERDOWN, POINTERUP, POINTERMOVE } = BABYLON.PointerEventTypes;
         let pressing = false;
         let hovering = false;
+        gesture = () => pressing || aimDrag;
         endGesture = () => {
             if (pressing || hovering)
                 target?.handlePointer?.('leave', 0, 0);
@@ -933,6 +1044,12 @@ export function attachFramePanel(scene, cam, frame, spec) {
             if (kind === 'down') {
                 if (!uv)
                     return;
+                if (pick?.pickedPoint)
+                    panelPresses.set(scene, {
+                        point: pick.pickedPoint.clone(),
+                        frame: scene.getFrameId(),
+                    });
+                spec.handlePress?.();
                 const ev = info.event;
                 if (spec.screenAnchor != null &&
                     !focused &&
@@ -1036,8 +1153,102 @@ export function attachFramePanel(scene, cam, frame, spec) {
         });
         stopWheel = () => wheelHost?.removeEventListener('wheel', onWheel, { capture: true });
     }
+    /*
+    OUT OF VIEW, A HEADER AT THE EDGE (`edgeTab`, in a session only). Hidden
+    with `setEnabled`, so the popups hanging from it go too. Never in the middle
+    of a gesture on it: a drag carries it out of view and it folds on release.
+    */
+    const bringHere = () => {
+        const c = scene.activeCamera;
+        if (c == null)
+            return;
+        const ahead = c.getDirection(new BABYLON.Vector3(0, 0, scene.useRightHandedSystem ? -1 : 1));
+        const aim = aimOf(new BABYLON.Ray(c.globalPosition.clone(), ahead, 100));
+        const a = spec.gazeSeat?.(aim) ?? aim;
+        anchor.azimuthDeg = a.azimuthDeg;
+        anchor.elevationDeg = Math.max(-80, Math.min(80, a.elevationDeg));
+        placeAt(anchor);
+    };
+    const edge = spec.edgeTab != null
+        ? attachEdgeTab(scene, {
+            title: spec.edgeTab.title ?? spec.title,
+            icon: spec.edgeTab.icon ?? spec.icon,
+            drawScene,
+            handleTap: spec.edgeTab.handleTap ?? (aimable ? bringHere : undefined),
+        })
+        : null;
+    let tabbed = false;
+    /*
+    A PANEL NEVER OPENS OUT OF VIEW. Opened while its place is off to the side
+    (from a ring summoned after a skewed reseat, say), it comes into view
+    instead of opening as a tab you then have to find. Not one whose tab does
+    something else (`edgeTab.handleTap`): it keeps its place.
+  
+    BY THE LEAST TURN, NOT TO YOUR GAZE. A HUD seated low in the view, opened
+    while you looked a little up (entering a session before the scene had
+    loaded), came to the middle of the view and the gaze seat put it just
+    under the bar, where it stayed. Turned in only as far as it must, it opens
+    at the bottom of what you see. Only one that cannot fit (behind you, or
+    bigger than the view) comes to your gaze. The margin is a little more than
+    a tab needs to open, since the turn is worked out in the head's tangents.
+    Across first, then measured again for up or down: far to the side a
+    panel's vertical tangents are stretched, and turned in both at once it
+    went far higher than it needed to.
+    */
+    const comesToGaze = aimable && spec.edgeTab?.handleTap == null;
+    const turnIntoView = () => {
+        if (edge == null)
+            return false;
+        for (const axis of ['azimuthDeg', 'elevationDeg']) {
+            const turn = edge.intoView(EDGE_TAB_MARGIN * 1.5);
+            if (turn == null)
+                return false;
+            const a = {
+                azimuthDeg: anchor.azimuthDeg ?? 0,
+                elevationDeg: anchor.elevationDeg ?? 0,
+            };
+            a[axis] += turn[axis];
+            const s = spec.gazeSeat?.(a) ?? a;
+            anchor.azimuthDeg = s.azimuthDeg;
+            anchor.elevationDeg = Math.max(-80, Math.min(80, s.elevationDeg));
+            placeAt(anchor);
+            edge.update(plane);
+        }
+        return true;
+    };
+    let seenOpen = false;
+    const edgeCheck = () => {
+        if (edge == null)
+            return;
+        const c = scene.activeCamera;
+        const xr = c?.getClassName() === 'WebXRCamera';
+        let now = false;
+        if (xr && !focused && !gesture() && plane.visibility > 0.5) {
+            now = edge.update(plane);
+            if (now && !seenOpen && comesToGaze) {
+                const turned = turnIntoView();
+                if (turned)
+                    now = edge.update(plane);
+                if (!turned || now) {
+                    bringHere();
+                    now = edge.update(plane);
+                }
+            }
+            seenOpen = true;
+        }
+        else
+            edge.hide();
+        if (now !== tabbed) {
+            tabbed = now;
+            shown.setEnabled(!now);
+        }
+    };
     // Where it goes and how visible, this frame (the layered copy follows in sync).
     const place = (ctx) => {
+        placeShown(ctx);
+        edgeCheck();
+    };
+    const placeShown = (ctx) => {
         debug.updates++;
         if (spec.screenAnchor && !focused)
             placeScreen();
@@ -1109,7 +1320,9 @@ export function attachFramePanel(scene, cam, frame, spec) {
         old.__anchored?.close();
         old.__anchored = undefined;
         el.removeEventListener('panelfocus', onFocus);
+        el.removeEventListener('panelrepaint', onRepaintAsk);
         el = next;
+        el.addEventListener('panelrepaint', onRepaintAsk);
         adopt(next);
         target = next;
         if (focusable)
@@ -1127,6 +1340,17 @@ export function attachFramePanel(scene, cam, frame, spec) {
             return el;
         },
         setSvg: swapSvg,
+        setAnchor(next) {
+            if (typeof spec.anchor === 'string')
+                return;
+            Object.assign(anchor, next);
+            if (!focused)
+                placeAt(anchor);
+        },
+        get folded() {
+            return tabbed;
+        },
+        tab: edge?.mesh ?? null,
         // `ctx.firstPerson` is the active camera view (fpv/cockpit vs chase), so a
         // panel can be limited to one. Defaults to visible if no context is given.
         update(ctx) {
@@ -1160,8 +1384,10 @@ export function attachFramePanel(scene, cam, frame, spec) {
         dispose() {
             if (resync != null)
                 scene.onBeforeCameraRenderObservable.remove(resync);
+            edge?.dispose();
             releaseCamera();
             el?.removeEventListener('panelfocus', onFocus);
+            el?.removeEventListener('panelrepaint', onRepaintAsk);
             if (pointerObs != null)
                 drawScene.onPointerObservable.remove(pointerObs);
             stopWheel();

@@ -173,6 +173,52 @@ function markPresentation(el) {
 }
 import { cameraIsAttached } from './b3d-utils.js';
 /**
+ * Where the screen is on a plane that faces it, as fractions of the plane
+ * (u across, v down; past 0 or 1 where the screen runs beyond it), less a
+ * margin in CSS pixels. Null with no flat screen (a headset), where nothing
+ * frames the view.
+ */
+export function screenRoomOn(mesh, margin = 8) {
+    const scene = mesh.getScene();
+    const camera = scene.activeCamera;
+    if (camera == null || camera.getClassName() === 'WebXRCamera')
+        return null;
+    const engine = scene.getEngine();
+    const k = engine.getHardwareScalingLevel();
+    const w = engine.getRenderWidth() * k;
+    const h = engine.getRenderHeight() * k;
+    if (!w || !h)
+        return null;
+    const world = mesh.computeWorldMatrix(true);
+    const inv = world.clone().invert();
+    const { minimum: lo, maximum: hi } = mesh.getBoundingInfo().boundingBox;
+    if (hi.x - lo.x <= 0 || hi.y - lo.y <= 0)
+        return null;
+    const normal = BABYLON.Vector3.TransformNormal(BABYLON.Axis.Z, world).normalize();
+    const plane = BABYLON.Plane.FromPositionAndNormal(mesh.getAbsolutePosition(), normal);
+    const at = (sx, sy) => {
+        const ray = scene.createPickingRay(sx, sy, BABYLON.Matrix.Identity(), camera);
+        const d = ray.intersectsPlane(plane);
+        if (d == null)
+            return null;
+        const p = BABYLON.Vector3.TransformCoordinates(ray.origin.add(ray.direction.scale(d)), inv);
+        return {
+            u: (p.x - lo.x) / (hi.x - lo.x),
+            v: (hi.y - p.y) / (hi.y - lo.y),
+        };
+    };
+    const a = at(margin, margin);
+    const b = at(w - margin, h - margin);
+    if (a == null || b == null)
+        return null;
+    return {
+        left: Math.min(a.u, b.u),
+        right: Math.max(a.u, b.u),
+        top: Math.min(a.v, b.v),
+        bottom: Math.max(a.v, b.v),
+    };
+}
+/**
  * Open a popup as its own surface.
  *
  * Returns immediately; the plane mounts through the normal `B3dChild` pull
@@ -476,17 +522,33 @@ function wirePointer(owner) {
         it). Closed after the hit test, so the press still lands where it was.
         */
         if (ray != null) {
+            let spent = false;
             for (const p of [...list]) {
                 if (!p.dismissOutside || p.plane.mesh == null)
                     continue;
                 if (onPopup === p.plane.mesh)
                     continue;
+                if (p.spendDismiss) {
+                    p.close();
+                    spent = true;
+                    continue;
+                }
                 const o = p.opener;
                 const onOpener = o != null &&
                     typeof o.getScene === 'function' &&
                     o.getScene().pickWithRay(ray, (m) => m === o)?.hit === true;
                 if (!onOpener)
                     p.close();
+            }
+            /*
+            A PRESS THAT ONLY PUT A RING AWAY goes no further: not to the key
+            beside it, not to the scene (whose press closes the panel behind).
+            */
+            if (spent) {
+                claimPointer(info.event);
+                if (state)
+                    state.skipNextObservers = true;
+                return;
             }
         }
         if (onPopup != null) {
@@ -523,7 +585,9 @@ function wirePointer(owner) {
             drag branch and tore the popup off its opener instead. See `popup-chrome`.
             */
             const pt = uvToViewBox(uv.x, uv.y, target.vbWidth, target.vbHeight);
-            const what = chromeHit(pt.x, pt.y, target.chromeLayout);
+            const what = target.bare
+                ? 'content'
+                : chromeHit(pt.x, pt.y, target.chromeLayout);
             if (what === 'content')
                 return; // the panel's own UI must reach it
             /*
@@ -657,7 +721,7 @@ function intoView(mesh, reach = false) {
 /** Per owner: hear pointer events in a layer scene a popup was made in. */
 const layerListeners = new WeakMap();
 export function openPopup(owner, opts) {
-    const { svg, opener = null, width = 1, resolution = 512, offset = {}, lift = 0.02, modal = false, gripHeight = 0.2, handleClosed, dismissOutside = false, tip = false, } = opts;
+    const { svg, opener = null, width = 1, resolution = 512, offset = {}, lift = 0.02, modal = false, gripHeight = 0.2, handleClosed, handleGone, dismissOutside = false, spendDismiss = false, tip = false, stay = false, } = opts;
     // A tip is never a window: no handles, no drag.
     const chrome = tip ? false : opts.chrome ?? true;
     const draggable = tip ? false : opts.draggable ?? true;
@@ -746,6 +810,7 @@ export function openPopup(owner, opts) {
     let tornOff = false;
     let closed = false;
     let quiet = false;
+    let openerGone = null;
     let drag = null;
     // The popup's own handle, once it exists: `place` runs before or after that.
     let self = null;
@@ -804,6 +869,23 @@ export function openPopup(owner, opts) {
         if (opener != null)
             mesh.parent = opener;
         /*
+        IT GOES WITH ITS OPENER. Babylon disposes a child with its parent, so a
+        panel that closed took this plane with it, and left the popup listed as
+        open, its pointer observer running and whoever opened it (an input
+        field's keyboard) believing it still showed. Closed quietly: nobody
+        dismissed it. Not once torn off: then it is nobody's.
+        */
+        if (opener != null && openerGone == null)
+            openerGone = opener.onDisposeObservable.addOnce(() => {
+                if (tornOff || closed)
+                    return;
+                quiet = true;
+                queueMicrotask(() => {
+                    api.close();
+                    handleGone?.();
+                });
+            });
+        /*
         THE OPENER'S SIZE, NOT ITS STRETCH. A panel grows by scaling its plane, by
         different amounts across and down when its content changes shape, and a
         popup hung from it took the stretch too: the Tailor's outline came out half
@@ -835,7 +917,7 @@ export function openPopup(owner, opts) {
         // On a screen, keep it on the screen: shift it back into view by whatever
         // falls off an edge.
         // A few passes: in perspective one shift does not land exactly.
-        for (let pass = 0; pass < 4; pass++) {
+        for (let pass = 0; pass < 4 && !stay; pass++) {
             const shift = intoView(mesh);
             if (shift == null)
                 break;
@@ -1008,7 +1090,11 @@ export function openPopup(owner, opts) {
         plane,
         opener,
         dismissOutside,
+        spendDismiss,
         modal,
+        get closed() {
+            return closed;
+        },
         // As the sheet is now (see `sheetAspect`), so a press lands where drawn.
         get vbWidth() {
             const v = svg.viewBox?.baseVal;
@@ -1019,6 +1105,7 @@ export function openPopup(owner, opts) {
             return v && v.height > 0 ? v.height : vbH;
         },
         chromeLayout: layout,
+        bare: !chrome && !draggable,
         beginDrag(pointerId, pickedPoint, ray) {
             if (drag == null || !draggable)
                 return;
@@ -1142,6 +1229,9 @@ export function openPopup(owner, opts) {
             if (closed)
                 return;
             closed = true;
+            if (openerGone != null && opener != null && !opener.isDisposed())
+                opener.onDisposeObservable.remove(openerGone);
+            openerGone = null;
             // Remove first, THEN re-evaluate: if this was the modal, whatever it was
             // blocking has to become reachable again.
             if (drag != null)

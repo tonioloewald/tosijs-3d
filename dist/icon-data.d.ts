@@ -46,6 +46,7 @@ declare const _default: {
     check: string;
     circle: string;
     clock: string;
+    cloudLightning: string;
     cloud: string;
     compass: string;
     downloadCloud: string;

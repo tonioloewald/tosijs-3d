@@ -433,6 +433,17 @@ export function carrySocket(opts) {
         measure: () => ({ width: w, height: h }),
         setState(s) {
             hovered = s.hovered || s.focused;
+            // Empty, pointed at, nothing in hand: say what could go in it.
+            const layer = infoLayers.get(carry);
+            if (layer && opts.info && holding == null) {
+                const lines = hovered && carry.state.thing == null && !s.pressed
+                    ? opts.info()
+                    : null;
+                if (lines != null && lines.length > 0)
+                    layer.show(el, lines);
+                else
+                    layer.hide(el);
+            }
             // A press on a filled socket is a press on what it holds: that is how
             // a thing is dragged OUT of a socket.
             holding?.setState?.(s);
@@ -816,6 +827,16 @@ export function carryPanel(box, carry, opts = {}) {
             ghost.springBack(last, home, why);
     });
     return {
+        cancelPress() {
+            press = null;
+            pressedTile.delete(carry);
+            if (dragging()) {
+                hideGhost();
+                carry.cancel();
+            }
+            // Clear the box's press without activating anything.
+            box.handlePointer('leave', 0, 0);
+        },
         handlePointer(kind, x, y) {
             if (kind === 'down') {
                 press = { x, y };
