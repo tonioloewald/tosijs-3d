@@ -22,7 +22,9 @@ import {
   fitTab,
   panelExtent,
   tangentBounds,
+  turnIntoView,
   type HeadVec,
+  type PanelExtent,
   type PlacedTab,
   type TangentBounds,
 } from './edge-tab.js'
@@ -49,6 +51,12 @@ export interface EdgeTab {
   /** Not a tab, whatever the panel does (a drag, a session ending). */
   hide: () => void
   readonly collapsed: boolean
+  /**
+   * After `update`, the least turn (degrees, right and up positive) that
+   * would bring the panel into view with `margin` to spare, or null when it
+   * cannot fit (see `turnIntoView`).
+   */
+  intoView: (margin?: number) => { azimuthDeg: number; elevationDeg: number } | null
   readonly mesh: BABYLON.Mesh
   setTitle: (title: string) => void
   dispose: () => void
@@ -278,6 +286,8 @@ export function attachEdgeTab(
   const yAxis = new BABYLON.Vector3()
   const zAxis = new BABYLON.Vector3()
   let collapsed = false
+  // What the last `update` measured, for `intoView`.
+  let last: { ext: PanelExtent; view: TangentBounds } | null = null
 
   const hide = () => {
     collapsed = false
@@ -330,6 +340,7 @@ export function attachEdgeTab(
       }
     mid.scaleInPlace(1 / 4)
     const ext = panelExtent(corners)
+    last = { ext, view }
     collapsed = edgeCollapsed(ext, view, collapsed, overhang)
     if (!collapsed) {
       if (mesh.isEnabled()) mesh.setEnabled(false)
@@ -436,6 +447,8 @@ export function attachEdgeTab(
     get collapsed() {
       return collapsed
     },
+    intoView: (margin) =>
+      last == null ? null : turnIntoView(last.ext, last.view, margin),
     mesh,
     setTitle(next: string) {
       if (next === title) return

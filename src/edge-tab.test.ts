@@ -8,6 +8,7 @@ import {
   panelExtent,
   tabRect,
   tangentBounds,
+  turnIntoView,
   type HeadVec,
   type TangentBounds,
 } from './edge-tab.js'
@@ -103,6 +104,42 @@ describe('when a panel folds', () => {
     // And to open again the middle of the view must be well on it.
     expect(edgeCollapsed(panel(34, 0, 1.4, 0.2), NARROW, true)).toBe(true)
     expect(edgeCollapsed(panel(10, 0, 1.4, 0.2), NARROW, true)).toBe(false)
+  })
+})
+
+describe('a panel opened out of view', () => {
+  const deg = (x: number) => (Math.atan(x) * 180) / Math.PI
+  test('in view, it stays put', () => {
+    expect(turnIntoView(panel(0, 0, 0.4, 0.2), NARROW)).toEqual({
+      azimuthDeg: 0,
+      elevationDeg: 0,
+    })
+  })
+
+  test('below the view, it turns up only as far as the bottom edge', () => {
+    // A HUD low in the view, 25° down: the window's bottom is 16.5° down.
+    const turn = turnIntoView(panel(0, -25, 0.3, 0.05), NARROW)!
+    expect(turn.azimuthDeg).toBe(0)
+    const moved = panel(0, -25 + turn.elevationDeg, 0.3, 0.05)
+    expect(edgeCollapsed(moved, NARROW, true)).toBe(false)
+    // At the bottom of the view, with the margin, not in its middle.
+    const room = (NARROW.top - NARROW.bottom) * EDGE_TAB_MARGIN
+    expect(deg(moved.bottom)).toBeCloseTo(deg(NARROW.bottom + room), 0)
+    expect(-25 + turn.elevationDeg).toBeLessThan(-10)
+  })
+
+  test('off to the side, it turns in on that side', () => {
+    const turn = turnIntoView(panel(40, 0, 0.3, 0.1), NARROW)!
+    expect(turn.azimuthDeg).toBeLessThan(0)
+    expect(turn.elevationDeg).toBe(0)
+    const moved = panel(40 + turn.azimuthDeg, 0, 0.3, 0.1)
+    expect(edgeCollapsed(moved, NARROW, true)).toBe(false)
+    expect(40 + turn.azimuthDeg).toBeGreaterThan(10)
+  })
+
+  test('behind you, or bigger than the view, it cannot', () => {
+    expect(turnIntoView(panel(180, 0, 0.4, 0.2), NARROW)).toBeNull()
+    expect(turnIntoView(panel(30, 0, 1.4, 0.2), NARROW)).toBeNull()
   })
 })
 

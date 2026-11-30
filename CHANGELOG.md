@@ -12,6 +12,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
+- Fixed (headset): a panel that would open out of view turns in only as far as it must (`turnIntoView` in `edge-tab`), so a HUD seated low opens at the bottom of the view. It used to come to the middle of the view, which put a HUD just under the system bar when a session started with the head tilted up.
 - Fixed (headset): a controller's laser is drawn over the panels, so it reaches the one it points at (drawn with the world, it went under every panel). Babylon's pointer draws its lasers in `pointerLayerScene(scene)`, a layer over the panels; `xrPointerOptions(scene)` gives the options for an XR experience of your own.
 - Fixed (flat): a speech balloon is drawn under the system bar (it was drawn over it, and while it moved it could hide the bar).
 - Fixed (headset): the UI layer (panels, the system bar, rings, balloons) is drawn over the world in a headset. Its depth was cleared on the canvas's framebuffer rather than the session's, so on a Quest a planet could stand through a panel; the emulated headset draws into the canvas's framebuffer, so it never showed there.

@@ -1413,6 +1413,26 @@ is walking, not a click on the world.
   again, a layer whose plane is gone removes itself, and the first copy to
   close closes the rest.
 
+## Pass 14: a HUD comes into view by the least turn (2026-11-30)
+
+- **Panels over the world: the cost is a depth conflict, and it is the
+  smaller one.** A panel drawn over a planet nearer than it is seen as
+  farther (stereo) and nearer (it covers the planet) at once. Tonio:
+  _"It is a little disconcerting to have a panel appear to be further away
+  than a planet overlaying the planet but it's better than having it
+  bisecting the planet."_ Kept: a panel cut in half by the world is
+  unreadable, and an odd depth only feels odd.
+- **"Never opens out of view" means into view, not to your gaze.** The
+  playground's HUD is seated low, at the bottom of the comfort cone. Tonio
+  entered a session before the scene had loaded, with his head a little up,
+  so at its first frame the HUD was below the view. The rule then brought it
+  to his gaze, the gaze seat pushed it clear of the bar, and it stayed just
+  under the bar. Now a panel opened out of view turns in by the least angle
+  that fits it with a margin, so a HUD opens at the bottom of what you see.
+  Only one that cannot fit (behind you, bigger than the view) comes to your
+  gaze. The general point: a correction should keep as much of the author's
+  placement as it can, and moving to the gaze throws all of it away.
+
 ## Pass 13: the laser over the panels, the bar over the balloon (2026-11-29)
 
 - **Panels over the world held up on a Quest.** In VR and in passthrough,

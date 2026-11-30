@@ -119,6 +119,7 @@ import { faceViewer } from './dialog-placement.js'
 import { panelRim } from './panel-rim.js'
 import { orbitFromAim } from './panel-orbit.js'
 import { attachEdgeTab } from './edge-tab-babylon.js'
+import { EDGE_TAB_MARGIN } from './edge-tab.js'
 
 const XR_FORWARD = new BABYLON.Vector3(0, 0, 1)
 const DEG = Math.PI / 180
@@ -1620,11 +1621,32 @@ export function attachFramePanel(
   let tabbed = false
   /*
   A PANEL NEVER OPENS OUT OF VIEW. Opened while its place is off to the side
-  (from a ring summoned after a skewed reseat, say), it comes to where you
-  are looking instead of opening as a tab you then have to find. Not one
-  whose tab does something else (`edgeTab.handleTap`): it keeps its place.
+  (from a ring summoned after a skewed reseat, say), it comes into view
+  instead of opening as a tab you then have to find. Not one whose tab does
+  something else (`edgeTab.handleTap`): it keeps its place.
+
+  BY THE LEAST TURN, NOT TO YOUR GAZE. A HUD seated low in the view, opened
+  while you looked a little up (entering a session before the scene had
+  loaded), came to the middle of the view and the gaze seat put it just
+  under the bar, where it stayed. Turned in only as far as it must, it opens
+  at the bottom of what you see. Only one that cannot fit (behind you, or
+  bigger than the view) comes to your gaze. The margin is a little more than
+  a tab needs to open, since the turn is worked out in the head's tangents.
   */
   const comesToGaze = aimable && spec.edgeTab?.handleTap == null
+  const turnIntoView = (): boolean => {
+    const turn = edge?.intoView(EDGE_TAB_MARGIN * 1.5)
+    if (turn == null) return false
+    const a = {
+      azimuthDeg: (anchor.azimuthDeg ?? 0) + turn.azimuthDeg,
+      elevationDeg: (anchor.elevationDeg ?? 0) + turn.elevationDeg,
+    }
+    const s = spec.gazeSeat?.(a) ?? a
+    anchor.azimuthDeg = s.azimuthDeg
+    anchor.elevationDeg = Math.max(-80, Math.min(80, s.elevationDeg))
+    placeAt(anchor)
+    return true
+  }
   let seenOpen = false
   const edgeCheck = () => {
     if (edge == null) return
@@ -1634,8 +1656,12 @@ export function attachFramePanel(
     if (xr && !focused && !gesture() && plane.visibility > 0.5) {
       now = edge.update(plane)
       if (now && !seenOpen && comesToGaze) {
-        bringHere()
-        now = edge.update(plane)
+        const turned = turnIntoView()
+        if (turned) now = edge.update(plane)
+        if (!turned || now) {
+          bringHere()
+          now = edge.update(plane)
+        }
       }
       seenOpen = true
     } else edge.hide()

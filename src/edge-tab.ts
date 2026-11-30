@@ -29,6 +29,12 @@ so a tab is never in one eye only.
   the view is on it, since it can never fit.
 - A panel behind you, or beside you, is a tab.
 
+A panel that would open out of view, as a tab, does not: it turns into view
+by the least it can (`turnIntoView`), so a panel placed low in the view (a
+HUD) opens at the bottom of what you can see rather than in the middle of it.
+Only one that cannot fit (behind you, or bigger than the view) comes to where
+you are looking.
+
 The tab is at the panel's distance, so it sits about as deep as the panel, and
 the same angular size wherever it is (about 2.6° tall). It points toward the
 middle of the panel, along the line from the middle of the view. Two tabs on
@@ -38,15 +44,16 @@ one edge stand side by side. A tab at the top stands further in
 ## Using it
 
 `attachEdgeTab(scene, { title, icon, handleTap, drawScene })` returns
-`{ update(panel), hide(), collapsed, mesh, dispose() }`. Call `update` each
-frame with the panel's plane (its corners are read from its bounds). It
-returns true while the panel should be hidden and the tab shown. A frame
+`{ update(panel), hide(), collapsed, intoView(margin), mesh, dispose() }`.
+Call `update` each frame with the panel's plane (its corners are read from
+its bounds). It returns true while the panel should be hidden and the tab
+shown; `intoView` is then the least turn that would bring the panel into view. A frame
 panel takes `edgeTab: { title }` and does all of this itself, in a session
 only; its default `handleTap` brings it to your gaze.
 
 `attachEdgeTab` is in the barrel. The rule is pure and lives in this module
-(`tosijs-3d/edge-tab`: `panelExtent`, `edgeCollapsed`, `edgeTabSpot`,
-`edgeTabAvoid`, `tabRect`, `fitTab`), in tangents of the head's view, so it
+(`tosijs-3d/edge-tab`: `panelExtent`, `edgeCollapsed`, `turnIntoView`,
+`edgeTabSpot`, `edgeTabAvoid`, `tabRect`, `fitTab`), in tangents of the head's view, so it
 can be tested without a headset. A tab is fitted by its real corners: off the
 axis of a wide headset it covers nearly twice the tangent its size suggests.
 */
@@ -192,6 +199,34 @@ export function edgeCollapsed(
     axis(p.left, p.right, view.left, view.right) &&
     axis(p.bottom, p.top, view.bottom, view.top)
   )
+}
+
+/**
+ * The least turn, in degrees (right and up are positive), that brings a panel
+ * into the view with `margin` (a fraction of the view) to spare on every
+ * side. A panel that opens out of view moves by this much and no more, so it
+ * stays as near as it can to where it was put. Null when it cannot fit: it is
+ * behind or beside you, or bigger than the view on either axis.
+ */
+export function turnIntoView(
+  p: PanelExtent,
+  view: TangentBounds,
+  margin = EDGE_TAB_MARGIN
+): { azimuthDeg: number; elevationDeg: number } | null {
+  if (p.behind) return null
+  const deg = (x: number) => (Math.atan(x) * 180) / Math.PI
+  const axis = (lo: number, hi: number, vLo: number, vHi: number) => {
+    const room = (vHi - vLo) * margin
+    const a = vLo + room
+    const b = vHi - room
+    if (deg(hi) - deg(lo) > deg(b) - deg(a)) return null
+    if (lo < a) return deg(a) - deg(lo)
+    if (hi > b) return deg(b) - deg(hi)
+    return 0
+  }
+  const az = axis(p.left, p.right, view.left, view.right)
+  const el = axis(p.bottom, p.top, view.bottom, view.top)
+  return az == null || el == null ? null : { azimuthDeg: az, elevationDeg: el }
 }
 
 /** Where a tab goes, in tangents, and which way it points. */
