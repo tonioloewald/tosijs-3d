@@ -92,6 +92,7 @@
     "@babylonjs/gui": "^9.0.0",
     "@babylonjs/loaders": "^9.0.0",
     "@babylonjs/materials": "^9.0.0",
+    "iwer": "^2.5.0",
     "jolt-physics": "^1.1.0",
     "tosijs": "^1.9.2"
   },
@@ -106,6 +107,9 @@
       "optional": true
     },
     "@babylonjs/materials": {
+      "optional": true
+    },
+    "iwer": {
       "optional": true
     },
     "jolt-physics": {

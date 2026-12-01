@@ -283,6 +283,11 @@ press reach this**.
 bun run xr /b3d-ssao/ --script check.js --out "$SCRATCH/xr" --name ssao
 ```
 
+Its page helpers (`__deep`, `__xr`, `__xrTest`) live in `src/xr-emulate.ts` and
+ship as **`tosijs-3d/xr-emulate`** (`xrEmulatorScript()` for a Playwright
+`addInitScript`, `iwer` an optional peer), so an adopter's own CI can run a
+headset check; the CLI uses the same copy.
+
 It is the right tool for the half of VR that is NOT symmetric with flat: the
 ray that starts at a hand. Its first day found that Babylon's XR pointer cuts
 its ray to the exact hit distance (so re-casting it misses), and that its

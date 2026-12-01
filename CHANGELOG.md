@@ -13,6 +13,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 ## Unreleased
 
 - Added: a page with its own pointer handling can tell a press the UI took. `b3d.ringTookPress` (read it at the release: a press that opened a radial ring or landed on one), `b3d.uiHolds(hand)` (a headset's trigger pressed on a panel or a ring, or whose hold opened one, until let go) and `b3d.radialOpen`.
+- Added: `tosijs-3d/xr-emulate`, the emulated headset for your own tests: `xrEmulatorScript()` is iwer plus the helpers (`__xrTest.enter`, `hold`, `aim`, `trigger`, `press`) for Playwright's `addInitScript`; `XR_EMULATOR_CHROME_ARGS` are Chrome's flags. `iwer` is a new optional peer: add it to your devDependencies to use it.
 
 ## 0.13.3
 

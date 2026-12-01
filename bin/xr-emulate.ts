@@ -25,7 +25,8 @@ two controllers can be posed and their triggers pulled from script.
 
 Both scripts are one expression; write `(async () => { ... })()` to await.
 They get `__deep(selector)` (pierces shadow roots — the doc site nests
-`tosi-b3d`) and `__xrTest`, described at `HELPERS` below. Screenshots:
+`tosi-b3d`) and `__xrTest`, documented in `src/xr-emulate.ts` (shipped to
+consumers as `tosijs-3d/xr-emulate`, for their own Playwright tests). Screenshots:
 `<name>-flat.png` before entry, `<name>-vr.png` after the script.
 
 It first earned its keep on 2026-10-07: it reproduced a Quest report ("one
@@ -55,6 +56,7 @@ FOUR TRAPS, each of which cost time and none of which announces itself:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
+import { xrTestHelpers } from '../src/xr-emulate.js'
 
 const args = process.argv.slice(2)
 const flag = (name: string): string | undefined => {
@@ -88,113 +90,9 @@ const iwer = await Bun.file(
   join(import.meta.dir, '../node_modules/iwer/build/iwer.min.js')
 ).text()
 
-/*
-HELPERS, injected into every page.
-
-  __deep(sel)               querySelector through shadow roots
-  __xrTest.b3d()            the page's <tosi-b3d>
-  __xrTest.enter() / exit() start / end the session (resolves when settled)
-  __xrTest.frames()         engine frame count: must ADVANCE in a live session
-  __xrTest.controller(hand) the Babylon WebXRInputSource ('left' | 'right')
-  __xrTest.ray(hand)        that controller's world-space pointer ray
-  __xrTest.hold(hand, dx, dy, dz)
-                            park the controller relative to the head (metres,
-                            XR space: +x right, +y up, -z forward)
-  __xrTest.aim(hand, point) turn the controller until its ray passes through a
-                            WORLD point (a Babylon Vector3). Closed-loop, so it
-                            needs no knowledge of the rig's offset or of the
-                            right-handed/left-handed flip between XR and Babylon
-  __xrTest.trigger(hand, v) set the trigger (1 down, 0 up)
-  __xrTest.press(hand)      down, wait, up
-  __xrTest.wait(ms)
-*/
-const HELPERS = `
-window.__deep = (sel, root = document) => {
-  const hit = root.querySelector(sel)
-  if (hit) return hit
-  for (const el of root.querySelectorAll('*')) {
-    if (el.shadowRoot) { const h = window.__deep(sel, el.shadowRoot); if (h) return h }
-  }
-  return null
-}
-try {
-  const d = new IWER.XRDevice(IWER.metaQuest3)
-  d.installRuntime({ forceInstall: true })
-  d.stereoEnabled = true
-  window.__xr = d
-} catch (e) { window.__xrErr = String(e) }
-window.__xrTest = (() => {
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-  const b3d = () => window.__deep('tosi-b3d')
-  const controller = (hand = 'right') =>
-    b3d().xrHelper.input.controllers.find((c) => c.inputSource.handedness === hand)
-  const ray = (hand = 'right') => {
-    const cam = b3d().scene.activeCamera
-    const r = cam.getForwardRay(1e4)
-    controller(hand).getWorldPointerRayToRef(r)
-    return r
-  }
-  const cross = (a, c) => [a[1]*c[2]-a[2]*c[1], a[2]*c[0]-a[0]*c[2], a[0]*c[1]-a[1]*c[0]]
-  const dot = (a, c) => a[0]*c[0] + a[1]*c[1] + a[2]*c[2]
-  const norm = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l) }
-  const arc = (a, c) => {
-    a = norm(a); c = norm(c)
-    const x = cross(a, c); const w = 1 + dot(a, c); const l = Math.hypot(...x, w)
-    return [x[0]/l, x[1]/l, x[2]/l, w/l]
-  }
-  const qmul = (p, q) => [
-    p[3]*q[0] + p[0]*q[3] + p[1]*q[2] - p[2]*q[1],
-    p[3]*q[1] - p[0]*q[2] + p[1]*q[3] + p[2]*q[0],
-    p[3]*q[2] + p[0]*q[1] - p[1]*q[0] + p[2]*q[3],
-    p[3]*q[3] - p[0]*q[0] - p[1]*q[1] - p[2]*q[2],
-  ]
-  return {
-    wait, b3d, controller, ray,
-    frames: () => b3d().scene.getEngine().frameId,
-    async enter() {
-      const b = b3d()
-      // Trap 3: our rAF pump and iwer's frame loop wait on each other.
-      b._installXrRafPump = () => () => {}
-      b.parts.enterVrButton.click()
-      for (let i = 0; i < 100 && !b.xrActive; i++) await wait(100)
-      await wait(1500)
-      return b.xrActive
-    },
-    async exit() {
-      const b = b3d()
-      await b.xrHelper.baseExperience.exitXRAsync()
-      await wait(1500)
-      return !b.xrActive
-    },
-    async hold(hand = 'right', dx = 0.2, dy = -0.3, dz = -0.1) {
-      const d = window.__xr
-      d.controllers[hand].position.set(d.position.x + dx, d.position.y + dy, d.position.z + dz)
-      await wait(400)
-    },
-    async aim(hand, point) {
-      const c = window.__xr.controllers[hand]
-      let q = [c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w]
-      for (let i = 0; i < 4; i++) {
-        const r = ray(hand)
-        // Babylon is left-handed, XR right-handed: flip z going back.
-        const now = [r.direction.x, r.direction.y, -r.direction.z]
-        const want = [point.x - r.origin.x, point.y - r.origin.y, -(point.z - r.origin.z)]
-        q = qmul(arc(now, want), q)
-        c.quaternion.set(q[0], q[1], q[2], q[3])
-        await wait(350)
-      }
-      return ray(hand)
-    },
-    trigger(hand = 'right', value = 1) {
-      window.__xr.controllers[hand].updateButtonValue('trigger', value)
-    },
-    async press(hand = 'right', holdMs = 500) {
-      this.trigger(hand, 1); await wait(holdMs)
-      this.trigger(hand, 0); await wait(800)
-    },
-  }
-})()
-`
+// The page's helpers (`__deep`, `__xr`, `__xrTest`): one copy, shipped to
+// consumers as `tosijs-3d/xr-emulate`, where they are documented.
+const HELPERS = xrTestHelpers()
 
 const port = 9300 + Math.floor(Math.random() * 400)
 const chrome = Bun.spawn(
