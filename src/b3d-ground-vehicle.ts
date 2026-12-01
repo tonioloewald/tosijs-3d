@@ -180,7 +180,7 @@ export abstract class B3dGroundVehicle extends B3dControllable {
   private climbPoints: { x: number; z: number }[] = []
   private ownMeshes: BABYLON.AbstractMesh[] = []
   private stopLibraryWait?: () => void
-  private onOrigin = (dx: number, dz: number) => {
+  private shiftForOrigin = (dx: number, dz: number) => {
     if (this.state) shiftVehicle(this.state, -dx, 0, -dz)
     this.place()
   }
@@ -510,7 +510,7 @@ export abstract class B3dGroundVehicle extends B3dControllable {
     )
 
     this.fitLights(control, scene)
-    owner.addOriginListener(this.onOrigin)
+    owner.addOriginListener(this.shiftForOrigin)
     scene.registerBeforeRender(this._update)
     scene.registerBeforeRender(this._drive)
     this.place()
@@ -984,7 +984,7 @@ export abstract class B3dGroundVehicle extends B3dControllable {
       scene.unregisterBeforeRender(this._update)
       scene.unregisterBeforeRender(this._drive)
     }
-    this.owner?.removeOriginListener(this.onOrigin)
+    this.owner?.removeOriginListener(this.shiftForOrigin)
     this.control?.dispose()
     for (const g of this.animations) g.dispose()
     this.animations = []
