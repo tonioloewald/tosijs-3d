@@ -37,7 +37,8 @@
     "static/attributes.json",
     "CHANGELOG.md",
     "changelog",
-    "Migration.md"
+    "Migration.md",
+    "LICENSE-CONTENT"
   ],
   "repository": {
     "type": "git",

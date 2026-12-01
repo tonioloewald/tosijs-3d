@@ -218,4 +218,12 @@ bun test
 
 The dev server runs on https://localhost:8030.
 
+## Licence
+
+Code is [Apache-2.0](LICENSE). Documentation, images, icons, models and other
+content, including the code samples in the docs, are [CC0 1.0](LICENSE-CONTENT):
+public domain, no attribution needed. Third-party material keeps its own licence
+(see the [acknowledgements](https://3d.tosijs.net/acknowledgements/)). What you
+make with it is yours.
+
 <!--{ "pin": "top" }-->
