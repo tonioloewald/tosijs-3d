@@ -535,7 +535,9 @@ FreeMoCap (AGPL: study, don't copy).
    with a licence that allows a fixture.
 2. **The playback controller's editing** (small–medium): trim, loop the
    trimmed range, best loop point, loop blend; a pose is a frame kept from a
-   clip.
+   clip. Done: `clip-edit` (`trimClip`, `clipFrame`, `bestLoop`,
+   `loopBlend`), `playback3d`'s `handleTrim`, and the builder's best loop,
+   keep clip and keep pose (kept as BVH in the clip store).
 3. **Solver and round-trip harness** (pure; medium). Done when the median
    error is under 10° on UAL's gesture and idle clips.
 4. **Filters, mask, layering over a base clip** (small–medium).

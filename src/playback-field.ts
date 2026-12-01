@@ -2,7 +2,9 @@
 # Playback
 
 **A clip's transport on ONE row**: play or pause, a scrub bar you can drag to
-any moment, the playback speed, and a button that plays it backwards. A [[widgets3d|Widget3d]], so it sits in a
+any moment, the playback speed, and a button that plays it backwards. Given
+`handleTrim`, the bar has trim handles: the range the clip is cut to and loops
+over. A [[widgets3d|Widget3d]], so it sits in a
 `panel3d` beside the rest of a panel and works the same flat, in a scene and in
 a headset.
 
@@ -13,22 +15,24 @@ import { b3d, b3dLight, panelScene, panel3d, label3d, playback3d } from 'tosijs-
 import { elements } from 'tosijs'
 const { div, pre } = elements
 
-// A pretend clip, four seconds long, run by the page.
-const clip = { time: 0, duration: 4, playing: true, speed: 1 }
+// A pretend clip, four seconds long, run by the page; it loops over its trim.
+const clip = { time: 0, duration: 4, playing: true, speed: 1, from: 0.5, to: 3.5 }
 const readout = pre({ style: 'margin:8px 16px;color:#8ea;font:12px ui-monospace,monospace' }, '')
 setInterval(() => {
-  if (clip.playing) clip.time = (clip.time + 0.05 * clip.speed + clip.duration) % clip.duration
-  readout.textContent = `${clip.time.toFixed(2)} s of ${clip.duration} s  ·  ${clip.playing ? 'playing' : 'paused'}  ·  ×${clip.speed}`
+  const span = clip.to - clip.from
+  if (clip.playing) clip.time = clip.from + (((clip.time - clip.from + 0.05 * clip.speed) % span) + span) % span
+  readout.textContent = `${clip.time.toFixed(2)} s of ${clip.duration} s, looping ${clip.from.toFixed(2)} to ${clip.to.toFixed(2)}  ·  ${clip.playing ? 'playing' : 'paused'}  ·  ×${clip.speed}`
 }, 50)
 
 const panel = panel3d(
-  { width: 320 },
+  { width: 400 },
   label3d({ text: 'Walk_Loop', muted: true, compact: true }),
   playback3d({
     read: () => clip,
     handlePlay: (on) => { clip.playing = on },
     handleSeek: (t) => { clip.time = t },
     handleSpeed: (s) => { clip.speed = s },
+    handleTrim: (from, to) => { clip.from = from; clip.to = to },
   })
 )
 
@@ -55,7 +59,8 @@ preview.append(
 
 Press the button to pause, drag the bar to any moment (it pauses there, so
 you can look), pick a speed from the menu, and press the arrow at the end to
-play the clip backwards (does a walk still read as a walk in reverse?).
+play the clip backwards (does a walk still read as a walk in reverse?). Drag
+the brackets under the bar to trim: the clip loops between them.
 
 ## The clip is the host's
 
@@ -67,6 +72,17 @@ the clip is driven, and a pause in the scene shows in the button.
 
 Scrubbing pauses the clip, since a moment you drag to is one you want to see
 held. Press play to carry on from there.
+
+## Trimming
+
+With `handleTrim`, two brackets under the bar mark the range the clip is cut
+to, the rest of the bar dimmed. A press on or under the bar near a bracket
+drags it; anywhere else scrubs. Either drag reports `handleTrim(from, to)` in
+seconds, and `read()` gives them back as `from` and `to`, so the host decides
+what the trim means: the [character builder](/character-builder/) loops the
+range and can keep it as a clip of its own ([[clip-edit]]). A pose is the
+moment the bar is on, kept. To an agent or a screen reader the brackets are
+two sliders, `trim start` and `trim end`.
 
 `speeds` sets the menu (default 0.1, 0.25, 0.5, 0.75, 1, 1.5 and 2). The
 direction is the speed's SIGN: backwards at ×0.5 is `handleSpeed(-0.5)`, and a
@@ -91,6 +107,10 @@ export interface PlaybackState {
   playing: boolean
   /** Its playback speed, 1 = as made; negative plays it backwards. */
   speed: number
+  /** The trimmed range's start, seconds (with `handleTrim`; default 0). */
+  from?: number
+  /** The trimmed range's end, seconds (with `handleTrim`; default the duration). */
+  to?: number
 }
 
 export interface Playback3dOptions {
@@ -104,6 +124,11 @@ export interface Playback3dOptions {
   handleSeek?: (time: number) => void
   /** A speed from the menu, or the direction flipped: negative is backwards. */
   handleSpeed?: (speed: number) => void
+  /**
+   * Given, the scrub bar has TRIM handles: the range a clip is cut to and
+   * loops over, reported in seconds as either handle is dragged.
+   */
+  handleTrim?: (from: number, to: number) => void
   /** The speeds offered. */
   speeds?: number[]
   /** How often the row reads the clip, per second (default 12). */
@@ -207,6 +232,80 @@ export function playback3d(config: Playback3dOptions): PlaybackField {
   reverse.append(arrow)
   const scrubWrap = g()
   scrubWrap.appendChild(scrub.el)
+  /*
+  TRIM: two handles under the scrub bar's track, the range outside them
+  dimmed. A press near a handle, on or below the track, drags it; anywhere
+  else on the bar scrubs.
+  */
+  const trimmable = config.handleTrim != null
+  const trimG = g({ 'pointer-events': 'none' })
+  const dimL = rect({ fill: w3dTheme.rowBg, opacity: 0.7 })
+  const dimR = rect({ fill: w3dTheme.rowBg, opacity: 0.7 })
+  const handleIn = path({ fill: w3dTheme.accent })
+  const handleOut = path({ fill: w3dTheme.accent })
+  if (trimmable) {
+    trimG.append(dimL, dimR, handleIn, handleOut)
+    scrubWrap.appendChild(trimG)
+  }
+  /** The scrub track, in the bar's own units: where the handles live. */
+  let track = { x: 0, w: 1, y: 0 }
+  /** The trim, as fractions of the clip. */
+  let trim = { from: 0, to: 1 }
+  const readTrim = (s: PlaybackState) => {
+    const d = s.duration > 0 ? s.duration : 1
+    return {
+      from: Math.max(0, Math.min(1, (s.from ?? 0) / d)),
+      to: Math.max(0, Math.min(1, (s.to ?? s.duration) / d)),
+    }
+  }
+  trim = readTrim(first)
+  const drawTrim = () => {
+    if (!trimmable) return
+    const xIn = track.x + trim.from * track.w
+    const xOut = track.x + trim.to * track.w
+    const top = track.y - 4
+    const h = 6 + 14
+    dimL.setAttribute('x', String(track.x))
+    dimL.setAttribute('width', String(Math.max(0, xIn - track.x)))
+    dimR.setAttribute('x', String(xOut))
+    dimR.setAttribute('width', String(Math.max(0, track.x + track.w - xOut)))
+    for (const r of [dimL, dimR]) {
+      r.setAttribute('y', String(top))
+      r.setAttribute('height', String(14))
+    }
+    // A bracket each: a post through the track and a foot pointing in.
+    handleIn.setAttribute(
+      'd',
+      `M${xIn - 1.5} ${top}h3v${h - 6}l6 6h-9z`
+    )
+    handleOut.setAttribute(
+      'd',
+      `M${xOut + 1.5} ${top}h-3v${h - 6}l-6 6h9z`
+    )
+  }
+  const setTrim = (which: 'from' | 'to', f: number) => {
+    const gap = 0.01
+    const v = Math.max(0, Math.min(1, f))
+    trim =
+      which === 'from'
+        ? { from: Math.min(v, trim.to - gap), to: trim.to }
+        : { from: trim.from, to: Math.max(v, trim.from + gap) }
+    drawTrim()
+    const d = now().duration
+    config.handleTrim?.(trim.from * d, trim.to * d)
+  }
+  /** Which handle a press at (x, y), in the bar's units, takes, if any. */
+  const handleAt = (x: number, y: number): 'from' | 'to' | null => {
+    if (!trimmable || y < track.y - 3) return null
+    const xIn = track.x + trim.from * track.w
+    const xOut = track.x + trim.to * track.w
+    const dIn = Math.abs(x - xIn)
+    const dOut = Math.abs(x - xOut)
+    if (Math.min(dIn, dOut) > 9) return null
+    return dIn <= dOut ? 'from' : 'to'
+  }
+  /** The handle being dragged. */
+  let trimming: 'from' | 'to' | null = null
   const pickWrap = g()
   pickWrap.appendChild(pick.el)
   el.append(...segBg, button, scrubWrap, pickWrap, reverse)
@@ -294,6 +393,13 @@ export function playback3d(config: Playback3dOptions): PlaybackField {
       if (held?.w !== scrub)
         where.push(s.duration > 0 ? (s.time % s.duration) / s.duration : 0)
       speed.push(Math.abs(s.speed))
+      if (trimmable && trimming == null) {
+        const t = readTrim(s)
+        if (t.from !== trim.from || t.to !== trim.to) {
+          trim = t
+          drawTrim()
+        }
+      }
       if (s.speed < 0 !== backwards && s.speed !== 0) {
         backwards = s.speed < 0
         drawButton()
@@ -314,10 +420,17 @@ export function playback3d(config: Playback3dOptions): PlaybackField {
         w.el.querySelector('rect')?.setAttribute('visibility', 'hidden')
       // Centred on the row: the slider by its track (it keeps a line above
       // for its readout), the menu by its text.
-      const track = [...scrub.el.querySelectorAll('rect')].find(
+      const trackRect = [...scrub.el.querySelectorAll('rect')].find(
         (r) => r.getAttribute('height') === '6'
       )
-      const trackMid = track ? Number(track.getAttribute('y')) + 3 : rowH / 2
+      const trackMid = trackRect
+        ? Number(trackRect.getAttribute('y')) + 3
+        : rowH / 2
+      track = {
+        x: Number(trackRect?.getAttribute('x') ?? 0),
+        w: Number(trackRect?.getAttribute('width') ?? scrubW) || scrubW,
+        y: Number(trackRect?.getAttribute('y') ?? rowH / 2 - 3),
+      }
       const label = pick.el.querySelector('text')
       const textMid = label ? Number(label.getAttribute('y')) : rowH / 2
       const xs = [0, buttonW + gap, buttonW + gap + scrubW + gap]
@@ -342,6 +455,7 @@ export function playback3d(config: Playback3dOptions): PlaybackField {
         `translate(${xs[3] + (buttonW - rowH) / 2}, 0)`
       )
       drawButton()
+      drawTrim()
       return rowH
     },
     handle(kind: PointerKind, x: number, y: number) {
@@ -352,6 +466,21 @@ export function playback3d(config: Playback3dOptions): PlaybackField {
       lit = kind === 'leave' ? -1 : c == null ? -1 : cols.indexOf(c)
       if (lit !== was) drawButton()
       if (c == null) return
+      // A trim handle: pressed near one on the bar, dragged until let go.
+      if (c.w === scrub && (trimming != null || kind === 'down')) {
+        const bx = x - c.x
+        const by = y - c.dy
+        if (kind === 'down') trimming = handleAt(bx, by)
+        if (trimming != null) {
+          if (kind === 'down' || kind === 'move')
+            setTrim(trimming, (bx - track.x) / track.w)
+          else if (kind === 'up') {
+            trimming = null
+            held = null
+          }
+          return
+        }
+      }
       if (c.w == null) {
         if (kind === 'down') {
           pressed = cols.indexOf(c)
@@ -407,6 +536,22 @@ export function playback3d(config: Playback3dOptions): PlaybackField {
           handle: true,
           semantics: () => ({ ...pick.semantics!(), name: 'speed' }),
         },
+        ...(trimmable
+          ? (['from', 'to'] as const).map((which) => ({
+              handle: true,
+              semantics: () => ({
+                role: 'slider' as const,
+                name: which === 'from' ? 'trim start' : 'trim end',
+                value: trim[which] * now().duration,
+                min: 0,
+                max: now().duration,
+                set: (v: unknown) => {
+                  const d = now().duration
+                  if (d > 0) setTrim(which, Number(v) / d)
+                },
+              }),
+            }))
+          : []),
         {
           handle: true,
           semantics: () => ({

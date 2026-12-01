@@ -27,6 +27,7 @@ export const CHARACTER_CORE = [
   'garment-bind',
   'glb-clips',
   'bvh',
+  'clip-edit',
   'human-pack',
   'human-morph',
   'human-rig',
