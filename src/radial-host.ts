@@ -265,6 +265,8 @@ export class RadialHost {
     test: (mesh: unknown) => boolean
     action: MeshHoldAction
   }[] = []
+  /** Did a ring take the latest press (opened by it, or pressed on it)? */
+  private tookPress = false
   /** A press on a mesh with a hold, waiting to become a tap or a ring. */
   private pending: {
     action: MeshHoldAction
@@ -327,6 +329,8 @@ export class RadialHost {
       return
     }
     this.pointerHeld = true
+    // A flat press was counted by the window's listener, which hears it first.
+    if (this.scene.xrActive) this.tookPress = this.open != null
     // In a headset a ring waiting for a press (a sub-ring) is held again by
     // this one: aim, let go to pick.
     const open = this.open
@@ -402,6 +406,7 @@ export class RadialHost {
     }
     this.show(open)
     this.open = open
+    if (heldBy?.pointer) this.tookPress = true
     for (const k of OPEN_OWNS) padMenuOwns.add(k)
     this.pointer = null
     return () => {
@@ -490,6 +495,21 @@ export class RadialHost {
   /** Is a ring open? */
   get isOpen(): boolean {
     return this.open != null
+  }
+
+  /**
+   * Did a ring take the latest press? True when the press opened one (a hold
+   * on a mesh, a hold on a panel control) or landed on one already open, until
+   * the next press. A host that acts on a release reads it there and stands
+   * down. A quick press on a `meshMenu` target is its `tap`, not taken.
+   */
+  get pressTaken(): boolean {
+    return this.tookPress
+  }
+
+  /** Is the ring on show held open by the pointer (let go to pick)? */
+  get heldByPointer(): boolean {
+    return this.open?.heldBy?.pointer === true
   }
 
   /** A pick blinking before it acts (input waits). */
@@ -866,6 +886,9 @@ export class RadialHost {
     const press = (e: PointerEvent) => {
       this.pointerHeld = true
       this.client = { x: e.clientX, y: e.clientY }
+      // Heard before the page's own listeners: a press while a ring is open
+      // is the ring's (a pick, the hub, a click outside that closes it).
+      this.tookPress = this.open != null
       const open = this.open
       if (open == null || open.heldBy != null) return
       move(e)

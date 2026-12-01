@@ -36,7 +36,9 @@ export const padUiOwns = new Set<keyof VirtualGamepad>()
 
 /**
  * Controls an open radial menu (or a D-pad direction given to one) holds for
- * itself: every source, keyboard and headset included, reads them as up.
+ * itself, and a headset's trigger pressed on the UI: every source, keyboard
+ * and headset included, reads them as up. A page asks `b3d.uiHolds(hand)`
+ * rather than reading this.
  */
 export const padMenuOwns = new Set<keyof VirtualGamepad>()
 

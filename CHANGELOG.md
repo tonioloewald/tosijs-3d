@@ -12,6 +12,8 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
+- Added: a page with its own pointer handling can tell a press the UI took. `b3d.ringTookPress` (read it at the release: a press that opened a radial ring or landed on one), `b3d.uiHolds(hand)` (a headset's trigger pressed on a panel or a ring, or whose hold opened one, until let go) and `b3d.radialOpen`.
+
 ## 0.13.3
 
 The latest release. Radial menus you pick by pointing (a D-pad or bumper hold, a press and hold on a mesh, a key's choices, a text field's edits, and the whole system bar as one ring on a pad or in a headset). In a headset, panels and the bar fold to tabs at the edge of the view, every panel is drawn over the world and the lasers over the panels. Conversation balloons stay in view and off the speaker's head. Also rumble, sword strokes that chain, and strand springs that swing a mesh's own cloth. See [0.13.3](/v0.13.3/).
