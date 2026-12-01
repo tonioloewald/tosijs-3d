@@ -73,6 +73,7 @@ import {
   rowAt,
   type BalloonLayout,
   followHead,
+  glideBalloon,
   type BalloonPoint,
   type BalloonRoom,
 } from './balloon-layout.js'
@@ -736,8 +737,16 @@ export class B3dConversation extends B3dChild {
       : fit
     b.goal = want
     const k = b.placed ? 1 - Math.exp(-Math.max(0, dt) / 0.25) : 1
-    b.dx += (want.dx - b.dx) * k
-    b.dy += (want.dy - b.dy) * k
+    // The glide goes round the bar, not over it (the goal is clear of it).
+    const step = glideBalloon(
+      { dx: b.dx, dy: b.dy },
+      want,
+      k,
+      under,
+      css == null ? Infinity : barred.up - drawn
+    )
+    b.dx = step.dx
+    b.dy = step.dy
     b.placed = true
     b.setTail(Math.max(0, Math.min(1, 0.5 - b.dx / width)))
     return top.add(right.scale(b.dx)).add(up.scale(b.dy + height / 2))

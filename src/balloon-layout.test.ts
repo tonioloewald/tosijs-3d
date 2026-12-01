@@ -8,6 +8,7 @@ import {
   rowAt,
   wrapText,
   followHead,
+  glideBalloon,
 } from './balloon-layout.js'
 
 describe('balloon layout', () => {
@@ -234,5 +235,38 @@ describe('holdBalloon', () => {
       held = next
     }
     expect(moves).toBe(0)
+  })
+})
+
+describe('glideBalloon', () => {
+  // The bar covers dx in [-0.2, 0.2]; under it a balloon's dy may be at most 0.5.
+  const underBar = (dx: number) => dx > -0.2 && dx < 0.2
+  const cap = 0.5
+
+  test('a glide from beside the bar, high, to under it never passes over it', () => {
+    let at = { dx: 0.6, dy: 1.2 }
+    const goal = { dx: 0, dy: 0.3 }
+    for (let i = 0; i < 200; i++) {
+      at = glideBalloon(at, goal, 0.1, underBar, cap)
+      if (underBar(at.dx)) expect(at.dy).toBeLessThanOrEqual(cap + 0.005 + 1e-9)
+    }
+    expect(at.dx).toBeCloseTo(0, 3)
+    expect(at.dy).toBeCloseTo(0.3, 3)
+  })
+
+  test('one under the bar rising to a place beside it is held to the underside until clear', () => {
+    let at = { dx: 0, dy: 0.3 }
+    const goal = { dx: 0.6, dy: 1.2 }
+    for (let i = 0; i < 200; i++) {
+      at = glideBalloon(at, goal, 0.1, underBar, cap)
+      if (underBar(at.dx)) expect(at.dy).toBeLessThanOrEqual(cap + 1e-9)
+    }
+    expect(at.dx).toBeCloseTo(0.6, 3)
+    expect(at.dy).toBeCloseTo(1.2, 3)
+  })
+
+  test('away from the bar it is a plain ease', () => {
+    const at = glideBalloon({ dx: 0.5, dy: 1 }, { dx: 0.7, dy: 2 }, 0.5, underBar, cap)
+    expect(at).toEqual({ dx: 0.6, dy: 1.5 })
   })
 })
