@@ -188,6 +188,18 @@ it over `b3d.snapshot()` for "what is actually on screen": snapshot renders thro
 RTT, so a layout bug that collapses the canvas still snapshots fine, whereas the canvas
 capture fails with a zero-size error. Keep `snapshot()` for engine-specific needs.
 
+### What only a person can check: post a test checklist
+
+Feel, a real phone, a headset: **don't ask for these in chat, and don't call
+them verified.** Post a checklist to the dev server and wait on it as on CI
+(`tosijs-checklist post checks.json`, then `tosijs-checklist wait
+--timeout=3600`; exit 0 all passed, 1 one failed, 2 timed out). One observable
+thing per item, worded so 👍 means it works, with the page as `url`. Tonio
+answers on any page the dev server serves, through the tunnel, or on a scene's
+system bar in a headset (`b3d-checklist`). See tosijs-coding-practices,
+`practices/testing.md` → "What only a person can check". The checklist server
+holds his real answers: a headless test may tap, never type into a comment.
+
 ### Reading a headset's numbers: the debug sink
 
 The dev server runs with `debugSink: true` and the demo site points the
