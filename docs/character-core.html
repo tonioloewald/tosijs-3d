@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=b7c80074c907" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>character core — tosijs-3d</title>
   <meta name="description" content="The character creator&#39;s working parts, for any engine. Twenty-nine modules make a character without Babylon or a DOM: they read MakeHuman&#39;s body, shape" />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="The character creator&#39;s working parts, for any engine. Twenty-nine modules make a character without Babylon or a DOM: they read MakeHuman&#39;s body, shape" />
   <meta property="og:url" content="https://3d.tosijs.net/character-core/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"character core","description":"The character creator's working parts, for any engine. Twenty-nine modules make a character without Babylon or a DOM: they read MakeHuman's body, shape","url":"https://3d.tosijs.net/character-core/","inLanguage":"en","dateModified":"2026-11-23T13:23:31+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"character core","description":"The character creator's working parts, for any engine. Twenty-nine modules make a character without Babylon or a DOM: they read MakeHuman's body, shape","url":"https://3d.tosijs.net/character-core/","inLanguage":"en","dateModified":"2026-12-01T09:32:57+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Characters and vehicles","item":"https://3d.tosijs.net/characters-and-vehicles/"},{"@type":"ListItem","position":2,"name":"b3d-biped","item":"https://3d.tosijs.net/b3d-biped/"},{"@type":"ListItem","position":3,"name":"character core","item":"https://3d.tosijs.net/character-core/"}]}</script>
   <link rel="icon" href="favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="character-core.ts">
 <h1 id="character-core">character core</h1>
 <p><strong>The character creator&#39;s working parts, for any engine.</strong> Twenty-nine modules
@@ -134,8 +134,8 @@ test) imports only what it uses and never pulls in Babylon:</p>
 <td>any mesh bound to a body by its nearest skin</td>
 </tr>
 <tr>
-<td><a href="/glb-clips/"><code>glb-clips</code></a>, <a href="/bvh/"><code>bvh</code></a></td>
-<td>a GLB&#39;s animations, or a BVH motion capture, read and retargeted onto another skeleton; clips written out as BVH</td>
+<td><a href="/glb-clips/"><code>glb-clips</code></a>, <a href="/bvh/"><code>bvh</code></a>, <a href="/clip-edit/"><code>clip-edit</code></a></td>
+<td>a GLB&#39;s animations, or a BVH motion capture, read and retargeted onto another skeleton; clips trimmed, made to loop and written out as BVH</td>
 </tr>
 <tr>
 <td><a href="/hand-socket/"><code>hand-socket</code></a></td>
@@ -453,6 +453,7 @@ it is a handle, never data.</p>
         </ul></li>
         <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-retarget" aria-label="retarget"></button><a class="doc-link" href="retarget/">retarget</a></div>
         <ul id="tosi-nav-retarget">
+          <li><a class="doc-link" href="clip-edit/">clip editing</a></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-clips" aria-label="glb clips"></button><a class="doc-link" href="glb-clips/">glb clips</a></div>
           <ul id="tosi-nav-glb-clips">
             <li><a class="doc-link" href="bvh/">bvh</a></li>
@@ -680,6 +681,7 @@ it is a handle, never data.</p>
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="utilities/">utilities</a></div>
     <ul id="tosi-nav-utilities">
       <li><a class="doc-link" href="clock/">clock</a></li>
+      <li><a class="doc-link" href="xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="undo-history/">undo history</a></li>
     </ul></li>
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="upgrading/">Upgrading</a></div>
@@ -687,6 +689,7 @@ it is a handle, never data.</p>
       <li><a class="doc-link" href="Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="v0.13.1/">0.13.1</a></li>
@@ -777,6 +780,6 @@ it is a handle, never data.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="hydrate-tb8jvv0p.js"></script>
+  <script type="module" src="hydrate-gj5q1sb0.js"></script>
 </body>
 </html>

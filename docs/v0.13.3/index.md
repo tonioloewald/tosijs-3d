@@ -4,7 +4,7 @@
 
 Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key's choices and a text field's edits open rings you pick by pointing, and the whole system bar is one ring on a pad or in a headset. In a headset, panels and the bar fold to tabs at the edge of the view, every panel is drawn over the world, and the lasers over the panels. Conversation balloons stay in view and off the speaker's head. Also rumble, sword strokes that chain, and strand springs that swing a mesh's own cloth.
 
-Size: barrel (min, packages external) 1881.9 KB raw / 656.0 KB gz, up 83.1 KB / 29.7 KB gz (+4.6%) on 0.13.2: radial menus, edge tabs, rumble and sword strokes.
+Size: barrel (min, packages external) 1882.0 KB raw / 656.0 KB gz, up 83.2 KB / 29.7 KB gz (+4.6%) on 0.13.2: radial menus, edge tabs, rumble and sword strokes.
 
 ### Added
 

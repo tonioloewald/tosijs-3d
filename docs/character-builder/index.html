@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=b7c80074c907" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Character Builder — tosijs-3d</title>
   <meta name="description" content="Make a person, and watch them walk. The first steps of the character creator (CHARACTER-DESIGN.md): MakeHuman&#39;s CC0 body (human-pack), reshaped by sliders…" />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="Make a person, and watch them walk. The first steps of the character creator (CHARACTER-DESIGN.md): MakeHuman&#39;s CC0 body (human-pack), reshaped by sliders…" />
   <meta property="og:url" content="https://3d.tosijs.net/character-builder/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Character Builder","description":"Make a person, and watch them walk. The first steps of the character creator (CHARACTER-DESIGN.md): MakeHuman's CC0 body (human-pack), reshaped by sliders…","url":"https://3d.tosijs.net/character-builder/","inLanguage":"en","dateModified":"2026-11-20T07:58:06+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Character Builder","description":"Make a person, and watch them walk. The first steps of the character creator (CHARACTER-DESIGN.md): MakeHuman's CC0 body (human-pack), reshaped by sliders…","url":"https://3d.tosijs.net/character-builder/","inLanguage":"en","dateModified":"2026-12-02T22:28:28+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Demos","item":"https://3d.tosijs.net/demos/"},{"@type":"ListItem","position":2,"name":"Character Builder","item":"https://3d.tosijs.net/character-builder/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="character-builder.ts">
 <h1 id="character-builder">Character Builder</h1>
 <p><strong>Make a person, and watch them walk.</strong> The first steps of the character
@@ -52,14 +52,14 @@ weight, height and ancestry (<a href="/human-morph/">human-morph</a>), with UAL&
 skeleton placed from its own joint cubes (<a href="/human-rig/">human-rig</a>) so it
 plays UAL&#39;s clips at any shape.</p>
 <h2 id="demo">Demo</h2>
-<pre><code class="language-js">import { b3d, b3dSun, b3dLight, row3d, slider3d, select3d, toggle3d, label3d, text3d, assetUrl, DEFAULT_HUMAN_BODY, HAIR_COLOURS, colorPicker3d, clothRecipe, materialPicker3d, studioEnvironment, irisColor, lipSync, readSkeleton, retargetClip, retargetSourceClip, readBvh, clipStore, clipKind, button3d, ui, writeGarmentGlb, writeGarmentObj, readGarment, writeCharacter, readCharacter, readGlbCharacter, tailorPanel, garmentStore, barMenu, fitPanel, chooseFile, b3dPanel, panel3d, makeCharacter, loadCharacterAssets, undoHistory, holdGrip, holdClassOf, holdMount, holdPlace, holdSide, ownSideGrip, placeIn, gripKey, mountNode, stowGrip, STOW_MOUNT, HOLD_CLASS_LABELS, picturesIn, pictureData, registerPicture, DEFAULT_CHARACTER, CHARACTER_SLOTS, CHARACTER_SOURCES, AI_CHARACTER_SOURCES, characterStore, WORKING_CHARACTER, nameCharacter, inspectView, viewMenu, b3dLibrary, handSocket, heldGrip, vector3d, euler3d, b3dManipulator, playback3d } from &#39;tosijs-3d&#39;
+<pre><code class="language-js">import { b3d, b3dSun, b3dLight, row3d, slider3d, select3d, toggle3d, label3d, text3d, assetUrl, DEFAULT_HUMAN_BODY, HAIR_COLOURS, colorPicker3d, clothRecipe, materialPicker3d, studioEnvironment, irisColor, lipSync, readSkeleton, retargetClip, retargetSourceClip, readBvh, clipStore, clipKind, button3d, ui, writeGarmentGlb, writeGarmentObj, readGarment, writeCharacter, readCharacter, readGlbCharacter, tailorPanel, garmentStore, barMenu, fitPanel, chooseFile, b3dPanel, panel3d, makeCharacter, loadCharacterAssets, undoHistory, holdGrip, holdClassOf, holdMount, holdPlace, holdSide, ownSideGrip, placeIn, gripKey, mountNode, stowGrip, STOW_MOUNT, HOLD_CLASS_LABELS, picturesIn, pictureData, registerPicture, DEFAULT_CHARACTER, CHARACTER_SLOTS, CHARACTER_SOURCES, AI_CHARACTER_SOURCES, characterStore, WORKING_CHARACTER, nameCharacter, inspectView, viewMenu, b3dLibrary, handSocket, heldGrip, vector3d, euler3d, b3dManipulator, playback3d, readGlbClips, writeBvh, trimClip, clipFrame, bestLoop, loopBlend } from &#39;tosijs-3d&#39;
 import { tosi } from &#39;tosijs&#39;
 import { mountRigTool } from &#39;tosijs-3d/rig-tool&#39;
 import { exportForm, pictureOptions } from &#39;tosijs-3d/body-export&#39;
 import { compactCharacterTextures } from &#39;tosijs-3d/glb-textures&#39;
 
 // Everything the panel sets, as it starts: what a saved character is read against.
-const START = { ...DEFAULT_HUMAN_BODY, gender: 1, clip: &#39;Walk_Loop&#39;, mirror: false, tone: 0.3, redness: 0.5, iris: 0.2, irisColour: &#39;#5a3519&#39;, eyeStyle: &#39;basic&#39;, hair: &#39;short02&#39;, beard: &#39;none&#39;, moustache: &#39;none&#39;, brows: &#39;eyebrow001&#39;, hairBase: HAIR_COLOURS.brown.base, hairHighlight: HAIR_COLOURS.brown.highlight, hairUp: 0, hairForward: 0, hairSize: 1, outfit: &#39;male_casualsuit02&#39;, bodysuit: &#39;none&#39;, armour: &#39;none&#39;, top: &#39;none&#39;, bottom: &#39;none&#39;, shoes: &#39;shoes01&#39;, hat: &#39;none&#39;, glasses: &#39;none&#39;, gloves: &#39;none&#39;, mask: &#39;none&#39;, paused: false, stubble: 0, blink: true, talk: false, mic: false, smile: 0, browsUp: 0, frown: 0, tailorThickness: 0.005, tailorSkirt: false, tailorDrape: false, tailorMesh: &#39;body&#39;, tailorLook: clothRecipe({ fabric: &#39;cotton&#39;, colour: &#39;#3b5b8a&#39;, recolour: 1 }), tailorAlone: false, tailorName: &#39;&#39;, tailorSlot: &#39;top&#39;, exportBody: true, rigs: {}, surfaces: {}, held: &#39;none&#39;, heldSide: &#39;auto&#39;, stowed: &#39;none&#39;, grips: {}, source: &#39;MakeHuman&#39;, bodyDetail: &#39;medium&#39;, characterName: &#39;&#39; }
+const START = { ...DEFAULT_HUMAN_BODY, gender: 1, clip: &#39;Walk_Loop&#39;, mirror: false, tone: 0.3, redness: 0.5, iris: 0.2, irisColour: &#39;#5a3519&#39;, eyeStyle: &#39;basic&#39;, hair: &#39;short02&#39;, beard: &#39;none&#39;, moustache: &#39;none&#39;, brows: &#39;eyebrow001&#39;, hairBase: HAIR_COLOURS.brown.base, hairHighlight: HAIR_COLOURS.brown.highlight, hairUp: 0, hairForward: 0, hairSize: 1, outfit: &#39;male_casualsuit02&#39;, bodysuit: &#39;none&#39;, armour: &#39;none&#39;, top: &#39;none&#39;, bottom: &#39;none&#39;, shoes: &#39;shoes01&#39;, hat: &#39;none&#39;, glasses: &#39;none&#39;, gloves: &#39;none&#39;, mask: &#39;none&#39;, paused: false, stubble: 0, blink: true, talk: false, mic: false, smile: 0, browsUp: 0, frown: 0, tailorThickness: 0.005, tailorSkirt: false, tailorDrape: false, tailorMesh: &#39;body&#39;, tailorLook: clothRecipe({ fabric: &#39;cotton&#39;, colour: &#39;#3b5b8a&#39;, recolour: 1 }), tailorAlone: false, tailorName: &#39;&#39;, tailorSlot: &#39;top&#39;, exportBody: true, rigs: {}, surfaces: {}, held: &#39;none&#39;, heldSide: &#39;auto&#39;, stowed: &#39;none&#39;, grips: {}, source: &#39;MakeHuman&#39;, bodyDetail: &#39;medium&#39;, characterName: &#39;&#39;, loopBlend: 0 }
 const { walker } = tosi({ walker: structuredClone(START) })
 // What a character file keeps: not the editor&#39;s view of one slot (that is in
 // cloth), the microphone (it would ask on load), or the save controls.
@@ -235,6 +235,7 @@ let clipSpeed = 1
 let clipState = () =&gt; null
 let seekClip = (t) =&gt; {}
 let speedClip = (s) =&gt; {}
+let trimClipTo = (from, to) =&gt; {}
 const playbackRow = () =&gt;
   playback3d({
     name: &#39;clip playback&#39;,
@@ -242,7 +243,24 @@ const playbackRow = () =&gt;
     handlePlay: (on) =&gt; { walker.paused.value = !on },
     handleSeek: (t) =&gt; seekClip(t),
     handleSpeed: (s) =&gt; { clipSpeed = s; speedClip(s) },
+    handleTrim: (from, to) =&gt; trimClipTo(from, to),
   })
+// EDITING THE CLIP (clip-edit): the trim loops as you drag it; best loop moves
+// its ends to where the poses match; whole clip drops the trim; keep makes the
+// trimmed range (blended at the seam, if asked) a clip of your own, and keep
+// pose the moment shown. The clip it came from is left as it was.
+let snapLoop = () =&gt; {}
+let wholeClip = () =&gt; {}
+let keepEdit = (kind) =&gt; {}
+const clipEditRows = () =&gt; [
+  row3d({ weights: [1, 1] },
+    button3d({ label: &#39;best loop&#39;, handleClick: () =&gt; snapLoop() }),
+    button3d({ label: &#39;whole clip&#39;, handleClick: () =&gt; wholeClip() })),
+  row3d({ weights: [1, 1] },
+    button3d({ label: &#39;keep clip&#39;, handleClick: () =&gt; keepEdit(&#39;clip&#39;) }),
+    button3d({ label: &#39;keep pose&#39;, handleClick: () =&gt; keepEdit(&#39;pose&#39;) })),
+  slider3d({ label: &#39;loop blend&#39;, value: walker.loopBlend, min: 0, max: 0.5, step: 0.05, format: (v) =&gt; (v &gt; 0 ? `${v.toFixed(2)} s` : &#39;off&#39;) }),
+]
 // A manipulator on the held item&#39;s grip, to drag rather than type. Off until
 // asked for; turning it on pauses the clip, so the hand holds still.
 let gripHandles = false
@@ -508,6 +526,7 @@ preview.append(
         label3d({ text: &#39;Motion&#39;, icon: &#39;motion&#39;, collapsible: true }),
         select3d({ label: &#39;clip&#39;, value: walker.clip, options: clips, stayOpen: true }),
         playbackRow(),
+        ...clipEditRows(),
         button3d({ label: &#39;clips from a file…&#39;, handleClick: () =&gt; openClips() }),
         ...(clipFiles.has(walker.clip.value) ? [button3d({ label: `forget ${walker.clip.value}`, handleClick: () =&gt; forgetClip() })] : []),
       ] : [
@@ -534,6 +553,7 @@ preview.append(
         label3d({ text: &#39;Motion&#39;, icon: &#39;motion&#39;, collapsible: true }),
         select3d({ label: &#39;clip&#39;, value: walker.clip, options: clips, stayOpen: true }),
         playbackRow(),
+        ...clipEditRows(),
         button3d({ label: &#39;clips from a file…&#39;, handleClick: () =&gt; openClips() }),
         ...(clipFiles.has(walker.clip.value) ? [button3d({ label: `forget ${walker.clip.value}`, handleClick: () =&gt; forgetClip() })] : []),
       ],
@@ -680,7 +700,7 @@ preview.append(
         // place, flat and in a headset. The transport (scrub, speed) is its
         // own small panel, opened from the menu (it has no button of its own).
         const playbackPanel = b3dPanel({ icon: &#39;playCircle&#39;, title: &#39;Playback&#39;, exclusive: &#39;off&#39;, barButton: &#39;off&#39; })
-        playbackPanel.svg = panel3d({ width: 300 }, playbackRow())
+        playbackPanel.svg = panel3d({ width: 360 }, playbackRow(), ...clipEditRows())
         const clipOption = (name) =&gt; ({ label: name, checked: name === walker.clip.value, handleSelect: () =&gt; { walker.clip.value = name } })
         // UAL&#39;s names lead with what they are (Pistol_…, Sword_…): the rest of
         // the library is grouped by that, so no list runs off the view.
@@ -1030,6 +1050,10 @@ preview.append(
 
         // THE CLIP, on whatever body is shown, standing on the floor.
         let playing = null
+        // Its trim, in the clip&#39;s seconds, and which clip it trims (null: the
+        // whole clip). Another clip starts whole.
+        let clipTrim = null
+        let loopTrim = () =&gt; {}
         const play = () =&gt; {
           playing?.dispose()
           playing = null
@@ -1043,17 +1067,86 @@ preview.append(
           playing?.start(true, clipSpeed)
           ch.groundFor(playing)
           if (walker.paused.value) playing?.pause()
+          // A clip played again (a reshape) keeps looping over its trim.
+          if (clipTrim?.clip !== walker.clip.value) clipTrim = null
+          if (clipTrim) loopTrim()
         }
         // The transport reads and moves the clip playing now.
         const clipFps = () =&gt; playing?.targetedAnimations[0]?.animation.framePerSecond || 30
+        const clipDuration = () =&gt; (playing ? (playing.to - playing.from) / clipFps() : 0)
         clipState = () =&gt; {
           if (!playing) return null
           const fps = clipFps()
           const frame = playing.animatables[0]?.masterFrame ?? playing.from
-          return { time: (frame - playing.from) / fps, duration: (playing.to - playing.from) / fps, playing: !walker.paused.value, speed: clipSpeed }
+          const duration = clipDuration()
+          return { time: (frame - playing.from) / fps, duration, playing: !walker.paused.value, speed: clipSpeed, from: clipTrim?.from ?? 0, to: clipTrim?.to ?? duration }
         }
         seekClip = (t) =&gt; playing?.goToFrame(playing.from + t * clipFps())
         speedClip = (s) =&gt; { if (playing) playing.speedRatio = s }
+        // Looping over the trim: the group plays again between its frames.
+        loopTrim = () =&gt; {
+          if (!playing) return
+          const fps = clipFps()
+          const d = clipDuration()
+          const from = clipTrim?.from ?? 0
+          const to = clipTrim?.to ?? d
+          const at = clipState()?.time ?? from
+          playing.stop()
+          playing.start(true, clipSpeed, playing.from + from * fps, playing.from + to * fps)
+          playing.goToFrame(playing.from + Math.max(from, Math.min(to, at)) * fps)
+          if (walker.paused.value) playing.pause()
+        }
+        trimClipTo = (from, to) =&gt; {
+          clipTrim = { from, to, clip: walker.clip.value }
+          loopTrim()
+        }
+        wholeClip = () =&gt; {
+          clipTrim = null
+          loopTrim()
+        }
+        walker.clip.observe(() =&gt; { clipTrim = null })
+        // The clip shown, as data (clip-edit works on that): your own BVH as
+        // read, a GLB&#39;s from its kept bytes, UAL&#39;s from its file.
+        let ualClips = null
+        const editableClip = async (name) =&gt; {
+          const own = fileClips.get(name)
+          if (own?.source) return own
+          const bytes = own ? clipBytes.get(clipFiles.get(name))?.bytes : null
+          let from
+          if (bytes) from = readGlbClips(bytes)
+          else {
+            ualClips ??= fetch(assetUrl(&#39;quaternius/UAL_builder.glb&#39;)).then((r) =&gt; r.arrayBuffer()).then((b) =&gt; readGlbClips(new Uint8Array(b)))
+            from = await ualClips
+          }
+          const clip = from.clips.find((c) =&gt; c.name === name)
+          return clip ? { source: from, clip } : null
+        }
+        // The transport&#39;s seconds (0..duration) are the clip&#39;s own, scaled.
+        const toClip = (e, t) =&gt; e.clip.start + (t / (clipDuration() || 1)) * (e.clip.end - e.clip.start)
+        const fromClip = (e, x) =&gt; ((x - e.clip.start) / (e.clip.end - e.clip.start || 1)) * clipDuration()
+        snapLoop = async () =&gt; {
+          const e = await editableClip(walker.clip.value)
+          if (!e || !playing) return console.warn(`character builder: cannot edit ${walker.clip.value}`)
+          const d = clipDuration()
+          const r = bestLoop(e.source, e.clip, { from: toClip(e, clipTrim?.from ?? 0), to: toClip(e, clipTrim?.to ?? d) })
+          if (Number.isFinite(r.cost)) trimClipTo(fromClip(e, r.from), fromClip(e, r.to))
+        }
+        keepEdit = async (kind) =&gt; {
+          const name = walker.clip.value
+          const e = await editableClip(name)
+          if (!e || !playing) return console.warn(`character builder: cannot edit ${name}`)
+          const d = clipDuration()
+          let out
+          if (kind === &#39;pose&#39;) out = clipFrame(e.clip, toClip(e, clipState()?.time ?? 0), `${name} pose`)
+          else {
+            out = trimClip(e.clip, toClip(e, clipTrim?.from ?? 0), toClip(e, clipTrim?.to ?? d), `${name} loop`)
+            if (walker.loopBlend.value &gt; 0) out = loopBlend(e.source, out, walker.loopBlend.value)
+          }
+          // A name of its own; the clip is kept as a BVH, as a capture is.
+          let base = out.name
+          for (let n = 2; fileClips.has(base) || clipFiles.has(base); n++) base = `${out.name} ${n}`
+          await addClips(new File([writeBvh(e.source, out)], `${base}.bvh`))
+        }
 
         // The saved garments, in IndexedDB: per browser, nothing shared yet.
         const garmentFiles = garmentStore()
@@ -1624,7 +1717,11 @@ camera is your head.</p>
 <p><strong>Animation</strong> (on the bar) plays or pauses the clip and picks it: the
 everyday clips, a file&#39;s, then the rest of the library grouped by kind.
 <strong>Playback controls</strong> in that menu opens the transport (scrub, speed) as its
-own small panel. <strong>Mirrored</strong> plays the clip left to right (a right-handed
+own small panel. Its two brackets trim the clip, which then loops over the
+trim; <strong>best loop</strong> moves the ends to where the poses match, and <strong>whole
+clip</strong> drops the trim. <strong>keep clip</strong> makes the trimmed loop a clip of your
+own (blended at the seam by <strong>loop blend</strong>) and <strong>keep pose</strong> the moment
+shown; the clip it came from is left as it was, in the clip menu. <strong>Mirrored</strong> plays the clip left to right (a right-handed
 throw thrown left-handed), and an exported clip carries it, named
 &quot;<clip> (mirrored)&quot;.
 While rigging, <strong>Pause</strong> holds the clip where it is, in the same view, and
@@ -1944,6 +2041,7 @@ body&#39;s triangles.</p>
         </ul></li>
         <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-retarget" aria-label="retarget"></button><a class="doc-link" href="../retarget/">retarget</a></div>
         <ul id="tosi-nav-retarget">
+          <li><a class="doc-link" href="../clip-edit/">clip editing</a></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-clips" aria-label="glb clips"></button><a class="doc-link" href="../glb-clips/">glb clips</a></div>
           <ul id="tosi-nav-glb-clips">
             <li><a class="doc-link" href="../bvh/">bvh</a></li>
@@ -2171,6 +2269,7 @@ body&#39;s triangles.</p>
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="../utilities/">utilities</a></div>
     <ul id="tosi-nav-utilities">
       <li><a class="doc-link" href="../clock/">clock</a></li>
+      <li><a class="doc-link" href="../xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="../undo-history/">undo history</a></li>
     </ul></li>
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="../upgrading/">Upgrading</a></div>
@@ -2178,6 +2277,7 @@ body&#39;s triangles.</p>
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="../v0.13.1/">0.13.1</a></li>
@@ -2268,6 +2368,6 @@ body&#39;s triangles.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-tb8jvv0p.js"></script>
+  <script type="module" src="../hydrate-gj5q1sb0.js"></script>
 </body>
 </html>

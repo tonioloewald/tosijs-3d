@@ -122,6 +122,8 @@ export declare class RadialHost {
     /** Where a pointer-held ring was opened (client): it picks by the drag from here. */
     private origin;
     private meshHolds;
+    /** Did a ring take the latest press (opened by it, or pressed on it)? */
+    private tookPress;
     /** A press on a mesh with a hold, waiting to become a tap or a ring. */
     private pending;
     constructor(scene: RadialScene);
@@ -163,6 +165,15 @@ export declare class RadialHost {
     claims(button: keyof VirtualGamepad): boolean;
     /** Is a ring open? */
     get isOpen(): boolean;
+    /**
+     * Did a ring take the latest press? True when the press opened one (a hold
+     * on a mesh, a hold on a panel control) or landed on one already open, until
+     * the next press. A host that acts on a release reads it there and stands
+     * down. A quick press on a `meshMenu` target is its `tap`, not taken.
+     */
+    get pressTaken(): boolean;
+    /** Is the ring on show held open by the pointer (let go to pick)? */
+    get heldByPointer(): boolean;
     /** A pick blinking before it acts (input waits). */
     private blink;
     /**

@@ -8,6 +8,10 @@ export interface PlaybackState {
     playing: boolean;
     /** Its playback speed, 1 = as made; negative plays it backwards. */
     speed: number;
+    /** The trimmed range's start, seconds (with `handleTrim`; default 0). */
+    from?: number;
+    /** The trimmed range's end, seconds (with `handleTrim`; default the duration). */
+    to?: number;
 }
 export interface Playback3dOptions {
     /** Its accessible name (default `playback`). */
@@ -20,6 +24,11 @@ export interface Playback3dOptions {
     handleSeek?: (time: number) => void;
     /** A speed from the menu, or the direction flipped: negative is backwards. */
     handleSpeed?: (speed: number) => void;
+    /**
+     * Given, the scrub bar has TRIM handles: the range a clip is cut to and
+     * loops over, reported in seconds as either handle is dragged.
+     */
+    handleTrim?: (from: number, to: number) => void;
     /** The speeds offered. */
     speeds?: number[];
     /** How often the row reads the clip, per second (default 12). */

@@ -12,14 +12,9 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-- Added: a page with its own pointer handling can tell a press the UI took. `b3d.ringTookPress` (read it at the release: a press that opened a radial ring or landed on one), `b3d.uiHolds(hand)` (a headset's trigger pressed on a panel or a ring, or whose hold opened one, until let go) and `b3d.radialOpen`.
-- Added: `tosijs-3d/xr-emulate`, the emulated headset for your own tests: `xrEmulatorScript()` is iwer plus the helpers (`__xrTest.enter`, `hold`, `aim`, `trigger`, `press`) for Playwright's `addInitScript`; `XR_EMULATOR_CHROME_ARGS` are Chrome's flags. `iwer` is a new optional peer (`^2.5.0`): add it to your devDependencies to use it. A project that already has an older iwer installed must update it, or npm stops the install with ERESOLVE.
-- Added: clip editing (`clip-edit`, in the character core): `trimClip`, `clipFrame` (a pose, as a clip that holds it), `bestLoop` (a trim's ends moved to where the poses match) and `loopBlend` (the tail cross-faded into the head, travel kept). `playback3d` takes `handleTrim` for trim handles on its scrub bar (`from`, `to` in what `read()` returns). The character builder loops the trimmed range (whole clip drops the trim) and keeps the result, or the pose shown, as a clip of your own; the clip it came from is left as it was. `readGlbClips` is in the barrel too.
-- Fixed: a speech balloon gliding to a place under the system bar no longer rises over the bar's line on the way; it comes down beside the bar first (`glideBalloon` in `balloon-layout`).
+## 0.13.4
 
-## 0.13.3
-
-The latest release. Radial menus you pick by pointing (a D-pad or bumper hold, a press and hold on a mesh, a key's choices, a text field's edits, and the whole system bar as one ring on a pad or in a headset). In a headset, panels and the bar fold to tabs at the edge of the view, every panel is drawn over the world and the lasers over the panels. Conversation balloons stay in view and off the speaker's head. Also rumble, sword strokes that chain, and strand springs that swing a mesh's own cloth. See [0.13.3](/v0.13.3/).
+The latest release. Clip editing in the character builder (trim a clip, find its best loop, keep the loop or a pose as a clip of your own), the emulated headset for your own tests (`tosijs-3d/xr-emulate`), and a way for a page with its own pointer handling to tell a press the UI took (`ringTookPress`, `uiHolds`). See [0.13.4](/v0.13.4/).
 
 ## Every version
 

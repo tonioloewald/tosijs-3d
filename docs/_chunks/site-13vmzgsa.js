@@ -1,5 +1,0 @@
-import{Ye,V,ct,qt}from"./site-mzbp81g1.js";import{zt}from"./site-nfbggd65.js";import{o}from"./site-v07t71z6.js";class lg extends zt{constructor(e){super(ct,V,(r)=>+r,"FlowGraphBooleanToFloat",e)}}class cg extends zt{constructor(e){super(ct,qt,(r)=>Ye.FromValue(+r),"FlowGraphBooleanToInt",e)}}class ug extends zt{constructor(e){super(V,ct,(r)=>!!r,"FlowGraphFloatToBoolean",e)}}class hg extends zt{constructor(e){super(qt,ct,(r)=>!!r.value,"FlowGraphIntToBoolean",e)}}class dg extends zt{constructor(e){super(qt,V,(r)=>r.value,"FlowGraphIntToFloat",e)}}class fg extends zt{constructor(e){super(V,qt,(r)=>{switch(e?.roundingMode){case"floor":return Ye.FromValue(Math.floor(r));case"ceil":return Ye.FromValue(Math.ceil(r));case"round":return Ye.FromValue(Math.round(r));default:return Ye.FromValue(r)}},"FlowGraphFloatToInt",e)}}var t=!1;function pg(){if(t)return;t=!0,o("FlowGraphBooleanToFloat",lg),o("FlowGraphBooleanToInt",cg),o("FlowGraphFloatToBoolean",ug),o("FlowGraphIntToBoolean",hg),o("FlowGraphIntToFloat",dg),o("FlowGraphFloatToInt",fg)}pg();
-export{lg,cg,ug,hg,dg,fg,pg};
-
-//# debugId=2241D7F9D4A2D70B64756E2164756E21
-//# sourceMappingURL=site-13vmzgsa.js.map

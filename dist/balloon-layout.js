@@ -143,6 +143,26 @@ export function holdBalloon(at, fit, room, width, height, options = {}) {
     return { dx: settle.dx, dy: settle.dy };
 }
 /**
+ * One frame of a balloon's glide toward `to`, eased by `k` (0..1), that never
+ * passes over the system bar. `underBar(dx)` says whether a balloon at `dx` is
+ * under the bar, and `cap` is the highest `dy` there (its top at the bar's
+ * line). A step that would put it under the bar too high first comes down
+ * beside the bar (its `dx` waits), then slides in; one already under is held
+ * to the bar's underside. Both axes eased at once cut the corner over the bar.
+ */
+export function glideBalloon(from, to, k, underBar, cap) {
+    let dx = from.dx + (to.dx - from.dx) * k;
+    let dy = from.dy + (to.dy - from.dy) * k;
+    // A few millimetres' slack: an eased approach to the cap never quite lands on it.
+    if (underBar(dx) && dy > cap + 0.005) {
+        if (!underBar(from.dx))
+            dx = from.dx;
+        else
+            dy = cap;
+    }
+    return { dx, dy };
+}
+/**
  * Where a balloon hangs from, given where the head is now: it follows the
  * head slowly (`tau` seconds) and is dragged along when the head gets more
  * than `dead` metres away, so a speaker talking, nodding or breathing does

@@ -528,6 +528,8 @@ export { humanProxy, proxyMaterial, coverBody } from './human-proxy.js';
 export { cutGarment, mirrorOutline, skirtGarment, rebindCut, weldVertices, } from './garment-cut.js';
 export { readBvh, writeBvh } from './bvh.js';
 export { clipStore, clipKind } from './clip-store.js';
+export { readGlbClips } from './glb-clips.js';
+export { trimClip, clipFrame, bestLoop, loopBlend } from './clip-edit.js';
 export { loftGarment } from './body-sweep.js';
 export { remesh, remeshSteps, surfaceProjector, closestBarycentric, } from './remesh.js';
 export { drapeGarment, drapeGarmentAsync, drapeSteps, flatPiece, runSliced, } from './cloth-drape.js';

@@ -12,13 +12,14 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-## 0.13.3
+## 0.13.4
 
-The latest release. Radial menus you pick by pointing (a D-pad or bumper hold, a press and hold on a mesh, a key's choices, a text field's edits, and the whole system bar as one ring on a pad or in a headset). In a headset, panels and the bar fold to tabs at the edge of the view, every panel is drawn over the world and the lasers over the panels. Conversation balloons stay in view and off the speaker's head. Also rumble, sword strokes that chain, and strand springs that swing a mesh's own cloth. See [0.13.3](/v0.13.3/).
+The latest release. Clip editing in the character builder (trim a clip, find its best loop, keep the loop or a pose as a clip of your own), the emulated headset for your own tests (`tosijs-3d/xr-emulate`), and a way for a page with its own pointer handling to tell a press the UI took (`ringTookPress`, `uiHolds`). See [0.13.4](/v0.13.4/).
 
 ## Every version
 
 <!-- toc -->
+- [0.13.4](/v0.13.4/)
 - [0.13.3](/v0.13.3/)
 - [0.13.2](/v0.13.2/)
 - [0.13.1](/v0.13.1/)

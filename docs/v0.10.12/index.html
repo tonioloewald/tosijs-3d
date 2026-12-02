@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=b7c80074c907" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>0.10.12 — tosijs-3d</title>
   <meta name="description" content="- A system panel&#39;s content can be rebuilt in place (#111, from ensemble): system panels are now identified by their &lt;tosi-b3d-panel&gt; element, not by the…" />
@@ -42,12 +42,10 @@
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="v0.10.12.md">
 <h1 id="01012">0.10.12</h1>
-<!--{ "parent": "CHANGELOG", "order": 9989988 }-->
-
-<h2 id="added">Added</h2>
+<!--{ "parent": "CHANGELOG", "order": 9989988 }--><h2 id="added">Added</h2>
 <ul>
 <li><strong>A system panel&#39;s content can be rebuilt in place</strong> (#111, from ensemble): system panels are now identified by their <code>&lt;tosi-b3d-panel&gt;</code> element, not by the SVG it shows. Setting <code>el.svg = next</code> on an open one shows the new content where it was, with the same system-bar button, the same dragged spot (flat and in a headset) and its open state, refitted to the new height. A closed one shows it when next opened. Before, a host that rebuilt its <code>panel3d</code> got a second button, lost the spot, and the open panel kept the old content. The setter fires a bubbling <code>panelcontent</code> event; disposing the dropped content stays the host&#39;s job.</li>
 <li><strong><code>stretch</code> on a destroyable: a per-axis scale applied when the library piece arrives</strong> (#105, the rest of it): <code>stretch=&quot;2 1 3&quot;</code> multiplies <code>scale</code> per axis. A stretch written on the node by hand before the instance existed was lost when it loaded (ensemble measured 6.036 wide where 18.108 is right); as an attribute it is applied on adoption, like <code>scale</code>. A hand-set scaling still survives renders until <code>scale</code> or <code>stretch</code> changes.</li>
@@ -288,6 +286,7 @@
         </ul></li>
         <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-retarget" aria-label="retarget"></button><a class="doc-link" href="../retarget/">retarget</a></div>
         <ul id="tosi-nav-retarget">
+          <li><a class="doc-link" href="../clip-edit/">clip editing</a></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-clips" aria-label="glb clips"></button><a class="doc-link" href="../glb-clips/">glb clips</a></div>
           <ul id="tosi-nav-glb-clips">
             <li><a class="doc-link" href="../bvh/">bvh</a></li>
@@ -515,6 +514,7 @@
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="../utilities/">utilities</a></div>
     <ul id="tosi-nav-utilities">
       <li><a class="doc-link" href="../clock/">clock</a></li>
+      <li><a class="doc-link" href="../xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="../undo-history/">undo history</a></li>
     </ul></li>
     <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="../upgrading/">Upgrading</a></div>
@@ -522,6 +522,7 @@
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="../v0.13.1/">0.13.1</a></li>
@@ -612,6 +613,6 @@
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-tb8jvv0p.js"></script>
+  <script type="module" src="../hydrate-gj5q1sb0.js"></script>
 </body>
 </html>

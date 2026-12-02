@@ -1439,6 +1439,22 @@ export declare class B3d extends Component {
      * Returns its undo.
      */
     meshMenu(target: BABYLON.Node | ((mesh: BABYLON.AbstractMesh) => boolean), action: MeshHoldAction): () => void;
+    /** Is a radial menu open (a held ring, a `meshMenu`, the system ring)? */
+    get radialOpen(): boolean;
+    /**
+     * Did a radial menu take the latest press? True when it opened one (a hold
+     * on a `meshMenu` target or a panel control) or landed on one already open,
+     * until the next press. Read it in a pointerup handler and stand down. A
+     * quick press on a `meshMenu` target is its `tap`, and is not taken.
+     */
+    get ringTookPress(): boolean;
+    /**
+     * In a headset: is `hand`'s trigger the UI's? True from a press with its ray
+     * on a panel or an open ring, or once its hold opened a ring, until it is
+     * let go (and always, for a trigger given to `holdMenu`). The game reads
+     * that trigger as up meanwhile; a host's own XR pointer should stand down.
+     */
+    uiHolds(hand: 'left' | 'right'): boolean;
     private _xrPress;
     private _ringPanel;
     private _xrPressPoint;

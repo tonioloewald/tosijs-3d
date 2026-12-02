@@ -5030,6 +5030,37 @@ export class B3d extends Component {
         return this._radialHost().setMeshHold(test, action);
     }
     /*
+    WHOSE PRESS WAS IT? A host with its own pointer handling (an editor that
+    selects on release) asks the scene before acting, so a press the UI took
+    does not also select what lies behind it. Three questions, one per case:
+    a press on a panel (`pointerClaimedByPanel(e)`, flat, at pointerdown), a
+    press a ring took (`ringTookPress`, at the release: the ring opens after
+    the hold, when the press is already the host's), and a headset's trigger
+    (`uiHolds(hand)`, decided at the press and held until it is let go).
+    */
+    /** Is a radial menu open (a held ring, a `meshMenu`, the system ring)? */
+    get radialOpen() {
+        return this._radial?.isOpen === true;
+    }
+    /**
+     * Did a radial menu take the latest press? True when it opened one (a hold
+     * on a `meshMenu` target or a panel control) or landed on one already open,
+     * until the next press. Read it in a pointerup handler and stand down. A
+     * quick press on a `meshMenu` target is its `tap`, and is not taken.
+     */
+    get ringTookPress() {
+        return this._radial?.pressTaken === true;
+    }
+    /**
+     * In a headset: is `hand`'s trigger the UI's? True from a press with its ray
+     * on a panel or an open ring, or once its hold opened a ring, until it is
+     * let go (and always, for a trigger given to `holdMenu`). The game reads
+     * that trigger as up meanwhile; a host's own XR pointer should stand down.
+     */
+    uiHolds(hand) {
+        return padMenuOwns.has(hand === 'left' ? 'leftTrigger' : 'rightTrigger');
+    }
+    /*
     A RING IN A HEADSET is drawn where the press landed (a thing in the
     loadout, the box), a hand-span wide and turned to you, and the pressing
     controller's ray points at it. Hung a metre ahead, as a modal is, it was
@@ -7332,6 +7363,8 @@ export class B3d extends Component {
             left: null,
             right: null,
         };
+        /** Was a ring held open by the pointer last frame? (Its opening is the edge.) */
+        let ringWasHeld = false;
         /** Both grips held: since when, and where they were (a hold, unless they move). */
         let gripChord = null;
         /** When each grip closed (-1: open). */
@@ -7411,6 +7444,7 @@ export class B3d extends Component {
             trigger pulled with its ray on no UI closes them, and is not the game's
             either (it fired the gun).
             */
+            const ringHeld = this._radial?.heldByPointer === true;
             for (const h of ['left', 'right']) {
                 const key = h === 'left' ? 'leftTrigger' : 'rightTrigger';
                 const v = controllers[h]?.['xr-standard-trigger']?.value ?? 0;
@@ -7442,7 +7476,13 @@ export class B3d extends Component {
                     if (was && this._radial?.claims(key) !== true)
                         padMenuOwns.delete(key);
                 }
+                else if (was === false && ringHeld && !ringWasHeld) {
+                    // Its hold opened a ring (a meshMenu): from here the press is the ring's.
+                    uiTrigger[h] = true;
+                    padMenuOwns.add(key);
+                }
             }
+            ringWasHeld = ringHeld;
             // Piloting a live controllable → the controllers fly it (via its mapping)
             // and the rig FOLLOWS it: positioned behind/at it AND rotated to face the
             // same way, so turning the entity turns your view (head tracking on top).

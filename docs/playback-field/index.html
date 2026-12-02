@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=b7c80074c907" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Playback — tosijs-3d</title>
   <meta name="description" content="A clip&#39;s transport on ONE row: play or pause, a scrub bar you can drag to any moment, the playback speed, and a button that plays it backwards." />
@@ -36,17 +36,19 @@
   <meta property="og:description" content="A clip&#39;s transport on ONE row: play or pause, a scrub bar you can drag to any moment, the playback speed, and a button that plays it backwards." />
   <meta property="og:url" content="https://3d.tosijs.net/playback-field/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Playback","description":"A clip's transport on ONE row: play or pause, a scrub bar you can drag to any moment, the playback speed, and a button that plays it backwards.","url":"https://3d.tosijs.net/playback-field/","inLanguage":"en","dateModified":"2026-11-20T08:16:26+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Playback","description":"A clip's transport on ONE row: play or pause, a scrub bar you can drag to any moment, the playback speed, and a button that plays it backwards.","url":"https://3d.tosijs.net/playback-field/","inLanguage":"en","dateModified":"2026-12-02T23:23:35+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"widgets3d","item":"https://3d.tosijs.net/widgets3d/"},{"@type":"ListItem","position":3,"name":"Playback","item":"https://3d.tosijs.net/playback-field/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="playback-field.ts">
 <h1 id="playback">Playback</h1>
 <p><strong>A clip&#39;s transport on ONE row</strong>: play or pause, a scrub bar you can drag to
-any moment, the playback speed, and a button that plays it backwards. A <a href="/widgets3d/" class="wikilink">Widget3d</a>, so it sits in a
+any moment, the playback speed, and a button that plays it backwards. Given
+<code>handleTrim</code>, the bar has trim handles: the range the clip is cut to and loops
+over. A <a href="/widgets3d/" class="wikilink">Widget3d</a>, so it sits in a
 <code>panel3d</code> beside the rest of a panel and works the same flat, in a scene and in
 a headset.</p>
 <h2 id="demo">Demo</h2>
@@ -54,22 +56,24 @@ a headset.</p>
 import { elements } from &#39;tosijs&#39;
 const { div, pre } = elements
 
-// A pretend clip, four seconds long, run by the page.
-const clip = { time: 0, duration: 4, playing: true, speed: 1 }
+// A pretend clip, four seconds long, run by the page; it loops over its trim.
+const clip = { time: 0, duration: 4, playing: true, speed: 1, from: 0.5, to: 3.5 }
 const readout = pre({ style: &#39;margin:8px 16px;color:#8ea;font:12px ui-monospace,monospace&#39; }, &#39;&#39;)
 setInterval(() =&gt; {
-  if (clip.playing) clip.time = (clip.time + 0.05 * clip.speed + clip.duration) % clip.duration
-  readout.textContent = `${clip.time.toFixed(2)} s of ${clip.duration} s  ·  ${clip.playing ? &#39;playing&#39; : &#39;paused&#39;}  ·  ×${clip.speed}`
+  const span = clip.to - clip.from
+  if (clip.playing) clip.time = clip.from + (((clip.time - clip.from + 0.05 * clip.speed) % span) + span) % span
+  readout.textContent = `${clip.time.toFixed(2)} s of ${clip.duration} s, looping ${clip.from.toFixed(2)} to ${clip.to.toFixed(2)}  ·  ${clip.playing ? &#39;playing&#39; : &#39;paused&#39;}  ·  ×${clip.speed}`
 }, 50)
 
 const panel = panel3d(
-  { width: 320 },
+  { width: 400 },
   label3d({ text: &#39;Walk_Loop&#39;, muted: true, compact: true }),
   playback3d({
     read: () =&gt; clip,
     handlePlay: (on) =&gt; { clip.playing = on },
     handleSeek: (t) =&gt; { clip.time = t },
     handleSpeed: (s) =&gt; { clip.speed = s },
+    handleTrim: (from, to) =&gt; { clip.from = from; clip.to = to },
   })
 )
 
@@ -94,7 +98,8 @@ preview.append(
 </code></pre>
 <p>Press the button to pause, drag the bar to any moment (it pauses there, so
 you can look), pick a speed from the menu, and press the arrow at the end to
-play the clip backwards (does a walk still read as a walk in reverse?).</p>
+play the clip backwards (does a walk still read as a walk in reverse?). Drag
+the brackets under the bar to trim: the clip loops between them.</p>
 <h2 id="the-clip-is-the-hosts">The clip is the host&#39;s</h2>
 <p>The widget holds no clock. It asks <code>read()</code> what the clip is doing (its
 <code>time</code> and <code>duration</code> in seconds, whether it is <code>playing</code>, its <code>speed</code>) a few
@@ -103,6 +108,15 @@ times a second while it is on screen, and reports what a hand does through
 the clip is driven, and a pause in the scene shows in the button.</p>
 <p>Scrubbing pauses the clip, since a moment you drag to is one you want to see
 held. Press play to carry on from there.</p>
+<h2 id="trimming">Trimming</h2>
+<p>With <code>handleTrim</code>, two brackets under the bar mark the range the clip is cut
+to, the rest of the bar dimmed. A press on or under the bar near a bracket
+drags it; anywhere else scrubs. Either drag reports <code>handleTrim(from, to)</code> in
+seconds, and <code>read()</code> gives them back as <code>from</code> and <code>to</code>, so the host decides
+what the trim means: the <a href="/character-builder/">character builder</a> loops the
+range and can keep it as a clip of its own (<a href="/clip-edit/" class="wikilink">clip-edit</a>). A pose is the
+moment the bar is on, kept. To an agent or a screen reader the brackets are
+two sliders, <code>trim start</code> and <code>trim end</code>.</p>
 <p><code>speeds</code> sets the menu (default 0.1, 0.25, 0.5, 0.75, 1, 1.5 and 2). The
 direction is the speed&#39;s SIGN: backwards at ×0.5 is <code>handleSpeed(-0.5)</code>, and a
 <code>read()</code> with a negative speed lights the arrow. Babylon&#39;s <code>speedRatio</code> takes
@@ -342,6 +356,7 @@ it as it is.</p>
         </ul></li>
         <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-retarget" aria-label="retarget"></button><a class="doc-link" href="../retarget/">retarget</a></div>
         <ul id="tosi-nav-retarget">
+          <li><a class="doc-link" href="../clip-edit/">clip editing</a></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-clips" aria-label="glb clips"></button><a class="doc-link" href="../glb-clips/">glb clips</a></div>
           <ul id="tosi-nav-glb-clips">
             <li><a class="doc-link" href="../bvh/">bvh</a></li>
@@ -569,6 +584,7 @@ it as it is.</p>
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="../utilities/">utilities</a></div>
     <ul id="tosi-nav-utilities">
       <li><a class="doc-link" href="../clock/">clock</a></li>
+      <li><a class="doc-link" href="../xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="../undo-history/">undo history</a></li>
     </ul></li>
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="../upgrading/">Upgrading</a></div>
@@ -576,6 +592,7 @@ it as it is.</p>
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="../v0.13.1/">0.13.1</a></li>
@@ -666,6 +683,6 @@ it as it is.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-tb8jvv0p.js"></script>
+  <script type="module" src="../hydrate-gj5q1sb0.js"></script>
 </body>
 </html>

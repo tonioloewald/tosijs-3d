@@ -1,5 +1,0 @@
-import{$e}from"./site-1389mmzc.js";import{w,mt}from"./site-mzbp81g1.js";import{o,e,a}from"./site-v07t71z6.js";class Og extends $e{constructor(t){super(t);this.sourceSystem=this.registerDataInput("sourceSystem",w),this.destinationSystem=this.registerDataInput("destinationSystem",w),this.inputCoordinates=this.registerDataInput("inputCoordinates",mt),this.outputCoordinates=this.registerDataOutput("outputCoordinates",mt)}_updateOutputs(t){let n=this.sourceSystem.getValue(t),u=this.destinationSystem.getValue(t),p=this.inputCoordinates.getValue(t),m=n.getWorldMatrix(),l=u.getWorldMatrix(),s=a.Matrix[0].copyFrom(l);s.invert();let r=a.Matrix[1];s.multiplyToRef(m,r);let d=this.outputCoordinates.getValue(t);e.TransformCoordinatesToRef(p,r,d)}getClassName(){return"FlowGraphTransformCoordinatesSystemBlock"}}var i=!1;function Pg(){if(i)return;i=!0,o("FlowGraphTransformCoordinatesSystemBlock",Og)}Pg();
-export{Og,Pg};
-
-//# debugId=A8459CF205DBD5EE64756E2164756E21
-//# sourceMappingURL=site-rs649tta.js.map

@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=b7c80074c907" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>0.10.16 — tosijs-3d</title>
   <meta name="description" content="- Effects: particles, light and sound on one clock (EFFECTS-DESIGN.md, step 1; Tonio). &lt;tosi-b3d-effect preset=&quot;…&quot;&gt; plays a volcano (one preset, dormant…" />
@@ -42,12 +42,10 @@
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="v0.10.16.md">
 <h1 id="01016">0.10.16</h1>
-<!--{ "parent": "CHANGELOG", "order": 9989984 }-->
-
-<h2 id="added">Added</h2>
+<!--{ "parent": "CHANGELOG", "order": 9989984 }--><h2 id="added">Added</h2>
 <ul>
 <li><p><strong>Effects: particles, light and sound on one clock</strong> (EFFECTS-DESIGN.md, step 1; Tonio). <code>&lt;tosi-b3d-effect preset=&quot;…&quot;&gt;</code> plays a volcano (one preset, dormant to erupting by its <code>activity</code> dial: 0.15, 0.5, 1), a geyser, a splash, an explosion, a fireball or electrical sparks; <code>recipe</code> plays one of your own. An effect is LAYERS (particles, a light, a sound) with a start, a duration and curves over its life, written as data (<code>EffectRecipe</code>, <code>validateEffectRecipe</code>). It reacts to where it is: smoke and ash drift with the wind there, lava bombs and sparks land on what is below them, sound arrives <code>distance / 343</code> seconds late and duller with distance, and effect lights share one pool with the scene&#39;s lamps, ranked by strength and nearness (<code>rankLights</code>). Sprites and sounds are made in code, no files; budgets per device tier (<code>effectParticles</code>, <code>effectLights</code>, <code>effectVoices</code>). <code>scale</code> makes a vent a crater (Froude scaling: sizes ×scale, speeds and lives ×√scale, gravity unchanged, so arcs keep their shape and the wind still bends a mountain&#39;s plume); <code>ground=&quot;on&quot;</code> sits it on the terrain.</p>
 </li>
@@ -311,6 +309,7 @@
         </ul></li>
         <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-retarget" aria-label="retarget"></button><a class="doc-link" href="../retarget/">retarget</a></div>
         <ul id="tosi-nav-retarget">
+          <li><a class="doc-link" href="../clip-edit/">clip editing</a></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-clips" aria-label="glb clips"></button><a class="doc-link" href="../glb-clips/">glb clips</a></div>
           <ul id="tosi-nav-glb-clips">
             <li><a class="doc-link" href="../bvh/">bvh</a></li>
@@ -538,6 +537,7 @@
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="../utilities/">utilities</a></div>
     <ul id="tosi-nav-utilities">
       <li><a class="doc-link" href="../clock/">clock</a></li>
+      <li><a class="doc-link" href="../xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="../undo-history/">undo history</a></li>
     </ul></li>
     <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="../upgrading/">Upgrading</a></div>
@@ -545,6 +545,7 @@
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="../v0.13.1/">0.13.1</a></li>
@@ -635,6 +636,6 @@
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-tb8jvv0p.js"></script>
+  <script type="module" src="../hydrate-gj5q1sb0.js"></script>
 </body>
 </html>

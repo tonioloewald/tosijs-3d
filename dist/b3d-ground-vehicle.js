@@ -125,7 +125,7 @@ export class B3dGroundVehicle extends B3dControllable {
     climbPoints = [];
     ownMeshes = [];
     stopLibraryWait;
-    onOrigin = (dx, dz) => {
+    shiftForOrigin = (dx, dz) => {
         if (this.state)
             shiftVehicle(this.state, -dx, 0, -dz);
         this.place();
@@ -385,7 +385,7 @@ export class B3dGroundVehicle extends B3dControllable {
             .filter((b) => b != null);
         this.climbPoints = (spec.tracks ?? []).flatMap((t) => (t.climb ?? []).map((c) => ({ x: c.x, z: c.z })));
         this.fitLights(control, scene);
-        owner.addOriginListener(this.onOrigin);
+        owner.addOriginListener(this.shiftForOrigin);
         scene.registerBeforeRender(this._update);
         scene.registerBeforeRender(this._drive);
         this.place();
@@ -794,7 +794,7 @@ export class B3dGroundVehicle extends B3dControllable {
             scene.unregisterBeforeRender(this._update);
             scene.unregisterBeforeRender(this._drive);
         }
-        this.owner?.removeOriginListener(this.onOrigin);
+        this.owner?.removeOriginListener(this.shiftForOrigin);
         this.control?.dispose();
         for (const g of this.animations)
             g.dispose();

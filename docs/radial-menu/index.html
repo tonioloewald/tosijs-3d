@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=b7c80074c907" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>radial menu — tosijs-3d</title>
   <meta name="description" content="A ring of choices you pick by pointing, not by aiming. Each item owns a whole slice of the circle, out to the edge of the screen, so a flick of a stick…" />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="A ring of choices you pick by pointing, not by aiming. Each item owns a whole slice of the circle, out to the edge of the screen, so a flick of a stick…" />
   <meta property="og:url" content="https://3d.tosijs.net/radial-menu/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"radial menu","description":"A ring of choices you pick by pointing, not by aiming. Each item owns a whole slice of the circle, out to the edge of the screen, so a flick of a stick…","url":"https://3d.tosijs.net/radial-menu/","inLanguage":"en","dateModified":"2026-11-27T16:06:29+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"radial menu","description":"A ring of choices you pick by pointing, not by aiming. Each item owns a whole slice of the circle, out to the edge of the screen, so a flick of a stick…","url":"https://3d.tosijs.net/radial-menu/","inLanguage":"en","dateModified":"2026-12-01T09:04:40+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"radial menu","item":"https://3d.tosijs.net/radial-menu/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="radial-menu.ts">
 <h1 id="radial-menu">radial menu</h1>
 <p><strong>A ring of choices you pick by pointing, not by aiming.</strong> Each item owns a
@@ -175,6 +175,14 @@ Let go without dragging and it stays open, to click.</p>
 press and hold on a mesh (or its children; or pass a test on the mesh pressed).
 A quick press is <code>tap</code>, and a press that moves before the hold turns the view
 as usual, so it costs the camera nothing.</p>
+<p><strong>A page with its own pointer handling</strong> (an editor that selects on release)
+asks the scene whose press it was before acting. <code>b3d.ringTookPress</code> is true
+once a press opens a ring or lands on an open one, until the next press: read
+it in your <code>pointerup</code> and stand down. (The ring opens after the hold, so by
+then the press already looked like yours.) In a headset, <code>b3d.uiHolds(hand)</code>
+says a trigger is the UI&#39;s: pressed on a panel or an open ring, or its hold
+opened one, until it is let go. <code>b3d.radialOpen</code> says whether a ring is open
+at all. A quick press on a <code>meshMenu</code> target is its <code>tap</code>, and is not taken.</p>
 <p><strong>Clicking the right stick</strong> (either thumbstick in a headset) picks what is
 lit and closes the ring, held or not; with nothing lit it dismisses. <strong>A pick
 blinks</strong> before it acts, as a Mac menu&#39;s chosen item did: lit, then off, on,
@@ -477,6 +485,7 @@ it moves the lit slice in place); <code>radialPick</code> (radial-layout) is the
         </ul></li>
         <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-retarget" aria-label="retarget"></button><a class="doc-link" href="../retarget/">retarget</a></div>
         <ul id="tosi-nav-retarget">
+          <li><a class="doc-link" href="../clip-edit/">clip editing</a></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-clips" aria-label="glb clips"></button><a class="doc-link" href="../glb-clips/">glb clips</a></div>
           <ul id="tosi-nav-glb-clips">
             <li><a class="doc-link" href="../bvh/">bvh</a></li>
@@ -704,6 +713,7 @@ it moves the lit slice in place); <code>radialPick</code> (radial-layout) is the
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="../utilities/">utilities</a></div>
     <ul id="tosi-nav-utilities">
       <li><a class="doc-link" href="../clock/">clock</a></li>
+      <li><a class="doc-link" href="../xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="../undo-history/">undo history</a></li>
     </ul></li>
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="../upgrading/">Upgrading</a></div>
@@ -711,6 +721,7 @@ it moves the lit slice in place); <code>radialPick</code> (radial-layout) is the
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="../v0.13.1/">0.13.1</a></li>
@@ -801,6 +812,6 @@ it moves the lit slice in place); <code>radialPick</code> (radial-layout) is the
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-tb8jvv0p.js"></script>
+  <script type="module" src="../hydrate-gj5q1sb0.js"></script>
 </body>
 </html>

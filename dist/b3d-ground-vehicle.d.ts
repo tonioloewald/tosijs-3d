@@ -92,7 +92,7 @@ export declare abstract class B3dGroundVehicle extends B3dControllable {
     private climbPoints;
     private ownMeshes;
     private stopLibraryWait?;
-    private onOrigin;
+    private shiftForOrigin;
     /** Build the spec from the loaded model; return null if it cannot drive. */
     protected abstract specFor(control: BABYLON.TransformNode): VehicleSpec | null;
     /** Pose wheels, tracks and treads from the state. */

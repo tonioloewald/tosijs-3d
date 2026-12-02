@@ -1,0 +1,5 @@
+import{u}from"./site-56zt7q5q.js";import{U}from"./site-v65fdkjt.js";import{Q,X}from"./site-51rgdk5z.js";var i="KHR_materials_unlit";class nA{constructor(e){this.name=i,this.order=210,this._loader=e,this.enabled=this._loader.isExtensionUsed(i)}dispose(){this._loader=null}loadMaterialPropertiesAsync(e,r,s){return U.LoadExtensionAsync(e,r,this.name,async()=>await this._loadUnlitPropertiesAsync(e,r,s))}_loadUnlitPropertiesAsync(e,r,s){let o=this._loader._getOrCreateMaterialAdapter(s),a=[],t=r.pbrMetallicRoughness;if(t){if(t.baseColorFactor)o.baseColor=u.FromArray(t.baseColorFactor),o.geometryOpacity=t.baseColorFactor[3];if(t.baseColorTexture)a.push(this._loader.loadTextureInfoAsync(`${e}/baseColorTexture`,t.baseColorTexture,(n)=>{n.name=`${s.name} (Base Color)`,o.baseColorTexture=n}))}if(o.isUnlit=!0,r.doubleSided)o.backFaceCulling=!1,o.twoSidedLighting=!0;return this._loader.loadMaterialAlphaProperties(e,r,s),Promise.all(a).then(()=>{})}}var l=!1;function dy(){if(l)return;l=!0,X(i),Q(i,!0,(e)=>new nA(e))}
+export{nA,dy};
+
+//# debugId=F0394B0E7BB4A12264756E2164756E21
+//# sourceMappingURL=site-gh3cmhp5.js.map

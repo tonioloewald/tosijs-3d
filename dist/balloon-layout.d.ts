@@ -91,6 +91,24 @@ export declare function holdBalloon(at: {
     dx: number;
     dy: number;
 };
+/**
+ * One frame of a balloon's glide toward `to`, eased by `k` (0..1), that never
+ * passes over the system bar. `underBar(dx)` says whether a balloon at `dx` is
+ * under the bar, and `cap` is the highest `dy` there (its top at the bar's
+ * line). A step that would put it under the bar too high first comes down
+ * beside the bar (its `dx` waits), then slides in; one already under is held
+ * to the bar's underside. Both axes eased at once cut the corner over the bar.
+ */
+export declare function glideBalloon(from: {
+    dx: number;
+    dy: number;
+}, to: {
+    dx: number;
+    dy: number;
+}, k: number, underBar: (dx: number) => boolean, cap: number): {
+    dx: number;
+    dy: number;
+};
 /** A point, for `followHead`. */
 export interface BalloonPoint {
     x: number;

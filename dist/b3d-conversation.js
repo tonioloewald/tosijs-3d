@@ -52,7 +52,7 @@ import { B3dChild, semanticParent, sceneDelta } from './b3d-utils.js';
 import { b3dSvgPlane } from './b3d-svg-plane.js';
 import { w3dTheme } from './w3d-theme.js';
 import { startConversation, } from './conversation.js';
-import { BALLOON_H, BALLOON_W, BALLOON_FONT as FONT, BALLOON_PAD as PAD, balloonLayout, fitBalloon, holdBalloon, rowAt, followHead, } from './balloon-layout.js';
+import { BALLOON_H, BALLOON_W, BALLOON_FONT as FONT, BALLOON_PAD as PAD, balloonLayout, fitBalloon, holdBalloon, rowAt, followHead, glideBalloon, } from './balloon-layout.js';
 import { emptyInput } from './control-input.js';
 import { gamepadFocus } from './gamepad-focus.js';
 import { HardwareGamepadSource } from './hardware-gamepad.js';
@@ -628,8 +628,10 @@ export class B3dConversation extends B3dChild {
             : fit;
         b.goal = want;
         const k = b.placed ? 1 - Math.exp(-Math.max(0, dt) / 0.25) : 1;
-        b.dx += (want.dx - b.dx) * k;
-        b.dy += (want.dy - b.dy) * k;
+        // The glide goes round the bar, not over it (the goal is clear of it).
+        const step = glideBalloon({ dx: b.dx, dy: b.dy }, want, k, under, css == null ? Infinity : barred.up - drawn);
+        b.dx = step.dx;
+        b.dy = step.dy;
         b.placed = true;
         b.setTail(Math.max(0, Math.min(1, 0.5 - b.dx / width)));
         return top.add(right.scale(b.dx)).add(up.scale(b.dy + height / 2));

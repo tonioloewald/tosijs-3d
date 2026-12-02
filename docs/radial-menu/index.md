@@ -142,6 +142,15 @@ press and hold on a mesh (or its children; or pass a test on the mesh pressed).
 A quick press is `tap`, and a press that moves before the hold turns the view
 as usual, so it costs the camera nothing.
 
+**A page with its own pointer handling** (an editor that selects on release)
+asks the scene whose press it was before acting. `b3d.ringTookPress` is true
+once a press opens a ring or lands on an open one, until the next press: read
+it in your `pointerup` and stand down. (The ring opens after the hold, so by
+then the press already looked like yours.) In a headset, `b3d.uiHolds(hand)`
+says a trigger is the UI's: pressed on a panel or an open ring, or its hold
+opened one, until it is let go. `b3d.radialOpen` says whether a ring is open
+at all. A quick press on a `meshMenu` target is its `tap`, and is not taken.
+
 **Clicking the right stick** (either thumbstick in a headset) picks what is
 lit and closes the ring, held or not; with nothing lit it dismisses. **A pick
 blinks** before it acts, as a Mac menu's chosen item did: lit, then off, on,

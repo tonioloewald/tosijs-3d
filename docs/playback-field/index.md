@@ -1,7 +1,9 @@
 # Playback
 
 **A clip's transport on ONE row**: play or pause, a scrub bar you can drag to
-any moment, the playback speed, and a button that plays it backwards. A [[widgets3d|Widget3d]], so it sits in a
+any moment, the playback speed, and a button that plays it backwards. Given
+`handleTrim`, the bar has trim handles: the range the clip is cut to and loops
+over. A [[widgets3d|Widget3d]], so it sits in a
 `panel3d` beside the rest of a panel and works the same flat, in a scene and in
 a headset.
 
@@ -12,22 +14,24 @@ import { b3d, b3dLight, panelScene, panel3d, label3d, playback3d } from 'tosijs-
 import { elements } from 'tosijs'
 const { div, pre } = elements
 
-// A pretend clip, four seconds long, run by the page.
-const clip = { time: 0, duration: 4, playing: true, speed: 1 }
+// A pretend clip, four seconds long, run by the page; it loops over its trim.
+const clip = { time: 0, duration: 4, playing: true, speed: 1, from: 0.5, to: 3.5 }
 const readout = pre({ style: 'margin:8px 16px;color:#8ea;font:12px ui-monospace,monospace' }, '')
 setInterval(() => {
-  if (clip.playing) clip.time = (clip.time + 0.05 * clip.speed + clip.duration) % clip.duration
-  readout.textContent = `${clip.time.toFixed(2)} s of ${clip.duration} s  ·  ${clip.playing ? 'playing' : 'paused'}  ·  ×${clip.speed}`
+  const span = clip.to - clip.from
+  if (clip.playing) clip.time = clip.from + (((clip.time - clip.from + 0.05 * clip.speed) % span) + span) % span
+  readout.textContent = `${clip.time.toFixed(2)} s of ${clip.duration} s, looping ${clip.from.toFixed(2)} to ${clip.to.toFixed(2)}  ·  ${clip.playing ? 'playing' : 'paused'}  ·  ×${clip.speed}`
 }, 50)
 
 const panel = panel3d(
-  { width: 320 },
+  { width: 400 },
   label3d({ text: 'Walk_Loop', muted: true, compact: true }),
   playback3d({
     read: () => clip,
     handlePlay: (on) => { clip.playing = on },
     handleSeek: (t) => { clip.time = t },
     handleSpeed: (s) => { clip.speed = s },
+    handleTrim: (from, to) => { clip.from = from; clip.to = to },
   })
 )
 
@@ -54,7 +58,8 @@ preview.append(
 
 Press the button to pause, drag the bar to any moment (it pauses there, so
 you can look), pick a speed from the menu, and press the arrow at the end to
-play the clip backwards (does a walk still read as a walk in reverse?).
+play the clip backwards (does a walk still read as a walk in reverse?). Drag
+the brackets under the bar to trim: the clip loops between them.
 
 ## The clip is the host's
 
@@ -66,6 +71,17 @@ the clip is driven, and a pause in the scene shows in the button.
 
 Scrubbing pauses the clip, since a moment you drag to is one you want to see
 held. Press play to carry on from there.
+
+## Trimming
+
+With `handleTrim`, two brackets under the bar mark the range the clip is cut
+to, the rest of the bar dimmed. A press on or under the bar near a bracket
+drags it; anywhere else scrubs. Either drag reports `handleTrim(from, to)` in
+seconds, and `read()` gives them back as `from` and `to`, so the host decides
+what the trim means: the [character builder](/character-builder/) loops the
+range and can keep it as a clip of its own ([[clip-edit]]). A pose is the
+moment the bar is on, kept. To an agent or a screen reader the brackets are
+two sliders, `trim start` and `trim end`.
 
 `speeds` sets the menu (default 0.1, 0.25, 0.5, 0.75, 1, 1.5 and 2). The
 direction is the speed's SIGN: backwards at ×0.5 is `handleSpeed(-0.5)`, and a

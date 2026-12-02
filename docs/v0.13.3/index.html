@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=ea6e664b14bf" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=b7c80074c907" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>0.13.3 — tosijs-3d</title>
   <meta name="description" content="Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key&#39;s choices and a text field&#39;s edits open rings you pick by pointing, and the whole…" />
@@ -36,19 +36,17 @@
   <meta property="og:description" content="Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key&#39;s choices and a text field&#39;s edits open rings you pick by pointing, and the whole…" />
   <meta property="og:url" content="https://3d.tosijs.net/v0.13.3/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"0.13.3","description":"Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key's choices and a text field's edits open rings you pick by pointing, and the whole…","url":"https://3d.tosijs.net/v0.13.3/","inLanguage":"en","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"0.13.3","description":"Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key's choices and a text field's edits open rings you pick by pointing, and the whole…","url":"https://3d.tosijs.net/v0.13.3/","inLanguage":"en","dateModified":"2026-11-30T09:29:01+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Upgrading","item":"https://3d.tosijs.net/upgrading/"},{"@type":"ListItem","position":2,"name":"Changelog","item":"https://3d.tosijs.net/CHANGELOG/"},{"@type":"ListItem","position":3,"name":"0.13.3","item":"https://3d.tosijs.net/v0.13.3/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=9452a88e99f8" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="v0.13.3.md">
 <h1 id="0133">0.13.3</h1>
-<!--{ "parent": "CHANGELOG", "order": 9986997 }-->
-
-<p>Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key&#39;s choices and a text field&#39;s edits open rings you pick by pointing, and the whole system bar is one ring on a pad or in a headset. In a headset, panels and the bar fold to tabs at the edge of the view, every panel is drawn over the world, and the lasers over the panels. Conversation balloons stay in view and off the speaker&#39;s head. Also rumble, sword strokes that chain, and strand springs that swing a mesh&#39;s own cloth.</p>
-<p>Size: barrel (min, packages external) 1881.9 KB raw / 656.0 KB gz, up 83.1 KB / 29.7 KB gz (+4.6%) on 0.13.2: radial menus, edge tabs, rumble and sword strokes.</p>
+<!--{ "parent": "CHANGELOG", "order": 9986997 }--><p>Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key&#39;s choices and a text field&#39;s edits open rings you pick by pointing, and the whole system bar is one ring on a pad or in a headset. In a headset, panels and the bar fold to tabs at the edge of the view, every panel is drawn over the world, and the lasers over the panels. Conversation balloons stay in view and off the speaker&#39;s head. Also rumble, sword strokes that chain, and strand springs that swing a mesh&#39;s own cloth.</p>
+<p>Size: barrel (min, packages external) 1882.0 KB raw / 656.0 KB gz, up 83.2 KB / 29.7 KB gz (+4.6%) on 0.13.2: radial menus, edge tabs, rumble and sword strokes.</p>
 <h3 id="added">Added</h3>
 <ul>
 <li>In a headset: the system bar folds to a tab at the edge of the view when you look away from it, as panels do; a tap on the tab opens the system ring where you look. A frame panel&#39;s <code>edgeTab.handleTap</code> keeps it in its place (it is not brought to your gaze when it opens out of view). Tabs at the top of the view stand further in (<code>EDGE_TAB_TOP_INSET</code>).</li>
@@ -390,6 +388,7 @@
         </ul></li>
         <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-retarget" aria-label="retarget"></button><a class="doc-link" href="../retarget/">retarget</a></div>
         <ul id="tosi-nav-retarget">
+          <li><a class="doc-link" href="../clip-edit/">clip editing</a></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-clips" aria-label="glb clips"></button><a class="doc-link" href="../glb-clips/">glb clips</a></div>
           <ul id="tosi-nav-glb-clips">
             <li><a class="doc-link" href="../bvh/">bvh</a></li>
@@ -617,6 +616,7 @@
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="../utilities/">utilities</a></div>
     <ul id="tosi-nav-utilities">
       <li><a class="doc-link" href="../clock/">clock</a></li>
+      <li><a class="doc-link" href="../xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="../undo-history/">undo history</a></li>
     </ul></li>
     <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="../upgrading/">Upgrading</a></div>
@@ -624,6 +624,7 @@
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link current" href="../v0.13.3/" aria-current="page">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
         <li><a class="doc-link" href="../v0.13.1/">0.13.1</a></li>
@@ -714,6 +715,6 @@
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-tb8jvv0p.js"></script>
+  <script type="module" src="../hydrate-gj5q1sb0.js"></script>
 </body>
 </html>

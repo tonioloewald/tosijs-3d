@@ -224,6 +224,14 @@ bun test
 
 The dev server runs on https://localhost:8030.
 
+## Licence
+
+Code is [Apache-2.0](LICENSE). Documentation, images, icons, models and other
+content, including the code samples in the docs, are [CC0 1.0](LICENSE-CONTENT):
+public domain, no attribution needed. Third-party material keeps its own licence
+(see the [acknowledgements](https://3d.tosijs.net/acknowledgements/)). What you
+make with it is yours.
+
 Source: https://3d.tosijs.net/
 
 ---
@@ -2065,14 +2073,14 @@ plays UAL's clips at any shape.
 ## Demo
 
 ```js
-import { b3d, b3dSun, b3dLight, row3d, slider3d, select3d, toggle3d, label3d, text3d, assetUrl, DEFAULT_HUMAN_BODY, HAIR_COLOURS, colorPicker3d, clothRecipe, materialPicker3d, studioEnvironment, irisColor, lipSync, readSkeleton, retargetClip, retargetSourceClip, readBvh, clipStore, clipKind, button3d, ui, writeGarmentGlb, writeGarmentObj, readGarment, writeCharacter, readCharacter, readGlbCharacter, tailorPanel, garmentStore, barMenu, fitPanel, chooseFile, b3dPanel, panel3d, makeCharacter, loadCharacterAssets, undoHistory, holdGrip, holdClassOf, holdMount, holdPlace, holdSide, ownSideGrip, placeIn, gripKey, mountNode, stowGrip, STOW_MOUNT, HOLD_CLASS_LABELS, picturesIn, pictureData, registerPicture, DEFAULT_CHARACTER, CHARACTER_SLOTS, CHARACTER_SOURCES, AI_CHARACTER_SOURCES, characterStore, WORKING_CHARACTER, nameCharacter, inspectView, viewMenu, b3dLibrary, handSocket, heldGrip, vector3d, euler3d, b3dManipulator, playback3d } from 'tosijs-3d'
+import { b3d, b3dSun, b3dLight, row3d, slider3d, select3d, toggle3d, label3d, text3d, assetUrl, DEFAULT_HUMAN_BODY, HAIR_COLOURS, colorPicker3d, clothRecipe, materialPicker3d, studioEnvironment, irisColor, lipSync, readSkeleton, retargetClip, retargetSourceClip, readBvh, clipStore, clipKind, button3d, ui, writeGarmentGlb, writeGarmentObj, readGarment, writeCharacter, readCharacter, readGlbCharacter, tailorPanel, garmentStore, barMenu, fitPanel, chooseFile, b3dPanel, panel3d, makeCharacter, loadCharacterAssets, undoHistory, holdGrip, holdClassOf, holdMount, holdPlace, holdSide, ownSideGrip, placeIn, gripKey, mountNode, stowGrip, STOW_MOUNT, HOLD_CLASS_LABELS, picturesIn, pictureData, registerPicture, DEFAULT_CHARACTER, CHARACTER_SLOTS, CHARACTER_SOURCES, AI_CHARACTER_SOURCES, characterStore, WORKING_CHARACTER, nameCharacter, inspectView, viewMenu, b3dLibrary, handSocket, heldGrip, vector3d, euler3d, b3dManipulator, playback3d, readGlbClips, writeBvh, trimClip, clipFrame, bestLoop, loopBlend } from 'tosijs-3d'
 import { tosi } from 'tosijs'
 import { mountRigTool } from 'tosijs-3d/rig-tool'
 import { exportForm, pictureOptions } from 'tosijs-3d/body-export'
 import { compactCharacterTextures } from 'tosijs-3d/glb-textures'
 
 // Everything the panel sets, as it starts: what a saved character is read against.
-const START = { ...DEFAULT_HUMAN_BODY, gender: 1, clip: 'Walk_Loop', mirror: false, tone: 0.3, redness: 0.5, iris: 0.2, irisColour: '#5a3519', eyeStyle: 'basic', hair: 'short02', beard: 'none', moustache: 'none', brows: 'eyebrow001', hairBase: HAIR_COLOURS.brown.base, hairHighlight: HAIR_COLOURS.brown.highlight, hairUp: 0, hairForward: 0, hairSize: 1, outfit: 'male_casualsuit02', bodysuit: 'none', armour: 'none', top: 'none', bottom: 'none', shoes: 'shoes01', hat: 'none', glasses: 'none', gloves: 'none', mask: 'none', paused: false, stubble: 0, blink: true, talk: false, mic: false, smile: 0, browsUp: 0, frown: 0, tailorThickness: 0.005, tailorSkirt: false, tailorDrape: false, tailorMesh: 'body', tailorLook: clothRecipe({ fabric: 'cotton', colour: '#3b5b8a', recolour: 1 }), tailorAlone: false, tailorName: '', tailorSlot: 'top', exportBody: true, rigs: {}, surfaces: {}, held: 'none', heldSide: 'auto', stowed: 'none', grips: {}, source: 'MakeHuman', bodyDetail: 'medium', characterName: '' }
+const START = { ...DEFAULT_HUMAN_BODY, gender: 1, clip: 'Walk_Loop', mirror: false, tone: 0.3, redness: 0.5, iris: 0.2, irisColour: '#5a3519', eyeStyle: 'basic', hair: 'short02', beard: 'none', moustache: 'none', brows: 'eyebrow001', hairBase: HAIR_COLOURS.brown.base, hairHighlight: HAIR_COLOURS.brown.highlight, hairUp: 0, hairForward: 0, hairSize: 1, outfit: 'male_casualsuit02', bodysuit: 'none', armour: 'none', top: 'none', bottom: 'none', shoes: 'shoes01', hat: 'none', glasses: 'none', gloves: 'none', mask: 'none', paused: false, stubble: 0, blink: true, talk: false, mic: false, smile: 0, browsUp: 0, frown: 0, tailorThickness: 0.005, tailorSkirt: false, tailorDrape: false, tailorMesh: 'body', tailorLook: clothRecipe({ fabric: 'cotton', colour: '#3b5b8a', recolour: 1 }), tailorAlone: false, tailorName: '', tailorSlot: 'top', exportBody: true, rigs: {}, surfaces: {}, held: 'none', heldSide: 'auto', stowed: 'none', grips: {}, source: 'MakeHuman', bodyDetail: 'medium', characterName: '', loopBlend: 0 }
 const { walker } = tosi({ walker: structuredClone(START) })
 // What a character file keeps: not the editor's view of one slot (that is in
 // cloth), the microphone (it would ask on load), or the save controls.
@@ -2248,6 +2256,7 @@ let clipSpeed = 1
 let clipState = () => null
 let seekClip = (t) => {}
 let speedClip = (s) => {}
+let trimClipTo = (from, to) => {}
 const playbackRow = () =>
   playback3d({
     name: 'clip playback',
@@ -2255,7 +2264,24 @@ const playbackRow = () =>
     handlePlay: (on) => { walker.paused.value = !on },
     handleSeek: (t) => seekClip(t),
     handleSpeed: (s) => { clipSpeed = s; speedClip(s) },
+    handleTrim: (from, to) => trimClipTo(from, to),
   })
+// EDITING THE CLIP (clip-edit): the trim loops as you drag it; best loop moves
+// its ends to where the poses match; whole clip drops the trim; keep makes the
+// trimmed range (blended at the seam, if asked) a clip of your own, and keep
+// pose the moment shown. The clip it came from is left as it was.
+let snapLoop = () => {}
+let wholeClip = () => {}
+let keepEdit = (kind) => {}
+const clipEditRows = () => [
+  row3d({ weights: [1, 1] },
+    button3d({ label: 'best loop', handleClick: () => snapLoop() }),
+    button3d({ label: 'whole clip', handleClick: () => wholeClip() })),
+  row3d({ weights: [1, 1] },
+    button3d({ label: 'keep clip', handleClick: () => keepEdit('clip') }),
+    button3d({ label: 'keep pose', handleClick: () => keepEdit('pose') })),
+  slider3d({ label: 'loop blend', value: walker.loopBlend, min: 0, max: 0.5, step: 0.05, format: (v) => (v > 0 ? `${v.toFixed(2)} s` : 'off') }),
+]
 // A manipulator on the held item's grip, to drag rather than type. Off until
 // asked for; turning it on pauses the clip, so the hand holds still.
 let gripHandles = false
@@ -2521,6 +2547,7 @@ preview.append(
         label3d({ text: 'Motion', icon: 'motion', collapsible: true }),
         select3d({ label: 'clip', value: walker.clip, options: clips, stayOpen: true }),
         playbackRow(),
+        ...clipEditRows(),
         button3d({ label: 'clips from a file…', handleClick: () => openClips() }),
         ...(clipFiles.has(walker.clip.value) ? [button3d({ label: `forget ${walker.clip.value}`, handleClick: () => forgetClip() })] : []),
       ] : [
@@ -2547,6 +2574,7 @@ preview.append(
         label3d({ text: 'Motion', icon: 'motion', collapsible: true }),
         select3d({ label: 'clip', value: walker.clip, options: clips, stayOpen: true }),
         playbackRow(),
+        ...clipEditRows(),
         button3d({ label: 'clips from a file…', handleClick: () => openClips() }),
         ...(clipFiles.has(walker.clip.value) ? [button3d({ label: `forget ${walker.clip.value}`, handleClick: () => forgetClip() })] : []),
       ],
@@ -2693,7 +2721,7 @@ preview.append(
         // place, flat and in a headset. The transport (scrub, speed) is its
         // own small panel, opened from the menu (it has no button of its own).
         const playbackPanel = b3dPanel({ icon: 'playCircle', title: 'Playback', exclusive: 'off', barButton: 'off' })
-        playbackPanel.svg = panel3d({ width: 300 }, playbackRow())
+        playbackPanel.svg = panel3d({ width: 360 }, playbackRow(), ...clipEditRows())
         const clipOption = (name) => ({ label: name, checked: name === walker.clip.value, handleSelect: () => { walker.clip.value = name } })
         // UAL's names lead with what they are (Pistol_…, Sword_…): the rest of
         // the library is grouped by that, so no list runs off the view.
@@ -3043,6 +3071,10 @@ preview.append(
 
         // THE CLIP, on whatever body is shown, standing on the floor.
         let playing = null
+        // Its trim, in the clip's seconds, and which clip it trims (null: the
+        // whole clip). Another clip starts whole.
+        let clipTrim = null
+        let loopTrim = () => {}
         const play = () => {
           playing?.dispose()
           playing = null
@@ -3056,17 +3088,86 @@ preview.append(
           playing?.start(true, clipSpeed)
           ch.groundFor(playing)
           if (walker.paused.value) playing?.pause()
+          // A clip played again (a reshape) keeps looping over its trim.
+          if (clipTrim?.clip !== walker.clip.value) clipTrim = null
+          if (clipTrim) loopTrim()
         }
         // The transport reads and moves the clip playing now.
         const clipFps = () => playing?.targetedAnimations[0]?.animation.framePerSecond || 30
+        const clipDuration = () => (playing ? (playing.to - playing.from) / clipFps() : 0)
         clipState = () => {
           if (!playing) return null
           const fps = clipFps()
           const frame = playing.animatables[0]?.masterFrame ?? playing.from
-          return { time: (frame - playing.from) / fps, duration: (playing.to - playing.from) / fps, playing: !walker.paused.value, speed: clipSpeed }
+          const duration = clipDuration()
+          return { time: (frame - playing.from) / fps, duration, playing: !walker.paused.value, speed: clipSpeed, from: clipTrim?.from ?? 0, to: clipTrim?.to ?? duration }
         }
         seekClip = (t) => playing?.goToFrame(playing.from + t * clipFps())
         speedClip = (s) => { if (playing) playing.speedRatio = s }
+        // Looping over the trim: the group plays again between its frames.
+        loopTrim = () => {
+          if (!playing) return
+          const fps = clipFps()
+          const d = clipDuration()
+          const from = clipTrim?.from ?? 0
+          const to = clipTrim?.to ?? d
+          const at = clipState()?.time ?? from
+          playing.stop()
+          playing.start(true, clipSpeed, playing.from + from * fps, playing.from + to * fps)
+          playing.goToFrame(playing.from + Math.max(from, Math.min(to, at)) * fps)
+          if (walker.paused.value) playing.pause()
+        }
+        trimClipTo = (from, to) => {
+          clipTrim = { from, to, clip: walker.clip.value }
+          loopTrim()
+        }
+        wholeClip = () => {
+          clipTrim = null
+          loopTrim()
+        }
+        walker.clip.observe(() => { clipTrim = null })
+        // The clip shown, as data (clip-edit works on that): your own BVH as
+        // read, a GLB's from its kept bytes, UAL's from its file.
+        let ualClips = null
+        const editableClip = async (name) => {
+          const own = fileClips.get(name)
+          if (own?.source) return own
+          const bytes = own ? clipBytes.get(clipFiles.get(name))?.bytes : null
+          let from
+          if (bytes) from = readGlbClips(bytes)
+          else {
+            ualClips ??= fetch(assetUrl('quaternius/UAL_builder.glb')).then((r) => r.arrayBuffer()).then((b) => readGlbClips(new Uint8Array(b)))
+            from = await ualClips
+          }
+          const clip = from.clips.find((c) => c.name === name)
+          return clip ? { source: from, clip } : null
+        }
+        // The transport's seconds (0..duration) are the clip's own, scaled.
+        const toClip = (e, t) => e.clip.start + (t / (clipDuration() || 1)) * (e.clip.end - e.clip.start)
+        const fromClip = (e, x) => ((x - e.clip.start) / (e.clip.end - e.clip.start || 1)) * clipDuration()
+        snapLoop = async () => {
+          const e = await editableClip(walker.clip.value)
+          if (!e || !playing) return console.warn(`character builder: cannot edit ${walker.clip.value}`)
+          const d = clipDuration()
+          const r = bestLoop(e.source, e.clip, { from: toClip(e, clipTrim?.from ?? 0), to: toClip(e, clipTrim?.to ?? d) })
+          if (Number.isFinite(r.cost)) trimClipTo(fromClip(e, r.from), fromClip(e, r.to))
+        }
+        keepEdit = async (kind) => {
+          const name = walker.clip.value
+          const e = await editableClip(name)
+          if (!e || !playing) return console.warn(`character builder: cannot edit ${name}`)
+          const d = clipDuration()
+          let out
+          if (kind === 'pose') out = clipFrame(e.clip, toClip(e, clipState()?.time ?? 0), `${name} pose`)
+          else {
+            out = trimClip(e.clip, toClip(e, clipTrim?.from ?? 0), toClip(e, clipTrim?.to ?? d), `${name} loop`)
+            if (walker.loopBlend.value > 0) out = loopBlend(e.source, out, walker.loopBlend.value)
+          }
+          // A name of its own; the clip is kept as a BVH, as a capture is.
+          let base = out.name
+          for (let n = 2; fileClips.has(base) || clipFiles.has(base); n++) base = `${out.name} ${n}`
+          await addClips(new File([writeBvh(e.source, out)], `${base}.bvh`))
+        }
 
         // The saved garments, in IndexedDB: per browser, nothing shared yet.
         const garmentFiles = garmentStore()
@@ -3644,7 +3745,11 @@ camera is your head.
 **Animation** (on the bar) plays or pauses the clip and picks it: the
 everyday clips, a file's, then the rest of the library grouped by kind.
 **Playback controls** in that menu opens the transport (scrub, speed) as its
-own small panel. **Mirrored** plays the clip left to right (a right-handed
+own small panel. Its two brackets trim the clip, which then loops over the
+trim; **best loop** moves the ends to where the poses match, and **whole
+clip** drops the trim. **keep clip** makes the trimmed loop a clip of your
+own (blended at the seam by **loop blend**) and **keep pose** the moment
+shown; the clip it came from is left as it was, in the clip menu. **Mirrored** plays the clip left to right (a right-handed
 throw thrown left-handed), and an exported clip carries it, named
 "<clip> (mirrored)".
 While rigging, **Pause** holds the clip where it is, in the same view, and
@@ -14389,7 +14494,7 @@ import { humanBodyMaker } from 'tosijs-3d/human-rig'
 | [`cloth-bake`](/cloth-bake/) | a recoloured garment's texture, baked to a picture |
 | [`garment-proxy`](/garment-proxy/) | a garment of your own bound to its body as a proxy, its material as data |
 | [`garment-bind`](/garment-bind/) | any mesh bound to a body by its nearest skin |
-| [`glb-clips`](/glb-clips/), [`bvh`](/bvh/) | a GLB's animations, or a BVH motion capture, read and retargeted onto another skeleton; clips written out as BVH |
+| [`glb-clips`](/glb-clips/), [`bvh`](/bvh/), [`clip-edit`](/clip-edit/) | a GLB's animations, or a BVH motion capture, read and retargeted onto another skeleton; clips trimmed, made to loop and written out as BVH |
 | [`hand-socket`](/hand-socket/) | where a hand holds things on any rig (the socket and grip arithmetic) |
 | [`character-sources`](/character-sources/) | the bodies besides MakeHuman's, with Tonio's hand-placed rigs for the AI cast |
 | [`eye-art`](/eye-art/) | Tonio's eye art with its iris recoloured, and UVs that map both eyes onto it |
@@ -15166,6 +15271,62 @@ mesh, as Mixamo's auto-rigger does, and binds the mesh to it
 ([auto-rig](/rig-build/) is the code underneath).
 
 Source: https://3d.tosijs.net/retarget/
+
+---
+
+# clip editing
+
+**Cutting a clip down to the part you want, and making it loop.** A motion
+capture runs on: a BVH from a suit, a webcam take, ten seconds of someone
+waving. What a character plays is usually a piece of it, and an idle or a
+wave has to come round again without a pop. These are the edits, on the clip
+format every source shares ([[glb-clips]]'s `GlbClip`), so they serve BVH,
+GLB clips and captures alike:
+
+- `trimClip(clip, from, to)` keeps the part between two times (seconds), as a
+  clip of its own starting at 0.
+- `clipFrame(clip, t)` keeps one moment: a POSE, as a clip that holds it.
+  Scrub to the frame you want and keep it; more precise than holding still.
+- `bestLoop(source, clip, { from, to })` moves a trim's two ends, each within
+  `reach` seconds of where it is, to the pair of frames whose poses are
+  closest, so the loop's seam is as small as the clip allows.
+- `loopBlend(source, clip, seconds)` cross-fades the clip's last `seconds`
+  into its first, so the end flows into the start. The clip is `seconds`
+  shorter: its first `seconds` are what the tail fades into.
+
+```javascript
+import { readBvh } from 'tosijs-3d/bvh'
+import { trimClip, bestLoop, loopBlend } from 'tosijs-3d/clip-edit'
+
+const source = readBvh(text)
+const take = source.clips[0]
+const { from, to } = bestLoop(source, take, { from: 2, to: 4.5 })
+const loop = loopBlend(source, trimClip(take, from, to), 0.25)
+```
+
+The [character builder](/character-builder/) does this from its playback row:
+drag the trim handles, **best loop**, **loop blend**, then keep the result as
+a clip of your own.
+
+## How the seam is measured
+
+Two poses are as far apart as the sum, over every turning joint, of the angle
+between them, plus how differently the hips are moving (their velocity, in
+m/s, times `velocityWeight`, default 2): a walk whose legs match but whose
+body is stopping at one end and moving at the other still pops. Positions
+are not compared, since a clip that travels ends somewhere else by design.
+
+## How the blend keeps travel
+
+Rotations are slerped and the hips' position lerped, eased in and out. A clip
+that travels (root motion) would be dragged back to where it began by a
+plain blend, so the head it fades into is moved on by how far the hips went
+across the loop, sideways only: their height blends straight, so the end
+meets the start.
+
+Pure: no DOM, no Babylon.
+
+Source: https://3d.tosijs.net/clip-edit/
 
 ---
 
@@ -22926,7 +23087,9 @@ Source: https://3d.tosijs.net/widgets3d/
 # Playback
 
 **A clip's transport on ONE row**: play or pause, a scrub bar you can drag to
-any moment, the playback speed, and a button that plays it backwards. A [[widgets3d|Widget3d]], so it sits in a
+any moment, the playback speed, and a button that plays it backwards. Given
+`handleTrim`, the bar has trim handles: the range the clip is cut to and loops
+over. A [[widgets3d|Widget3d]], so it sits in a
 `panel3d` beside the rest of a panel and works the same flat, in a scene and in
 a headset.
 
@@ -22937,22 +23100,24 @@ import { b3d, b3dLight, panelScene, panel3d, label3d, playback3d } from 'tosijs-
 import { elements } from 'tosijs'
 const { div, pre } = elements
 
-// A pretend clip, four seconds long, run by the page.
-const clip = { time: 0, duration: 4, playing: true, speed: 1 }
+// A pretend clip, four seconds long, run by the page; it loops over its trim.
+const clip = { time: 0, duration: 4, playing: true, speed: 1, from: 0.5, to: 3.5 }
 const readout = pre({ style: 'margin:8px 16px;color:#8ea;font:12px ui-monospace,monospace' }, '')
 setInterval(() => {
-  if (clip.playing) clip.time = (clip.time + 0.05 * clip.speed + clip.duration) % clip.duration
-  readout.textContent = `${clip.time.toFixed(2)} s of ${clip.duration} s  ·  ${clip.playing ? 'playing' : 'paused'}  ·  ×${clip.speed}`
+  const span = clip.to - clip.from
+  if (clip.playing) clip.time = clip.from + (((clip.time - clip.from + 0.05 * clip.speed) % span) + span) % span
+  readout.textContent = `${clip.time.toFixed(2)} s of ${clip.duration} s, looping ${clip.from.toFixed(2)} to ${clip.to.toFixed(2)}  ·  ${clip.playing ? 'playing' : 'paused'}  ·  ×${clip.speed}`
 }, 50)
 
 const panel = panel3d(
-  { width: 320 },
+  { width: 400 },
   label3d({ text: 'Walk_Loop', muted: true, compact: true }),
   playback3d({
     read: () => clip,
     handlePlay: (on) => { clip.playing = on },
     handleSeek: (t) => { clip.time = t },
     handleSpeed: (s) => { clip.speed = s },
+    handleTrim: (from, to) => { clip.from = from; clip.to = to },
   })
 )
 
@@ -22979,7 +23144,8 @@ preview.append(
 
 Press the button to pause, drag the bar to any moment (it pauses there, so
 you can look), pick a speed from the menu, and press the arrow at the end to
-play the clip backwards (does a walk still read as a walk in reverse?).
+play the clip backwards (does a walk still read as a walk in reverse?). Drag
+the brackets under the bar to trim: the clip loops between them.
 
 ## The clip is the host's
 
@@ -22991,6 +23157,17 @@ the clip is driven, and a pause in the scene shows in the button.
 
 Scrubbing pauses the clip, since a moment you drag to is one you want to see
 held. Press play to carry on from there.
+
+## Trimming
+
+With `handleTrim`, two brackets under the bar mark the range the clip is cut
+to, the rest of the bar dimmed. A press on or under the bar near a bracket
+drags it; anywhere else scrubs. Either drag reports `handleTrim(from, to)` in
+seconds, and `read()` gives them back as `from` and `to`, so the host decides
+what the trim means: the [character builder](/character-builder/) loops the
+range and can keep it as a clip of its own ([[clip-edit]]). A pose is the
+moment the bar is on, kept. To an agent or a screen reader the brackets are
+two sliders, `trim start` and `trim end`.
 
 `speeds` sets the menu (default 0.1, 0.25, 0.5, 0.75, 1, 1.5 and 2). The
 direction is the speed's SIGN: backwards at ×0.5 is `handleSpeed(-0.5)`, and a
@@ -27835,6 +28012,15 @@ press and hold on a mesh (or its children; or pass a test on the mesh pressed).
 A quick press is `tap`, and a press that moves before the hold turns the view
 as usual, so it costs the camera nothing.
 
+**A page with its own pointer handling** (an editor that selects on release)
+asks the scene whose press it was before acting. `b3d.ringTookPress` is true
+once a press opens a ring or lands on an open one, until the next press: read
+it in your `pointerup` and stand down. (The ring opens after the hold, so by
+then the press already looked like yours.) In a headset, `b3d.uiHolds(hand)`
+says a trigger is the UI's: pressed on a panel or an open ring, or its hold
+opened one, until it is let go. `b3d.radialOpen` says whether a ring is open
+at all. A quick press on a `meshMenu` target is its `tap`, and is not taken.
+
 **Clicking the right stick** (either thumbstick in a headset) picks what is
 lit and closes the ring, held or not; with nothing lit it dismisses. **A pick
 blinks** before it acts, as a Mac menu's chosen item did: lit, then off, on,
@@ -30395,6 +30581,7 @@ Source: https://3d.tosijs.net/debug-sink/
 
 <!-- toc -->
 - [clock](/clock/)
+- [emulated headset](/xr-emulate/)
 - [undo history](/undo-history/)
 <!-- /toc -->
 
@@ -30425,6 +30612,104 @@ If you are about to call one of these from something that lives in the world
 (a projectile, an animation, an AI's patience), you want the scene's clock.
 
 Source: https://3d.tosijs.net/clock/
+
+---
+
+# emulated headset
+
+Does a controller press reach this? Is the frame stereo? An emulated headset
+answers both without a headset, in a test that runs in CI. Headless Chrome
+runs the page with Meta's [iwer](https://github.com/meta-quest/immersive-web-emulation-runtime)
+(a WebXR runtime in plain JavaScript) installed before the page loads. The
+page's own Enter VR button starts a session against a fake Quest 3, both eyes
+render into the canvas, and a test poses the two controllers and pulls their
+triggers.
+
+It is the right check for the half of VR that is not the same as flat: where
+the pointer's ray starts. Flat, it starts at the camera; in a headset it starts
+at a hand, and code that forgets that is wrong only there. What is DRAWN is
+the same in both, so a panel bug is cheaper to find flat.
+
+`xrEmulatorScript()` is the script a page needs: iwer's build plus the
+helpers below, for Playwright's `addInitScript` (or Chrome's
+`Page.addScriptToEvaluateOnNewDocument`). `iwer` is an optional peer: install
+it beside `tosijs-3d` in the project that runs the test.
+
+```typescript
+import { test, expect } from '@playwright/test'
+import { xrEmulatorScript, XR_EMULATOR_CHROME_ARGS } from 'tosijs-3d/xr-emulate'
+
+test.use({ launchOptions: { args: XR_EMULATOR_CHROME_ARGS } })
+
+test('a controller press selects the piece', async ({ page }) => {
+  await page.addInitScript({ content: await xrEmulatorScript() })
+  await page.goto('https://localhost:8032/editor/')
+  await page.waitForFunction(() => window.__deep('tosi-b3d')?.scene != null)
+  expect(await page.evaluate(() => __xrTest.enter())).toBe(true)
+  // A session that is not ticking makes every later reading a lie.
+  const f = await page.evaluate(() => __xrTest.frames())
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => __xrTest.frames())).toBeGreaterThan(f)
+  await page.evaluate(async () => {
+    const piece = __xrTest.b3d().scene.getMeshByName('piece')
+    await __xrTest.hold('right')
+    await __xrTest.press('right') // the first press after entry may be lost
+    await __xrTest.aim('right', piece.getAbsolutePosition())
+    await __xrTest.press('right')
+  })
+})
+```
+
+## The helpers
+
+In the page, after `xrEmulatorScript()`:
+
+| | |
+| --- | --- |
+| `__deep(selector)` | `querySelector` through shadow roots (a doc page nests `tosi-b3d` in one) |
+| `__xr` | iwer's device: `__xr.quaternion.set(…)` turns the head, `__xr.position` moves it |
+| `__xrTest.b3d()` | the page's `<tosi-b3d>` |
+| `__xrTest.enter()` / `exit()` | start or end the session by the page's own button; resolves `true` when settled |
+| `__xrTest.frames()` | the engine's frame count: it must advance in a live session |
+| `__xrTest.controller(hand)` | Babylon's input source for `'left'` or `'right'` |
+| `__xrTest.ray(hand)` | that controller's pointer ray, in world space |
+| `__xrTest.hold(hand, dx, dy, dz)` | park a controller relative to the head (metres; +x right, +y up, −z ahead) |
+| `__xrTest.aim(hand, point)` | turn a controller until its ray passes through a world point (a Babylon `Vector3`) |
+| `__xrTest.trigger(hand, value)` | set a trigger (1 down, 0 up) |
+| `__xrTest.press(hand, ms)` | down, wait, up |
+| `__xrTest.wait(ms)` | a promise that resolves after `ms` |
+
+## Traps
+
+Four, none of which says what it is:
+
+1. **iwer declines quietly.** Chrome has a native `navigator.xr`; iwer replaces
+   it only with `installRuntime({ forceInstall: true })`, which the script does.
+2. **Mono passes for stereo.** With iwer's stereo off the canvas shows one view,
+   so a broken stereo frame and a good one look the same. The script turns it
+   on (`stereo: false` to compare).
+3. **The scene freezes after entry.** `<tosi-b3d>` replaces
+   `window.requestAnimationFrame` during a session and flushes it from XR
+   frames, and iwer drives XR frames from `window.requestAnimationFrame`, so
+   each waits on the other. The script stubs the replacement out as soon as
+   `tosi-b3d` is defined, so a page that enters by itself is covered too.
+   `frames()` is the check. (`enter()` on a page already in a session
+   returns `true` without pressing the button, which would exit.)
+4. **The first trigger press after entry may make no pointer-down.** Press once,
+   aimed at nothing, before the press you care about.
+
+Flat tests have one of their own: a synthetic pointer event dispatched on the
+canvas needs `composed: true`, or it never leaves `<tosi-b3d>`'s shadow root,
+and nothing outside it (the radial menu's listener, your own) hears it.
+
+**Its session draws into the canvas's own framebuffer**, and a Quest's does
+not, so a question about which framebuffer is cleared still needs a device.
+Nor can it say anything about frame rate or multiview.
+
+In a checkout of this repo, `bun bin/xr-emulate.ts <path> --script file.js`
+runs the same helpers against the dev server and screenshots both eyes.
+
+Source: https://3d.tosijs.net/xr-emulate/
 
 ---
 
@@ -30962,13 +31247,14 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-## 0.13.3
+## 0.13.4
 
-The latest release. Radial menus you pick by pointing (a D-pad or bumper hold, a press and hold on a mesh, a key's choices, a text field's edits, and the whole system bar as one ring on a pad or in a headset). In a headset, panels and the bar fold to tabs at the edge of the view, every panel is drawn over the world and the lasers over the panels. Conversation balloons stay in view and off the speaker's head. Also rumble, sword strokes that chain, and strand springs that swing a mesh's own cloth. See [0.13.3](/v0.13.3/).
+The latest release. Clip editing in the character builder (trim a clip, find its best loop, keep the loop or a pose as a clip of your own), the emulated headset for your own tests (`tosijs-3d/xr-emulate`), and a way for a page with its own pointer handling to tell a press the UI took (`ringTookPress`, `uiHolds`). See [0.13.4](/v0.13.4/).
 
 ## Every version
 
 <!-- toc -->
+- [0.13.4](/v0.13.4/)
 - [0.13.3](/v0.13.3/)
 - [0.13.2](/v0.13.2/)
 - [0.13.1](/v0.13.1/)
@@ -31047,11 +31333,35 @@ Source: https://3d.tosijs.net/CHANGELOG/
 
 ---
 
+# 0.13.4
+
+Clip editing in the character builder (trim a clip, find its best loop, keep the loop or a pose as a clip of your own), the emulated headset for your own tests (`tosijs-3d/xr-emulate`), and a way for a page with its own pointer handling to tell a press the UI took.
+
+Size: barrel (min, packages external) 1890.9 KB raw / 659.3 KB gz, up 8.9 KB / 3.3 KB gz (+0.5%) on 0.13.3: clip editing and the press reports.
+
+### Added
+
+- a page with its own pointer handling can tell a press the UI took. `b3d.ringTookPress` (read it at the release: a press that opened a radial ring or landed on one), `b3d.uiHolds(hand)` (a headset's trigger pressed on a panel or a ring, or whose hold opened one, until let go) and `b3d.radialOpen`.
+- `tosijs-3d/xr-emulate`, the emulated headset for your own tests: `xrEmulatorScript()` is iwer plus the helpers (`__xrTest.enter`, `hold`, `aim`, `trigger`, `press`) for Playwright's `addInitScript`; `XR_EMULATOR_CHROME_ARGS` are Chrome's flags. `iwer` is a new optional peer (`^2.5.0`): add it to your devDependencies to use it. A project that already has an older iwer installed must update it, or npm stops the install with ERESOLVE.
+- clip editing (`clip-edit`, in the character core): `trimClip`, `clipFrame` (a pose, as a clip that holds it), `bestLoop` (a trim's ends moved to where the poses match, each joint turning the same way) and `loopBlend` (the tail cross-faded into the head, travel kept). `playback3d` takes `handleTrim` for trim handles on its scrub bar (`from`, `to` in what `read()` returns). The character builder loops the trimmed range (whole clip drops the trim) and keeps the result, or the pose shown, as a clip of your own; the clip it came from is left as it was. `readGlbClips` is in the barrel too.
+
+### Changed
+
+- the licence is stated: code is Apache-2.0, and documentation, images, models and other content (the docs' code samples included) are CC0, in `LICENSE-CONTENT`, which the package now ships. The README has a Licence section.
+
+### Fixed
+
+- a speech balloon gliding to a place under the system bar no longer rises over the bar's line on the way; it comes down beside the bar first (`glideBalloon` in `balloon-layout`).
+
+Source: https://3d.tosijs.net/v0.13.4/
+
+---
+
 # 0.13.3
 
 Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key's choices and a text field's edits open rings you pick by pointing, and the whole system bar is one ring on a pad or in a headset. In a headset, panels and the bar fold to tabs at the edge of the view, every panel is drawn over the world, and the lasers over the panels. Conversation balloons stay in view and off the speaker's head. Also rumble, sword strokes that chain, and strand springs that swing a mesh's own cloth.
 
-Size: barrel (min, packages external) 1881.9 KB raw / 656.0 KB gz, up 83.1 KB / 29.7 KB gz (+4.6%) on 0.13.2: radial menus, edge tabs, rumble and sword strokes.
+Size: barrel (min, packages external) 1882.0 KB raw / 656.0 KB gz, up 83.2 KB / 29.7 KB gz (+4.6%) on 0.13.2: radial menus, edge tabs, rumble and sword strokes.
 
 ### Added
 
