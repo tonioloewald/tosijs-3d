@@ -61,7 +61,9 @@ for (const slug of slugs) {
     console.log(`✗ ${slug}: ${result.error}`)
   } else if (result.problems!.length > 0) {
     failed++
-    console.log(`✗ ${slug}: ${result.problems!.length} of ${result.controls} controls`)
+    console.log(
+      `✗ ${slug}: ${result.problems!.length} of ${result.controls} controls`
+    )
     for (const p of result.problems!) console.log(`    ${p}`)
   } else console.log(`✓ ${slug}: ${result.controls} controls, all named`)
 }

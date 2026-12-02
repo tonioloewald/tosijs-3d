@@ -53,12 +53,15 @@ function row(trim = true) {
   )
   // Each handle's post is at the start of its path: M x y.
   const post = (i: number) =>
-    Number(/^M([\d.-]+)/.exec(handles[i].getAttribute('d') ?? '')![1]) + (i === 0 ? 1.5 : -1.5)
+    Number(/^M([\d.-]+)/.exec(handles[i].getAttribute('d') ?? '')![1]) +
+    (i === 0 ? 1.5 : -1.5)
   // The scrub bar is the first segment moved along the row.
   const moved = [...field.el.children].find((c) =>
     /translate/.test(c.getAttribute('transform') ?? '')
   )!
-  const scrubX = Number(/translate\(([\d.]+)/.exec(moved.getAttribute('transform')!)![1])
+  const scrubX = Number(
+    /translate\(([\d.]+)/.exec(moved.getAttribute('transform')!)![1]
+  )
   disposers.push(() => field.dispose?.())
   return { clip, field, h, handles, post, scrubX, trims, seeks }
 }
@@ -69,7 +72,7 @@ describe('playback3d trim', () => {
     expect(handles.length).toBe(0)
   })
 
-  test('the handles sit at the clip\'s trim, and dragging one reports seconds', () => {
+  test("the handles sit at the clip's trim, and dragging one reports seconds", () => {
     const { field, h, post, scrubX, trims, seeks } = row()
     const xIn = post(0)
     const xOut = post(1)

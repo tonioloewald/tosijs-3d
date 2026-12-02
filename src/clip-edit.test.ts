@@ -46,7 +46,9 @@ const SWAY: GlbClip = {
   start: 0,
   end: 4,
   channels: [
-    channel('Spine', 'rotation', 4, (t) => yaw(0.4 * Math.sin(2 * Math.PI * t))),
+    channel('Spine', 'rotation', 4, (t) =>
+      yaw(0.4 * Math.sin(2 * Math.PI * t))
+    ),
     channel('Hips', 'translation', 4, (t) => [
       0,
       1 + 0.05 * Math.sin(2 * Math.PI * t),
@@ -57,8 +59,18 @@ const SWAY: GlbClip = {
 
 const SOURCE: GlbClipSource = {
   bones: [
-    { name: 'Hips', parent: null, rest: { x: 0, y: 0, z: 0, w: 1 }, position: { x: 0, y: 1, z: 0 } },
-    { name: 'Spine', parent: 'Hips', rest: { x: 0, y: 0, z: 0, w: 1 }, position: { x: 0, y: 0.1, z: 0 } },
+    {
+      name: 'Hips',
+      parent: null,
+      rest: { x: 0, y: 0, z: 0, w: 1 },
+      position: { x: 0, y: 1, z: 0 },
+    },
+    {
+      name: 'Spine',
+      parent: 'Hips',
+      rest: { x: 0, y: 0, z: 0, w: 1 },
+      position: { x: 0, y: 0.1, z: 0 },
+    },
   ] as any,
   roles: { hips: 'Hips', spine: 'Spine' } as any,
   above: new Map(),
@@ -78,7 +90,9 @@ describe('trimClip', () => {
     expect(t.start).toBe(0)
     expect(t.end).toBeCloseTo(1.35, 9)
     expect(t.name).toBe('sway (trimmed)')
-    for (const [ch, orig] of t.channels.map((c, i) => [c, SWAY.channels[i]] as const)) {
+    for (const [ch, orig] of t.channels.map(
+      (c, i) => [c, SWAY.channels[i]] as const
+    )) {
       expect(ch.times[0]).toBe(0)
       expect(ch.times[ch.times.length - 1]).toBeCloseTo(1.35, 9)
       for (const at of [0, 0.4, 1.35])
@@ -98,7 +112,9 @@ describe('clipFrame', () => {
   test('one moment, held: two equal keys a frame apart', () => {
     const p = clipFrame(SWAY, 0.25)
     expect(p.end).toBeCloseTo(1 / 30, 9)
-    for (const [ch, orig] of p.channels.map((c, i) => [c, SWAY.channels[i]] as const)) {
+    for (const [ch, orig] of p.channels.map(
+      (c, i) => [c, SWAY.channels[i]] as const
+    )) {
       expect(ch.times.length).toBe(2)
       expect(sampleChannel(ch, 0)).toEqual(sampleChannel(ch, 1 / 30))
       sampleChannel(ch, 0).forEach((v, i) =>
@@ -120,7 +136,12 @@ describe('bestLoop', () => {
 
   test('a frame where the pose matches but the body moves the other way is not a seam', () => {
     // sin is the same at t and 0.5 - t, moving opposite ways: the velocity tells them apart.
-    const r = bestLoop(SOURCE, SWAY, { from: 0.1, to: 0.9, reach: 0.15, minLength: 0.1 })
+    const r = bestLoop(SOURCE, SWAY, {
+      from: 0.1,
+      to: 0.9,
+      reach: 0.15,
+      minLength: 0.1,
+    })
     const v = (t: number) => Math.cos(2 * Math.PI * t)
     expect(Math.sign(v(r.from))).toBe(Math.sign(v(r.to)))
   })
@@ -137,7 +158,9 @@ describe('loopBlend', () => {
     const l = loopBlend(SOURCE, rough, 0.3)
     expect(l.end).toBeCloseTo(rough.end - 0.3, 6)
     const spine = l.channels[0]
-    expect(angle(sampleChannel(spine, 0), sampleChannel(spine, l.end))).toBeLessThan(1e-6)
+    expect(
+      angle(sampleChannel(spine, 0), sampleChannel(spine, l.end))
+    ).toBeLessThan(1e-6)
     // Before the fade, the clip is as it was (shifted by the fade).
     sampleChannel(spine, 0.5).forEach((x, i) =>
       expect(x).toBeCloseTo(sampleChannel(rough.channels[0], 0.8)[i], 6)
@@ -180,12 +203,22 @@ describe.skipIf(!existsSync(UAL))("on UAL's own clips", () => {
       to: idle.end - len * 0.1,
     })
     expect(Number.isFinite(near.cost)).toBe(true)
-    const loop = loopBlend(ual, trimClip(idle, near.from, near.to), 0.2, 'idle loop')
+    const loop = loopBlend(
+      ual,
+      trimClip(idle, near.from, near.to),
+      0.2,
+      'idle loop'
+    )
     const back = readBvh(writeBvh(ual, loop), { name: 'idle loop' })
     expect(back.clips[0].end).toBeCloseTo(loop.end, 1)
     // Every turning joint's seam, after the round trip, under a degree.
-    for (const ch of back.clips[0].channels.filter((c) => c.path === 'rotation')) {
-      const seam = angle(sampleChannel(ch, 0), sampleChannel(ch, back.clips[0].end))
+    for (const ch of back.clips[0].channels.filter(
+      (c) => c.path === 'rotation'
+    )) {
+      const seam = angle(
+        sampleChannel(ch, 0),
+        sampleChannel(ch, back.clips[0].end)
+      )
       expect(seam).toBeLessThan((1 * Math.PI) / 180)
     }
   })

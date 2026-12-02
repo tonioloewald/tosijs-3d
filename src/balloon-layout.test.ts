@@ -266,7 +266,13 @@ describe('glideBalloon', () => {
   })
 
   test('away from the bar it is a plain ease', () => {
-    const at = glideBalloon({ dx: 0.5, dy: 1 }, { dx: 0.7, dy: 2 }, 0.5, underBar, cap)
+    const at = glideBalloon(
+      { dx: 0.5, dy: 1 },
+      { dx: 0.7, dy: 2 },
+      0.5,
+      underBar,
+      cap
+    )
     expect(at).toEqual({ dx: 0.6, dy: 1.5 })
   })
 })

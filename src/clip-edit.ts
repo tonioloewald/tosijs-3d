@@ -179,7 +179,9 @@ export function bestLoop(
     const a = clamp(lo, clip.start, clip.end)
     const b = clamp(hi, clip.start, clip.end)
     const n = Math.max(0, Math.round((b - a) * fps))
-    return Array.from({ length: n + 1 }, (_, i) => (n === 0 ? a : a + (i / n) * (b - a)))
+    return Array.from({ length: n + 1 }, (_, i) =>
+      n === 0 ? a : a + (i / n) * (b - a)
+    )
   }
   const dt = 1 / fps
   const pose = (t: number) => ({
@@ -270,7 +272,9 @@ export function loopBlend(
       // loop, sideways only (a hips' height must meet the start).
       let shift = [0, 0, 0]
       if (ch.path === 'translation') {
-        const d = sampleChannel(ch, b).map((x, i) => x - sampleChannel(ch, a)[i])
+        const d = sampleChannel(ch, b).map(
+          (x, i) => x - sampleChannel(ch, a)[i]
+        )
         const up = upIn(source, ch.node)
         const h = d[0] * up[0] + d[1] * up[1] + d[2] * up[2]
         shift = d.map((x, i) => x - h * up[i])

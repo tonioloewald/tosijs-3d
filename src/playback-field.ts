@@ -274,14 +274,8 @@ export function playback3d(config: Playback3dOptions): PlaybackField {
       r.setAttribute('height', String(14))
     }
     // A bracket each: a post through the track and a foot pointing in.
-    handleIn.setAttribute(
-      'd',
-      `M${xIn - 1.5} ${top}h3v${h - 6}l6 6h-9z`
-    )
-    handleOut.setAttribute(
-      'd',
-      `M${xOut + 1.5} ${top}h-3v${h - 6}l-6 6h9z`
-    )
+    handleIn.setAttribute('d', `M${xIn - 1.5} ${top}h3v${h - 6}l6 6h-9z`)
+    handleOut.setAttribute('d', `M${xOut + 1.5} ${top}h-3v${h - 6}l-6 6h9z`)
   }
   const setTrim = (which: 'from' | 'to', f: number) => {
     const gap = 0.01
