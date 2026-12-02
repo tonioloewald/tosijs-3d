@@ -145,6 +145,59 @@ describe('bestLoop', () => {
     const v = (t: number) => Math.cos(2 * Math.PI * t)
     expect(Math.sign(v(r.from))).toBe(Math.sign(v(r.to)))
   })
+
+  test('with the hips still, a joint swinging back the other way is not a seam', () => {
+    // A wave: the arm passes each angle twice a period, once each way, and
+    // the hips do not move, so only the arm's own turning can tell them apart.
+    const wave: GlbClip = {
+      name: 'wave',
+      start: 0,
+      end: 4,
+      channels: [
+        channel('Arm', 'rotation', 4, (t) =>
+          yaw(0.8 * Math.sin(2 * Math.PI * t))
+        ),
+        channel('Hips', 'translation', 4, () => [0, 1, 0]),
+      ],
+    }
+    // The arm's speed, radians a second. Across a good seam it barely changes:
+    // a seam at a turnaround (both ends by the top of the swing) is fine; one
+    // where the arm passes the middle going up at one end and down at the
+    // other (a jump of 2 x 5 rad/s) is what the hips cannot catch.
+    const speed = (t: number) => 0.8 * 2 * Math.PI * Math.cos(2 * Math.PI * t)
+    for (const [from, to] of [
+      [0.5, 2.6],
+      [0.3, 2.9],
+      [1.2, 3.1],
+      [0.6, 1.8],
+    ]) {
+      const r = bestLoop(SOURCE, wave, { from, to })
+      expect(Math.abs(speed(r.to) - speed(r.from))).toBeLessThan(1.5)
+      expect(r.cost).toBeLessThan(0.05)
+    }
+  })
+
+  test("a trim that already loops at the clip's own ends is kept", () => {
+    // A walk with no bob, one period a second: (0, 2) loops exactly. At the
+    // clip's first frame the hips' speed must still read as 1.2 m/s.
+    const walk: GlbClip = {
+      name: 'walk',
+      start: 0,
+      end: 3,
+      channels: [
+        channel('Spine', 'rotation', 3, (t) =>
+          yaw(0.4 * Math.sin(2 * Math.PI * t))
+        ),
+        channel('Hips', 'translation', 3, (t) => [0, 1, 1.2 * t]),
+      ],
+    }
+    const exact = bestLoop(SOURCE, walk, { from: 0, to: 2, reach: 0 })
+    expect(exact.cost).toBeLessThan(0.01)
+    const r = bestLoop(SOURCE, walk, { from: 0, to: 2 })
+    expect(r.cost).toBeLessThan(0.01)
+    const len = r.to - r.from
+    expect(Math.abs(len - Math.round(len))).toBeLessThan(0.05)
+  })
 })
 
 describe('loopBlend', () => {

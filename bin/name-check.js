@@ -13,6 +13,9 @@
     return JSON.stringify({ error: 'no nameProblems in the doc context' })
   if (!b._scenePanelOpen?.()) b.parts?.scenePanelGear?.click()
   await wait(1500)
+  // Without the panel the bar's few controls would pass for the whole test.
+  if (!b._scenePanelOpen?.())
+    return JSON.stringify({ error: 'the settings panel did not open' })
   const walk = (nodes, out = []) => {
     for (const n of nodes) {
       out.push(n)

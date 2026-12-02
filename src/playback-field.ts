@@ -541,7 +541,8 @@ export function playback3d(config: Playback3dOptions): PlaybackField {
                 max: now().duration,
                 set: (v: unknown) => {
                   const d = now().duration
-                  if (d > 0) setTrim(which, Number(v) / d)
+                  const s = Number(v)
+                  if (d > 0 && Number.isFinite(s)) setTrim(which, s / d)
                 },
               }),
             }))

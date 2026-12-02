@@ -75,8 +75,10 @@ Four, none of which says what it is:
 3. **The scene freezes after entry.** `<tosi-b3d>` replaces
    `window.requestAnimationFrame` during a session and flushes it from XR
    frames, and iwer drives XR frames from `window.requestAnimationFrame`, so
-   each waits on the other. `__xrTest.enter()` stubs the replacement out.
-   `frames()` is the check.
+   each waits on the other. The script stubs the replacement out as soon as
+   `tosi-b3d` is defined, so a page that enters by itself is covered too.
+   `frames()` is the check. (`enter()` on a page already in a session
+   returns `true` without pressing the button, which would exit.)
 4. **The first trigger press after entry may make no pointer-down.** Press once,
    aimed at nothing, before the press you care about.
 
@@ -130,9 +132,15 @@ window.__deep = (sel, root = document) => {
 try {
   const d = new IWER.XRDevice(IWER[${JSON.stringify(device)}])
   d.installRuntime({ forceInstall: true })
-  d.stereoEnabled = ${stereo}
+  d.stereoEnabled = ${stereo === false ? 'false' : 'true'}
   window.__xr = d
 } catch (e) { window.__xrErr = String(e) }
+// Trap 3, for every session, including one the page starts by itself: our rAF
+// pump and iwer's frame loop wait on each other.
+window.customElements?.whenDefined('tosi-b3d').then(() => {
+  const C = window.customElements.get('tosi-b3d')
+  if (C) C.prototype._installXrRafPump = () => () => {}
+})
 window.__xrTest = (() => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms))
   const b3d = () => window.__deep('tosi-b3d')
@@ -163,7 +171,8 @@ window.__xrTest = (() => {
     frames: () => b3d().scene.getEngine().frameId,
     async enter() {
       const b = b3d()
-      // Trap 3: our rAF pump and iwer's frame loop wait on each other.
+      // Already in a session (the page entered by itself): the button would exit.
+      if (b.xrActive) return true
       b._installXrRafPump = () => () => {}
       b.parts.enterVrButton.click()
       for (let i = 0; i < 100 && !b.xrActive; i++) await wait(100)

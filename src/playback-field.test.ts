@@ -110,5 +110,11 @@ describe('playback3d trim', () => {
     expect(end.value).toBeCloseTo(3, 6)
     end.set(3.5)
     expect(trims[trims.length - 1][1]).toBeCloseTo(3.5, 6)
+    // What is not a number leaves the trim alone.
+    const n = trims.length
+    end.set('x')
+    end.set(NaN)
+    start.set(undefined)
+    expect(trims.length).toBe(n)
   })
 })

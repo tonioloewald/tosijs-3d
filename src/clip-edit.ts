@@ -140,6 +140,27 @@ function angleBetween(a: number[], b: number[]): number {
   return 2 * Math.acos(Math.min(1, d))
 }
 
+/**
+ * How fast a joint turns from `a` to `b` over `seconds`: its axis times its
+ * angle a second (the shortest way). Signed, so a joint passing an angle one
+ * way and the same joint passing it back the other way are told apart.
+ */
+function turning(a: number[], b: number[], seconds: number): number[] {
+  if (!(seconds > 0)) return [0, 0, 0]
+  // b times a's inverse (a conjugate, for a unit rotation).
+  const [ax, ay, az, aw] = [-a[0], -a[1], -a[2], a[3]]
+  const [bx, by, bz, bw] = b
+  let x = bw * ax + bx * aw + by * az - bz * ay
+  let y = bw * ay - bx * az + by * aw + bz * ax
+  let z = bw * az + bx * ay - by * ax + bz * aw
+  let w = bw * aw - bx * ax - by * ay - bz * az
+  if (w < 0) [x, y, z, w] = [-x, -y, -z, -w]
+  const s = Math.hypot(x, y, z)
+  if (s < 1e-12) return [0, 0, 0]
+  const k = (2 * Math.atan2(s, w)) / s / seconds
+  return [x * k, y * k, z * k]
+}
+
 export interface BestLoopOptions {
   /** The trim's start now, seconds (default the clip's start). */
   from?: number
@@ -153,12 +174,16 @@ export interface BestLoopOptions {
   fps?: number
   /** Radians of joint angle a metre a second of hip velocity counts as (default 2). */
   velocityWeight?: number
+  /** Radians of joint angle a radian a second of a joint's turning counts as (default 0.1). */
+  turnWeight?: number
 }
 
 /**
  * The best place to cut a loop near a trim: the frames within `reach` of each
- * end whose poses are closest (summed joint angles plus the hips' velocity).
- * `cost` is that distance, in radians (0: the seam is invisible).
+ * end whose poses are closest (summed joint angles, how each joint is turning,
+ * and the hips' velocity). `cost` is that distance, in radians (0: the seam is
+ * invisible). Matching the turning as well as the angle is what keeps an arm
+ * that passes the same angle on its way back from reading as a seam.
  */
 export function bestLoop(
   source: GlbClipSource,
@@ -169,6 +194,7 @@ export function bestLoop(
   const reach = options.reach ?? 0.5
   const minLength = options.minLength ?? 0.5
   const kv = options.velocityWeight ?? 2
+  const kw = options.turnWeight ?? 0.1
   const from = clamp(options.from ?? clip.start, clip.start, clip.end)
   const to = clamp(options.to ?? clip.end, clip.start, clip.end)
   const rot = clip.channels.filter((ch) => ch.path === 'rotation')
@@ -184,26 +210,50 @@ export function bestLoop(
     )
   }
   const dt = 1 / fps
-  const pose = (t: number) => ({
-    q: rot.map((ch) => sampleChannel(ch, t)),
-    v:
-      hips == null
-        ? [0, 0, 0]
-        : (() => {
-            const a = sampleChannel(hips, Math.max(clip.start, t - dt / 2))
-            const b = sampleChannel(hips, Math.min(clip.end, t + dt / 2))
-            return b.map((x, i) => (x - a[i]) / dt)
-          })(),
-  })
-  const ins = frames(from - reach, from + reach).map((t) => ({ t, p: pose(t) }))
-  const outs = frames(to - reach, to + reach).map((t) => ({ t, p: pose(t) }))
+  // Velocities as playback crosses the seam: the frame INTO the loop's end
+  // (side -1) and the frame OUT of its start (side 1), both inside the trim,
+  // so every candidate is measured alike, at the clip's own ends too. Divided
+  // by the time actually sampled (less than a frame only against the clip's
+  // edge, for a loop shorter than a frame).
+  const pose = (t: number, side: 1 | -1) => {
+    const ta = side > 0 ? t : Math.max(clip.start, t - dt)
+    const tb = side > 0 ? Math.min(clip.end, t + dt) : t
+    const span = tb - ta
+    return {
+      q: rot.map((ch) => sampleChannel(ch, t)),
+      w: rot.map((ch) =>
+        turning(sampleChannel(ch, ta), sampleChannel(ch, tb), span)
+      ),
+      v:
+        hips == null || !(span > 0)
+          ? [0, 0, 0]
+          : (() => {
+              const a = sampleChannel(hips, ta)
+              const b = sampleChannel(hips, tb)
+              return b.map((x, i) => (x - a[i]) / span)
+            })(),
+    }
+  }
+  const ins = frames(from - reach, from + reach).map((t) => ({
+    t,
+    p: pose(t, 1),
+  }))
+  const outs = frames(to - reach, to + reach).map((t) => ({
+    t,
+    p: pose(t, -1),
+  }))
   let best = { from, to, cost: Infinity }
   for (const i of ins)
     for (const o of outs) {
       if (o.t - i.t < minLength - 1e-9) continue
       let cost = 0
-      for (let k = 0; k < i.p.q.length; k++)
-        cost += angleBetween(i.p.q[k], o.p.q[k])
+      for (let k = 0; k < i.p.q.length; k++) {
+        const wi = i.p.w[k]
+        const wo = o.p.w[k]
+        cost +=
+          angleBetween(i.p.q[k], o.p.q[k]) +
+          kw * Math.hypot(wo[0] - wi[0], wo[1] - wi[1], wo[2] - wi[2])
+      }
       cost +=
         kv *
         Math.hypot(

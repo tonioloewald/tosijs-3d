@@ -56,4 +56,40 @@ describe('xr-emulate', () => {
     expect(win.__deep('tosi-b3d')?.tagName).toBe('TOSI-B3D')
     expect(typeof win.__xrTest.enter).toBe('function')
   })
+
+  test('the rAF pump is stubbed for every session, and enter() never exits one', async () => {
+    const { Window } = await import('happy-dom')
+    const win = new Window() as any
+    const doc = win.document
+    const IWER = {
+      metaQuest3: {},
+      XRDevice: class {
+        installRuntime() {}
+      },
+    }
+    new Function('window', 'document', 'IWER', xrTestHelpers())(win, doc, IWER)
+    // Defined after the helpers ran, as a page's own script defines it.
+    class B3d extends win.HTMLElement {
+      _installXrRafPump() {
+        return 'the real pump'
+      }
+    }
+    win.customElements.define('tosi-b3d', B3d)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(typeof (B3d.prototype as any)._installXrRafPump()).toBe('function')
+    // A page already in a session: enter() says so and presses nothing.
+    const el = doc.createElement('tosi-b3d') as any
+    doc.body.append(el)
+    let clicks = 0
+    el.xrActive = true
+    el.parts = { enterVrButton: { click: () => clicks++ } }
+    expect(await win.__xrTest.enter()).toBe(true)
+    expect(clicks).toBe(0)
+  })
+
+  test('stereo is written as a literal, whatever is passed', () => {
+    const odd = xrTestHelpers({ stereo: 'false; window.__pwned = 1' as any })
+    expect(odd).toContain('d.stereoEnabled = true\n')
+    expect(odd).not.toContain('__pwned')
+  })
 })
