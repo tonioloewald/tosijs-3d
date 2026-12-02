@@ -205,13 +205,17 @@ const playbackRow = () =>
     handleTrim: (from, to) => trimClipTo(from, to),
   })
 // EDITING THE CLIP (clip-edit): the trim loops as you drag it; best loop moves
-// its ends to where the poses match; keep makes the trimmed range (blended at
-// the seam, if asked) a clip of your own, and keep pose the moment shown.
+// its ends to where the poses match; whole clip drops the trim; keep makes the
+// trimmed range (blended at the seam, if asked) a clip of your own, and keep
+// pose the moment shown. The clip it came from is left as it was.
 let snapLoop = () => {}
+let wholeClip = () => {}
 let keepEdit = (kind) => {}
 const clipEditRows = () => [
-  row3d({ weights: [1, 1, 1] },
+  row3d({ weights: [1, 1] },
     button3d({ label: 'best loop', handleClick: () => snapLoop() }),
+    button3d({ label: 'whole clip', handleClick: () => wholeClip() })),
+  row3d({ weights: [1, 1] },
     button3d({ label: 'keep clip', handleClick: () => keepEdit('clip') }),
     button3d({ label: 'keep pose', handleClick: () => keepEdit('pose') })),
   slider3d({ label: 'loop blend', value: walker.loopBlend, min: 0, max: 0.5, step: 0.05, format: (v) => (v > 0 ? `${v.toFixed(2)} s` : 'off') }),
@@ -1005,7 +1009,8 @@ preview.append(
 
         // THE CLIP, on whatever body is shown, standing on the floor.
         let playing = null
-        // Its trim, in the clip's seconds (null: the whole clip). A new clip starts whole.
+        // Its trim, in the clip's seconds, and which clip it trims (null: the
+        // whole clip). Another clip starts whole.
         let clipTrim = null
         let loopTrim = () => {}
         const play = () => {
@@ -1022,6 +1027,7 @@ preview.append(
           ch.groundFor(playing)
           if (walker.paused.value) playing?.pause()
           // A clip played again (a reshape) keeps looping over its trim.
+          if (clipTrim?.clip !== walker.clip.value) clipTrim = null
           if (clipTrim) loopTrim()
         }
         // The transport reads and moves the clip playing now.
@@ -1050,7 +1056,11 @@ preview.append(
           if (walker.paused.value) playing.pause()
         }
         trimClipTo = (from, to) => {
-          clipTrim = { from, to }
+          clipTrim = { from, to, clip: walker.clip.value }
+          loopTrim()
+        }
+        wholeClip = () => {
+          clipTrim = null
           loopTrim()
         }
         walker.clip.observe(() => { clipTrim = null })
@@ -1673,7 +1683,11 @@ camera is your head.
 **Animation** (on the bar) plays or pauses the clip and picks it: the
 everyday clips, a file's, then the rest of the library grouped by kind.
 **Playback controls** in that menu opens the transport (scrub, speed) as its
-own small panel. **Mirrored** plays the clip left to right (a right-handed
+own small panel. Its two brackets trim the clip, which then loops over the
+trim; **best loop** moves the ends to where the poses match, and **whole
+clip** drops the trim. **keep clip** makes the trimmed loop a clip of your
+own (blended at the seam by **loop blend**) and **keep pose** the moment
+shown; the clip it came from is left as it was, in the clip menu. **Mirrored** plays the clip left to right (a right-handed
 throw thrown left-handed), and an exported clip carries it, named
 "<clip> (mirrored)".
 While rigging, **Pause** holds the clip where it is, in the same view, and
