@@ -139,3 +139,11 @@
 - Surprised: the headset debug sink showed the chase seat re-capturing forward mid-drive with no re-arm, and the head's tracked position growing with distance driven (#3726). Tonio felt it as occasional re-seating; the numbers say where to look.
 - Friction: the dev server's formatter left 14 files reformatted and uncommitted for a day, and I first took them for another session's work. Commit formatter churn when the server restarts.
 - Cycle: none.
+
+## 0.13.4 — 2026-12-02
+
+- Went well: the person checklist (pass 15) passed while the review ran, and its one question ("Can you restore the original clip??") found a real gap before the gate: no way back to the whole clip, and a trim reset that rested on two observers' order. The gate's major (bestLoop) was cleared by two tests that fail with the fix reverted, plus a sweep of UAL's loop clips.
+- Didn't: the major was in a feature I landed the same day. Its seam test used hips that bob, and that bob alone told the two directions apart, so the test passed with or without the joint data that should have done it. Ask of each synthetic test whether it still passes with the signal it is meant to catch taken out.
+- Surprised: the report's suggested check ("each joint swings the same way at both ends") was too strict. The fixed bestLoop picks a seam either side of a turnaround, where the direction flips but the arm is all but still, so the test pins the jump in speed instead. And velocities read one-sided at the clip's ends but centred inside it biased seams away from the ends; reading every candidate as playback crosses the seam removed that.
+- Friction: the tunnel's SSH forward had died with the previous dev server and nothing said so; Tonio found it from the road. When restarting the server, check `pgrep -fl "ssh.*8031"`.
+- Cycle: none.

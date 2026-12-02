@@ -1,10 +1,10 @@
 {
   "barrel (min, packages external)": {
-    "raw": 1927166,
-    "gz": 671739
+    "raw": 1936251,
+    "gz": 675115
   },
   "dist/*.js total": {
-    "raw": 7507285,
-    "gz": 2518632
+    "raw": 7545880,
+    "gz": 2532254
   }
 }
