@@ -17,6 +17,8 @@ import * as effectTool from '../src/effect-tool'
 import * as bodyExport from '../src/body-export'
 import * as glbTextures from '../src/glb-textures'
 import * as demoUtils from './demo-utils' // shared "when in doubt" helpers for live examples
+import { scenePosters } from './scene-posters'
+import { homeScene } from './home-scene'
 // Point live examples' asset lookups (assetUrl) at the shared CDN.
 tosijs3d.setAssetBase('https://cdn.tosijs.net')
 
@@ -51,3 +53,7 @@ for (const el of document.querySelectorAll('tosi-doc-system')) {
     'demo-utils': demoUtils,
   }
 }
+
+// Pictures in markdown that are live scenes here (the README's logo is the
+// home page's beach): see scene-posters.
+scenePosters({ home: homeScene })

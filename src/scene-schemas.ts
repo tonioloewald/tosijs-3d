@@ -869,6 +869,8 @@ export function terrainSchema(extra: Record<string, unknown> = {}) {
       wireframe: bool(false),
       debugColor: bool(false),
       profile: bool(false),
+      // Characters stand on it ('off' lets them through).
+      solid: choice('on', ['on', 'off']),
     },
     extra
   )

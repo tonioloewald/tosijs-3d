@@ -35,6 +35,8 @@ a counter or a wall between you and it never cuts through it. On a screen it
 stays in view, below the system bar: with no room above the speaker it comes
 down beside the head, its tail turned to the speaker. Lines that follow one
 another leave a short pause (the script's `pause`, see [[conversation]]).
+A speaker that is busy (an [[b3d-npc]] walking about) stops to talk and goes
+back to what it was doing when the talk ends.
 
 | Attribute | Default | Description |
 | --- | --- | --- |
@@ -343,7 +345,9 @@ export class B3dConversation extends B3dChild {
     this.stop()
     this._player = (player as Talker) ?? null
     const speaker = this.speaker
-    if (speaker != null && speaker.inputProvider == null) {
+    // It stops to talk: whatever drove it (an NPC's mind) is handed back after.
+    if (speaker != null && speaker.inputProvider !== STAND_STILL) {
+      this._lentFrom = speaker.inputProvider ?? null
       speaker.inputProvider = STAND_STILL
       this._lent = speaker
     }
@@ -388,6 +392,7 @@ export class B3dConversation extends B3dChild {
   }
 
   private _lent: Talker | null = null
+  private _lentFrom: InputProvider | null = null
 
   private _stopPad: (() => void) | null = null
 
@@ -396,8 +401,9 @@ export class B3dConversation extends B3dChild {
     this._stopPad?.()
     this._stopPad = null
     if (this._lent != null && this._lent.inputProvider === STAND_STILL)
-      this._lent.inputProvider = null
+      this._lent.inputProvider = this._lentFrom
     this._lent = null
+    this._lentFrom = null
     this._stopAudio()
     this._theirs.set('', [])
     this._mine.set('', [])

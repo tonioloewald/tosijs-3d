@@ -297,6 +297,7 @@ layer can orchestrate a visual transition before calling `recenter()`.
 | `originResetThreshold` | `500` | Distance before origin rebase |
 | `maxTravelDistance` | `5000` | Distance before firing recenter-needed event |
 | `wireframe` | `false` | Debug: render terrain as wireframe |
+| `solid` | `'on'` | Characters stand on it and walk up its slopes; `'off'` lets them through |
 
 ## Profiling tile builds
 
@@ -613,6 +614,9 @@ export class B3dTerrain extends B3dChild {
     originResetThreshold: 500,
     maxTravelDistance: 5000,
     wireframe: false,
+    // Characters stand on it and walk up its slopes (`checkCollisions` on the
+    // tiles, which is what a biped's ground probe and moveWithCollisions see).
+    solid: 'on',
   }
 
   owner: B3d | null = null
@@ -2014,6 +2018,8 @@ export class B3dTerrain extends B3dChild {
     mesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind, positions)
     mesh.updateVerticesData(BABYLON.VertexBuffer.NormalKind, normals)
     mesh.refreshBoundingInfo()
+    // A biped's ground probe and moveWithCollisions see only these.
+    mesh.checkCollisions = !isOff((this as any).solid)
 
     // Cells never overlap (quadtree), so no per-level y-offset is needed.
     mesh.position.set(cell.cx, 0, cell.cz)

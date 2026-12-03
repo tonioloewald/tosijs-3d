@@ -67,7 +67,7 @@ export default defineSiteConfig({
   // demo/site.ts rebuilt nothing (twice, 2026-09-28): watch it explicitly.
   // The FILES, not the folder: the build writes demo/docs.json, so watching
   // 'demo' rebuilt forever (the dev server's loop guard stopped it).
-  watchPaths: ['demo/site.ts', 'demo/demo-utils.ts'],
+  watchPaths: ['demo/site.ts', 'demo/demo-utils.ts', 'demo/home-scene.ts', 'demo/scene-posters.ts'],
   staticDirs: ['static'],
   port: 8030,
 

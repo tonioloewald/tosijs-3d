@@ -12,6 +12,11 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
+- Added: `<tosi-b3d>` dispatches `shown` when the scene first appears, so a page that kept a picture in its place knows when to let it go.
+- Added: `b3dNpc({ target: 'none' })` is someone who goes about their business (wanders, or stands) and never notices anyone. Before, `target` was ignored and every NPC went after the player.
+- Changed: a speaker with a mind of its own (an NPC) stops to talk and goes back to what it was doing when the talk ends, rather than walking off mid-line.
+- Fixed: a biped on `<tosi-b3d-terrain>` stands on it instead of falling through. The terrain is solid (`solid`, default `on`, as on the primitives).
+
 ## 0.13.4
 
 The latest release. Clip editing in the character builder (trim a clip, find its best loop, keep the loop or a pose as a clip of your own), the emulated headset for your own tests (`tosijs-3d/xr-emulate`), and a way for a page with its own pointer handling to tell a press the UI took (`ringTookPress`, `uiHolds`). See [0.13.4](/v0.13.4/).
