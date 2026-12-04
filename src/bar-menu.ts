@@ -69,6 +69,32 @@ first item opens it, as the character builder's **Animation** menu does with
 Playback controls) names it as `panel`: holding the menu's button then brings
 that panel home and opens it, as holding a panel's own button does.
 
+## Tools that stay lit, and one-press actions
+
+Not every button on the bar opens something. `barTools` is a group of modal
+tools, one button each: a press makes it the tool, and it stays lit while it
+is (`aria-pressed`, drawn lit on the bar flat and in a headset, ticked in the
+system ring). `barAction` is a button that just does something (undo): it
+fires and nothing stays lit. The bar shows them in the order they are in the
+scene, so put a tool group first, then the panels.
+
+```
+const tools = barTools({
+  tools: [
+    { value: 'select', icon: 'mousePointer', title: 'Select' },
+    { value: 'insert', icon: 'plus', title: 'Insert' },
+    { value: 'pan', icon: 'move', title: 'Pan' },
+  ],
+  value: 'select',
+  handleChange: (tool) => editor.setTool(tool),
+})
+scene.append(...tools.buttons, barAction({ icon: 'rotateCcw', title: 'Undo', handleClick: undo }))
+tools.value = 'pan' // from code: lights Pan, without calling handleChange
+```
+
+Each is a `<tosi-b3d-panel>` with a `whenPressed` callback and a `pressed`
+flag, which a page can also set on its own.
+
 `layout: 'list'` draws a row per option, its icon beside its caption; by
 default a menu whose options all have icons is a toolbar of icons instead.
 `viewMenu` uses the list, so "front" is not mistaken for "back".
@@ -697,4 +723,71 @@ export function viewMenu(
       menu.remove()
     },
   }
+}
+
+export interface BarTool {
+  /** What choosing it chooses. */
+  value: string
+  /** Its button's icon (an `svgIcons` name). */
+  icon: string
+  /** Its name: the tooltip, the ring's label, what a screen reader says. */
+  title: string
+}
+
+export interface BarToolsConfig {
+  tools: BarTool[]
+  /** The tool in use at the start; default the first. */
+  value?: string
+  /** A press chose a tool (not called when `value` is set from code). */
+  handleChange?: (value: string) => void
+}
+
+export interface BarTools {
+  /** One `<tosi-b3d-panel>` per tool, in order: append them to the scene. */
+  buttons: B3dPanel[]
+  /** The tool in use; setting it lights that one. */
+  value: string
+}
+
+/**
+ * Modal tools on the system bar: a button each, one press makes it the tool,
+ * and it stays lit while it is. See "Tools that stay lit".
+ */
+export function barTools(config: BarToolsConfig): BarTools {
+  let value = config.value ?? config.tools[0]?.value ?? ''
+  const buttons = config.tools.map((tool) => {
+    const el = b3dPanel({ icon: tool.icon, title: tool.title })
+    el.whenPressed = () => {
+      if (value !== tool.value) {
+        set(tool.value)
+        config.handleChange?.(tool.value)
+      }
+    }
+    return el
+  })
+  const set = (next: string) => {
+    value = next
+    buttons.forEach((b, i) => (b.pressed = config.tools[i].value === next))
+  }
+  set(value)
+  return {
+    buttons,
+    get value() {
+      return value
+    },
+    set value(next: string) {
+      set(next)
+    },
+  }
+}
+
+/** A system-bar button that does something and stays unlit (undo, redo). */
+export function barAction(config: {
+  icon: string
+  title: string
+  handleClick: () => void
+}): B3dPanel {
+  const el = b3dPanel({ icon: config.icon, title: config.title })
+  el.whenPressed = () => config.handleClick()
+  return el
 }

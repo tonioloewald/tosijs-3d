@@ -33,6 +33,7 @@ const bar = systemBar([gearButton, vrButton, fullscreenButton])
 import { svgElements } from 'tosijs'
 import type { PointerKind } from './box.js'
 import { panelRim, RIM_WIDTH } from './panel-rim.js'
+import { iconExists, iconGlyph } from './svg-icons.js'
 
 /** Is `b` set to `display: none` by a style (its own, or the page's)? */
 function styledAway(b: HTMLElement): boolean {
@@ -138,7 +139,26 @@ export function systemBar(buttons: HTMLButtonElement[]): SystemBar {
         !b.disabled &&
         (b.getAttribute('aria-pressed') === 'true' ||
           b.getAttribute('aria-expanded') === 'true')
-      const icon = b.querySelector('svg')?.cloneNode(true) as SVGSVGElement
+      /*
+      A NAMED ICON IS DRAWN BY NAME (a system panel's button says which in
+      `data-icon`): a composed one (`rotateCcw` is `rotateCw` flipped) carries
+      its turn as a CSS transform, which a texture's copy does not keep, and
+      it drew empty. `iconGlyph` applies the turn as an SVG transform.
+      */
+      const named = b.dataset.icon
+      const glyph =
+        named && iconExists(named)
+          ? iconGlyph(named, {
+              color: '#e8eef8',
+              size: SIZE - 16,
+              x: x + 8,
+              y: PAD + 8,
+            })
+          : null
+      const icon =
+        glyph == null
+          ? (b.querySelector('svg')?.cloneNode(true) as SVGSVGElement)
+          : null
       if (icon) {
         icon.setAttribute('x', String(x + 8))
         icon.setAttribute('y', String(PAD + 8))
@@ -170,7 +190,7 @@ export function systemBar(buttons: HTMLButtonElement[]): SystemBar {
               ? 'rgba(74,158,255,0.35)'
               : 'rgba(255,255,255,0.06)',
           }),
-          ...(icon ? [icon] : []),
+          ...(glyph ? [glyph] : icon ? [icon] : []),
           // The gamepad's focus: a ring, so it reads apart from a hover.
           ...(ringed
             ? [

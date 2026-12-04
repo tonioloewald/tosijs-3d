@@ -693,6 +693,11 @@ type B3dCallback =
 
 const noop = () => {}
 const noopRefresh = () => {}
+/** A system-bar entry that is a button, not a panel: what it does. */
+const barAct = (el: Element): (() => void) | null => {
+  const f = (el as { whenPressed?: unknown }).whenPressed
+  return typeof f === 'function' ? (f as () => void) : null
+}
 // The system bar in a headset: ahead, in view (panel-orbit's xrBarElevation).
 // Its panels (settings, inventory) open under it.
 // Babylon's audio engine is one per page: every loading scene shares one mute.
@@ -3516,11 +3521,17 @@ export class B3d extends Component {
           { type: 'button', title: spec.title || spec.icon || 'Panel' },
           icons[spec.icon ?? '']?.() ?? svgIcons.square()
         ) as HTMLButtonElement
-        b.addEventListener('click', () => this._toggleSystemPanel(svg, true))
+        // A button that is not a panel (a tool, an action) does its thing.
+        b.addEventListener('click', () => {
+          const act = barAct(svg)
+          if (act != null) act()
+          else this._toggleSystemPanel(svg, true)
+        })
         // Held on the system bar: back where it started, and open. A bar
         // menu that fronts a panel brings that panel home (its list has no
-        // place worth keeping).
+        // place worth keeping). A button with no panel has nothing to bring.
         b.addEventListener('systemhold', () => {
+          if (barAct(svg) != null) return
           const fronts = (svg as { homePanel?: Element | null }).homePanel
           this._homeSystemPanel(fronts?.isConnected ? fronts : svg)
         })
@@ -3533,6 +3544,8 @@ export class B3d extends Component {
           b.replaceChildren(icons[name]?.() ?? svgIcons.square())
         b.dataset.icon = name
       }
+      // A tool is lit while it is the one in use.
+      if (barAct(svg) != null) this._systemPressed(svg)
       // A panel something else opens has no button of its own; the bars
       // leave out a hidden one.
       const away = (svg as { barButton?: string }).barButton === 'off'
@@ -3593,6 +3606,13 @@ export class B3d extends Component {
   /** Is this system panel open? (`panel.isOpen`) */
   _systemPanelOpen(el: Element): boolean {
     return this._sysPanels.has(el)
+  }
+  /** A tool's lit state changed (`panel.pressed`): its button on both bars. */
+  _systemPressed(el: Element): void {
+    const b = this._systemButtonOf.get(el)
+    const pressed = String((el as { pressed?: boolean }).pressed === true)
+    if (b != null && b.getAttribute('aria-pressed') !== pressed)
+      b.setAttribute('aria-pressed', pressed)
   }
   /** Back where it first opened, and open (`panel.home()`, a hold on its button). */
   _homeSystemPanel(el: Element): void {
@@ -3656,10 +3676,15 @@ export class B3d extends Component {
     open: boolean,
     byUser = false
   ): void {
-    // A system panel's button is lit while its panel shows, on both bars.
+    // A system panel's button is lit while its panel shows, on both bars;
+    // a tool's while it is the one in use.
     for (const { el: key } of this._systemEntries()) {
       const b = this._systemButtonOf.get(key)
-      const pressed = String(this._sysPanels.has(key))
+      const pressed = String(
+        barAct(key) != null
+          ? (key as { pressed?: boolean }).pressed === true
+          : this._sysPanels.has(key)
+      )
       if (b != null && b.getAttribute('aria-pressed') !== pressed)
         b.setAttribute('aria-pressed', pressed)
     }
@@ -3744,6 +3769,8 @@ export class B3d extends Component {
    * `systempanels` counts it (#3436).
    */
   private _openSystemPanel(key: Element, byUser = false): void {
+    // A button that is not a panel opens nothing.
+    if (barAct(key) != null) return
     const scene = this.scene
     if (scene == null) return
     if (this._sysPanels.has(key)) return

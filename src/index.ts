@@ -433,8 +433,13 @@ export type {
 export { B3dPanel, b3dPanel } from './b3d-panel.js'
 export {
   barMenu,
+  barTools,
+  barAction,
   viewMenu,
   type BarMenu,
+  type BarTool,
+  type BarTools,
+  type BarToolsConfig,
   type BarMenuConfig,
   type BarMenuOption,
   type ViewMenuOptions,

@@ -423,6 +423,25 @@ export class B3dPanel extends Component {
   private _screenAnchor: ScreenAnchor | null = null
 
   /*
+  A BUTTON, NOT A PANEL (#4673): given `whenPressed`, a system-bar entry is
+  a button that does something (a tool, undo) and opens nothing. `pressed`
+  lights it, flat and in a headset, and ticks it in the system ring: the
+  tool in use. `barTools` and `barAction` (bar-menu) make them.
+  */
+  /** What a press on its bar button does, in place of opening a panel (JS only). */
+  whenPressed: (() => void) | null = null
+  /** Lit on the bar (the current tool), for a button with `whenPressed`. */
+  get pressed(): boolean {
+    return this._pressed
+  }
+  set pressed(on: boolean) {
+    if (on === this._pressed) return
+    this._pressed = on
+    this._host()?._systemPressed(this)
+  }
+  private _pressed = false
+
+  /*
   A SYSTEM PANEL FROM CODE (#3436). `open` says what it does when the scene
   starts; these say what it does now. A person can still open and close it
   with its button; `paneltoggle` (`detail.open`) fires on this element either
@@ -477,6 +496,7 @@ export class B3dPanel extends Component {
     _systemPanelOpen: (el: Element) => boolean
     _setSystemPanel: (el: Element, open: boolean) => void
     _homeSystemPanel: (el: Element) => void
+    _systemPressed: (el: Element) => void
     _systemAttention: (el: Element, ms?: number) => void
   } | null {
     for (let n: Node | null = this.parentNode; n != null; ) {
