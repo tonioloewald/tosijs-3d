@@ -195,8 +195,10 @@ site, not as a summary in chat, and so does anything only a person can check
 (feel, a real phone, a headset): **don't ask for these in chat, and don't call
 them verified.** Build the list from what the change promises. A 👎 is a
 failing test; the answers go on the card as its acceptance record, and a
-release goes out on an all-👍 list. Posting replaces the current list, so a
-list still open is reposted with its items (same ids) plus the new ones.
+release goes out on an all-👍 list. Posting replaces the current list and
+starts every item unanswered, answers included: put the answers so far on the
+card first, then repost only what is still to check (same ids) plus the new
+items.
 Post a checklist to the dev server and wait on it as on CI
 (`tosijs-checklist post checks.json`, then `tosijs-checklist wait
 --timeout=3600`; exit 0 all passed, 1 one failed, 2 timed out). One observable
