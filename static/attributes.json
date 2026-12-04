@@ -1586,6 +1586,11 @@
         "name": "balloonWidth",
         "default": "1.2",
         "description": "The balloon's width in metres, when `balloonWidthDeg` is 0"
+      },
+      {
+        "name": "voice",
+        "default": "'off'",
+        "description": "`'on'`: a line of the other speaker's without `audio` is spoken by the browser, in a voice kept for that speaker ([[speech]]). Or the names of voices to try first, comma-separated (`'Daniel, Google UK English Male'`)"
       }
     ]
   },
@@ -3184,7 +3189,7 @@
       {
         "name": "target",
         "default": "'player'",
-        "description": "Who it is after: the player (the input focus's biped)"
+        "description": "Who it is after: the player (the input focus's biped), or `none` for someone who goes about their business and never notices anyone"
       },
       {
         "name": "skill",
@@ -5258,6 +5263,11 @@
         "name": "wireframe",
         "default": "false",
         "description": "Debug: render terrain as wireframe"
+      },
+      {
+        "name": "solid",
+        "default": "'on'",
+        "description": "Characters stand on it and walk up its slopes; `'off'` lets them through"
       }
     ]
   },

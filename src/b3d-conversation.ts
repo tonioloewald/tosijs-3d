@@ -29,7 +29,8 @@ talk.start(hero)
 A line's `gesture` is one of the biped's states (`yes`, `no`, `give`, `show`,
 `surprise`, `foldArms` in `ualAnimationStates`), or any state you add; without
 one the speaker talks for the line's length. A line with `audio` plays it (a
-URL) and lasts as long as it. While a trade is open the balloons are hidden.
+URL) and lasts as long as it; a line without one is spoken by the browser
+with `voice` on (see [[speech]]). While a trade is open the balloons are hidden.
 A balloon hangs in the world but is drawn over it (the UI layer), so a head,
 a counter or a wall between you and it never cuts through it. On a screen it
 stays in view, below the system bar: with no room above the speaker it comes
@@ -43,6 +44,7 @@ back to what it was doing when the talk ends.
 | `reach` | `4` | Metres: walk further than this from the speaker and the talk ends |
 | `balloonWidthDeg` | `26` | The balloon's width in view, in degrees, whatever the distance (UI size: a comic's balloons do not shrink with distance); `0` uses `balloonWidth` |
 | `balloonWidth` | `1.2` | The balloon's width in metres, when `balloonWidthDeg` is 0 |
+| `voice` | `'off'` | `'on'`: a line of the other speaker's without `audio` is spoken by the browser, in a voice kept for that speaker ([[speech]]). Or the names of voices to try first, comma-separated (`'Daniel, Google UK English Male'`) |
 
 `whenEvent(event, talk)` sees every [[conversation]] event; `whenEnded(talk)`
 is called when it ends. `talk` (the property) is the running conversation.
@@ -51,7 +53,7 @@ is called when it ends. `talk` (the property) is the running conversation.
 
 import * as BABYLON from '@babylonjs/core'
 import { svgElements } from 'tosijs'
-import { B3dChild, semanticParent, sceneDelta } from './b3d-utils.js'
+import { B3dChild, semanticParent, sceneDelta, isOff } from './b3d-utils.js'
 import { b3dSvgPlane, type B3dSvgPlane } from './b3d-svg-plane.js'
 import { w3dTheme } from './w3d-theme.js'
 import {
@@ -83,6 +85,7 @@ import { emptyInput, type InputProvider } from './control-input.js'
 import { gamepadFocus } from './gamepad-focus.js'
 import { HardwareGamepadSource } from './hardware-gamepad.js'
 import { isTyping } from './text-entry.js'
+import { speakLine, stopSpeaking, unlockSpeech } from './speech.js'
 
 const { svg, g, path, text, rect } = svgElements
 
@@ -290,11 +293,14 @@ export class B3dConversation extends B3dChild {
     reach: 4,
     balloonWidthDeg: 26,
     balloonWidth: 1.2,
+    voice: 'off',
   }
 
   declare reach: number
   declare balloonWidthDeg: number
   declare balloonWidth: number
+  /** `'off'`, `'on'`, or voice names to try first, comma-separated. */
+  declare voice: string
 
   /** The script ([[conversation]]). */
   script: ConversationScript | null = null
@@ -331,6 +337,8 @@ export class B3dConversation extends B3dChild {
   sceneReady(owner: B3d, scene: BABYLON.Scene): void {
     void owner
     this._obs = scene.onBeforeRenderObservable.add(() => this._frame(scene))
+    // The page's first touch or key lets speech through, before anyone talks.
+    if (!isOff(String(this.voice ?? 'off'))) unlockSpeech()
   }
 
   sceneDispose(): void {
@@ -469,7 +477,7 @@ export class B3dConversation extends B3dChild {
         if (!(gesture && speaker?.perform?.(gesture)))
           speaker?.perform?.('talk', e.seconds)
       }
-      this._play(e.line.audio)
+      this._play(e.line.audio, mine ? null : e.line)
     } else if (e.type === 'lineEnd') {
       if (e.cut) {
         this._stopAudio()
@@ -491,9 +499,22 @@ export class B3dConversation extends B3dChild {
     }
   }
 
-  private _play(url?: string): void {
+  private _speaking = false
+  private _play(url?: string, line?: ConversationLine | null): void {
     this._stopAudio()
-    if (!url) return
+    if (!url) {
+      // No recording: the browser says it, if asked to (`voice`).
+      const voice = String(this.voice ?? 'off').trim()
+      if (line != null && voice !== '' && !isOff(voice)) {
+        speakLine(
+          line.text,
+          line.speaker,
+          voice === 'on' ? [] : voice.split(',')
+        )
+        this._speaking = true
+      }
+      return
+    }
     const a = new Audio(url)
     this._audio = a
     a.play().catch(() => {
@@ -505,6 +526,8 @@ export class B3dConversation extends B3dChild {
   private _stopAudio(): void {
     if (this._audio != null) this._fading.push(this._audio)
     this._audio = null
+    if (this._speaking) stopSpeaking()
+    this._speaking = false
   }
 
   private _frame(scene: BABYLON.Scene): void {

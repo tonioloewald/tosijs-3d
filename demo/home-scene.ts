@@ -352,7 +352,10 @@ export function homeScene(): HTMLElement {
     cameraHeightOffset: 0.9,
   }) as any
 
-  const guideTalk = b3dConversation() as any
+  // Men's voices where the device has one (Apple's, Google's, Microsoft's).
+  const guideTalk = b3dConversation({
+    voice: 'Daniel, Google UK English Male, Aaron, Alex, Microsoft Ryan Online (Natural) - English (United Kingdom), on',
+  }) as any
   guideTalk.script = GUIDE_TALK
   const talkToGuide = () => {
     if (!guideTalk.talk || guideTalk.talk.ended) guideTalk.start(hero)
@@ -369,7 +372,9 @@ export function homeScene(): HTMLElement {
     b3dInteractive({ reach: 3, whenActivated: talkToGuide })
   ) as any
 
-  const wandererTalk = b3dConversation() as any
+  const wandererTalk = b3dConversation({
+    voice: 'Rishi, Tom, Evan, Microsoft Guy Online (Natural) - English (United States), Microsoft David, on',
+  }) as any
   wandererTalk.script = WANDERER_TALK
   const talkToWanderer = () => {
     if (!wandererTalk.talk || wandererTalk.talk.ended) wandererTalk.start(hero)

@@ -14,6 +14,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 - Added: `<tosi-b3d>` dispatches `shown` when the scene first appears, so a page that kept a picture in its place knows when to let it go.
 - Added: `b3dNpc({ target: 'none' })` is someone who goes about their business (wanders, or stands) and never notices anyone. Before, `target` was ignored and every NPC went after the player.
+- Added: `<tosi-b3d-conversation voice="on">` has the browser speak the other speaker's lines that have no `audio`, each speaker in a voice of their own (natural voices first, never the sound effects some systems list as voices). `voice` can also name voices to try first (`'Daniel, Google UK English Male'`). Speech starts after the page's first touch or key. The pure choice is `pickVoice` in `tosijs-3d/speech`.
 - Changed: a speaker with a mind of its own (an NPC) stops to talk and goes back to what it was doing when the talk ends, rather than walking off mid-line.
 - Added: `panel.home()` puts a system panel back where it first opened and opens it, as holding its button does. `barMenu({ panel })` names the panel a menu fronts, so holding the menu's button brings that panel home (the character builder's Animation menu does this for Playback controls).
 - Added: a system panel with an `id` that a person moved opens where it was left on the next visit too, flat and in a headset (each its own spot, kept in localStorage per page), until its button is held or `panel.home()`.
