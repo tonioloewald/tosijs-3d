@@ -27,6 +27,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - Fixed: in a headset a press on the sky is a press on the skybox, as it is flat, so a `meshMenu` that accepts the sky opens there.
 - Fixed: the scene's test checklist panel stays open beside the app (not exclusive), so a press on the scene is the scene's, and it opens to the right instead of in front of what is being tried.
 - Fixed: a scene nobody is looking at (paused in a hidden frame) no longer takes the focus from the page around it, which dropped a press held on another scene there.
+- Fixed: the glass gamepad keeps working when its scene is moved in the page (a page that re-parents its content after the scene is up): it lost its controls and did nothing. An input focus that is moved no longer feeds the pad in twice.
 
 ## 0.13.4
 

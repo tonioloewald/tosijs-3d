@@ -465,13 +465,52 @@ export function homeScene(): HTMLElement {
   // What the guide shows you.
   const flags = new Map<string, unknown>()
   let storm: HTMLElement | null = null
+  /*
+  A TIME-LAPSE, not a jump: the sky runs fast to the hour asked for, the
+  clouds racing on its clock, then the day goes back to its own pace. Always
+  forward, as a film of the sky would be.
+  */
+  let endLapse: (() => void) | null = null
+  const timeLapse = (to: number, seconds = 6) => {
+    endLapse?.()
+    const sky = scene.querySelector('tosi-b3d-skybox') as {
+      timeOfDay: number
+    } | null
+    if (sky == null || scene.scene == null) return
+    const deck = scene.querySelector('tosi-b3d-cloud-deck') as {
+      skyClock: string
+    } | null
+    const hours = (((to - sky.timeOfDay) % 24) + 24) % 24
+    // Already in that part of the day (the hour asked for is under nine
+    // hours behind): a lapse would run the whole day round to get there.
+    if (hours > 15) return
+    const pace = home.speed.value
+    // The sky moves realtimeScale × 1e-6 hours a millisecond.
+    home.speed.value = Math.max(pace, hours / (seconds * 1000 * 1e-6))
+    if (deck != null) deck.skyClock = 'on'
+    let last = sky.timeOfDay
+    let gone = 0
+    const obs = scene.scene.onBeforeRenderObservable.add(() => {
+      gone += (((sky.timeOfDay - last) % 24) + 24) % 24
+      last = sky.timeOfDay
+      if (gone >= hours) endLapse?.()
+    })
+    endLapse = () => {
+      endLapse = null
+      scene.scene?.onBeforeRenderObservable.remove(obs)
+      home.speed.value = pace
+      home.time.value = to
+      sky.timeOfDay = to
+      if (deck != null) deck.skyClock = 'off'
+    }
+  }
   const react = (name: string, value: unknown) => {
     if (name === 'erupting')
       terrain.vents = theVolcano.vents?.map((v) => ({
         ...v,
         activity: value ? 1 : 0.5,
       }))
-    else if (name === 'night') home.time.value = value ? 20.5 : 9
+    else if (name === 'night') timeLapse(value ? 20.5 : 9)
     else if (name === 'storm' && value && storm == null) {
       // Upwind of the beach, so the wind brings it in; it passes and is gone.
       storm = b3dWeatherCell({

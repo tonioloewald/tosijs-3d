@@ -777,8 +777,10 @@ export class MappedInputProvider implements InputProvider {
     this.mapping = mapping
   }
 
+  /** Add a source once: an input focus that is moved wires up again, and the
+   * provider it finds is the one it already fed. */
   addSource(source: GamepadSource) {
-    this.sources.push(source)
+    if (!this.sources.includes(source)) this.sources.push(source)
   }
 
   removeSource(source: GamepadSource) {
