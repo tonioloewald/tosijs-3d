@@ -18,6 +18,8 @@ import {
   hangUnder,
   clearOfBar,
   xrBarElevation,
+  xrLayoutRect,
+  xrLayoutSeat,
   XR_BAR_NOTICE_DEG,
   XR_VIEW_MARGIN_DEG,
   type Orbit,
@@ -467,5 +469,90 @@ describe('clearOfBar', () => {
   })
   test('off to the side of the bar it may go as high as you look', () => {
     expect(clearOfBar(40, 14, 15, 8, bar, -45)).toBe(14)
+  })
+})
+
+describe('one layout, two presentations', () => {
+  // A Quest 3's numbers: bar at 15 deg, 2.4 deg half height, view bottom
+  // -45, half wide 45; panels at 1.8 mm a unit, 1.4 m away.
+  const UNDER = 64
+  const rect = xrLayoutRect({
+    barElevationDeg: 15,
+    barHalfDeg: 2.4,
+    viewBottomDeg: -45,
+    viewHalfWideDeg: 45,
+    underBar: UNDER,
+    metresPerUnit: 0.0018,
+    distance: 1.4,
+  })
+  const rad = Math.PI / 180
+  /** A seated panel's top and bottom (degrees), drawn at its true size. */
+  const extent = (s: { elevationDeg: number; scale: number }, h: number) => {
+    const half = Math.atan((h * s.scale * 0.0018) / 2 / 1.4) / rad
+    return { top: s.elevationDeg + half, bottom: s.elevationDeg - half }
+  }
+  // The editor's two columns, stacked as it stacks them on a screen.
+  const tools = { width: 220, height: 100 }
+  const ensemble = { width: 220, height: 440 }
+  const scene = { width: 220, height: 200 }
+  const select = { width: 220, height: 212 }
+  const props = { width: 220, height: 470 }
+  const left = (top: number) => ({ left: 8, top })
+  const right = (top: number) => ({ right: 8, top })
+
+  test('the line under the bar is where panels start', () => {
+    const s = xrLayoutSeat(left(UNDER), tools, rect, UNDER)
+    expect(extent(s, tools.height).top).toBeCloseTo(15 - 2.4 - 0.5, 0)
+  })
+  test('a left pin is left of centre and a right pin right of it', () => {
+    expect(xrLayoutSeat(left(UNDER), tools, rect, UNDER).azimuthDeg).toBeLessThan(-10)
+    expect(xrLayoutSeat(right(UNDER), select, rect, UNDER).azimuthDeg).toBeGreaterThan(10)
+  })
+  test('a column stacked without overlap on a screen does not overlap here', () => {
+    const t = xrLayoutSeat(left(UNDER), tools, rect, UNDER)
+    const e = xrLayoutSeat(left(UNDER + 108), ensemble, rect, UNDER)
+    const c = xrLayoutSeat(left(UNDER + 108 + 448), scene, rect, UNDER)
+    expect(extent(t, tools.height).bottom).toBeGreaterThan(extent(e, ensemble.height).top)
+    expect(extent(e, ensemble.height).bottom).toBeGreaterThan(extent(c, scene.height * 1).top - 1e-9)
+    const s = xrLayoutSeat(right(UNDER), select, rect, UNDER)
+    const p = xrLayoutSeat(right(UNDER + 220), props, rect, UNDER)
+    expect(extent(s, select.height).bottom).toBeGreaterThan(extent(p, props.height).top)
+  })
+  test('nothing runs past the bottom of the view: a tall panel is drawn smaller', () => {
+    const c = xrLayoutSeat(left(UNDER + 108 + 448), scene, rect, UNDER)
+    expect(c.scale).toBeLessThan(1)
+    // The view's bottom where the column is (it rises toward the sides).
+    const az = Math.abs(c.azimuthDeg) + 10
+    const viewBottom = Math.atan(Math.tan(-45 * rad) * Math.cos(az * rad)) / rad
+    expect(extent(c, scene.height).bottom).toBeGreaterThan(viewBottom + 1)
+  })
+  test('a column keeps its pinned edge straight and inside the sides of the view', () => {
+    const halfAz = (s: { azimuthDeg: number; elevationDeg: number; scale: number }) =>
+      Math.atan((220 * s.scale * 0.0018) / 2 / 1.4 / Math.cos(s.elevationDeg * rad)) / rad
+    const lefts = [
+      xrLayoutSeat(left(UNDER), tools, rect, UNDER),
+      xrLayoutSeat(left(UNDER + 108), ensemble, rect, UNDER),
+      xrLayoutSeat(left(UNDER + 108 + 448), scene, rect, UNDER),
+    ].map((s) => s.azimuthDeg - halfAz(s))
+    for (const l of lefts) expect(l).toBeCloseTo(lefts[0], 5)
+    expect(lefts[0]).toBeGreaterThan(-45 + 3)
+    const r = xrLayoutSeat(right(UNDER + 220), props, rect, UNDER)
+    expect(r.azimuthDeg + halfAz(r)).toBeLessThan(45 - 3)
+  })
+  test('unpinned, it hangs under the bar, centred', () => {
+    const s = xrLayoutSeat(undefined, tools, rect, UNDER)
+    expect(s.azimuthDeg).toBeCloseTo(0, 5)
+    expect(extent(s, tools.height).top).toBeCloseTo(15 - 2.4 - 0.5, 0)
+  })
+  test('a fraction is a fraction of the rectangle', () => {
+    const mid = xrLayoutSeat({ left: '50%', top: '50%', anchor: 'center' }, tools, rect, UNDER)
+    expect(mid.azimuthDeg).toBeCloseTo(0, 5)
+    expect(mid.elevationDeg).toBeCloseTo(rect.topDeg - (rect.height / 2) * rect.unitDeg, 5)
+  })
+  test('side by side near the horizon, an 8-unit gap stays a gap', () => {
+    const a = xrLayoutSeat({ left: 8, top: UNDER }, tools, rect, UNDER)
+    const b = xrLayoutSeat({ left: 236, top: UNDER }, tools, rect, UNDER)
+    const halfAz = Math.atan((220 * 0.0018) / 2 / 1.4 / Math.cos(a.elevationDeg * rad)) / rad
+    expect(b.azimuthDeg - a.azimuthDeg).toBeGreaterThan(2 * halfAz)
   })
 })

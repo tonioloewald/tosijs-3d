@@ -1413,6 +1413,39 @@ is walking, not a click on the world.
   again, a layer whose plane is gone removes itself, and the first copy to
   close closes the rest.
 
+## An app's panels in a headset: one layout, one order (2026-12-04)
+
+From the ensemble editor's first real-headset pass (board #4671, #4712,
+#4713). Its two columns of system panels piled up on the left, overlapped
+themselves, and z-chased each other and the bar.
+
+- **Lay out once, in a rectangle that is the canvas flat and the safe
+  frustum in a headset.** Tonio's direction. Seating each panel on its own
+  from its pin (a pixel top became an angle hung from the bar) kept neither
+  the gaps between panels of different heights nor the columns. Now the
+  page's pins are solved in a rectangle measured in the units a panel is drawn
+  in, from just under the bar to the bottom of the view, as wide as the view
+  allows (35° either side at most), and a panel too tall for the room under
+  its top is drawn smaller, as on a screen.
+- **Curved, not flat, and the view's edges are straight in tangents.** Every
+  panel faces you at 1.4 m (equal units are equal angles, text stays
+  legible at the sides). But a view's sides are one azimuth all the way down,
+  while a panel off the horizon covers more azimuth, and its bottom rises
+  toward its sides (a -45° bottom is -39° at 35° across). So a panel keeps its
+  PINNED edge where the layout puts it and grows away from it, and the
+  rectangle's bottom is the view's bottom at the rectangle's sides. The first
+  try, which spread panels by arc, ran a column off the side of the view.
+- **One order for both eyes.** Panels at one distance were left to Babylon's
+  per-eye sort by distance to each centre, so overlapping ones drew in a
+  different order in each eye and swapped as the head moved. Seats are now
+  ranked like screen panels (a hair nearer per rank, scaled with it, drawn by
+  `alphaIndex`), the last pressed in front, and the bar is above all of them
+  (`stack: 'top'`), flat too. A panel let go over the bar settles under it.
+- **A spot is the person's, not the correction's.** A seat kept only when a
+  person drags it. Turned into view on its own (opened with the head turned)
+  is not remembered, so the next opening is the layout again. Before, that
+  turn was kept for good, which is one way a right column could end up left.
+
 ## Pass 14: a HUD comes into view by the least turn (2026-11-30)
 
 - **Panels over the world: the cost is a depth conflict, and it is the

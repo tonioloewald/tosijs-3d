@@ -464,6 +464,8 @@ import {
   hangUnder,
   clearOfBar,
   xrBarElevation,
+  xrLayoutRect,
+  xrLayoutSeat,
   XR_BAR_NOTICE_DEG,
   orbitPosition,
   type Orbit,
@@ -708,63 +710,8 @@ const PAD_UI_HOLD_MS = 600
 /** Flat, where a panel opened from the system bar starts: under the bar. */
 const UNDER_BAR = 8 + BAR_HEIGHT + 8
 const XR_BAR_DISTANCE = 1.4
-
-/*
-A SYSTEM PANEL'S FIRST SEAT IN A HEADSET, from where it is pinned flat. A
-panel pinned to the left edge goes left of centre and one pinned right goes
-right (left of centre is negative azimuth, as `left-shoulder` is), its inner
-edge a little off the middle; a pixel `top` below the bar puts it that much
-lower, at the scale the panel is drawn (K metres per viewBox unit). Unpinned,
-it is under the bar, centred. So an app's two columns stay two columns.
-*/
-function xrSeatFor(
-  pin: ScreenAnchor | undefined,
-  width: number,
-  halfHeightDeg: number,
-  K: number,
-  bar: { elevationDeg: number; halfDeg: number; viewBottomDeg: number }
-): { azimuthDeg: number; elevationDeg: number; distance: number } {
-  const deg = (m: number) => (Math.atan2(m, XR_BAR_DISTANCE) * 180) / Math.PI
-  /*
-  A FRACTION OF THE SCREEN IS A DIRECTION IN FRONT OF YOU. `top: '50%'` on a
-  monitor is the middle of the view, which hung from the bar is wherever the
-  bar is. So a percentage pin maps onto a comfortable cone ahead
-  (±30° across, eye level a little below the middle), and only a pixel pin
-  hangs from the bar.
-  */
-  const frac = (v: unknown) =>
-    typeof v === 'string' && v.trim().endsWith('%') ? parseFloat(v) / 100 : null
-  const fr = frac(pin?.right)
-  const fb = frac(pin?.bottom)
-  const fx = frac(pin?.left) ?? (fr != null ? 1 - fr : null)
-  const fy = frac(pin?.top) ?? (fb != null ? 1 - fb : null)
-  const ax = pin?.anchor === 'center' ? 0.5 : pin?.anchorX ?? 0
-  const ay = pin?.anchor === 'center' ? 0.5 : pin?.anchorY ?? 0
-  const side =
-    pin?.left != null && pin.right == null
-      ? -1
-      : pin?.right != null && pin.left == null
-      ? 1
-      : 0
-  const down =
-    typeof pin?.top === 'number' ? Math.max(0, pin.top - UNDER_BAR) * K : 0
-  return {
-    azimuthDeg:
-      fx != null
-        ? (fx - 0.5) * 60 + (0.5 - ax) * 2 * deg(width / 2)
-        : side * (8 + deg(width / 2)),
-    elevationDeg:
-      fy != null
-        ? (0.5 - fy) * 60 - 10 + (ay - 0.5) * 2 * halfHeightDeg
-        : hangUnder(
-            bar.elevationDeg - 5 - deg(down),
-            halfHeightDeg,
-            bar.viewBottomDeg,
-            bar.elevationDeg - bar.halfDeg - 0.5
-          ),
-    distance: XR_BAR_DISTANCE,
-  }
-}
+/** A system panel's scale in a headset: metres per viewBox unit at 1.4 m. */
+const XR_PANEL_K = 0.0018
 
 /** A registered fog contributor: underwater, cloud, space… (see atmosphere.ts). */
 type FogContributor = () => FogLayer | null
@@ -3602,7 +3549,15 @@ export class B3d extends Component {
         dispose: () => void
         toClient?: (x: number, y: number) => { x: number; y: number } | null
         setSvg: (next: SVGSVGElement) => void
+        setAnchor?: (
+          next: { azimuthDeg?: number; elevationDeg?: number },
+          size?: number
+        ) => void
       }
+      /** In a headset, the scale it was opened at (its layout's). */
+      xrScale?: number
+      /** The size of what it shows (title bar and content), viewBox units. */
+      shownBox: () => { width: number; height: number }
       frames: XrFrames | null
       /** Its anchor changed (flat): whether the new one fixes the height. */
       reanchored?: (fixedHeight: boolean) => void
@@ -3747,6 +3702,7 @@ export class B3d extends Component {
    */
   private _reanchorSystemPanel = (e: Event): void => {
     const el = e.target as Element
+    if (this.xrActive) return this._reseatXrSystemPanels(el)
     const open = this._sysPanels.get(el)
     const spot = this._systemSpots.get(el)
     if (open == null || spot == null || screenAnchorDragged(spot)) return
@@ -3845,40 +3801,46 @@ export class B3d extends Component {
       dispose: () => void
       toClient?: (x: number, y: number) => { x: number; y: number } | null
       setSvg: (next: SVGSVGElement) => void
+      setAnchor?: (
+        next: { azimuthDeg?: number; elevationDeg?: number },
+        size?: number
+      ) => void
     }
+    let xrScale: number | undefined
     let reanchored: ((fixed: boolean) => void) | undefined
     let offCamera = noop
     let frames: XrFrames | null = null
     let obs: BABYLON.Nullable<BABYLON.Observer<BABYLON.Camera>> = null
     const xrCam = this.xrHelper?.baseExperience?.camera
     if (this.xrActive && this.xrFrames != null && xrCam != null) {
-      // Under the headset's system bar, about the settings panel's scale.
-      const K = 0.0018 // metres per viewBox unit
-      const h = (vb.height || 400) * K
-      const half = (Math.atan2(h / 2, XR_BAR_DISTANCE) * 180) / Math.PI
-      // Its own anchor, kept: a drag by its title bar writes the angles, so
-      // it reopens where you left it (holding its button resets it).
-      let seat = this._systemXrSpots.get(key)
-      if (seat == null) {
-        seat = xrSeatFor(spec?.screenAnchor, (vb.width || 400) * K, half, K, {
-          elevationDeg: this._xrBarElev,
-          halfDeg: this._xrBarHalfDeg,
-          viewBottomDeg: this._xrViewBottomDeg,
-        })
-        this._systemXrSpots.set(key, seat)
+      // About the settings panel's scale, laid out in the headset's
+      // rectangle as the page lays it out on a screen.
+      const K = XR_PANEL_K
+      const laid = this._xrLayoutSeat(spec?.screenAnchor, vb)
+      xrScale = laid.scale
+      // Where a person put it, if they did: a drag by its title bar is kept,
+      // so it reopens there (holding its button puts it back).
+      const seat = this._systemXrSpots.get(key) ?? {
+        azimuthDeg: laid.azimuthDeg,
+        elevationDeg: laid.elevationDeg,
+        distance: XR_BAR_DISTANCE,
       }
       panel = attachFramePanel(scene, xrCam, this.xrFrames.get('eye'), {
         frame: 'eye',
         anchor: seat,
         reveal: 'always',
         layer: 'ui',
+        // One order for both eyes, the last pressed in front (frame-panel's
+        // "SEATS TOO"), under the bar.
+        stack: 'rank',
         svg,
-        width: (vb.width || 400) * K,
+        width: (vb.width || 400) * K * laid.scale,
         resolution: 1024,
         focusable: false,
         // Content that grows (the rig tool once a body is rigged) grows
         // down, not up over the bar.
         keepTop: true,
+        handleMoved: () => this._systemXrSpots.set(key, seat),
         // Out of view, its header at the edge of the view (edge-tab).
         edgeTab: { title: spec?.title, icon: spec?.icon },
         // Brought to your gaze, but never up behind the bar.
@@ -4029,6 +3991,11 @@ export class B3d extends Component {
     const entry = {
       content,
       panel,
+      xrScale,
+      shownBox: () => {
+        const v = shown.viewBox.baseVal
+        return { width: v.width || 400, height: v.height || 400 }
+      },
       reanchored,
       frames,
       obs,
@@ -4212,6 +4179,8 @@ export class B3d extends Component {
       width: 0.1,
       resolution: 512,
       screenAnchor: { left: 8, top: 8, height: BAR_HEIGHT },
+      // Over every panel, and pressed first where one is dragged over it.
+      stack: 'top',
     }
   }
 
@@ -10202,8 +10171,13 @@ export class B3d extends Component {
       measured = true
       const topDeg = (Math.atan(view.top) * 180) / Math.PI
       this._xrViewBottomDeg = (Math.atan(view.bottom) * 180) / Math.PI
+      this._xrViewHalfWideDeg =
+        (Math.min(-Math.atan(view.left), Math.atan(view.right)) * 180) /
+        Math.PI
       this._xrBarElev = xrBarElevation(topDeg, this._xrBarHalfDeg)
       panel.setAnchor({ elevationDeg: this._xrBarElev })
+      // Panels laid out before the view was measured, laid out in it.
+      this._reseatXrSystemPanels()
     }
     const panel = attachFramePanel(scene, cam, frames.eye, {
       frame: 'eye',
@@ -10214,6 +10188,8 @@ export class B3d extends Component {
       },
       reveal: 'always',
       layer: 'ui',
+      // Over every panel, and pressed first where one is dragged over it.
+      stack: 'top',
       svg: bar.svg,
       width,
       resolution: 512,
@@ -10308,6 +10284,53 @@ export class B3d extends Component {
   }
   /** How far down the headset's view reaches, looking level (degrees). */
   private _xrViewBottomDeg = -45
+  /** Half the headset's shared view across, looking level (degrees). */
+  private _xrViewHalfWideDeg = 45
+  /*
+  A SYSTEM PANEL'S SEAT IN A HEADSET is its pin solved in the headset's
+  layout rectangle (panel-orbit's "One layout, two presentations"): the safe
+  frustum standing in for the canvas, in the units the panel is drawn in, so
+  an app's columns keep their arrangement and nothing runs out of view.
+  */
+  private _xrLayoutSeat(
+    pin: ScreenAnchor | undefined,
+    vb: { width: number; height: number }
+  ): { azimuthDeg: number; elevationDeg: number; scale: number } {
+    const rect = xrLayoutRect({
+      barElevationDeg: this._xrBarElev,
+      barHalfDeg: this._xrBarHalfDeg,
+      viewBottomDeg: this._xrViewBottomDeg,
+      viewHalfWideDeg: this._xrViewHalfWideDeg,
+      underBar: UNDER_BAR,
+      metresPerUnit: XR_PANEL_K,
+      distance: XR_BAR_DISTANCE,
+    })
+    return xrLayoutSeat(
+      pin,
+      { width: vb.width || 400, height: vb.height || 400 },
+      rect,
+      UNDER_BAR
+    )
+  }
+  /**
+   * Lay the open system panels out again in a headset (the view measured,
+   * a host re-stacking them), except those a person put somewhere.
+   */
+  private _reseatXrSystemPanels(only?: Element): void {
+    if (!this.xrActive) return
+    for (const [key, open] of this._sysPanels) {
+      if (only != null && key !== only) continue
+      if (this._systemXrSpots.has(key) || open.xrScale == null) continue
+      const spec = this._systemEntries().find((x) => x.el === key)?.spec
+      const vb = open.shownBox()
+      const laid = this._xrLayoutSeat(spec?.screenAnchor, vb)
+      // In place, the same plane: a new one is blank until drawn.
+      open.panel.setAnchor?.(
+        { azimuthDeg: laid.azimuthDeg, elevationDeg: laid.elevationDeg },
+        laid.scale / open.xrScale
+      )
+    }
+  }
 
   private _attachXrPanel(
     base: BABYLON.WebXRExperienceHelper,
@@ -10440,6 +10463,9 @@ export class B3d extends Component {
       drawScene
     )
     shown.rotationQuaternion = new BABYLON.Quaternion()
+    // In front of an app's panels that stay open beside it (their ranks are
+    // small), under the bar (frame-panel's TOP_ALPHA): one order for both eyes.
+    shown.alphaIndex = 500
     markUiMesh(shown)
     plane.isVisible = false
 
