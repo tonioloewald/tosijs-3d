@@ -188,10 +188,16 @@ it over `b3d.snapshot()` for "what is actually on screen": snapshot renders thro
 RTT, so a layout bug that collapses the canvas still snapshots fine, whereas the canvas
 capture fails with a zero-size error. Keep `snapshot()` for engine-specific needs.
 
-### What only a person can check: post a test checklist
+### Hand features and fixes over as a test checklist
 
-Feel, a real phone, a headset: **don't ask for these in chat, and don't call
-them verified.** Post a checklist to the dev server and wait on it as on CI
+A feature or fix Tonio will judge goes to him as a test checklist on the dev
+site, not as a summary in chat, and so does anything only a person can check
+(feel, a real phone, a headset): **don't ask for these in chat, and don't call
+them verified.** Build the list from what the change promises. A 👎 is a
+failing test; the answers go on the card as its acceptance record, and a
+release goes out on an all-👍 list. Posting replaces the current list, so a
+list still open is reposted with its items (same ids) plus the new ones.
+Post a checklist to the dev server and wait on it as on CI
 (`tosijs-checklist post checks.json`, then `tosijs-checklist wait
 --timeout=3600`; exit 0 all passed, 1 one failed, 2 timed out). One observable
 thing per item, worded so 👍 means it works, with the page as `url`. Tonio
