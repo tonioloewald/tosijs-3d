@@ -108,4 +108,23 @@ describe('terrain solid', () => {
     expect(y).toBeGreaterThan(8.2)
     expect(y).toBeLessThan(8.8)
   })
+
+  test('busy until the first pass has built anything', () => {
+    expect((T.b3dTerrain({}) as any).busy).toBe(true)
+  })
+
+  test('busy clears once the pool is full, even when the view wants more', () => {
+    // A pool smaller than the view: the rest are never built at this view,
+    // and counting them kept busy (and the scene's reveal) waiting forever.
+    const { el } = world({ level: 3 }, { poolSize: 4, reach: 400 })
+    for (let i = 0; i < 50 && el.busy; i++) el.update()
+    expect(el.busy).toBe(false)
+  })
+
+  test('covers says where the ground is built', () => {
+    const { el } = world({ level: 3 })
+    for (let i = 0; i < 50 && el.busy; i++) el.update()
+    expect(el.covers(2, 3)).toBe(true)
+    expect(el.covers(100000, 100000)).toBe(false)
+  })
 })

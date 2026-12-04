@@ -29,6 +29,8 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - Fixed: the scene's test checklist panel stays open beside the app (not exclusive), so a press on the scene is the scene's, and it opens to the right instead of in front of what is being tried.
 - Fixed: a scene nobody is looking at (paused in a hidden frame) no longer takes the focus from the page around it, which dropped a press held on another scene there.
 - Fixed: a scene moved in the page after it is up (a page that re-parents its content, as a site's hydration does) keeps running as it was. Every scene element was torn down and set up again on the move, which left bipeds in T-pose, the camera elsewhere and the glass gamepad dead. Now a `B3dChild` stays set up when it is back in the same scene under the same parent; moved to another parent it is set up there, as before.
+- Fixed: a biped on a terrain that is still building stands still where there is no ground yet, instead of falling through the world into the sea (seen on a headset). `b3d.groundPending(x, z)` and `terrain.covers(x, z)` say where ground is still to come.
+- Fixed: a terrain whose tile pool is smaller than its view (phones and headsets) no longer holds the scene's first showing for the full 20 s: `busy` counts only tiles it will build, nearest first.
 - Fixed: a biped removed and put back plays its animations (it stood in T-pose: it took the clip it had before as still playing).
 
 ## 0.13.4

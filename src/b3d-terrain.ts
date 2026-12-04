@@ -1379,8 +1379,9 @@ export class B3dTerrain extends B3dChild {
   }
 
   /** Desired tiles not yet built when the last fill pass ran out of budget.
-   * >0 means the ground is still coming in. */
-  private _fillBacklog = 0
+   * >0 means the ground is still coming in; 1 until the first pass, which
+   * has built nothing yet. */
+  private _fillBacklog = 1
 
   /**
    * Is the terrain still streaming in tiles it wants?
@@ -1392,6 +1393,22 @@ export class B3dTerrain extends B3dChild {
    */
   get busy(): boolean {
     return this._fillBacklog > 0
+  }
+
+  /**
+   * Is the point `(x, z)` (scene metres) under a tile now? While `busy`, a
+   * point that is not is ground still to come (`<tosi-b3d>`'s
+   * `groundPending`, which a biped waits on rather than falling).
+   */
+  covers(x: number, z: number): boolean {
+    for (const t of this.pool) {
+      if (t.cell == null || !t.mesh.isVisible) continue
+      const half = t.cell.tileSize / 2
+      const cx = t.mesh.position.x
+      const cz = t.mesh.position.z
+      if (Math.abs(x - cx) <= half && Math.abs(z - cz) <= half) return true
+    }
+    return false
   }
 
   /**
@@ -1713,6 +1730,7 @@ export class B3dTerrain extends B3dChild {
 
     let steal = 0
     let built = 0
+    let beyond = 0
     const clock = msBudget > 0 ? PERF_NOW : ZERO
     const started = clock()
     for (const blank of blanks) {
@@ -1731,7 +1749,15 @@ export class B3dTerrain extends B3dChild {
           steal++
         }
       }
-      if (!tile) break // nothing reusable and can't steal → the rest rank lower
+      if (!tile) {
+        // Nothing reusable and nothing weaker to steal: the pool is full of
+        // tiles that outrank the rest, so the rest will not be built at this
+        // view. Not a backlog: counted as one, `busy` never cleared on a
+        // device whose pool is smaller than the view (every phone and
+        // headset), and every load waited out the reveal's time limit.
+        beyond = blanks.length - blanks.indexOf(blank)
+        break
+      }
       // Reuse the tile's own cell object (copy the fields we keep) instead of
       // spreading a fresh one each fill — blank is a pooled, soon-reused object.
       const dst = tile.cell
@@ -1798,7 +1824,7 @@ export class B3dTerrain extends B3dChild {
     zero and `busy` would have been permanently true.
     */
     this._fillBacklog =
-      Math.max(0, blanks.length - (built - refreshed)) +
+      Math.max(0, blanks.length - beyond - (built - refreshed)) +
       Math.max(0, stale.length - refreshed)
   }
 

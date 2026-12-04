@@ -24,6 +24,8 @@ list is the same.
 */
 /*{ "parent": "b3d-conversation" }*/
 
+import { sendDebug } from './debug-sink.js'
+
 /** What `pickVoice` needs to know of a voice. */
 export interface VoiceLike {
   name: string
@@ -149,6 +151,14 @@ const synth = (): SpeechSynthesis | null =>
 
 let unlocked = false
 let unlocking = false
+/*
+WHICH EVENTS COUNT. A browser lets a page speak after an event that is the
+person's own act, and for a touch that is the finger LIFTING (pointerup,
+touchend, click), not landing: an iPhone ignored speech unlocked on
+pointerdown, while a mouse (whose press counts) worked. So all of them are
+listened for, and the first that comes speaks a silent word inside it.
+*/
+const ACTS = ['pointerup', 'touchend', 'click', 'keydown'] as const
 /**
  * Let speech through after the page's first touch or key: a browser speaks
  * nothing before one (iOS Safari only after `speak` has run inside one).
@@ -158,13 +168,14 @@ export function unlockSpeech(): void {
   if (s == null || unlocked || unlocking) return
   unlocking = true
   const go = () => {
-    window.removeEventListener('pointerdown', go, true)
-    window.removeEventListener('keydown', go, true)
+    for (const e of ACTS) window.removeEventListener(e, go, true)
     unlocked = true
-    s.speak(new SpeechSynthesisUtterance(''))
+    const u = new SpeechSynthesisUtterance(' ')
+    u.volume = 0
+    s.speak(u)
+    sendDebug('speech', { unlocked: true, voices: s.getVoices().length })
   }
-  window.addEventListener('pointerdown', go, true)
-  window.addEventListener('keydown', go, true)
+  for (const e of ACTS) window.addEventListener(e, go, true)
 }
 
 /** Say a line in a speaker's voice (or the first of `prefer` the device has), cutting off whatever was being said. */
@@ -175,7 +186,8 @@ export function speakLine(
 ): void {
   const s = synth()
   if (s == null || text.trim() === '') return
-  s.cancel()
+  // Cancelling when nothing is queued can swallow the next line (Safari).
+  if (s.speaking || s.pending) s.cancel()
   const u = new SpeechSynthesisUtterance(text)
   const lang = document.documentElement.lang || navigator.language || 'en'
   const voice = pickVoice(speaker, s.getVoices(), lang, prefer)
@@ -184,10 +196,17 @@ export function speakLine(
   const { pitch, rate } = voiceTone(speaker)
   u.pitch = pitch
   u.rate = rate
+  // What happened, for a device that cannot be watched (the dev server's
+  // debug sink; nothing is sent anywhere else).
+  u.onerror = (e) =>
+    sendDebug('speech', { error: e.error, speaker, voice: voice?.name ?? null, unlocked })
+  u.onstart = () =>
+    sendDebug('speech', { started: speaker, voice: voice?.name ?? null })
   s.speak(u)
 }
 
 /** Stop speaking. */
 export function stopSpeaking(): void {
-  synth()?.cancel()
+  const s = synth()
+  if (s != null && (s.speaking || s.pending)) s.cancel()
 }

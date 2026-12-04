@@ -1567,6 +1567,25 @@ export class B3d extends Component {
     return false
   }
 
+  private _terrains?: HTMLCollectionOf<Element>
+  /**
+   * Is ground still to come at this point? True while a terrain is building
+   * and has no tile there yet: something that would fall (a biped) waits
+   * instead, or it falls through the world before the ground arrives. False
+   * with no terrain, and once the terrain has built what it will.
+   */
+  groundPending(x: number, z: number): boolean {
+    this._terrains ??= this.getElementsByTagName('tosi-b3d-terrain')
+    for (const t of Array.from(this._terrains)) {
+      const terrain = t as unknown as {
+        busy?: boolean
+        covers?: (x: number, z: number) => boolean
+      }
+      if (terrain.busy && terrain.covers?.(x, z) === false) return true
+    }
+    return false
+  }
+
   /**
    * The loading spinner, for a page that loads its own content after the
    * scene is up: `true` shows it, a string shows it with that message below,

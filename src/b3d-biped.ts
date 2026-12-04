@@ -3112,6 +3112,20 @@ export class B3dBiped extends B3dControllable {
     this._poseAge += dt
 
     /*
+    GROUND NOT BUILT YET IS NOT A CLIFF. A streaming terrain builds its tiles
+    over many frames, and on a headset people loaded before the ground under
+    them and fell through the world into the sea. Until there is ground here
+    (or the terrain says none is coming), stand still.
+    */
+    {
+      const at = (this.entries.rootNodes[0] as BABYLON.TransformNode).position
+      if (this.owner?.groundPending?.(at.x, at.z)) {
+        this._fallVel = 0
+        return
+      }
+    }
+
+    /*
     A CLIMB IN PROGRESS OWNS THE BODY.
 
     Advance it and take the frame. It is time-boxed by the clip and always
