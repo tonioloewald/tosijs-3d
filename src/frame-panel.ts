@@ -256,6 +256,10 @@ const draggedAnchors = new WeakSet<object>()
 export function screenAnchorDragged(a: ScreenAnchor): boolean {
   return draggedAnchors.has(a)
 }
+/** Count `a` as put there by a person (a spot remembered from before). */
+export function markScreenAnchorDragged(a: ScreenAnchor): void {
+  draggedAnchors.add(a)
+}
 
 /**
  * How much of the world `c` shows at distance `d` in front of it, in metres,
@@ -1543,7 +1547,10 @@ export function attachFramePanel(
               clear.elevationDeg !== a.elevationDeg)
           ) {
             anchor.azimuthDeg = clear.azimuthDeg
-            anchor.elevationDeg = Math.max(-80, Math.min(80, clear.elevationDeg))
+            anchor.elevationDeg = Math.max(
+              -80,
+              Math.min(80, clear.elevationDeg)
+            )
             placeAt(anchor)
           }
           spec.handleMoved?.()

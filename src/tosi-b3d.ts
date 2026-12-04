@@ -493,6 +493,7 @@ import {
   pointerClaimedByPanel,
   presentationSpec,
   screenAnchorDragged,
+  markScreenAnchorDragged,
   placeholderPanelSvg,
   setPanelsHidden,
   opacityWeightedGlow,
@@ -3597,6 +3598,8 @@ export class B3d extends Component {
   _homeSystemPanel(el: Element): void {
     this._systemSpots.delete(el)
     this._systemXrSpots.delete(el)
+    this._storeSpot(el, 'flat', null)
+    this._storeSpot(el, 'xr', null)
     if (this.scene == null) {
       ;(el as unknown as { open: boolean }).open = true
       return
@@ -3820,11 +3823,17 @@ export class B3d extends Component {
       xrScale = laid.scale
       // Where a person put it, if they did: a drag by its title bar is kept,
       // so it reopens there (holding its button puts it back).
-      const seat = this._systemXrSpots.get(key) ?? {
-        azimuthDeg: laid.azimuthDeg,
-        elevationDeg: laid.elevationDeg,
-        distance: XR_BAR_DISTANCE,
-      }
+      const kept = this._storedSpots()[key.id]?.xr
+      const seat =
+        this._systemXrSpots.get(key) ??
+        (kept != null
+          ? { ...kept, distance: XR_BAR_DISTANCE }
+          : {
+              azimuthDeg: laid.azimuthDeg,
+              elevationDeg: laid.elevationDeg,
+              distance: XR_BAR_DISTANCE,
+            })
+      if (kept != null) this._systemXrSpots.set(key, seat)
       panel = attachFramePanel(scene, xrCam, this.xrFrames.get('eye'), {
         frame: 'eye',
         anchor: seat,
@@ -3840,7 +3849,13 @@ export class B3d extends Component {
         // Content that grows (the rig tool once a body is rigged) grows
         // down, not up over the bar.
         keepTop: true,
-        handleMoved: () => this._systemXrSpots.set(key, seat),
+        handleMoved: () => {
+          this._systemXrSpots.set(key, seat)
+          this._storeSpot(key, 'xr', {
+            azimuthDeg: seat.azimuthDeg,
+            elevationDeg: seat.elevationDeg,
+          })
+        },
         // Out of view, its header at the edge of the view (edge-tab).
         edgeTab: { title: spec?.title, icon: spec?.icon },
         // Brought to your gaze, but never up behind the bar.
@@ -3876,6 +3891,21 @@ export class B3d extends Component {
       // Until a person drags it, its spot is its CURRENT anchor (a host that
       // re-stacks its panels moves this one too); once dragged, theirs.
       if (spot != null && !screenAnchorDragged(spot)) spot = undefined
+      // Moved on an earlier visit: there again, kept on the canvas.
+      const kept = spot == null ? this._storedSpots()[key.id]?.flat : null
+      if (kept != null) {
+        const W = this.parts.canvas?.clientWidth ?? 800
+        const H = this.parts.canvas?.clientHeight ?? 600
+        spot = {
+          distance: 0.9,
+          left: Math.round(
+            Math.max(48 - (vb.width || 400), Math.min(W - 48, kept.left))
+          ),
+          top: Math.round(Math.max(0, Math.min(H - 32, kept.top))),
+        }
+        markScreenAnchorDragged(spot)
+        this._systemSpots.set(key, spot)
+      }
       if (spot == null) {
         spot = spec?.screenAnchor
           ? { distance: 0.9, ...spec.screenAnchor }
@@ -3913,6 +3943,11 @@ export class B3d extends Component {
           screenAnchor: spot,
           handlePress: () => {
             this._panelFocus = key
+          },
+          handleMoved: () => {
+            const at = this._systemSpots.get(key)
+            if (typeof at?.left === 'number' && typeof at.top === 'number')
+              this._storeSpot(key, 'flat', { left: at.left, top: at.top })
           },
         }
       )
@@ -4043,6 +4078,49 @@ export class B3d extends Component {
     if (!this._holdPanelEvents) this._panelFocus = key
     this._syncGamepadCover()
     this._panelToggled(key, true, byUser)
+  }
+  /*
+  REMEMBERED ACROSS VISITS: a system panel with an `id` that a person moved
+  opens where they left it next time on this page, flat and in a headset
+  (each its own spot), until its button is held (or `panel.home()`). Kept in
+  this browser (localStorage, per page), so a page that makes its panel
+  elements anew gets the spots back. A panel without an `id` keeps its spot
+  for as long as the page is open.
+  */
+  private _spotStoreKey(): string {
+    return `tosi-b3d:panel-spots:${location.pathname}`
+  }
+  private _storedSpots(): Record<
+    string,
+    {
+      flat?: { left: number; top: number }
+      xr?: { azimuthDeg: number; elevationDeg: number }
+    }
+  > {
+    try {
+      const v = JSON.parse(localStorage.getItem(this._spotStoreKey()) ?? '{}')
+      return v != null && typeof v === 'object' ? v : {}
+    } catch {
+      return {}
+    }
+  }
+  private _storeSpot(
+    el: Element,
+    kind: 'flat' | 'xr',
+    spot: object | null
+  ): void {
+    if (!el.id) return
+    try {
+      const all = this._storedSpots() as Record<string, Record<string, object>>
+      const one = all[el.id] ?? {}
+      if (spot != null) one[kind] = spot
+      else delete one[kind]
+      if (Object.keys(one).length > 0) all[el.id] = one
+      else delete all[el.id]
+      localStorage.setItem(this._spotStoreKey(), JSON.stringify(all))
+    } catch {
+      /* no storage here (a private window, blocked site data) */
+    }
   }
   /** Where each system panel was dragged to, flat. */
   private _systemSpots = new WeakMap<Element, ScreenAnchor>()
@@ -10172,8 +10250,7 @@ export class B3d extends Component {
       const topDeg = (Math.atan(view.top) * 180) / Math.PI
       this._xrViewBottomDeg = (Math.atan(view.bottom) * 180) / Math.PI
       this._xrViewHalfWideDeg =
-        (Math.min(-Math.atan(view.left), Math.atan(view.right)) * 180) /
-        Math.PI
+        (Math.min(-Math.atan(view.left), Math.atan(view.right)) * 180) / Math.PI
       this._xrBarElev = xrBarElevation(topDeg, this._xrBarHalfDeg)
       panel.setAnchor({ elevationDeg: this._xrBarElev })
       // Panels laid out before the view was measured, laid out in it.

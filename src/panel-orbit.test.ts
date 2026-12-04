@@ -505,18 +505,28 @@ describe('one layout, two presentations', () => {
     expect(extent(s, tools.height).top).toBeCloseTo(15 - 2.4 - 0.5, 0)
   })
   test('a left pin is left of centre and a right pin right of it', () => {
-    expect(xrLayoutSeat(left(UNDER), tools, rect, UNDER).azimuthDeg).toBeLessThan(-10)
-    expect(xrLayoutSeat(right(UNDER), select, rect, UNDER).azimuthDeg).toBeGreaterThan(10)
+    expect(
+      xrLayoutSeat(left(UNDER), tools, rect, UNDER).azimuthDeg
+    ).toBeLessThan(-10)
+    expect(
+      xrLayoutSeat(right(UNDER), select, rect, UNDER).azimuthDeg
+    ).toBeGreaterThan(10)
   })
   test('a column stacked without overlap on a screen does not overlap here', () => {
     const t = xrLayoutSeat(left(UNDER), tools, rect, UNDER)
     const e = xrLayoutSeat(left(UNDER + 108), ensemble, rect, UNDER)
     const c = xrLayoutSeat(left(UNDER + 108 + 448), scene, rect, UNDER)
-    expect(extent(t, tools.height).bottom).toBeGreaterThan(extent(e, ensemble.height).top)
-    expect(extent(e, ensemble.height).bottom).toBeGreaterThan(extent(c, scene.height * 1).top - 1e-9)
+    expect(extent(t, tools.height).bottom).toBeGreaterThan(
+      extent(e, ensemble.height).top
+    )
+    expect(extent(e, ensemble.height).bottom).toBeGreaterThan(
+      extent(c, scene.height * 1).top - 1e-9
+    )
     const s = xrLayoutSeat(right(UNDER), select, rect, UNDER)
     const p = xrLayoutSeat(right(UNDER + 220), props, rect, UNDER)
-    expect(extent(s, select.height).bottom).toBeGreaterThan(extent(p, props.height).top)
+    expect(extent(s, select.height).bottom).toBeGreaterThan(
+      extent(p, props.height).top
+    )
   })
   test('nothing runs past the bottom of the view: a tall panel is drawn smaller', () => {
     const c = xrLayoutSeat(left(UNDER + 108 + 448), scene, rect, UNDER)
@@ -527,8 +537,14 @@ describe('one layout, two presentations', () => {
     expect(extent(c, scene.height).bottom).toBeGreaterThan(viewBottom + 1)
   })
   test('a column keeps its pinned edge straight and inside the sides of the view', () => {
-    const halfAz = (s: { azimuthDeg: number; elevationDeg: number; scale: number }) =>
-      Math.atan((220 * s.scale * 0.0018) / 2 / 1.4 / Math.cos(s.elevationDeg * rad)) / rad
+    const halfAz = (s: {
+      azimuthDeg: number
+      elevationDeg: number
+      scale: number
+    }) =>
+      Math.atan(
+        (220 * s.scale * 0.0018) / 2 / 1.4 / Math.cos(s.elevationDeg * rad)
+      ) / rad
     const lefts = [
       xrLayoutSeat(left(UNDER), tools, rect, UNDER),
       xrLayoutSeat(left(UNDER + 108), ensemble, rect, UNDER),
@@ -545,14 +561,23 @@ describe('one layout, two presentations', () => {
     expect(extent(s, tools.height).top).toBeCloseTo(15 - 2.4 - 0.5, 0)
   })
   test('a fraction is a fraction of the rectangle', () => {
-    const mid = xrLayoutSeat({ left: '50%', top: '50%', anchor: 'center' }, tools, rect, UNDER)
+    const mid = xrLayoutSeat(
+      { left: '50%', top: '50%', anchor: 'center' },
+      tools,
+      rect,
+      UNDER
+    )
     expect(mid.azimuthDeg).toBeCloseTo(0, 5)
-    expect(mid.elevationDeg).toBeCloseTo(rect.topDeg - (rect.height / 2) * rect.unitDeg, 5)
+    expect(mid.elevationDeg).toBeCloseTo(
+      rect.topDeg - (rect.height / 2) * rect.unitDeg,
+      5
+    )
   })
   test('side by side near the horizon, an 8-unit gap stays a gap', () => {
     const a = xrLayoutSeat({ left: 8, top: UNDER }, tools, rect, UNDER)
     const b = xrLayoutSeat({ left: 236, top: UNDER }, tools, rect, UNDER)
-    const halfAz = Math.atan((220 * 0.0018) / 2 / 1.4 / Math.cos(a.elevationDeg * rad)) / rad
+    const halfAz =
+      Math.atan((220 * 0.0018) / 2 / 1.4 / Math.cos(a.elevationDeg * rad)) / rad
     expect(b.azimuthDeg - a.azimuthDeg).toBeGreaterThan(2 * halfAz)
   })
 })

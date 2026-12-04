@@ -155,7 +155,8 @@ An editor's tools are several panels used together, not one at a time.
 `exclusive="off"` lets a system panel stay open beside the others, `open`
 opens it when the scene starts, and its `screenAnchor` is where it first
 appears (drag one and it reopens where you left it; hold its button to put it
-back). In a headset the same panels follow you in, laid out by the same pins
+back). Give it an `id` and it opens where it was left on the next visit too,
+flat and in a headset, each its own spot (kept in this browser, per page). In a headset the same panels follow you in, laid out by the same pins
 in the view ahead (the safe frustum standing in for the canvas, under the
 system bar), so columns stay columns, nothing overlaps that does not overlap
 on a screen, and nothing opens out of view. Where you drag them, they
@@ -170,7 +171,8 @@ import { tosi } from 'tosijs'
 const { editor } = tosi({ editor: { size: 1, name: 'crate' } })
 // One app panel: open at start, pinned flat to a side of the screen.
 const chrome = (icon, title, screenAnchor, ...widgets) => {
-  const el = b3dPanel({ icon, title, exclusive: 'off', open: true })
+  // An id: moved, it opens there next visit too.
+  const el = b3dPanel({ id: `chrome-${icon}`, icon, title, exclusive: 'off', open: true })
   el.screenAnchor = screenAnchor
   el.svg = panel3d({ width: 220 }, ...widgets)
   return el
