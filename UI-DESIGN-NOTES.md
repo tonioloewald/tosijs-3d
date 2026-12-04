@@ -249,6 +249,43 @@ console pad. So every essential action needs a **VR-reachable fallback**:
 (First bite: combat demos fire on `shoot` **or** `sprint` so the right trigger works;
 `b3dController` + the glass gamepad's `controls` spec keep the on-screen set minimal.)
 
+### An authoring tool's chrome: tools, panels, holds and rings
+
+An editor differs from a game: many panels open at once, modal tools,
+commands, and holds as context menus. Five rules, proposed by the ensemble
+editor (board #4674) and taken as the default on 2026-12-04, for Tonio to keep
+or change:
+
+1. **A tool is a mode, and a mode is a button that stays lit.** A modal tool
+   changes what every later press means, so which one is in force must be
+   visible without asking: a group of bar buttons, one press each, the
+   current one lit (`barTools`), and in the system ring the same slices with
+   the current one ticked. A command (undo, delete) fires and nothing stays
+   lit (`barAction`). Never one grid for both without showing which is which:
+   a lit command reads as a mode that is stuck on.
+2. **A panel's button toggles its panel, unless the panel is mostly reached
+   for its commands.** Then the button is a menu: the panel's own toggle first
+   (ticked while it shows), then those commands (`barMenu({ panel })`, as the
+   character builder's Animation menu does). In a headset a squeeze reaches
+   the commands without opening the panel. It costs a click to show the panel
+   flat, so a panel you mostly glance at (status) keeps a plain toggle.
+3. **Panels start where the page put them and stay where the person puts
+   them.** The page's arrangement is a decision about what goes together, and
+   a person's move is a decision about their own space; the library overrides
+   neither. A headset keeps the page's arrangement inside the view (one
+   layout rectangle: columns stay columns, nothing overlaps); a moved panel
+   reopens where it was left, after a reload too (`id`); holding its button
+   brings it home.
+4. **A hold on a thing is its menu; a hold on empty space is the place's.**
+   On a piece: what can be done to it. On the ground or the sky: what can go
+   there, and how the scene is shown. A hold never steals a gesture that
+   already exists: a press that moves first still turns the view, a press on a
+   handle stays the handle's. Otherwise adding a menu would break the hand's
+   habits.
+5. **A ring is its panel, reached faster.** It edits what a panel edits,
+   shows the value in force, and invents no state of its own: two places to
+   change one thing must never disagree about what it is.
+
 ### Dead ends — don't revisit
 
 - **WebXR DOM Overlay is a joke — not worth exploring.** (Ruled out
