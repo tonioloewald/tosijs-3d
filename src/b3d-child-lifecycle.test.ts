@@ -178,7 +178,7 @@ describe('B3dChild attach lifecycle', () => {
     expect(child.readied).toBe(0)
   })
 
-  test('ready → dispose → ready is allowed, because it is a real move', async () => {
+  test('removed and put back: ready → dispose → ready', async () => {
     const owner = fakeOwner(new B.Scene(new B.NullEngine()))
     const host = hostFor(owner)
     const child = makeChild()
@@ -187,23 +187,19 @@ describe('B3dChild attach lifecycle', () => {
     owner.becomeReady()
     expect(child.readied).toBe(1)
     disconnect(child)
+    await settle()
     expect(child.disposed).toBe(1)
     connect(child, host)
     await settle()
     expect(child.readied).toBe(2)
   })
 
-  test('MOVING an attached child disposes and re-readies, in balance', async () => {
+  test('MOVED is not removed: a child moved where it is stays set up', async () => {
     /*
-    Appending a node already in the tree is a MOVE, and the DOM implements a
-    move as a disconnect followed by a connect — so the child tears down and
-    sets up again. That is correct, and it is "moved is not removed" seen from
-    the other side.
-
-    Written after asserting the opposite and being corrected by the test: the
-    guard is about callbacks QUEUED before a scene exists, not about moves. The
-    property that matters is BALANCE — every ready has its dispose — which is
-    exactly what the bug broke.
+    Appending a node already in the tree is a move, which the DOM does as a
+    disconnect then a connect in the same task. Tearing down and setting up
+    again on that left a scene half rebuilt when a page moved it after it was
+    up (bipeds in T-pose, the camera elsewhere).
     */
     const owner = fakeOwner(new B.Scene(new B.NullEngine()))
     const host = hostFor(owner)
@@ -214,8 +210,42 @@ describe('B3dChild attach lifecycle', () => {
     expect(child.readied).toBe(1)
     connect(child, host)
     await settle()
-    expect(child.readied).toBe(2)
+    expect(child.readied).toBe(1)
+    expect(child.disposed).toBe(0)
+  })
+
+  test('moving an ANCESTOR keeps every child set up', async () => {
+    const owner = fakeOwner(new B.Scene(new B.NullEngine()))
+    const host = hostFor(owner)
+    const wrap = document.createElement('div')
+    const other = document.createElement('div')
+    host.append(wrap, other)
+    const child = makeChild()
+    connect(child, wrap)
+    await settle()
+    owner.becomeReady()
+    host.append(wrap)
+    await settle()
+    expect(child.readied).toBe(1)
+    expect(child.disposed).toBe(0)
+  })
+
+  test('moved to ANOTHER parent, it is torn down and set up there, in balance', async () => {
+    // Where a child is nested is part of what it set up (a mesh is
+    // parented to its parent's), so a new parent is a new setup.
+    const owner = fakeOwner(new B.Scene(new B.NullEngine()))
+    const host = hostFor(owner)
+    const a = document.createElement('div')
+    const b = document.createElement('div')
+    host.append(a, b)
+    const child = makeChild()
+    connect(child, a)
+    await settle()
+    owner.becomeReady()
+    connect(child, b)
+    await settle()
     expect(child.disposed).toBe(1)
+    expect(child.readied).toBe(2)
   })
 
   test('a NEW scene readies again — the guard is per scene, not once ever', async () => {

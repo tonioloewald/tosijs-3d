@@ -5264,6 +5264,10 @@ export class B3dBiped extends B3dControllable {
       this.entries = undefined
       this._eased.clear()
     }
+    // The clip playing went with the model: set up again, the same state must
+    // start the new model's clip, not be taken as already playing (T-pose).
+    this.animationState = undefined
+    this.animationGroup = undefined
     this.gameController = undefined
     this.inputProvider = null
     this.xrInputProvider = undefined
