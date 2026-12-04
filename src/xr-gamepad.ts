@@ -50,7 +50,11 @@ export class XrGamepadSource implements GamepadSource {
 
   constructor(private controllers: TosiXRControllerMap) {}
 
-  poll(): VirtualGamepad {
+  /**
+   * The controllers as a pad. `raw` keeps the buttons a radial menu owns
+   * (the radial host reads those; the game is given them as up).
+   */
+  poll(raw = false): VirtualGamepad {
     const pad = emptyGamepad()
     const left = this.controllers['left']
     const right = this.controllers['right']
@@ -82,6 +86,6 @@ export class XrGamepadSource implements GamepadSource {
       pad.rightStickPress = right['xr-standard-thumbstick']?.pressed ? 1 : 0
     }
 
-    return releaseMenuOwned(pad)
+    return raw ? pad : releaseMenuOwned(pad)
   }
 }

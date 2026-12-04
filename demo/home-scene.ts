@@ -87,14 +87,47 @@ const theVolcano = volcano({
 THE GUIDE'S TALK: what tosijs-3d is, and three things it can show you, as a
 tree. The things it shows are flags the scene reacts to (see `react`).
 */
-const say = (text: string, gesture?: string) => ({ speaker: 'Guide', text, ...(gesture ? { gesture } : {}) })
-const back: ConversationReply = { id: 'back', label: 'Something else.', then: [{ goto: 'more' }] }
+const say = (text: string, gesture?: string) => ({
+  speaker: 'Guide',
+  text,
+  ...(gesture ? { gesture } : {}),
+})
+const back: ConversationReply = {
+  id: 'back',
+  label: 'Something else.',
+  then: [{ goto: 'more' }],
+}
 const SHOW: ConversationReply[] = [
-  { id: 'erupt', label: 'Wake the volcano.', when: { not: 'erupting' }, then: [{ set: 'erupting', value: true }, { goto: 'erupt' }] },
-  { id: 'calm', label: 'Calm the volcano.', when: { flag: 'erupting' }, then: [{ set: 'erupting', value: false }, { goto: 'calm' }] },
-  { id: 'storm', label: 'Bring the storm here.', when: { not: 'storm' }, then: [{ set: 'storm', value: true }, { goto: 'storm' }] },
-  { id: 'night', label: 'Show me the night.', when: { not: 'night' }, then: [{ set: 'night', value: true }, { goto: 'night' }] },
-  { id: 'day', label: 'Bring back the day.', when: { flag: 'night' }, then: [{ set: 'night', value: false }, { goto: 'day' }] },
+  {
+    id: 'erupt',
+    label: 'Wake the volcano.',
+    when: { not: 'erupting' },
+    then: [{ set: 'erupting', value: true }, { goto: 'erupt' }],
+  },
+  {
+    id: 'calm',
+    label: 'Calm the volcano.',
+    when: { flag: 'erupting' },
+    then: [{ set: 'erupting', value: false }, { goto: 'calm' }],
+  },
+  {
+    id: 'storm',
+    label: 'Bring the storm here.',
+    when: { not: 'storm' },
+    then: [{ set: 'storm', value: true }, { goto: 'storm' }],
+  },
+  {
+    id: 'night',
+    label: 'Show me the night.',
+    when: { not: 'night' },
+    then: [{ set: 'night', value: true }, { goto: 'night' }],
+  },
+  {
+    id: 'day',
+    label: 'Bring back the day.',
+    when: { flag: 'night' },
+    then: [{ set: 'night', value: false }, { goto: 'day' }],
+  },
   back,
 ]
 const HOW: ConversationReply[] = [
@@ -117,14 +150,20 @@ const GUIDE_TALK: ConversationScript = {
   player: 'You',
   nodes: {
     hello: {
-      lines: [say('Hello! Welcome to tosijs-3d.', 'show'), say('Ask me anything.')],
+      lines: [
+        say('Hello! Welcome to tosijs-3d.', 'show'),
+        say('Ask me anything.'),
+      ],
       replies: MAIN,
     },
     more: { lines: [say('Anything else?')], replies: MAIN },
     what: {
       lines: [
         say('A library for 3D and VR on the web.'),
-        say('A scene is a web component. The sky, the sea, the island and me: each is an element inside it.', 'show'),
+        say(
+          'A scene is a web component. The sky, the sea, the island and me: each is an element inside it.',
+          'show'
+        ),
         say('Babylon.js does the drawing.'),
       ],
       then: [{ goto: 'more' }],
@@ -134,59 +173,91 @@ const GUIDE_TALK: ConversationScript = {
     erupt: {
       lines: [
         say('Watch the island.', 'show'),
-        say('An effect is particles, light and sound on one clock, written as data. One dial takes it from smoking to erupting.'),
+        say(
+          'An effect is particles, light and sound on one clock, written as data. One dial takes it from smoking to erupting.'
+        ),
       ],
       then: [{ goto: 'showMore' }],
     },
-    calm: { lines: [say('Back to smouldering.', 'yes')], then: [{ goto: 'showMore' }] },
+    calm: {
+      lines: [say('Back to smouldering.', 'yes')],
+      then: [{ goto: 'showMore' }],
+    },
     storm: {
       lines: [
         say('One is coming in on the wind.', 'show'),
-        say('Weather is a place that differs: a cell of cloud, rain and lightning. Everything asks what the weather is where it is.'),
+        say(
+          'Weather is a place that differs: a cell of cloud, rain and lightning. Everything asks what the weather is where it is.'
+        ),
       ],
       then: [{ goto: 'showMore' }],
     },
     night: {
       lines: [
         say('Day and night are one sky.', 'show'),
-        say('The stars are a whole galaxy, baked into the sky. Give them a moment.'),
+        say(
+          'The stars are a whole galaxy, baked into the sky. Give them a moment.'
+        ),
       ],
       then: [{ goto: 'showMore' }],
     },
-    day: { lines: [say('Morning, then.', 'yes')], then: [{ goto: 'showMore' }] },
+    day: {
+      lines: [say('Morning, then.', 'yes')],
+      then: [{ goto: 'showMore' }],
+    },
     how: { lines: [say('Ask away.')], replies: HOW },
     howMore: { lines: [say('What else?')], replies: HOW },
     island: {
       lines: [
-        say('A seed did. The hills, the beach and the volcano are noise, shaped by a few landforms.'),
-        say('The trees are placed to a budget, so a phone grows fewer than a desktop.'),
+        say(
+          'A seed did. The hills, the beach and the volcano are noise, shaped by a few landforms.'
+        ),
+        say(
+          'The trees are placed to a budget, so a phone grows fewer than a desktop.'
+        ),
       ],
       then: [{ goto: 'howMore' }],
     },
     vr: {
       lines: [
-        say('The same scene, the same panels. If you have a headset, the bar at the top has a button for it.', 'yes'),
-        say('This balloon, the bar and the settings are drawn in SVG, flat and in a headset alike.'),
+        say(
+          'The same scene, the same panels. If you have a headset, the bar at the top has a button for it.',
+          'yes'
+        ),
+        say(
+          'This balloon, the bar and the settings are drawn in SVG, flat and in a headset alike.'
+        ),
       ],
       then: [{ goto: 'howMore' }],
     },
     people: {
       lines: [
-        say('Bodies, faces, hair and clothes, from sliders. The character builder on this site makes them.', 'show'),
+        say(
+          'Bodies, faces, hair and clothes, from sliders. The character builder on this site makes them.',
+          'show'
+        ),
         say('Any body plays the same animations. He walks the way I do.'),
       ],
       then: [{ goto: 'howMore' }],
     },
     agents: {
       lines: [
-        say('Yes. An agent can read this scene by name and walk you about in it.', 'yes'),
-        say('The panels describe themselves too, so a screen reader can use them.'),
+        say(
+          'Yes. An agent can read this scene by name and walk you about in it.',
+          'yes'
+        ),
+        say(
+          'The panels describe themselves too, so a screen reader can use them.'
+        ),
       ],
       then: [{ goto: 'howMore' }],
     },
     him: {
       lines: [
-        say('Him? He wanders. He has a mind of his own, more or less.', 'foldArms'),
+        say(
+          'Him? He wanders. He has a mind of his own, more or less.',
+          'foldArms'
+        ),
         say('Ask him something.'),
       ],
       then: [{ goto: 'howMore' }],
@@ -194,7 +265,10 @@ const GUIDE_TALK: ConversationScript = {
     start: {
       lines: [
         say('npm install tosijs-3d, with Babylon beside it.'),
-        say('Every page on this site has live examples you can edit in place.', 'show'),
+        say(
+          'Every page on this site has live examples you can edit in place.',
+          'show'
+        ),
       ],
       then: [{ goto: 'more' }],
     },
@@ -249,16 +323,25 @@ export function homeScene(): HTMLElement {
   terrain.regenerate()
 
   // Trees inland, none on the beach where people walk.
-  const woods = b3dDecorator(light ? { budget: 600, radius: 300 } : { budget: 2500, radius: 700 }) as any
+  const woods = b3dDecorator(
+    light ? { budget: 600, radius: 300 } : { budget: 2500, radius: 700 }
+  ) as any
   woods.clear = (x: number, z: number) => (Math.hypot(x, z - 15) < 40 ? 0 : 1)
 
   // A THUNDERSTORM over the island, for good.
-  const islandStorm = b3dWeatherCell({ ...ISLAND, radius: 700, coverage: 1.2, storminess: 1, precipitation: 0.6 })
+  const islandStorm = b3dWeatherCell({
+    ...ISLAND,
+    radius: 700,
+    coverage: 1.2,
+    storminess: 1,
+    precipitation: 0.6,
+  })
 
   const hero = b3dBiped({
     url: MANNEQUIN(),
     animationStates: ualAnimationStates(),
-    ...onSand(0, 20), ry: 0,
+    ...onSand(0, 20),
+    ry: 0,
     player: true,
     cameraType: 'follow',
     // Low behind you, so the island and the sky are in view.
@@ -271,7 +354,13 @@ export function homeScene(): HTMLElement {
     if (!guideTalk.talk || guideTalk.talk.ended) guideTalk.start(hero)
   }
   const guide = b3dBiped(
-    { url: MANNEQUIN(), animationStates: ualAnimationStates(), id: 'Guide', ...onSand(-2.5, 14), ry: 180 },
+    {
+      url: MANNEQUIN(),
+      animationStates: ualAnimationStates(),
+      id: 'Guide',
+      ...onSand(-2.5, 14),
+      ry: 180,
+    },
     guideTalk,
     b3dInteractive({ reach: 3, whenActivated: talkToGuide })
   ) as any
@@ -282,7 +371,12 @@ export function homeScene(): HTMLElement {
     if (!wandererTalk.talk || wandererTalk.talk.ended) wandererTalk.start(hero)
   }
   const wanderer = b3dBiped(
-    { url: MANNEQUIN(), animationStates: ualAnimationStates(), id: 'Wanderer', ...onSand(10, 15) },
+    {
+      url: MANNEQUIN(),
+      animationStates: ualAnimationStates(),
+      id: 'Wanderer',
+      ...onSand(10, 15),
+    },
     b3dNpc({ target: 'none', wanderRadius: 14, seed: 4 }),
     wandererTalk,
     b3dInteractive({ reach: 3, whenActivated: talkToWanderer })
@@ -297,9 +391,33 @@ export function homeScene(): HTMLElement {
       windSpeed: 6,
       windBearingDeg: 90,
       scenePanel: () => [
-        slider3d({ label: 'time of day', value: home.time, min: 0, max: 24, step: 0.1 }),
-        slider3d({ label: 'time speed', value: home.speed, min: 0.25, max: 1024, scale: 'log2', step: 1, zeroStop: true }),
-        ...(light ? [] : [slider3d({ label: 'cloud cover', value: home.coverage, min: 0, max: 1.5, step: 0.05 })]),
+        slider3d({
+          label: 'time of day',
+          value: home.time,
+          min: 0,
+          max: 24,
+          step: 0.1,
+        }),
+        slider3d({
+          label: 'time speed',
+          value: home.speed,
+          min: 0.25,
+          max: 1024,
+          scale: 'log2',
+          step: 1,
+          zeroStop: true,
+        }),
+        ...(light
+          ? []
+          : [
+              slider3d({
+                label: 'cloud cover',
+                value: home.coverage,
+                min: 0,
+                max: 1.5,
+                step: 0.05,
+              }),
+            ]),
       ],
     },
     b3dSun({ shadowTextureSize: 2048 }),
@@ -311,14 +429,34 @@ export function homeScene(): HTMLElement {
       starfieldTilt: '12,25,58',
     }),
     b3dLight({ intensity: 0.5, nightIntensity: 0.06, groundColor: '#57523f' }),
-    b3dFog({ syncSkybox: true, start: light ? 600 : 1200, end: light ? 2200 : 4500 }),
+    b3dFog({
+      syncSkybox: true,
+      start: light ? 600 : 1200,
+      end: light ? 2200 : 4500,
+    }),
     terrain,
     woods,
-    ...(light ? [] : [b3dCloudDeck({ altitude: 600, coverage: home.coverage, orographic: 0.6, wind: 6, skyClock: 'off' })]),
+    ...(light
+      ? []
+      : [
+          b3dCloudDeck({
+            altitude: 600,
+            coverage: home.coverage,
+            orographic: 0.6,
+            wind: 6,
+            skyClock: 'off',
+          }),
+        ]),
     islandStorm,
     b3dLightning({ seed: 3, rate: 3 }),
     b3dAmbient({ preset: 'rain', weather: 'rain', radius: 14 }),
-    b3dWater({ y: 0, waterSize: 8000, follow: true, twoSided: true, shore: 'on' }),
+    b3dWater({
+      y: 0,
+      waterSize: 8000,
+      follow: true,
+      twoSided: true,
+      shore: 'on',
+    }),
     guide,
     wanderer,
     inputFocus(hero)
@@ -329,16 +467,33 @@ export function homeScene(): HTMLElement {
   let storm: HTMLElement | null = null
   const react = (name: string, value: unknown) => {
     if (name === 'erupting')
-      terrain.vents = theVolcano.vents?.map((v) => ({ ...v, activity: value ? 1 : 0.5 }))
+      terrain.vents = theVolcano.vents?.map((v) => ({
+        ...v,
+        activity: value ? 1 : 0.5,
+      }))
     else if (name === 'night') home.time.value = value ? 20.5 : 9
     else if (name === 'storm' && value && storm == null) {
       // Upwind of the beach, so the wind brings it in; it passes and is gone.
-      storm = b3dWeatherCell({ x: -350, z: -60, radius: 450, coverage: 1.3, storminess: 1, precipitation: 0.8, drift: 'wind', grow: 15, lifetime: 150 })
-      storm.addEventListener('ended', () => {
-        storm?.remove()
-        storm = null
-        flags.delete('storm')
-      }, { once: true })
+      storm = b3dWeatherCell({
+        x: -350,
+        z: -60,
+        radius: 450,
+        coverage: 1.3,
+        storminess: 1,
+        precipitation: 0.8,
+        drift: 'wind',
+        grow: 15,
+        lifetime: 150,
+      })
+      storm.addEventListener(
+        'ended',
+        () => {
+          storm?.remove()
+          storm = null
+          flags.delete('storm')
+        },
+        { once: true }
+      )
       scene.append(storm)
     }
   }
@@ -351,17 +506,22 @@ export function homeScene(): HTMLElement {
   }
 
   // The guide says hello the first time you come near.
-  scene.addEventListener('shown', () => {
-    let greeted = false
-    const obs = scene.scene.onBeforeRenderObservable.add(() => {
-      const a = hero.mesh?.position
-      const b = guide.mesh?.position
-      if (a == null || b == null || Math.hypot(a.x - b.x, a.z - b.z) > 3.5) return
-      if (!greeted) talkToGuide()
-      greeted = true
-      scene.scene.onBeforeRenderObservable.remove(obs)
-    })
-  }, { once: true })
+  scene.addEventListener(
+    'shown',
+    () => {
+      let greeted = false
+      const obs = scene.scene.onBeforeRenderObservable.add(() => {
+        const a = hero.mesh?.position
+        const b = guide.mesh?.position
+        if (a == null || b == null || Math.hypot(a.x - b.x, a.z - b.z) > 3.5)
+          return
+        if (!greeted) talkToGuide()
+        greeted = true
+        scene.scene.onBeforeRenderObservable.remove(obs)
+      })
+    },
+    { once: true }
+  )
 
   return scene
 }

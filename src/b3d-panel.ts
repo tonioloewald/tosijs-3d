@@ -261,7 +261,8 @@ where it was put, until its button is held on the bar.
 
 **A game can open, close and flag one.** `el.show()`, `el.hide()` and
 `el.toggle()` open and close a system panel as its button does, and
-`el.isOpen` says which it is. `el.attention()` blinks its button on the bar,
+`el.isOpen` says which it is. `el.home()` puts it back where it first opened,
+and opens it, as holding its button does (for a panel opened from a menu). `el.attention()` blinks its button on the bar,
 flat and in a headset, for a moment (pass milliseconds for longer): an
 objective met while the list was closed. A `paneltoggle` event (`detail.open`)
 fires on the element whenever it opens or closes, by code or by a press, so a
@@ -437,6 +438,16 @@ export class B3dPanel extends Component {
     if (h == null) this.open = false
     else h._setSystemPanel(this, false)
   }
+  /**
+   * Back where it first opened (its `screenAnchor`, or under the bar; in a
+   * headset, its first seat), and open: what holding its button on the bar
+   * does. For a panel with no button of its own (`bar-button="off"`).
+   */
+  home(): void {
+    const h = this._host()
+    if (h == null) this.open = true
+    else h._homeSystemPanel(this)
+  }
   /** Open it if closed, close it if open. */
   toggle(): void {
     if (this.isOpen) this.hide()
@@ -459,6 +470,7 @@ export class B3dPanel extends Component {
     ) => { x: number; y: number } | null
     _systemPanelOpen: (el: Element) => boolean
     _setSystemPanel: (el: Element, open: boolean) => void
+    _homeSystemPanel: (el: Element) => void
     _systemAttention: (el: Element, ms?: number) => void
   } | null {
     for (let n: Node | null = this.parentNode; n != null; ) {

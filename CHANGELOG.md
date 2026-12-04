@@ -15,7 +15,13 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - Added: `<tosi-b3d>` dispatches `shown` when the scene first appears, so a page that kept a picture in its place knows when to let it go.
 - Added: `b3dNpc({ target: 'none' })` is someone who goes about their business (wanders, or stands) and never notices anyone. Before, `target` was ignored and every NPC went after the player.
 - Changed: a speaker with a mind of its own (an NPC) stops to talk and goes back to what it was doing when the talk ends, rather than walking off mid-line.
+- Added: `panel.home()` puts a system panel back where it first opened and opens it, as holding its button does. `barMenu({ panel })` names the panel a menu fronts, so holding the menu's button brings that panel home (the character builder's Animation menu does this for Playback controls).
+- Added: `meshMenu`'s `tap`, `menu`, `handleSelect` (third argument) and a `title` function are told the mesh pressed, so one test-based `meshMenu` can serve many meshes.
 - Fixed: a biped on `<tosi-b3d-terrain>` stands on it instead of falling through. The terrain is solid (`solid`, default `on`, as on the primitives).
+- Fixed: `holdMenu` works in a headset: the controllers are the pad (A/B right, X/Y left, grips as bumpers). A headset has no D-pad, so `setDpad` holds still wait there.
+- Fixed: in a headset a press on the sky is a press on the skybox, as it is flat, so a `meshMenu` that accepts the sky opens there.
+- Fixed: the scene's test checklist panel stays open beside the app (not exclusive), so a press on the scene is the scene's, and it opens to the right instead of in front of what is being tried.
+- Fixed: a scene nobody is looking at (paused in a hidden frame) no longer takes the focus from the page around it, which dropped a press held on another scene there.
 
 ## 0.13.4
 

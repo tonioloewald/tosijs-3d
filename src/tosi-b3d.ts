@@ -2283,6 +2283,18 @@ export class B3d extends Component {
   private _focusQuiet = false
   private _quietFocus(el: HTMLElement | null | undefined): void {
     if (el == null) return
+    /*
+    A SCENE NOBODY IS LOOKING AT NEVER TAKES THE FOCUS. A scene in a hidden
+    frame (a doc site's test runs) pauses as 'hidden' and shows its pause
+    panel; focusing it took the focus from the page around it, and the blur
+    released a press held on another scene there. Only while its document
+    has the focus, or the focus is already in this scene.
+    */
+    const doc = this.ownerDocument
+    const inScene =
+      this.shadowRoot?.activeElement != null || this.matches(':focus-within')
+    if (!inScene && (doc.visibilityState === 'hidden' || !doc.hasFocus()))
+      return
     this._focusQuiet = true
     try {
       el.focus()
@@ -3557,12 +3569,12 @@ export class B3d extends Component {
           icons[spec.icon ?? '']?.() ?? svgIcons.square()
         ) as HTMLButtonElement
         b.addEventListener('click', () => this._toggleSystemPanel(svg, true))
-        // Held on the system bar: back where it started, and open.
+        // Held on the system bar: back where it started, and open. A bar
+        // menu that fronts a panel brings that panel home (its list has no
+        // place worth keeping).
         b.addEventListener('systemhold', () => {
-          this._systemSpots.delete(svg)
-          this._systemXrSpots.delete(svg)
-          this._closeSystemPanel(svg)
-          this._openSystemPanel(svg, true)
+          const fronts = (svg as { homePanel?: Element | null }).homePanel
+          this._homeSystemPanel(fronts?.isConnected ? fronts : svg)
         })
         this._systemButtonOf.set(svg, b)
       }
@@ -3609,6 +3621,8 @@ export class B3d extends Component {
   private _closeXrSettings: () => void = noop
   /** Open or close the headset's settings panel, while a session has one. */
   private _toggleXrSettings: () => void = noop
+  /** The headset's controllers as a pad (a button's ring reads it in a session). */
+  private _xrPadSource: XrGamepadSource | null = null
   /** The headset bar's buttons, in order, while a session shows it (the ring is built from them). */
   private _xrBarButtons: HTMLButtonElement[] | null = null
   private _toggleSystemPanel(el: Element, byUser = false): void {
@@ -3623,6 +3637,18 @@ export class B3d extends Component {
   /** Is this system panel open? (`panel.isOpen`) */
   _systemPanelOpen(el: Element): boolean {
     return this._sysPanels.has(el)
+  }
+  /** Back where it first opened, and open (`panel.home()`, a hold on its button). */
+  _homeSystemPanel(el: Element): void {
+    this._systemSpots.delete(el)
+    this._systemXrSpots.delete(el)
+    if (this.scene == null) {
+      ;(el as unknown as { open: boolean }).open = true
+      return
+    }
+    this._sysOpened.add(el)
+    this._closeSystemPanel(el)
+    this._openSystemPanel(el, true)
   }
   /** Open or close a system panel (`panel.show()` / `hide()`). */
   _setSystemPanel(el: Element, open: boolean): void {
@@ -5552,6 +5578,8 @@ export class B3d extends Component {
         (this.xrHelper?.input?.controllers ?? [])
           .map((c: any) => c.inputSource?.gamepad as Gamepad | undefined)
           .filter((g): g is Gamepad => g != null),
+      xrPad: () =>
+        this.xrActive ? this._xrPadSource?.poll(true) ?? null : null,
       rumble: (name) => this.rumble(name),
     }))
   }
@@ -5648,7 +5676,10 @@ export class B3d extends Component {
   /**
    * Give any pad button a tap and a ring of choices on a hold, as `setDpad`
    * does for the D-pad (`key`: a keyboard key that does the same). GTA V's
-   * weapon wheel is `holdMenu('leftBumper', …)`. Returns its undo.
+   * weapon wheel is `holdMenu('leftBumper', …)`. In a headset the
+   * controllers are the pad (A and B on the right, X and Y on the left, the
+   * grips as bumpers; there is no D-pad, so `setDpad` holds wait there).
+   * Returns its undo.
    */
   holdMenu(button: keyof VirtualGamepad, action: HoldAction): () => void {
     return this._radialHost().setHold(button, action)
@@ -5669,11 +5700,13 @@ export class B3d extends Component {
    * test on the mesh pressed) opens a ring held by the press: drag toward a
    * slice and let go (in a headset, the right thumbstick points). A quick
    * press is `tap`; a press that moves first turns the view as usual.
+   * `tap`, `menu`, `handleSelect` and a `title` function are told the mesh
+   * pressed. The sky is a mesh (the skybox), in a headset as flat.
    * Returns its undo.
    */
   meshMenu(
     target: BABYLON.Node | ((mesh: BABYLON.AbstractMesh) => boolean),
-    action: MeshHoldAction
+    action: MeshHoldAction<BABYLON.AbstractMesh>
   ): () => void {
     const test =
       typeof target === 'function'
@@ -5684,7 +5717,7 @@ export class B3d extends Component {
             return false
           }
     this._radialPointer()
-    return this._radialHost().setMeshHold(test, action)
+    return this._radialHost().setMeshHold(test, action as MeshHoldAction)
   }
 
   /*
@@ -5884,7 +5917,8 @@ export class B3d extends Component {
           const e = info.event as PointerEvent
           host.scenePointer(
             'down',
-            info.pickInfo?.pickedMesh ?? null,
+            info.pickInfo?.pickedMesh ??
+              (this.xrActive ? this._skyMesh() : null),
             !this.xrActive && typeof e?.clientX === 'number'
               ? { x: e.clientX, y: e.clientY }
               : null
@@ -5893,6 +5927,20 @@ export class B3d extends Component {
           host.scenePointer('up')
       })
     })
+  }
+
+  /*
+  A PRESS ON THE SKY IS A PRESS ON THE SKYBOX, in a headset as flat. Flat,
+  the pick reaches it; a controller's ray stops short of a box at infinite
+  distance, so a press that hit nothing there is given the sky (when the
+  scene has one) and a `meshMenu` on it opens as it does flat.
+  */
+  private _skyMesh(): BABYLON.AbstractMesh | null {
+    return (
+      this.scene?.meshes.find(
+        (m) => m.infiniteDistance && m.isPickable && m.isEnabled()
+      ) ?? null
+    )
   }
 
   addDebugSource(source: DebugPanelSource): () => void {
@@ -7466,6 +7514,8 @@ export class B3d extends Component {
       focused?: { mesh?: BABYLON.AbstractMesh }
     } | null
     const xrSource = new XrGamepadSource(controllers)
+    // A button's ring (holdMenu) reads the same controllers in a session.
+    this._xrPadSource = xrSource
     focus?.inputMappedProvider?.addSource(xrSource)
     // Standalone <tosi-b3d-controller>s self-wire their own input, so feed them the XR
     // controllers too (same VirtualGamepad spine — the VR sticks/triggers drive them).

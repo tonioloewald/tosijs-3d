@@ -87,8 +87,21 @@ export interface RadialHold {
   test?: () => boolean
 }
 
-/** What a press and hold on a mesh does: a tap, and a ring on a hold. */
-export type MeshHoldAction = DpadAction
+/**
+ * What a press and hold on a mesh does: a tap, and a ring on a hold. Each is
+ * told the mesh pressed, so one action can serve many meshes (every piece in
+ * an editor, rebuilt on each edit).
+ */
+export interface MeshHoldAction<M = unknown> {
+  /** A quick press on `mesh`. */
+  tap?: (mesh: M) => void
+  /** What a hold on `mesh` opens: read when it opens. Empty or absent: a tap. */
+  menu?: (mesh: M) => RadialItem[]
+  /** Shown in the middle of the ring (or worked out from the mesh held). */
+  title?: string | ((mesh: M) => string | undefined)
+  /** An item was picked from the ring opened on `mesh`. */
+  handleSelect?: (item: RadialItem, index: number, mesh: M) => void
+}
 
 /** What the host needs from its scene. */
 export interface RadialScene {
@@ -135,6 +148,12 @@ export interface RadialScene {
   canvas(): HTMLCanvasElement | null
   /** The headset's controllers' gamepads (either thumbstick points). */
   xrGamepads(): Gamepad[]
+  /**
+   * In a headset, the controllers as a pad (A/B on the right, X/Y on the
+   * left, grips as bumpers), with the buttons a ring owns still down: what a
+   * button's hold reads there (a headset has no D-pad).
+   */
+  xrPad?(): VirtualGamepad | null
   rumble(name: 'tick'): void
 }
 
@@ -270,6 +289,7 @@ export class RadialHost {
   /** A press on a mesh with a hold, waiting to become a tap or a ring. */
   private pending: {
     action: MeshHoldAction
+    mesh: unknown
     since: number
     at: { x: number; y: number } | null
   } | null = null
@@ -340,7 +360,7 @@ export class RadialHost {
     }
     if (open != null || mesh == null) return
     const hold = this.meshHolds.find((h) => h.test(mesh))
-    if (hold) this.pending = { action: hold.action, since: realNow(), at }
+    if (hold) this.pending = { action: hold.action, mesh, since: realNow(), at }
   }
 
   /** Open a ring held by the pointer pressed now: it picks by the drag from here. */
@@ -578,7 +598,10 @@ export class RadialHost {
       }
     }
     if (!this.scene.hasInputFocus) return
-    const pad = this.readPad()
+    // In a headset its controllers are the pad.
+    const pad = this.scene.xrActive
+      ? this.scene.xrPad?.() ?? null
+      : this.readPad()
     const now = realNow()
     // In a headset the pointer is held while a trigger is.
     const xrHeld =
@@ -604,18 +627,24 @@ export class RadialHost {
           8
       if (!this.pointerHeld) {
         this.pending = null
-        if (!moved) pending.action.tap?.()
+        if (!moved) pending.action.tap?.(pending.mesh)
       } else if (moved) this.pending = null
       else if (now - pending.since >= DPAD_HOLD_MS) {
         this.pending = null
-        const items = pending.action.menu?.() ?? []
-        if (items.length === 0) pending.action.tap?.()
+        const { action, mesh } = pending
+        const items = action.menu?.(mesh) ?? []
+        if (items.length === 0) action.tap?.(mesh)
         else {
           this.openMenu(
             {
               items,
-              title: pending.action.title,
-              handleSelect: pending.action.handleSelect,
+              title:
+                typeof action.title === 'function'
+                  ? action.title(mesh)
+                  : action.title,
+              handleSelect:
+                action.handleSelect &&
+                ((item, i) => action.handleSelect?.(item, i, mesh)),
             },
             { pointer: true },
             pending.at
@@ -623,41 +652,42 @@ export class RadialHost {
         }
       }
     }
-    if (!this.scene.xrActive)
-      for (const hold of this.holds) {
-        const { action } = hold
-        // The panels own the pad's button: only its keyboard key still counts.
-        const owned = this.scene.uiOwns(hold.button)
-        // A press the panels took over mid-way is dropped, not read as a tap
-        // (the D-pad down that opened the loadout would close it again).
-        if (
-          owned &&
-          hold.press.since >= 0 &&
-          !(action.key && this.keys.has(action.key))
-        ) {
-          hold.press = pressState()
-          continue
-        }
-        const ev = pressStep(
-          hold.press,
-          isDown({ button: owned ? undefined : hold.button, key: action.key }),
-          now
-        )
-        if (ev === 'tap') action.tap?.()
-        else if (ev === 'hold') {
-          const items = action.menu?.() ?? []
-          if (items.length === 0) action.tap?.()
-          else
-            this.openMenu(
-              {
-                items,
-                title: action.title,
-                handleSelect: action.handleSelect,
-              },
-              { button: hold.button, key: action.key }
-            )
-        }
+    // In a headset too: a held button is the one ring opened without aiming
+    // at anything (a headset has no D-pad, so `setDpad` holds wait there).
+    for (const hold of this.holds) {
+      const { action } = hold
+      // The panels own the pad's button: only its keyboard key still counts.
+      const owned = this.scene.uiOwns(hold.button)
+      // A press the panels took over mid-way is dropped, not read as a tap
+      // (the D-pad down that opened the loadout would close it again).
+      if (
+        owned &&
+        hold.press.since >= 0 &&
+        !(action.key && this.keys.has(action.key))
+      ) {
+        hold.press = pressState()
+        continue
       }
+      const ev = pressStep(
+        hold.press,
+        isDown({ button: owned ? undefined : hold.button, key: action.key }),
+        now
+      )
+      if (ev === 'tap') action.tap?.()
+      else if (ev === 'hold') {
+        const items = action.menu?.() ?? []
+        if (items.length === 0) action.tap?.()
+        else
+          this.openMenu(
+            {
+              items,
+              title: action.title,
+              handleSelect: action.handleSelect,
+            },
+            { button: hold.button, key: action.key }
+          )
+      }
+    }
     const open = this.open
     if (open == null) return
     // In a headset a ring waiting for a press (a sub-ring) is held again by

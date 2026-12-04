@@ -64,6 +64,11 @@ barMenu({
 })
 ```
 
+A menu that fronts a panel (the panel has `barButton: 'off'` and the menu's
+first item opens it, as the character builder's **Animation** menu does with
+Playback controls) names it as `panel`: holding the menu's button then brings
+that panel home and opens it, as holding a panel's own button does.
+
 `layout: 'list'` draws a row per option, its icon beside its caption; by
 default a menu whose options all have icons is a toolbar of icons instead.
 `viewMenu` uses the list, so "front" is not mistaken for "back".
@@ -117,6 +122,12 @@ export interface BarMenuConfig {
    * Default: a toolbar when every option has an icon, else a list.
    */
   layout?: 'list' | 'toolbar'
+  /**
+   * The system panel this menu fronts (one with `barButton: 'off'` whose
+   * toggle is in the menu): holding the menu's button brings THAT panel home
+   * and opens it, as holding a panel's own button does.
+   */
+  panel?: Element
 }
 
 export type BarMenu = B3dPanel & {
@@ -461,6 +472,8 @@ export function barMenu(config: BarMenuConfig): BarMenu {
     title: config.title,
     chrome: 'none',
   }) as BarMenu
+  // What a hold on its button brings home (see `panel`).
+  ;(el as unknown as { homePanel?: Element }).homePanel = config.panel
   let drawNow: () => void = () => {}
   /*
   THE BUTTON SHOWS WHAT IS CHOSEN: a choice whose option has an icon puts

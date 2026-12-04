@@ -678,6 +678,8 @@ preview.append(
           icon: 'motion',
           title: 'Animation',
           layout: 'list',
+          // Holding Animation brings Playback controls home.
+          panel: playbackPanel,
           options: () => [
             // While rigging: pause holds the clip where it is, in perspective;
             // the rest pose (where markers move) is its own item, back to the
@@ -1683,7 +1685,7 @@ camera is your head.
 **Animation** (on the bar) plays or pauses the clip and picks it: the
 everyday clips, a file's, then the rest of the library grouped by kind.
 **Playback controls** in that menu opens the transport (scrub, speed) as its
-own small panel. Its two brackets trim the clip, which then loops over the
+own small panel (holding Animation brings it back to where it first opened). Its two brackets trim the clip, which then loops over the
 trim; **best loop** moves the ends to where the poses match, and **whole
 clip** drops the trim. **keep clip** makes the trimmed loop a clip of your
 own (blended at the seam by **loop blend**) and **keep pose** the moment

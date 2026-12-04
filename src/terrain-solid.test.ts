@@ -33,12 +33,22 @@ beforeAll(async () => {
 /** A live terrain over a NullEngine, flat at `ground.level` (a landform that ignores the noise). */
 function world(ground: { level: number }, attrs: Record<string, unknown> = {}) {
   const scene = new BABYLON.Scene(new BABYLON.NullEngine())
-  const camera = new BABYLON.FreeCamera('cam', new BABYLON.Vector3(0, 10, 0), scene)
+  const camera = new BABYLON.FreeCamera(
+    'cam',
+    new BABYLON.Vector3(0, 10, 0),
+    scene
+  )
   scene.activeCamera = camera
   // Properties, not creator config: nothing here is in a document, so an
   // attribute passed to the creator would never be read.
   const el = T.b3dTerrain({}) as any
-  Object.assign(el, { tileSize: 20, lodLevels: 2, reach: 80, hiResSubdivisions: 8, ...attrs })
+  Object.assign(el, {
+    tileSize: 20,
+    lodLevels: 2,
+    reach: 80,
+    hiResSubdivisions: 8,
+    ...attrs,
+  })
   el.landform = () => ground.level
   const owner: any = {
     scene,
@@ -54,7 +64,11 @@ function world(ground: { level: number }, attrs: Record<string, unknown> = {}) {
 }
 
 /** Drop a 1 m ball onto the ground at (x, z) from 30 m up; the height its centre stops at. */
-function drop(scene: import('@babylonjs/core').Scene, x: number, z: number): number {
+function drop(
+  scene: import('@babylonjs/core').Scene,
+  x: number,
+  z: number
+): number {
   const ball = BABYLON.MeshBuilder.CreateSphere('ball', { diameter: 1 }, scene)
   ball.position.set(x, 30, z)
   ball.ellipsoid = new BABYLON.Vector3(0.5, 0.5, 0.5)
@@ -87,7 +101,8 @@ describe('terrain solid', () => {
     ground.level = 8
     el.seed = 2
     el.render()
-    for (let i = 0; i < 100 && el.pool.some((t: any) => t.stale); i++) el.update()
+    for (let i = 0; i < 100 && el.pool.some((t: any) => t.stale); i++)
+      el.update()
     expect(el.pool.some((t: any) => t.stale)).toBe(false)
     const y = drop(scene, 2, 3)
     expect(y).toBeGreaterThan(8.2)

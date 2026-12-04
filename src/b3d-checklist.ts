@@ -34,6 +34,7 @@ import {
 } from './checklist-client.js'
 export { setChecklistEndpoint } from './checklist-client.js'
 import { b3dPanel, type B3dPanel } from './b3d-panel.js'
+import { BAR_HEIGHT } from './system-bar.js'
 import { iconGrid3d } from './icon-grid.js'
 import { pager3d } from './pager-field.js'
 import { inputField } from './keyboard.js'
@@ -421,7 +422,19 @@ export function watchSceneChecklist(host: ChecklistHost): () => void {
       { page, handlePage: (p) => (page = p) }
     )
     if (panel == null) {
-      panel = b3dPanel({ icon: 'checkSquare', title: 'Test checklist' })
+      /*
+      BESIDE WHAT IS BEING TRIED, NOT IN FRONT OF IT. The list is open
+      because its reader is trying the app: a press on the scene is the
+      scene's (not exclusive, so it does not close the list and is not
+      spent doing so), and it opens to the right, out of the middle of the
+      view (in a headset, right of centre).
+      */
+      panel = b3dPanel({
+        icon: 'checkSquare',
+        title: 'Test checklist',
+        exclusive: 'off',
+      })
+      panel.screenAnchor = { right: 8, top: 8 + BAR_HEIGHT + 8 }
       panel.svg = content!
       host.append(panel)
     } else panel.svg = content!
