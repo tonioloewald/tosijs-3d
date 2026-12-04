@@ -298,8 +298,12 @@ export function homeScene(): HTMLElement {
     surfaceType: 'cylinder',
     radius: 1000,
     cylinderHeight: 1000,
-    tileSize: 128,
-    lodLevels: light ? 2 : 3,
+    // Tiles are tileSize × horizScale: 256 m at the finest, which draws the
+    // beach within a centimetre of its true height (1024 m tiles drew the sand
+    // 0.8 m high, and the guide, placed at the true height, stood in it). More
+    // levels carry the coarse tiles out to the island.
+    tileSize: 32,
+    lodLevels: light ? 4 : 5,
     splitFactor: 2,
     reach: light ? 2000 : 4000,
     grossScale: 0.015,
