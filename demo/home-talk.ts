@@ -84,7 +84,7 @@ const SHOW: ConversationReply[] = [
   },
   {
     id: 'storm',
-    label: 'Bring the storm here.',
+    label: 'Bring a storm.',
     when: { not: 'storm' },
     then: [{ set: 'storm', value: true }, { goto: 'storm' }],
   },

@@ -1,8 +1,8 @@
 /*
-THE HOME PAGE'S SCENE: a beach, a volcanic island out to sea, a few clouds and
-a thunderstorm over the island. You are one of three people on the beach: one
-wanders about, and the guide explains what tosijs-3d is (and shows some of
-it: the volcano, the weather, the night).
+THE HOME PAGE'S SCENE: a beach, a volcanic island out to sea and a few clouds.
+You are one of three people on the beach: one wanders about, and the guide
+explains what tosijs-3d is (and shows some of it: the volcano, a storm, the
+night). The sky stays fair until you ask him for the storm.
 
 It goes where the README's logo is (see scene-posters). On a headset or a
 low-powered device the world is lighter: a shorter view, fewer trees, no
@@ -127,15 +127,6 @@ export function homeScene(): HTMLElement {
   ) as any
   woods.clear = (x: number, z: number) => (Math.hypot(x, z - 15) < 40 ? 0 : 1)
 
-  // A THUNDERSTORM over the island, for good.
-  const islandStorm = b3dWeatherCell({
-    ...ISLAND,
-    radius: 700,
-    coverage: 1.2,
-    storminess: 1,
-    precipitation: 0.6,
-  })
-
   const hero = b3dBiped({
     url: MANNEQUIN(),
     animationStates: ualAnimationStates(),
@@ -247,7 +238,6 @@ export function homeScene(): HTMLElement {
             skyClock: 'off',
           }),
         ]),
-    islandStorm,
     b3dLightning({ seed: 3, rate: 3 }),
     b3dAmbient({ preset: 'rain', weather: 'rain', radius: 14 }),
     b3dWater({
