@@ -28,7 +28,9 @@ export const CAST: Record<string, { voice: string; direction: string }> = {
 
 /** Words the voice would say wrongly, written as they are said. */
 const SAY_AS: [RegExp, string][] = [
-  [/tosijs-3d/g, 'Tosi JS 3D'],
+  // Finnish: a short o and an unvoiced s ("Tosi" was read "Toe-zee").
+  [/tosijs-3d/g, 'Tossy JS 3D'],
+  [/\btosijs\b/g, 'Tossy JS'],
   [/\bnpm\b/g, 'N P M'],
   [/Babylon\.js/g, 'Babylon J S'],
 ]
