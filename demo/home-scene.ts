@@ -36,7 +36,7 @@ import {
   effectiveTier,
   headsetDevice,
 } from '../src/index'
-import type { ConversationScript, ConversationReply } from '../src/conversation'
+import { GUIDE_TALK, WANDERER_TALK, withAudio } from './home-talk'
 
 const { home } = tosi({ home: { time: 16.5, speed: 40, coverage: 0.25 } })
 
@@ -82,211 +82,6 @@ const theVolcano = volcano({
   craterDepth: 45,
   activity: 0.5,
 })
-
-/*
-THE GUIDE'S TALK: what tosijs-3d is, and three things it can show you, as a
-tree. The things it shows are flags the scene reacts to (see `react`).
-*/
-const say = (text: string, gesture?: string) => ({
-  speaker: 'Guide',
-  text,
-  ...(gesture ? { gesture } : {}),
-})
-const back: ConversationReply = {
-  id: 'back',
-  label: 'Something else.',
-  then: [{ goto: 'more' }],
-}
-const SHOW: ConversationReply[] = [
-  {
-    id: 'erupt',
-    label: 'Wake the volcano.',
-    when: { not: 'erupting' },
-    then: [{ set: 'erupting', value: true }, { goto: 'erupt' }],
-  },
-  {
-    id: 'calm',
-    label: 'Calm the volcano.',
-    when: { flag: 'erupting' },
-    then: [{ set: 'erupting', value: false }, { goto: 'calm' }],
-  },
-  {
-    id: 'storm',
-    label: 'Bring the storm here.',
-    when: { not: 'storm' },
-    then: [{ set: 'storm', value: true }, { goto: 'storm' }],
-  },
-  {
-    id: 'night',
-    label: 'Show me the night.',
-    when: { not: 'night' },
-    then: [{ set: 'night', value: true }, { goto: 'night' }],
-  },
-  {
-    id: 'day',
-    label: 'Bring back the day.',
-    when: { flag: 'night' },
-    then: [{ set: 'night', value: false }, { goto: 'day' }],
-  },
-  back,
-]
-const HOW: ConversationReply[] = [
-  { id: 'island', label: 'Who made the island?', then: [{ goto: 'island' }] },
-  { id: 'vr', label: 'Does it work in VR?', then: [{ goto: 'vr' }] },
-  { id: 'people', label: 'Can I make people?', then: [{ goto: 'people' }] },
-  { id: 'agents', label: 'Can an AI use it?', then: [{ goto: 'agents' }] },
-  { id: 'him', label: 'Who is that?', then: [{ goto: 'him' }] },
-  back,
-]
-const MAIN: ConversationReply[] = [
-  { id: 'what', label: 'What is this?', then: [{ goto: 'what' }] },
-  { id: 'show', label: 'Show me something.', then: [{ goto: 'show' }] },
-  { id: 'how', label: 'Tell me more.', then: [{ goto: 'how' }] },
-  { id: 'start', label: 'How do I start?', then: [{ goto: 'start' }] },
-  { id: 'bye', label: 'Bye.', then: [{ goto: 'bye' }] },
-]
-const GUIDE_TALK: ConversationScript = {
-  start: 'hello',
-  player: 'You',
-  nodes: {
-    hello: {
-      lines: [
-        say('Hello! Welcome to tosijs-3d.', 'show'),
-        say('Ask me anything.'),
-      ],
-      replies: MAIN,
-    },
-    more: { lines: [say('Anything else?')], replies: MAIN },
-    what: {
-      lines: [
-        say('A library for 3D and VR on the web.'),
-        say(
-          'A scene is a web component. The sky, the sea, the island and me: each is an element inside it.',
-          'show'
-        ),
-        say('Babylon.js does the drawing.'),
-      ],
-      then: [{ goto: 'more' }],
-    },
-    show: { lines: [say('Pick one.')], replies: SHOW },
-    showMore: { lines: [say('What else?')], replies: SHOW },
-    erupt: {
-      lines: [
-        say('Watch the island.', 'show'),
-        say(
-          'An effect is particles, light and sound on one clock, written as data. One dial takes it from smoking to erupting.'
-        ),
-      ],
-      then: [{ goto: 'showMore' }],
-    },
-    calm: {
-      lines: [say('Back to smouldering.', 'yes')],
-      then: [{ goto: 'showMore' }],
-    },
-    storm: {
-      lines: [
-        say('One is coming in on the wind.', 'show'),
-        say(
-          'Weather is a place that differs: a cell of cloud, rain and lightning. Everything asks what the weather is where it is.'
-        ),
-      ],
-      then: [{ goto: 'showMore' }],
-    },
-    night: {
-      lines: [
-        say('Day and night are one sky.', 'show'),
-        say(
-          'The stars are a whole galaxy, baked into the sky. Give them a moment.'
-        ),
-      ],
-      then: [{ goto: 'showMore' }],
-    },
-    day: {
-      lines: [say('Morning, then.', 'yes')],
-      then: [{ goto: 'showMore' }],
-    },
-    how: { lines: [say('Ask away.')], replies: HOW },
-    howMore: { lines: [say('What else?')], replies: HOW },
-    island: {
-      lines: [
-        say(
-          'A seed did. The hills, the beach and the volcano are noise, shaped by a few landforms.'
-        ),
-        say(
-          'The trees are placed to a budget, so a phone grows fewer than a desktop.'
-        ),
-      ],
-      then: [{ goto: 'howMore' }],
-    },
-    vr: {
-      lines: [
-        say(
-          'The same scene, the same panels. If you have a headset, the bar at the top has a button for it.',
-          'yes'
-        ),
-        say(
-          'This balloon, the bar and the settings are drawn in SVG, flat and in a headset alike.'
-        ),
-      ],
-      then: [{ goto: 'howMore' }],
-    },
-    people: {
-      lines: [
-        say(
-          'Bodies, faces, hair and clothes, from sliders. The character builder on this site makes them.',
-          'show'
-        ),
-        say('Any body plays the same animations. He walks the way I do.'),
-      ],
-      then: [{ goto: 'howMore' }],
-    },
-    agents: {
-      lines: [
-        say(
-          'Yes. An agent can read this scene by name and walk you about in it.',
-          'yes'
-        ),
-        say(
-          'The panels describe themselves too, so a screen reader can use them.'
-        ),
-      ],
-      then: [{ goto: 'howMore' }],
-    },
-    him: {
-      lines: [
-        say(
-          'Him? He wanders. He has a mind of his own, more or less.',
-          'foldArms'
-        ),
-        say('Ask him something.'),
-      ],
-      then: [{ goto: 'howMore' }],
-    },
-    start: {
-      lines: [
-        say('npm install tosijs-3d, with Babylon beside it.'),
-        say(
-          'Every page on this site has live examples you can edit in place.',
-          'show'
-        ),
-      ],
-      then: [{ goto: 'more' }],
-    },
-    bye: { lines: [say('Enjoy the beach!', 'yes')], then: [{ end: true }] },
-  },
-}
-
-/** The wanderer knows one thing. */
-const WANDERER_TALK: ConversationScript = {
-  start: 'numbers',
-  player: 'You',
-  nodes: {
-    numbers: {
-      lines: [{ speaker: 'Wanderer', text: '4, 8, 15, 16, 23, 42.' }],
-      then: [{ end: true }],
-    },
-  },
-}
 
 /** The home page's scene, built fresh each time the page is opened. */
 export function homeScene(): HTMLElement {
@@ -352,11 +147,9 @@ export function homeScene(): HTMLElement {
     cameraHeightOffset: 0.9,
   }) as any
 
-  // Men's voices where the device has one (Apple's, Google's, Microsoft's).
-  const guideTalk = b3dConversation({
-    voice: 'Daniel, Google UK English Male, Aaron, Alex, Microsoft Ryan Online (Natural) - English (United Kingdom), on',
-  }) as any
-  guideTalk.script = GUIDE_TALK
+  // Every line is a recording (home-talk).
+  const guideTalk = b3dConversation() as any
+  guideTalk.script = withAudio(GUIDE_TALK)
   const talkToGuide = () => {
     if (!guideTalk.talk || guideTalk.talk.ended) guideTalk.start(hero)
   }
@@ -372,10 +165,8 @@ export function homeScene(): HTMLElement {
     b3dInteractive({ reach: 3, whenActivated: talkToGuide })
   ) as any
 
-  const wandererTalk = b3dConversation({
-    voice: 'Rishi, Tom, Evan, Microsoft Guy Online (Natural) - English (United States), Microsoft David, on',
-  }) as any
-  wandererTalk.script = WANDERER_TALK
+  const wandererTalk = b3dConversation() as any
+  wandererTalk.script = withAudio(WANDERER_TALK)
   const talkToWanderer = () => {
     if (!wandererTalk.talk || wandererTalk.talk.ended) wandererTalk.start(hero)
   }

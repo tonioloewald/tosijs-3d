@@ -30,7 +30,10 @@ A line's `gesture` is one of the biped's states (`yes`, `no`, `give`, `show`,
 `surprise`, `foldArms` in `ualAnimationStates`), or any state you add; without
 one the speaker talks for the line's length. A line with `audio` plays it (a
 URL) and lasts as long as it; a line without one is spoken by the browser
-with `voice` on (see [[speech]]). While a trade is open the balloons are hidden.
+with `voice` on (see [[speech]]). Recordings are fetched once the scene is
+showing and play through the page's audio once a touch or key has started it
+(an iPhone starts audio only inside that event, so every line plays there
+too, and with the ringer on silent, as a video's sound does). While a trade is open the balloons are hidden.
 A balloon hangs in the world but is drawn over it (the UI layer), so a head,
 a counter or a wall between you and it never cuts through it. On a screen it
 stays in view, below the system bar: with no room above the speaker it comes
@@ -86,6 +89,14 @@ import { gamepadFocus } from './gamepad-focus.js'
 import { HardwareGamepadSource } from './hardware-gamepad.js'
 import { isTyping } from './text-entry.js'
 import { speakLine, stopSpeaking, unlockSpeech } from './speech.js'
+import {
+  audioContext,
+  clipNow,
+  loadClip,
+  playClip,
+  unlockAudio,
+  type PlayingClip,
+} from './audio-context.js'
 
 const { svg, g, path, text, rect } = svgElements
 
@@ -317,6 +328,7 @@ export class B3dConversation extends B3dChild {
   private _mine = new Balloon()
   private _obs: BABYLON.Nullable<BABYLON.Observer<BABYLON.Scene>> = null
   private _audio: HTMLAudioElement | null = null
+  private _clip: PlayingClip | null = null
   private _fading: HTMLAudioElement[] = []
   private _durations = new Map<string, number>()
   private _keys = (e: KeyboardEvent) => {
@@ -337,8 +349,16 @@ export class B3dConversation extends B3dChild {
   sceneReady(owner: B3d, scene: BABYLON.Scene): void {
     void owner
     this._obs = scene.onBeforeRenderObservable.add(() => this._frame(scene))
-    // The page's first touch or key lets speech through, before anyone talks.
+    // The page's first touch or key lets sound through, before anyone talks.
+    unlockAudio()
     if (!isOff(String(this.voice ?? 'off'))) unlockSpeech()
+    // Recordings come down once the scene is up, not while it loads.
+    const preload = () => {
+      if (this.script != null && this.owner === owner)
+        this._preload(this.script)
+    }
+    if (owner.shown) preload()
+    else owner.addEventListener('shown', preload, { once: true })
   }
 
   sceneDispose(): void {
@@ -429,8 +449,20 @@ export class B3dConversation extends B3dChild {
       for (const r of n.replies ?? [])
         if (typeof r.line === 'object' && r.line.audio) urls.add(r.line.audio)
     }
+    if (urls.size > 0) {
+      // Speech is heard with an iPhone's ringer on silent, as a video is.
+      const session = (navigator as any).audioSession
+      if (session != null && session.type === 'auto') session.type = 'playback'
+    }
+    const ac = audioContext()
     for (const url of urls) {
       if (this._durations.has(url)) continue
+      if (ac != null) {
+        void loadClip(url).then((b) => {
+          if (b != null) this._durations.set(url, b.duration)
+        })
+        continue
+      }
       const a = new Audio()
       a.preload = 'metadata'
       a.addEventListener('loadedmetadata', () => {
@@ -515,6 +547,13 @@ export class B3dConversation extends B3dChild {
       }
       return
     }
+    const buffer = clipNow(url)
+    const clip = buffer != null ? playClip(buffer) : null
+    if (clip != null) {
+      this._clip = clip
+      return
+    }
+    // Not decoded yet, or audio not started: the element, where it may play.
     const a = new Audio(url)
     this._audio = a
     a.play().catch(() => {
@@ -526,6 +565,8 @@ export class B3dConversation extends B3dChild {
   private _stopAudio(): void {
     if (this._audio != null) this._fading.push(this._audio)
     this._audio = null
+    this._clip?.stop()
+    this._clip = null
     if (this._speaking) stopSpeaking()
     this._speaking = false
   }

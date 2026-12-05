@@ -340,8 +340,9 @@ that failed).
 Nothing is heard before the scene is shown: the effect voices and Babylon's
 own sounds are silent until it first appears.
 
-When it first appears the element dispatches `shown`, so a page that kept a
-picture in its place until then (a poster) knows when to let it go:
+When it first appears the element dispatches `shown` (and `shown`, the
+property, is true from then on), so a page that kept a picture in its place
+until then (a poster) knows when to let it go:
 
 ```javascript
 scene.addEventListener('shown', () => poster.remove(), { once: true })
@@ -7118,6 +7119,7 @@ export class B3d extends Component {
       // compiling, to avoid an indefinitely hidden canvas.
       const spinner = this.parts.spinner as HTMLElement
       let revealed = false
+      this.shown = false
       // NOTHING HEARD BEFORE ANYTHING IS SEEN: the effect voices (traffic,
       // lamps, effects) and the scene's own sounds wait for the reveal.
       this._audioHold?.()
@@ -7129,6 +7131,7 @@ export class B3d extends Component {
       const reveal = () => {
         if (revealed) return
         revealed = true
+        this.shown = true
         mark('shown')
         this._releaseAudio()
         // Frame times for the 20 s after showing, a second at a time.
@@ -11106,6 +11109,8 @@ export class B3d extends Component {
   /** The canvas's context was lost by teardown — see `connectedCallback`. */
   private _canvasSpent = false
 
+  /** True once the scene has first appeared (it dispatches `shown` then). */
+  shown = false
   /** The audio held until the scene is first shown (see reveal). */
   private _audioHold: (() => void) | null = null
   private _releaseAudio(): void {

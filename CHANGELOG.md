@@ -32,6 +32,8 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - Fixed: a biped on a terrain that is still building stands still where there is no ground yet, instead of falling through the world into the sea (seen on a headset). `b3d.groundPending(x, z)` and `terrain.covers(x, z)` say where ground is still to come.
 - Fixed: a terrain whose tile pool is smaller than its view (phones and headsets) no longer holds the scene's first showing for the full 20 s: `busy` counts only tiles it will build, nearest first.
 - Fixed: a biped removed and put back plays its animations (it stood in T-pose: it took the clip it had before as still playing).
+- Fixed: a conversation's recorded lines (`audio`) all play on an iPhone, not only one started by a touch: they play through the page's audio, started inside the first touch or key, and are heard with the ringer on silent. They are fetched once the scene is showing, not while it loads.
+- Added: `<tosi-b3d>`'s `shown` property, true once the scene has first appeared.
 
 ## 0.13.4
 

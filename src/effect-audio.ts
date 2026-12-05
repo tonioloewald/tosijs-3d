@@ -14,68 +14,12 @@ started at all (the effect plays silently), exactly as thunder is skipped.
 
 import * as BABYLON from '@babylonjs/core'
 import type { VoiceKind } from './effect-recipe.js'
-import { realNow } from './clock.js'
+import { currentAudio, effectAudio } from './audio-context.js'
 
-let ctx: AudioContext | null = null
-// When the next resume may be tried. Callers ask every frame, and an iPhone
-// whose audio device will not start rejects every attempt.
-let nextResume = 0
+// The context and its holds live in audio-context, shared with recorded lines.
+export { effectAudio, holdEffectAudio } from './audio-context.js'
 
-function tryResume(c: AudioContext) {
-  const now = realNow()
-  if (now < nextResume) return
-  nextResume = now + 1000
-  c.resume().catch(() => {})
-}
 const buffers = new Map<string, AudioBuffer>()
-
-// Holds on the voices (a scene still behind its loading spinner).
-const holds = new Set<symbol>()
-
-/**
- * Silence the effect voices until the release is called: a scene holds them
- * while its loading spinner is up, so nothing is heard before anything is
- * seen. Voices are not started while held, and the context is suspended.
- */
-export function holdEffectAudio(): () => void {
-  const key = Symbol('hold')
-  holds.add(key)
-  ctx?.suspend().catch(() => {})
-  return () => {
-    if (!holds.delete(key)) return
-    if (holds.size === 0 && ctx != null) {
-      nextResume = 0
-      tryResume(ctx)
-    }
-  }
-}
-
-/** The shared audio context, running, or null (no audio yet, or none). */
-export function effectAudio(): AudioContext | null {
-  if (holds.size > 0) return null
-  try {
-    if (ctx == null) {
-      const C =
-        (globalThis as any).AudioContext ??
-        (globalThis as any).webkitAudioContext
-      if (C == null) return null
-      ctx = new C() as AudioContext
-      // A hidden tab draws no frames, so nothing would ever fade a voice
-      // out: it would hold its last sound for as long as the tab is away.
-      const doc = (globalThis as any).document as Document | undefined
-      doc?.addEventListener('visibilitychange', () => {
-        if (ctx == null) return
-        if (doc.hidden) ctx.suspend().catch(() => {})
-        else if (holds.size === 0) tryResume(ctx)
-      })
-    }
-    const hidden = (globalThis as any).document?.hidden === true
-    if (ctx.state === 'suspended' && !hidden) tryResume(ctx)
-    return ctx.state === 'running' ? ctx : null
-  } catch {
-    return null
-  }
-}
 
 /** Looping noise: white, brown (rolling, low) or crackle (sparse clicks). */
 function noise(
@@ -416,7 +360,7 @@ function sample(ac: AudioContext, url: string): Graph {
 
 /** Put the listener where the camera is, looking where it looks. */
 export function placeListener(camera: BABYLON.Camera): void {
-  const ac = ctx
+  const ac = currentAudio()
   if (ac == null || ac.state !== 'running') return
   const l = ac.listener
   const p = camera.globalPosition

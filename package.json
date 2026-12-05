@@ -87,6 +87,7 @@
     "sizes": "bun bin/sizes.ts",
     "extremes": "bun bin/extremes.ts",
     "keep": "bun bin/keep.ts",
+    "bake-talk": "bun bin/bake-talk.ts",
     "test-consumer": "bun bin/smoke-consumer.ts"
   },
   "peerDependencies": {
