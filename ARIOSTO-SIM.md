@@ -14,6 +14,25 @@ The `B-SIM-*` / `A-CON-*` IDs below refer to the roadmap's work items.
 
 ## Review log
 
+### 2026-12-06 — at the 0.14.0 cut
+
+No contract change: `WorldApi`, `MinSimApi` and the event stream are as they were, and the
+conformance kit is untouched. What moved on the scene side, all narrative-blind:
+
+- **Ambient people.** `b3dNpc({ target: 'none' })` is someone who goes about their business
+  (wanders or stands) and never notices anyone. Before, every NPC went after the player. This is
+  the first step of `B-SIM-2`'s "people with lives of their own"; it is still the npc-brain's
+  wander, not a schedule or an autonomy loop.
+- **People stop to talk.** An NPC spoken to stops, faces you, and goes back to what it was doing
+  when the conversation ends. A driver that starts a conversation no longer has to park the NPC
+  itself.
+- **Talk you can hear.** A conversation's lines play as recordings heard from the speaker's mouth
+  (spatial), or are spoken by the browser in a voice per speaker (`voice="on"`). The script format
+  is unchanged; `audio` on a line is optional, so a driver-written script still plays (silently,
+  or voiced by the browser).
+
+Still open, unchanged: retiring the flat `Vec3`/zones (`B-SIM-1`), and `B-SIM-2`'s autonomy loop.
+
 ### 2026-07-24 — B-SIM-1: coordinate-free surface + shared conformance kit BUILT
 
 The additive `MinSimApi` surface is now implemented and proven, not just typed.
