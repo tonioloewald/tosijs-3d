@@ -118,6 +118,21 @@ export interface VolcanoOptions {
     /** Province intensity at the vent (0..1 → the volcanism ladder). The glow
      * fades down the flanks and ends before the footprint. Default 1. */
     glow?: number;
+    /** Ravines cut down the flanks, this many round the cone (they wander a
+     * little and are spaced unevenly). Default 0: a smooth cone. */
+    gullies?: number;
+    /** How deep the ravines cut (m) at mid-flank. Default `height * 0.08`. */
+    gullyDepth?: number;
+    /** How wide a ravine is at mid-flank, as a fraction of `radius` (each
+     * varies by a half either way, and opens downhill). Default 0.05. Seen
+     * from far off, a terrain's coarse tiles need them wider. */
+    gullyWidth?: number;
+    /** Where the ravines fall: another seed, another set. Default 0. */
+    seed?: number;
+    /** How far up from the foot the ground takes to turn to rock, as a
+     * fraction of the way to the rim. Default 0.25; larger is a gentler
+     * change from the land around it to basalt. */
+    apron?: number;
 }
 export declare function volcano(opts: VolcanoOptions): AuthoredLandform;
 export interface CraterOptions {

@@ -319,16 +319,19 @@ export function volcano(opts: VolcanoOptions): AuthoredLandform {
   before the footprint, so the crater and the seam at the edge are as they
   were; the cone between them stands as ridges.
   */
-  const ravines = Array.from({ length: Math.max(0, Math.floor(gullies)) }, (_, k) => {
-    const n = Math.max(1, Math.floor(gullies))
-    return {
-      at: ((k + 0.7 * (hash01i(seed, k, 1, 17) - 0.5)) / n) * Math.PI * 2,
-      width: gullyWidth * (0.5 + hash01i(seed, k, 2, 17)),
-      wander: 0.08 + 0.12 * hash01i(seed, k, 3, 17),
-      phase: hash01i(seed, k, 4, 17) * Math.PI * 2,
-      depth: 0.6 + 0.4 * hash01i(seed, k, 5, 17),
+  const ravines = Array.from(
+    { length: Math.max(0, Math.floor(gullies)) },
+    (_, k) => {
+      const n = Math.max(1, Math.floor(gullies))
+      return {
+        at: ((k + 0.7 * (hash01i(seed, k, 1, 17) - 0.5)) / n) * Math.PI * 2,
+        width: gullyWidth * (0.5 + hash01i(seed, k, 2, 17)),
+        wander: 0.08 + 0.12 * hash01i(seed, k, 3, 17),
+        phase: hash01i(seed, k, 4, 17) * Math.PI * 2,
+        depth: 0.6 + 0.4 * hash01i(seed, k, 5, 17),
+      }
     }
-  })
+  )
   const ravine = (dx: number, dz: number, d: number): number => {
     if (ravines.length === 0) return 0
     const r = d / radius

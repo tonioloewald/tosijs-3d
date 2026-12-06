@@ -542,6 +542,14 @@ export declare class B3d extends Component {
      */
     holdLoading(label?: string): () => void;
     private _terrainBusy;
+    private _terrains?;
+    /**
+     * Is ground still to come at this point? True while a terrain is building
+     * and has no tile there yet: something that would fall (a biped) waits
+     * instead, or it falls through the world before the ground arrives. False
+     * with no terrain, and once the terrain has built what it will.
+     */
+    groundPending(x: number, z: number): boolean;
     /**
      * The loading spinner, for a page that loads its own content after the
      * scene is up: `true` shows it, a string shows it with that message below,
@@ -1060,11 +1068,17 @@ export declare class B3d extends Component {
     private _closeXrSettings;
     /** Open or close the headset's settings panel, while a session has one. */
     private _toggleXrSettings;
+    /** The headset's controllers as a pad (a button's ring reads it in a session). */
+    private _xrPadSource;
     /** The headset bar's buttons, in order, while a session shows it (the ring is built from them). */
     private _xrBarButtons;
     private _toggleSystemPanel;
     /** Is this system panel open? (`panel.isOpen`) */
     _systemPanelOpen(el: Element): boolean;
+    /** A tool's lit state changed (`panel.pressed`): its button on both bars. */
+    _systemPressed(el: Element): void;
+    /** Back where it first opened, and open (`panel.home()`, a hold on its button). */
+    _homeSystemPanel(el: Element): void;
     /** Open or close a system panel (`panel.show()` / `hide()`). */
     _setSystemPanel(el: Element, open: boolean): void;
     /**
@@ -1102,6 +1116,9 @@ export declare class B3d extends Component {
      * `systempanels` counts it (#3436).
      */
     private _openSystemPanel;
+    private _spotStoreKey;
+    private _storedSpots;
+    private _storeSpot;
     /** Where each system panel was dragged to, flat. */
     private _systemSpots;
     /** …and in a headset. */
@@ -1421,7 +1438,10 @@ export declare class B3d extends Component {
     /**
      * Give any pad button a tap and a ring of choices on a hold, as `setDpad`
      * does for the D-pad (`key`: a keyboard key that does the same). GTA V's
-     * weapon wheel is `holdMenu('leftBumper', …)`. Returns its undo.
+     * weapon wheel is `holdMenu('leftBumper', …)`. In a headset the
+     * controllers are the pad (A and B on the right, X and Y on the left, the
+     * grips as bumpers; there is no D-pad, so `setDpad` holds wait there).
+     * Returns its undo.
      */
     holdMenu(button: keyof VirtualGamepad, action: HoldAction): () => void;
     /**
@@ -1436,9 +1456,11 @@ export declare class B3d extends Component {
      * test on the mesh pressed) opens a ring held by the press: drag toward a
      * slice and let go (in a headset, the right thumbstick points). A quick
      * press is `tap`; a press that moves first turns the view as usual.
+     * `tap`, `menu`, `handleSelect` and a `title` function are told the mesh
+     * pressed. The sky is a mesh (the skybox), in a headset as flat.
      * Returns its undo.
      */
-    meshMenu(target: BABYLON.Node | ((mesh: BABYLON.AbstractMesh) => boolean), action: MeshHoldAction): () => void;
+    meshMenu(target: BABYLON.Node | ((mesh: BABYLON.AbstractMesh) => boolean), action: MeshHoldAction<BABYLON.AbstractMesh>): () => void;
     /** Is a radial menu open (a held ring, a `meshMenu`, the system ring)? */
     get radialOpen(): boolean;
     /**
@@ -1469,6 +1491,7 @@ export declare class B3d extends Component {
     private _radialPointerOn;
     /** The scene's presses and releases, to the radial host (flat and headset alike). */
     private _radialPointer;
+    private _skyMesh;
     addDebugSource(source: DebugPanelSource): () => void;
     private _errors;
     private _errorCaptureOff;
@@ -1705,11 +1728,21 @@ export declare class B3d extends Component {
     private _clearOfXrBar;
     /** How far down the headset's view reaches, looking level (degrees). */
     private _xrViewBottomDeg;
+    /** Half the headset's shared view across, looking level (degrees). */
+    private _xrViewHalfWideDeg;
+    private _xrLayoutSeat;
+    /**
+     * Lay the open system panels out again in a headset (the view measured,
+     * a host re-stacking them), except those a person put somewhere.
+     */
+    private _reseatXrSystemPanels;
     private _attachXrPanel;
     disconnectedCallback(): void;
     private _teardownTimer;
     /** The canvas's context was lost by teardown — see `connectedCallback`. */
     private _canvasSpent;
+    /** True once the scene has first appeared (it dispatches `shown` then). */
+    shown: boolean;
     /** The audio held until the scene is first shown (see reveal). */
     private _audioHold;
     private _releaseAudio;

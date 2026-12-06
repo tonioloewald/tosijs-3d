@@ -157,7 +157,7 @@ export class RadialHost {
             return;
         const hold = this.meshHolds.find((h) => h.test(mesh));
         if (hold)
-            this.pending = { action: hold.action, since: realNow(), at };
+            this.pending = { action: hold.action, mesh, since: realNow(), at };
     }
     /** Open a ring held by the pointer pressed now: it picks by the drag from here. */
     openAtPointer(opts) {
@@ -382,7 +382,10 @@ export class RadialHost {
         }
         if (!this.scene.hasInputFocus)
             return;
-        const pad = this.readPad();
+        // In a headset its controllers are the pad.
+        const pad = this.scene.xrActive
+            ? this.scene.xrPad?.() ?? null
+            : this.readPad();
         const now = realNow();
         // In a headset the pointer is held while a trigger is.
         const xrHeld = this.scene.xrActive && this.scene.xrTriggerHeld != null
@@ -407,52 +410,57 @@ export class RadialHost {
             if (!this.pointerHeld) {
                 this.pending = null;
                 if (!moved)
-                    pending.action.tap?.();
+                    pending.action.tap?.(pending.mesh);
             }
             else if (moved)
                 this.pending = null;
             else if (now - pending.since >= DPAD_HOLD_MS) {
                 this.pending = null;
-                const items = pending.action.menu?.() ?? [];
+                const { action, mesh } = pending;
+                const items = action.menu?.(mesh) ?? [];
                 if (items.length === 0)
-                    pending.action.tap?.();
+                    action.tap?.(mesh);
                 else {
                     this.openMenu({
                         items,
-                        title: pending.action.title,
-                        handleSelect: pending.action.handleSelect,
+                        title: typeof action.title === 'function'
+                            ? action.title(mesh)
+                            : action.title,
+                        handleSelect: action.handleSelect &&
+                            ((item, i) => action.handleSelect?.(item, i, mesh)),
                     }, { pointer: true }, pending.at);
                 }
             }
         }
-        if (!this.scene.xrActive)
-            for (const hold of this.holds) {
-                const { action } = hold;
-                // The panels own the pad's button: only its keyboard key still counts.
-                const owned = this.scene.uiOwns(hold.button);
-                // A press the panels took over mid-way is dropped, not read as a tap
-                // (the D-pad down that opened the loadout would close it again).
-                if (owned &&
-                    hold.press.since >= 0 &&
-                    !(action.key && this.keys.has(action.key))) {
-                    hold.press = pressState();
-                    continue;
-                }
-                const ev = pressStep(hold.press, isDown({ button: owned ? undefined : hold.button, key: action.key }), now);
-                if (ev === 'tap')
-                    action.tap?.();
-                else if (ev === 'hold') {
-                    const items = action.menu?.() ?? [];
-                    if (items.length === 0)
-                        action.tap?.();
-                    else
-                        this.openMenu({
-                            items,
-                            title: action.title,
-                            handleSelect: action.handleSelect,
-                        }, { button: hold.button, key: action.key });
-                }
+        // In a headset too: a held button is the one ring opened without aiming
+        // at anything (a headset has no D-pad, so `setDpad` holds wait there).
+        for (const hold of this.holds) {
+            const { action } = hold;
+            // The panels own the pad's button: only its keyboard key still counts.
+            const owned = this.scene.uiOwns(hold.button);
+            // A press the panels took over mid-way is dropped, not read as a tap
+            // (the D-pad down that opened the loadout would close it again).
+            if (owned &&
+                hold.press.since >= 0 &&
+                !(action.key && this.keys.has(action.key))) {
+                hold.press = pressState();
+                continue;
             }
+            const ev = pressStep(hold.press, isDown({ button: owned ? undefined : hold.button, key: action.key }), now);
+            if (ev === 'tap')
+                action.tap?.();
+            else if (ev === 'hold') {
+                const items = action.menu?.() ?? [];
+                if (items.length === 0)
+                    action.tap?.();
+                else
+                    this.openMenu({
+                        items,
+                        title: action.title,
+                        handleSelect: action.handleSelect,
+                    }, { button: hold.button, key: action.key });
+            }
+        }
         const open = this.open;
         if (open == null)
             return;

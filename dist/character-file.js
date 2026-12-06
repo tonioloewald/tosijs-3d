@@ -39,7 +39,10 @@ named in its recipe by a key ([material-pictures](/material-pictures/)), and
 SO DOES ITS BODY, when it is a mesh. `bodies` says where the body on show
 comes from: a URL (and the object picked in it) when it has one, or the file
 itself (base64, with its name) when it was opened from disk. A page that
-does not have that body makes it from there.
+does not have that body makes it from there. A URL is fetched only from this
+site or the asset CDN (`bodyUrlAllowed`): a file can name any address, and
+fetching one tells its host who opened the file. A body from anywhere else is
+skipped with a warning; pass `bodyOrigins` to trust more.
 
 AND THE CLIP IT PLAYS, when that is one of your own: `clips` carries the file
 it came from (a BVH capture or a GLB's animations, by file name, with its
@@ -52,6 +55,7 @@ also a save. `readGlbCharacter(bytes)` takes it out (null when it has none),
 and the builder's import opens such a GLB.
 */
 /*{ "parent": "character-builder", "order": 20 }*/
+import { getAssetBase } from './asset-url.js';
 import { readGlb } from './glb-chunks.js';
 export const CHARACTER_FORMAT = 'tosijs-character';
 /** The layout this module writes. */
@@ -97,11 +101,46 @@ export function writeCharacter(c, options = {}) {
             : {}),
     };
 }
+/** Sites a character file's body URL may come from besides this page's own and the asset base's. */
+export const BODY_ORIGINS = ['https://cdn.tosijs.net'];
+/** This page's origin, the asset base's and `BODY_ORIGINS`. */
+export function bodyOrigins() {
+    const origins = [...BODY_ORIGINS];
+    const here = globalThis.location?.origin;
+    if (typeof here === 'string' && here !== 'null')
+        origins.push(here);
+    try {
+        origins.push(new URL(getAssetBase()).origin);
+    }
+    catch {
+        /* no base, or a path on this site */
+    }
+    return origins;
+}
+/**
+ * Whether a body URL a character file names may be fetched: a path on this
+ * site, a `data:` URL, or an address on one of `origins`.
+ */
+export function bodyUrlAllowed(url, origins = bodyOrigins()) {
+    if (/^data:/i.test(url))
+        return true;
+    // A path on this site (no scheme, not //host).
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith('//'))
+        return true;
+    try {
+        return origins.includes(new URL(url.startsWith('//') ? `https:${url}` : url).origin);
+    }
+    catch {
+        return false;
+    }
+}
 /**
  * Read a document (parsed, or its JSON text) against the page's defaults:
  * `settings` (every key the page has, with its default value) and `slots`
  * (the clothing slots, with their default look). Throws when it is not a
- * character document, or is newer than this module.
+ * character document, or is newer than this module. A body URL from a site
+ * not in `bodyOrigins` (default: this page, the asset base and the CDN) is
+ * skipped with a warning.
  */
 export function readCharacter(input, defaults) {
     const raw = typeof input === 'string' ? JSON.parse(input) : input;
@@ -181,8 +220,13 @@ export function readCharacter(input, defaults) {
                         bytes: fromBase64(b.data),
                     },
                 };
-            else if (typeof b.url === 'string')
+            else if (typeof b.url === 'string') {
+                if (!bodyUrlAllowed(b.url, defaults.bodyOrigins ?? bodyOrigins())) {
+                    warnings.push(`body ${name}: ${b.url} is on another site, so it is not fetched; skipped`);
+                    continue;
+                }
                 bodies[name] = { ...pick, url: b.url };
+            }
             else
                 throw new Error('no url or data');
         }

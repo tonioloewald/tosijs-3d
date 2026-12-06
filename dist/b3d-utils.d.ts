@@ -427,6 +427,9 @@ export declare class B3dChild extends Component {
      */
     private _attachedScene;
     connectedCallback(): void;
+    /** The element it was nested in when it attached (see `disconnectedCallback`). */
+    private _attachedParent;
+    private _leaving;
     disconnectedCallback(): void;
     sceneReady(_owner: B3d, _scene: BABYLON.Scene): void;
     sceneDispose(): void;

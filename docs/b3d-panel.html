@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=b7c80074c907" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=c6af270e5726" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>b3d-panel — tosijs-3d</title>
   <meta name="description" content="A declarative spatial-UI panel you drop into the scene as a child of &lt;tosi-b3d&gt;, instead of hard-wiring panels in code." />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="A declarative spatial-UI panel you drop into the scene as a child of &lt;tosi-b3d&gt;, instead of hard-wiring panels in code." />
   <meta property="og:url" content="https://3d.tosijs.net/b3d-panel/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"b3d-panel","description":"A declarative spatial-UI panel you drop into the scene as a child of \u003ctosi-b3d>, instead of hard-wiring panels in code.","url":"https://3d.tosijs.net/b3d-panel/","inLanguage":"en","dateModified":"2026-11-12T11:35:31+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"b3d-panel","description":"A declarative spatial-UI panel you drop into the scene as a child of \u003ctosi-b3d>, instead of hard-wiring panels in code.","url":"https://3d.tosijs.net/b3d-panel/","inLanguage":"en","dateModified":"2026-12-04T15:48:01+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"In the scene and XR","item":"https://3d.tosijs.net/ui-in-scene/"},{"@type":"ListItem","position":3,"name":"b3d-panel","item":"https://3d.tosijs.net/b3d-panel/"}]}</script>
   <link rel="icon" href="favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="docs.json?v=f5dc51624423" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="b3d-panel.ts">
 <h1 id="b3d-panel">b3d-panel</h1>
 <p>A declarative spatial-UI panel you drop into the scene as a child of <code>&lt;tosi-b3d&gt;</code>,
@@ -179,8 +179,13 @@ preview.append(
 <code>exclusive=&quot;off&quot;</code> lets a system panel stay open beside the others, <code>open</code>
 opens it when the scene starts, and its <code>screenAnchor</code> is where it first
 appears (drag one and it reopens where you left it; hold its button to put it
-back). In a headset the same panels follow you in, left column left, right
-column right. An exclusive panel (the settings panel, an inventory) still
+back). Give it an <code>id</code> and it opens where it was left on the next visit too,
+flat and in a headset, each its own spot (kept in this browser, per page). In a headset the same panels follow you in, laid out by the same pins
+in the view ahead (the safe frustum standing in for the canvas, under the
+system bar), so columns stay columns, nothing overlaps that does not overlap
+on a screen, and nothing opens out of view. Where you drag them, they
+overlap in one order for both eyes, the last pressed in front, and never
+over the bar. An exclusive panel (the settings panel, an inventory) still
 opens and closes over them without closing them.</p>
 <pre><code class="language-js">import { b3d, b3dPanel, b3dLight, b3dSkybox, b3dGround, panel3d, label3d, slider3d, ui } from &#39;tosijs-3d&#39;
 import { tosi } from &#39;tosijs&#39;
@@ -188,7 +193,8 @@ import { tosi } from &#39;tosijs&#39;
 const { editor } = tosi({ editor: { size: 1, name: &#39;crate&#39; } })
 // One app panel: open at start, pinned flat to a side of the screen.
 const chrome = (icon, title, screenAnchor, ...widgets) =&gt; {
-  const el = b3dPanel({ icon, title, exclusive: &#39;off&#39;, open: true })
+  // An id: moved, it opens there next visit too.
+  const el = b3dPanel({ id: `chrome-${icon}`, icon, title, exclusive: &#39;off&#39;, open: true })
   el.screenAnchor = screenAnchor
   el.svg = panel3d({ width: 220 }, ...widgets)
   return el
@@ -356,7 +362,7 @@ system panel (a button on the system bar, flat and in VR). Use for HUDs, wrist m
 <h2 id="properties-methods-and-events">Properties, methods and events</h2>
 <p>Five more are JavaScript properties, not attributes, because they are
 objects: <code>svg</code> (live content, in place of an <code>&lt;svg&gt;</code> child: an <code>&lt;svg&gt;</code> whose own <code>handlePointer(kind, x, y)</code>
-gets the panel&#39;s pointer, such as an <code>inventoryDock</code>&#39;s), <code>screenAnchor</code> (flat, pinned to the screen&#39;s edges in pixels, <code>%</code> or <code>vmin</code>: <code>{ left: &#39;2vmin&#39;, top: &#39;2vmin&#39; }</code>; for a system panel, where it first opens, before it is dragged, and in a headset which side it goes), <code>flatAnchor</code> (where
+gets the panel&#39;s pointer, such as an <code>inventoryDock</code>&#39;s), <code>screenAnchor</code> (flat, pinned to the screen&#39;s edges in pixels, <code>%</code> or <code>vmin</code>: <code>{ left: &#39;2vmin&#39;, top: &#39;2vmin&#39; }</code>; for a system panel, where it first opens, before it is dragged, and in a headset the same pin solved in the view ahead), <code>flatAnchor</code> (where
 it goes in the flat view instead), <code>focusAnchor</code> and <code>focusScale</code> (where it
 comes, and how much bigger, when its content asks for focus with a
 <code>panelfocus</code> event). A system-bar panel with no <code>svg</code> opens a card with its title.</p>
@@ -371,7 +377,8 @@ panel (a column re-stacked as a panel above it grows). Once dragged it stays
 where it was put, until its button is held on the bar.</p>
 <p><strong>A game can open, close and flag one.</strong> <code>el.show()</code>, <code>el.hide()</code> and
 <code>el.toggle()</code> open and close a system panel as its button does, and
-<code>el.isOpen</code> says which it is. <code>el.attention()</code> blinks its button on the bar,
+<code>el.isOpen</code> says which it is. <code>el.home()</code> puts it back where it first opened,
+and opens it, as holding its button does (for a panel opened from a menu). <code>el.attention()</code> blinks its button on the bar,
 flat and in a headset, for a moment (pass milliseconds for longer): an
 objective met while the list was closed. A <code>paneltoggle</code> event (<code>detail.open</code>)
 fires on the element whenever it opens or closes, by code or by a press, so a
@@ -598,6 +605,7 @@ the content&#39;s box. Both are null unless the panel is open and flat.</p>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-conversation" aria-label="b3d-conversation"></button><a class="doc-link" href="b3d-conversation/">b3d-conversation</a></div>
           <ul id="tosi-nav-b3d-conversation">
             <li><a class="doc-link" href="balloon-layout/">balloon layout</a></li>
+            <li><a class="doc-link" href="speech/">speech</a></li>
           </ul></li>
           <li><a class="doc-link" href="conversation/">conversation</a></li>
           <li><a class="doc-link" href="noise/">noise</a></li>
@@ -874,6 +882,7 @@ the content&#39;s box. Both are null unless the panel is open and flat.</p>
       <li><a class="doc-link" href="Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="v0.13.5/">0.13.5</a></li>
         <li><a class="doc-link" href="v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="v0.13.2/">0.13.2</a></li>
@@ -965,6 +974,6 @@ the content&#39;s box. Both are null unless the panel is open and flat.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="hydrate-gj5q1sb0.js"></script>
+  <script type="module" src="hydrate-bs8wkmvm.js"></script>
 </body>
 </html>

@@ -487,9 +487,23 @@ export class B3dGamepad extends Component {
     handleButton;
     sources = [];
     built = false;
+    /** Which build is current: a teardown abandons one still loading. */
+    _buildId = 0;
+    _teardown = null;
+    /*
+    MOVED IS NOT REMOVED. Re-parenting fires disconnect then connect in the same
+    task, and moving any ancestor does it to the pad (the doc site's hydration
+    moves a page's article, scene and all). So teardown waits a task: a
+    reconnect cancels it and the pad keeps its controls. Torn down for real, it
+    builds again if it is ever put back.
+    */
     connectedCallback() {
         super.connectedCallback();
         ensureGamepadStyles();
+        if (this._teardown != null) {
+            clearTimeout(this._teardown);
+            this._teardown = null;
+        }
         if (!this.built) {
             this.built = true;
             void this._build();
@@ -619,6 +633,7 @@ export class B3dGamepad extends Component {
     _idleTimer = null;
     _faded = false;
     async _build() {
+        const build = ++this._buildId;
         const host = this.parts.clusters;
         const { controls } = parseGamepadControls(String(this.controls ?? ''));
         const scale = this.scale ?? 1;
@@ -652,7 +667,7 @@ export class B3dGamepad extends Component {
                 console.warn('b3dGamepad: failed to load', url, err);
                 continue;
             }
-            if (!this.isConnected)
+            if (build !== this._buildId)
                 return;
             const cut = url === SHEET_URL;
             for (const el of Array.from(svg.querySelectorAll('[data-part]'))) {
@@ -834,14 +849,26 @@ export class B3dGamepad extends Component {
             s.reflectState(pad);
     }
     disconnectedCallback() {
-        this._resize?.disconnect();
-        this._resize = undefined;
         this._inputWatch?.();
         this._inputWatch = null;
+        if (this._teardown == null)
+            this._teardown = setTimeout(() => {
+                this._teardown = null;
+                if (!this.isConnected)
+                    this._tearDown();
+            }, 0);
+        super.disconnectedCallback();
+    }
+    _tearDown() {
+        this._buildId++;
+        this._resize?.disconnect();
+        this._resize = undefined;
         for (const s of this.sources)
             s.dispose();
         this.sources = [];
-        super.disconnectedCallback();
+        this.parts.clusters.replaceChildren();
+        this._placed = {};
+        this.built = false;
     }
 }
 export const b3dGamepad = B3dGamepad.elementCreator();

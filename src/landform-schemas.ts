@@ -134,8 +134,7 @@ export function volcanoSchema(extra: Prop = {}): Prop {
       gullyWidth: num(0.05, {
         minimum: 0,
         maximum: 0.5,
-        description:
-          "A ravine's width at mid-flank, as a fraction of radius.",
+        description: "A ravine's width at mid-flank, as a fraction of radius.",
       }),
       seed: num(0, {
         multipleOf: 1,

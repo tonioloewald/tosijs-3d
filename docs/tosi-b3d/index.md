@@ -338,3 +338,11 @@ that failed).
 
 Nothing is heard before the scene is shown: the effect voices and Babylon's
 own sounds are silent until it first appears.
+
+When it first appears the element dispatches `shown` (and `shown`, the
+property, is true from then on), so a page that kept a picture in its place
+until then (a poster) knows when to let it go:
+
+```javascript
+scene.addEventListener('shown', () => poster.remove(), { once: true })
+```

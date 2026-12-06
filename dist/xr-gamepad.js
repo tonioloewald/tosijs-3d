@@ -43,7 +43,11 @@ export class XrGamepadSource {
     constructor(controllers) {
         this.controllers = controllers;
     }
-    poll() {
+    /**
+     * The controllers as a pad. `raw` keeps the buttons a radial menu owns
+     * (the radial host reads those; the game is given them as up).
+     */
+    poll(raw = false) {
         const pad = emptyGamepad();
         const left = this.controllers['left'];
         const right = this.controllers['right'];
@@ -72,7 +76,7 @@ export class XrGamepadSource {
             pad.buttonB = right['b-button']?.pressed ? 1 : 0;
             pad.rightStickPress = right['xr-standard-thumbstick']?.pressed ? 1 : 0;
         }
-        return releaseMenuOwned(pad);
+        return raw ? pad : releaseMenuOwned(pad);
     }
 }
 //# sourceMappingURL=xr-gamepad.js.map

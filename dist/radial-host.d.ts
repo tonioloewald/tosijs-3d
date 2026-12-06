@@ -51,8 +51,21 @@ export interface RadialHold {
     /** Anything else that holds it (a headset's two grips): read each frame. */
     test?: () => boolean;
 }
-/** What a press and hold on a mesh does: a tap, and a ring on a hold. */
-export type MeshHoldAction = DpadAction;
+/**
+ * What a press and hold on a mesh does: a tap, and a ring on a hold. Each is
+ * told the mesh pressed, so one action can serve many meshes (every piece in
+ * an editor, rebuilt on each edit).
+ */
+export interface MeshHoldAction<M = unknown> {
+    /** A quick press on `mesh`. */
+    tap?: (mesh: M) => void;
+    /** What a hold on `mesh` opens: read when it opens. Empty or absent: a tap. */
+    menu?: (mesh: M) => RadialItem[];
+    /** Shown in the middle of the ring (or worked out from the mesh held). */
+    title?: string | ((mesh: M) => string | undefined);
+    /** An item was picked from the ring opened on `mesh`. */
+    handleSelect?: (item: RadialItem, index: number, mesh: M) => void;
+}
 /** What the host needs from its scene. */
 export interface RadialScene {
     readonly hasInputFocus: boolean;
@@ -99,6 +112,12 @@ export interface RadialScene {
     canvas(): HTMLCanvasElement | null;
     /** The headset's controllers' gamepads (either thumbstick points). */
     xrGamepads(): Gamepad[];
+    /**
+     * In a headset, the controllers as a pad (A/B on the right, X/Y on the
+     * left, grips as bumpers), with the buttons a ring owns still down: what a
+     * button's hold reads there (a headset has no D-pad).
+     */
+    xrPad?(): VirtualGamepad | null;
     rumble(name: 'tick'): void;
 }
 /** How long resting on a sub-ring item opens it (or on back goes back), ms. */

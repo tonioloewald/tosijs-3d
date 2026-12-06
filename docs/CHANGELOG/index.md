@@ -12,13 +12,14 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-## 0.13.4
+## 0.13.5
 
-The latest release. Clip editing in the character builder (trim a clip, find its best loop, keep the loop or a pose as a clip of your own), the emulated headset for your own tests (`tosijs-3d/xr-emulate`), and a way for a page with its own pointer handling to tell a press the UI took (`ringTookPress`, `uiHolds`). See [0.13.4](/v0.13.4/).
+The latest release. People you can hear (conversation lines spoken by the browser, or recorded and heard from the speaker's mouth) and NPCs that go about their business; system-bar tools and actions, panels that open where they were left, and one layout and drawing order for a headset's panels. See [0.13.5](/v0.13.5/).
 
 ## Every version
 
 <!-- toc -->
+- [0.13.5](/v0.13.5/)
 - [0.13.4](/v0.13.4/)
 - [0.13.3](/v0.13.3/)
 - [0.13.2](/v0.13.2/)

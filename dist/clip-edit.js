@@ -52,12 +52,10 @@ meets the start.
 Pure: no DOM, no Babylon.
 */
 /*{ "parent": "retarget" }*/
-import { sampleChannel } from './glb-clips.js';
+import { channelSize as sizeOf, sampleChannel, slerp } from './glb-clips.js';
 /** Keys a second for the edits that resample (default 30). */
 const FPS = 30;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-/** A channel's value size (rotations 4, translation and scale 3). */
-const sizeOf = (ch) => ch.path === 'rotation' ? 4 : ch.path === 'weights' ? 0 : 3;
 /** A channel rebuilt from samples at `times` (LINEAR, or STEP kept). */
 function resampled(ch, times, value, shift) {
     const size = sizeOf(ch);
@@ -210,20 +208,6 @@ export function bestLoop(source, clip, options = {}) {
                 best = { from: i.t, to: o.t, cost };
         }
     return best.cost === Infinity ? { from, to, cost: Infinity } : best;
-}
-/** Slerp, the short way round. */
-function slerp(a, b, u) {
-    let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
-    const bb = dot < 0 ? b.map((x) => -x) : b;
-    dot = Math.abs(dot);
-    if (dot > 0.9995) {
-        const r = a.map((x, i) => x + (bb[i] - x) * u);
-        const l = Math.hypot(...r) || 1;
-        return r.map((x) => x / l);
-    }
-    const th = Math.acos(dot);
-    const s = Math.sin(th);
-    return a.map((x, i) => (x * Math.sin((1 - u) * th) + bb[i] * Math.sin(u * th)) / s);
 }
 /** Up, in a top joint's own space (the model root's +Y through its parent's turn). */
 function upIn(source, node) {

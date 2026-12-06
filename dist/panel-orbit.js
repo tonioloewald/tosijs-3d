@@ -56,7 +56,26 @@ headset off.
 
 Straight up is excluded for a second reason: azimuth is undefined at the pole,
 so a drag through it would spin the panel around a direction you did not choose.
+
+## One layout, two presentations
+
+A page places its system panels once, with the pins it uses on a screen
+(`screenAnchor`: edges, gaps, `%`, an anchor point). Flat, they are solved in
+the canvas, in CSS pixels. In a headset they are solved in a RECTANGLE that
+stands in for the canvas: the safe frustum, what is in view ahead without
+turning, from just under the system bar to the bottom of the view and as wide
+as the view, each inset by a margin (`xrLayoutRect`). It is measured in the
+units a panel is drawn in there (a viewBox unit is 1.8 mm at 1.4 m), laid on
+the sphere the panels ride so that equal units are equal angles.
+
+So the same solve runs in both (`xrLayoutSeat`): two columns stay two columns,
+a gap stays a gap, a panel taller than the room below its top is drawn smaller,
+as it is on a screen, and nothing that does not overlap on a screen overlaps in
+the headset. Seating each panel on its own from its pin, as before, did not
+keep the gaps between panels of different heights, and a column ran into
+itself.
 */
+import { anchorLayout, anchorLength, } from './anchor-layout.js';
 /**
  * Furthest up a panel may be dragged. From the headset, of a panel seated
  * this high: *"It starts about as high as it should be allowed."* Panels now
@@ -340,5 +359,83 @@ export function clearOfBar(azimuthDeg, elevationDeg, halfWideDeg, halfDeg, bar, 
     if (elevationDeg + halfDeg <= ceiling)
         return elevationDeg;
     return hangUnder(ceiling - 1, halfDeg, viewBottomDeg, ceiling);
+}
+/** Room kept inside the view around the headset's layout rectangle, degrees. */
+export const XR_LAYOUT_MARGIN_DEG = 5;
+/** At most this far either side of ahead: past it you turn to read. */
+export const XR_LAYOUT_HALF_WIDE_DEG = 35;
+/**
+ * The headset's layout rectangle. `underBar` is where panels start below the
+ * bar on a screen (units): that line goes just under the headset's bar, so
+ * the band above it is the bar's, as on a screen. Its sides are the view's
+ * (no further than `XR_LAYOUT_HALF_WIDE_DEG`) and its bottom the view's
+ * bottom AT those sides, each inset by `XR_LAYOUT_MARGIN_DEG`: a view's edges
+ * are straight in tangents, so in angles its bottom rises toward its sides
+ * (a -45° bottom is -39° at 35° across).
+ */
+export function xrLayoutRect(o) {
+    const unitDeg = o.metresPerUnit / o.distance / DEG;
+    const under = o.barElevationDeg - o.barHalfDeg - 0.5;
+    const topDeg = under + o.underBar * unitDeg;
+    const halfWide = Math.max(10, Math.min(XR_LAYOUT_HALF_WIDE_DEG, o.viewHalfWideDeg - XR_LAYOUT_MARGIN_DEG));
+    const atSides = Math.atan(Math.tan(o.viewBottomDeg * DEG) * Math.cos(halfWide * DEG)) / DEG;
+    const bottomDeg = Math.min(under - 10, atSides + XR_LAYOUT_MARGIN_DEG);
+    return {
+        width: (2 * halfWide) / unitDeg,
+        height: (topDeg - bottomDeg) / unitDeg,
+        unitDeg,
+        topDeg,
+    };
+}
+/**
+ * Where a panel `size` units big, pinned by `pin`, sits in the rectangle:
+ * its middle's angles and the scale it is drawn at (below 1 when the room
+ * under its top is shorter than it, as on a screen). Unpinned, it hangs
+ * under the bar, centred. `underBar` is where an unpinned one starts.
+ */
+export function xrLayoutSeat(pin, size, rect, underBar) {
+    const p = pin ?? { left: '50%', anchorX: 0.5, top: underBar };
+    const vmin = Math.min(rect.width, rect.height);
+    const len = (v) => typeof v === 'string' && v.endsWith('vmin')
+        ? (parseFloat(v) / 100) * vmin
+        : v;
+    // As a screen fits it: a stated height, else no taller than the room
+    // below its top (and never under 80).
+    const top = typeof p.top === 'number' ? p.top : underBar;
+    const scale = p.height != null
+        ? anchorLength(len(p.height), rect.height) / size.height
+        : Math.min(1, Math.max(80, rect.height - top - 8) / size.height);
+    const w = size.width * scale;
+    const h = size.height * scale;
+    const [box] = anchorLayout([
+        {
+            left: len(p.left),
+            right: len(p.right),
+            top: len(p.top),
+            bottom: len(p.bottom),
+            anchorX: p.anchorX,
+            anchorY: p.anchorY,
+            anchor: p.anchor,
+            width: w,
+            height: h,
+        },
+    ], { width: rect.width, height: rect.height }).boxes;
+    const elevationDeg = rect.topDeg - (box.y + box.height / 2) * rect.unitDeg;
+    /*
+    ITS PINNED EDGE STAYS PUT. Off the horizon a panel facing you covers more
+    azimuth than on it (1 / cos of its elevation), while the view's sides are
+    at one azimuth all the way down. So the point a pin places (its left edge
+    for a left pin, right for a right pin) goes at its azimuth in the layout
+    and the panel grows away from it: a column's outer edge stays straight and
+    in view.
+    */
+    const ax = p.anchor === 'center'
+        ? 0.5
+        : p.anchorX ?? (p.left == null && p.right != null ? 1 : 0);
+    const pointAz = (box.x + ax * box.width - rect.width / 2) * rect.unitDeg;
+    const halfTan = (box.width / 2) * rect.unitDeg * DEG;
+    const halfAz = Math.atan(halfTan / Math.max(0.2, Math.cos(elevationDeg * DEG))) / DEG;
+    const azimuthDeg = pointAz + (1 - 2 * ax) * halfAz;
+    return { azimuthDeg, elevationDeg, scale };
 }
 //# sourceMappingURL=panel-orbit.js.map

@@ -296,6 +296,7 @@ layer can orchestrate a visual transition before calling `recenter()`.
 | `originResetThreshold` | `500` | Distance before origin rebase |
 | `maxTravelDistance` | `5000` | Distance before firing recenter-needed event |
 | `wireframe` | `false` | Debug: render terrain as wireframe |
+| `solid` | `'on'` | Characters stand on it and walk up its slopes; `'off'` lets them through |
 
 ## Profiling tile builds
 

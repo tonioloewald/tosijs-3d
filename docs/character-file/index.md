@@ -38,7 +38,10 @@ named in its recipe by a key ([material-pictures](/material-pictures/)), and
 SO DOES ITS BODY, when it is a mesh. `bodies` says where the body on show
 comes from: a URL (and the object picked in it) when it has one, or the file
 itself (base64, with its name) when it was opened from disk. A page that
-does not have that body makes it from there.
+does not have that body makes it from there. A URL is fetched only from this
+site or the asset CDN (`bodyUrlAllowed`): a file can name any address, and
+fetching one tells its host who opened the file. A body from anywhere else is
+skipped with a warning; pass `bodyOrigins` to trust more.
 
 AND THE CLIP IT PLAYS, when that is one of your own: `clips` carries the file
 it came from (a BVH capture or a GLB's animations, by file name, with its

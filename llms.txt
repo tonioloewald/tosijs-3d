@@ -2,7 +2,7 @@
 
 > Declarative 3D/XR framework built on Babylon.js and the tosijs web component framework.
 
-Version 0.13.4.
+Version 0.13.5.
 
 - Docs: https://3d.tosijs.net/
 - Source: https://github.com/tonioloewald/tosijs-3d
@@ -20,7 +20,7 @@ don't clobber each other; the `iframe` attribute isolates DOM/CSS, not state.
 
 ## Docs
 
-- [tosijs-3d](https://3d.tosijs.net/index.md): Tosijs-3d is a library for building 3D web apps — and standalone apps, if that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB
+- [tosijs-3d](https://3d.tosijs.net/index.md): On 3d.tosijs.net the logo is a live scene: a beach you can walk along (WASD or the left stick) and two people on it.
 - [Getting started](https://3d.tosijs.net/getting-started/index.md): From nothing to a lit scene you can walk around, then where to go next.
 
 ## Demos
@@ -165,6 +165,7 @@ don't clobber each other; the `iframe` attribute isolates DOM/CSS, not state.
 - [b3d-npc](https://3d.tosijs.net/b3d-npc/index.md): Puts a mind in a biped. Nest it in a <tosi-b3d-biped> and the biped stands guard (or wanders), is oblivious until it notices the player, then chases and…
 - [b3d-conversation](https://3d.tosijs.net/b3d-conversation/index.md): Talk to someone in the scene. Nest it in a <tosi-b3d-biped> and give it a conversation script; start(player) begins the talk. The speaker turns
 - [balloon layout](https://3d.tosijs.net/balloon-layout/index.md): Where a speech balloon's caption and replies go (b3d-conversation): the caption wrapped to the balloon's width, the replies as numbered rows under it, the…
+- [speech](https://3d.tosijs.net/speech/index.md): Lines spoken by the browser (the Web Speech API), for a conversation whose lines have no recordings: <tosi-b3d-conversation voice="on"> speaks what the…
 - [conversation](https://3d.tosijs.net/conversation/index.md): Talking to someone, as data and a clock. A script is a set of nodes: each says some lines and may offer the player replies.
 - [noise](https://3d.tosijs.net/noise/index.md): Noises in a scene, for whatever listens. A shot, an explosion, a thrown thing landing: makeNoise(scene, at, carries) records where it was and how far it…
 - [npc-brain](https://3d.tosijs.net/npc-brain/index.md): What an NPC decides, as pure rules: it stands guard or wanders, notices you, chases, attacks when it can reach you, loses you, searches where it last knew…
@@ -370,6 +371,7 @@ don't clobber each other; the `iframe` attribute isolates DOM/CSS, not state.
 - [Upgrading](https://3d.tosijs.net/upgrading/index.md): What changed, and what to do about it. Migration lists the changes you have to make in your own code, minor by minor.
 - [Migration](https://3d.tosijs.net/Migration/index.md): What to change when upgrading. Only breaking changes are listed — everything else is additive. The full detail for each is in CHANGELOG.md.
 - [Changelog](https://3d.tosijs.net/CHANGELOG/index.md): All notable changes to tosijs-3d, one page per version: each lives in changelog/v<version>.md (on the site at /v<version>/), and this page is the index…
+- [0.13.5](https://3d.tosijs.net/v0.13.5/index.md): People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker's mouth, and NPCs that go…
 - [0.13.4](https://3d.tosijs.net/v0.13.4/index.md): Clip editing in the character builder (trim a clip, find its best loop, keep the loop or a pose as a clip of your own), the emulated headset for your own…
 - [0.13.3](https://3d.tosijs.net/v0.13.3/index.md): Radial menus: a D-pad or bumper hold, a press and hold on a mesh, a key's choices and a text field's edits open rings you pick by pointing, and the whole…
 - [0.13.2](https://3d.tosijs.net/v0.13.2/index.md): The test checklist on every scene's system bar (answer it in a headset), one Export… for the character builder whose GLB also carries the whole character…

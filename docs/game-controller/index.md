@@ -29,6 +29,7 @@ For standalone keyboard-only or hardware-only sources, see
 | rightTrigger | R |
 | dpadDown | G (toggle) |
 | dpadLeft | J (a biped reloads) |
+| view | V (first or third person; a vehicle's camera) |
 
 The mouse wheel is ZOOM: it drives the pad's `zoom` axis, not the right
 stick or the d-pad (the d-pad is UI navigation). Mouse buttons count only when the press starts on a scene canvas.

@@ -83,7 +83,7 @@ export type { FrameName, XrFramesOptions } from './xr-frames.js';
 export { attachFramePanel, panelLayerScene, pointerLayerScene, xrPointerOptions, pickPanelLayers, placeholderPanelSvg, opacityWeightedGlow, excludeFromGlow, viewSpanAt, pointerClaimedByPanel, } from './frame-panel.js';
 export type { FramePanelSpec, AnchorSpec, AnchorPreset, ScreenAnchor, ScreenLength, PanelLayer, } from './frame-panel.js';
 export { B3dPanel, b3dPanel } from './b3d-panel.js';
-export { barMenu, viewMenu, type BarMenu, type BarMenuConfig, type BarMenuOption, type ViewMenuOptions, type ViewMenuExtra, } from './bar-menu.js';
+export { barMenu, barTools, barAction, viewMenu, type BarMenu, type BarTool, type BarTools, type BarToolsConfig, type BarMenuConfig, type BarMenuOption, type ViewMenuOptions, type ViewMenuExtra, } from './bar-menu.js';
 export { radialMenuSvg, RADIAL_SIZE, type RadialItem, type RadialMenuSvg, } from './radial-menu.js';
 export { radialPick, radialSlot, radialSlice, radialLayout, gatedPick, gateState, type GateState, type GatedPickResult, RADIAL_APART_GAP, type RadialShape, type RadialArc, pressStep, pressState, DPAD_HOLD_MS, type PressState, type RadialDirection, } from './radial-layout.js';
 export type { DpadAction, DpadDirection, HoldAction, MeshHoldAction, RadialMenuOptions, } from './radial-host.js';
@@ -250,7 +250,7 @@ import { edit, insert, backspace, deleteForward, moveCaret, moveTo, selectAll, s
 import { selectionIcon, applySelection } from './selection.js';
 import { resolveColumns, visibleRows, contentHeight as tableContentHeight, maxScroll as tableMaxScroll, rowAt, columnAt } from './table-layout.js';
 import { gamepadFocus, createFocusPulse } from './gamepad-focus.js';
-import { keyboard, inputField, fieldGroup, autoKeyboardEnabled, setAutoKeyboard, keyboardShowing, activeTextField, releaseTextFocus } from './keyboard.js';
+import { keyboard, inputField, fieldGroup, autoKeyboardEnabled, setAutoKeyboard, keyboardShowing, activeTextField, releaseTextFocus, headsetBrowser } from './keyboard.js';
 import { keyLayout, accentsFor, hasAccents, keyRects, keyboardHeight, keyAt } from './key-layout.js';
 import { table } from './table.js';
 export declare const ui: {
@@ -285,6 +285,7 @@ export declare const ui: {
     keyboardShowing: typeof keyboardShowing;
     activeTextField: typeof activeTextField;
     releaseTextFocus: typeof releaseTextFocus;
+    headsetBrowser: typeof headsetBrowser;
     keyLayout: typeof keyLayout;
     accentsFor: typeof accentsFor;
     hasAccents: typeof hasAccents;
@@ -512,7 +513,7 @@ export { outlineField3d } from './outline-field.js';
 export { bindGarment, closestOnTriangle } from './garment-bind.js';
 export { writeGarmentGlb, writeGarmentObj, readGarment, garmentRigidity, referenceName, metaFromName, unwrapGarment, } from './garment-file.js';
 export { unwrapUvs, carryUnwrapped } from './uv-unwrap.js';
-export { writeCharacter, readCharacter, readGlbCharacter, CHARACTER_FORMAT, CHARACTER_VERSION, } from './character-file.js';
+export { writeCharacter, readCharacter, readGlbCharacter, bodyUrlAllowed, CHARACTER_FORMAT, CHARACTER_VERSION, } from './character-file.js';
 export type { Character, CharacterDoc, CharacterBody, SlotLook, ReadCharacter, } from './character-file.js';
 export { characterStore, splitBlobs, joinBlobs, CHARACTER_DB, WORKING_CHARACTER, nameCharacter, } from './character-store.js';
 export type { CharacterStore, CharacterName } from './character-store.js';

@@ -51,6 +51,8 @@ export declare function xrPointerOptions(scene: BABYLON.Scene): object;
  * re-anchors its panels leaves those where they were put.
  */
 export declare function screenAnchorDragged(a: ScreenAnchor): boolean;
+/** Count `a` as put there by a person (a spot remembered from before). */
+export declare function markScreenAnchorDragged(a: ScreenAnchor): void;
 /**
  * How much of the world `c` shows at distance `d` in front of it, in metres,
  * for a view `W` by `H` pixels. An orthographic camera shows the same at
@@ -282,11 +284,21 @@ export interface FramePanelSpec {
         pin?: 'centre' | 'bottom';
     };
     /**
+     * IN ORDER with the other panels of its layer, in a headset as on a
+     * screen: `'rank'` (the newest and the last pressed in front, a hair
+     * nearer and drawn later, the same for both eyes) or `'top'`, always in
+     * front of the ranked ones (the system bar). A screen panel
+     * (`screenAnchor`) is always ranked.
+     */
+    stack?: 'rank' | 'top';
+    /**
      * Content that grows or shrinks keeps its TOP edge where it was placed
      * (it grows downward), instead of growing about its centre. A panel under
      * a bar uses it, or growing content climbed over the bar.
      */
     keepTop?: boolean;
+    /** A person moved it (a drag let go, flat or in a headset). */
+    handleMoved?: () => void;
     /** Called on every press that lands on the panel (a press on it is the
      * panel you are using: `<tosi-b3d>` gives it the keyboard and pad focus). */
     handlePress?: () => void;
@@ -396,7 +408,11 @@ export declare function attachFramePanel(scene: BABYLON.Scene, cam: BABYLON.Targ
      * Move it: the given fields go into its anchor (its own, not a named
      * preset's) and it is placed there now.
      */
-    setAnchor: (next: Partial<AnchorSpec>) => void;
+    /**
+     * Move it (and, given `size`, draw it that many times the size it was
+     * attached at), in place: the same plane and texture, so nothing blinks.
+     */
+    setAnchor: (next: Partial<AnchorSpec>, size?: number) => void;
     /** Drawn as its header at the edge of the view (`edgeTab`), this frame. */
     readonly folded: boolean;
     /** That header's plane (with `edgeTab`), shown while `folded`. */

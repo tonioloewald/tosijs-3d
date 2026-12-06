@@ -677,6 +677,8 @@ preview.append(
           icon: 'motion',
           title: 'Animation',
           layout: 'list',
+          // Holding Animation brings Playback controls home.
+          panel: playbackPanel,
           options: () => [
             // While rigging: pause holds the clip where it is, in perspective;
             // the rest pose (where markers move) is its own item, back to the
@@ -1070,14 +1072,24 @@ preview.append(
           const own = fileClips.get(name)
           if (own?.source) return own
           const bytes = own ? clipBytes.get(clipFiles.get(name))?.bytes : null
-          let from
-          if (bytes) from = readGlbClips(bytes)
-          else {
-            ualClips ??= fetch(assetUrl('quaternius/UAL_builder.glb')).then((r) => r.arrayBuffer()).then((b) => readGlbClips(new Uint8Array(b)))
-            from = await ualClips
+          try {
+            let from
+            if (bytes) from = readGlbClips(bytes)
+            else {
+              // A failed fetch is not kept: the next edit tries again.
+              ualClips ??= fetch(assetUrl('quaternius/UAL_builder.glb'))
+                .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`UAL's clips: ${r.status}`))))
+                .then((b) => readGlbClips(new Uint8Array(b)))
+                .catch((e) => { ualClips = null; throw e })
+              from = await ualClips
+            }
+            const clip = from.clips.find((c) => c.name === name)
+            return clip ? { source: from, clip } : null
+          } catch (e) {
+            // Not a GLB (a .gltf), no skin, or the fetch failed.
+            console.warn(`character builder: cannot read ${name} as a clip`, e)
+            return null
           }
-          const clip = from.clips.find((c) => c.name === name)
-          return clip ? { source: from, clip } : null
         }
         // The transport's seconds (0..duration) are the clip's own, scaled.
         const toClip = (e, t) => e.clip.start + (t / (clipDuration() || 1)) * (e.clip.end - e.clip.start)
@@ -1682,7 +1694,7 @@ camera is your head.
 **Animation** (on the bar) plays or pauses the clip and picks it: the
 everyday clips, a file's, then the rest of the library grouped by kind.
 **Playback controls** in that menu opens the transport (scrub, speed) as its
-own small panel. Its two brackets trim the clip, which then loops over the
+own small panel (holding Animation brings it back to where it first opened). Its two brackets trim the clip, which then loops over the
 trim; **best loop** moves the ends to where the poses match, and **whole
 clip** drops the trim. **keep clip** makes the trimmed loop a clip of your
 own (blended at the seam by **loop blend**) and **keep pose** the moment

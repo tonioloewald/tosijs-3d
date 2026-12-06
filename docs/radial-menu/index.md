@@ -123,7 +123,10 @@ button (a biped's reload on the left stops, for instance).
 
 Any button can do the same: `b3d.holdMenu('leftBumper', { tap, menu, key,
 handleSelect })` is GTA V's weapon wheel (`key` is a keyboard key that does
-the same, a `KeyboardEvent.code`).
+the same, a `KeyboardEvent.code`). In a headset the controllers are the pad:
+A and B on the right, X and Y on the left, the grips as bumpers, so a held Y
+opens a ring without aiming at anything. A headset has no D-pad, so a
+`setDpad` hold waits there.
 
 `b3d.openRadialMenu({ title, items, handleSelect })` opens one from code:
 either stick or the mouse points, a click or A picks, and B or a click in the
@@ -140,7 +143,11 @@ Let go without dragging and it stays open, to click.
 `b3d.meshMenu(mesh, { tap, menu, title, handleSelect })` puts a ring on a
 press and hold on a mesh (or its children; or pass a test on the mesh pressed).
 A quick press is `tap`, and a press that moves before the hold turns the view
-as usual, so it costs the camera nothing.
+as usual, so it costs the camera nothing. Each of `tap`, `menu`,
+`handleSelect` (its third argument) and a `title` function is told the mesh
+pressed, so one `meshMenu` with a test can serve every piece of an editor.
+The sky is the skybox, pressed in a headset as flat: a test that accepts it
+gives the scene a ring where there is nothing else.
 
 **A page with its own pointer handling** (an editor that selects on release)
 asks the scene whose press it was before acting. `b3d.ringTookPress` is true

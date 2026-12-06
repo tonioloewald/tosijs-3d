@@ -93,6 +93,9 @@ export declare class B3dGamepad extends Component implements GamepadSource {
     handleButton?: (part: string, pressed: boolean) => void;
     private sources;
     private built;
+    /** Which build is current: a teardown abandons one still loading. */
+    private _buildId;
+    private _teardown;
     connectedCallback(): void;
     /**
      * FADE OUT when a real input device shows up, back IN after `idleSeconds`
@@ -169,6 +172,7 @@ export declare class B3dGamepad extends Component implements GamepadSource {
     /** Mirror external gamepad state (hardware/keyboard) onto untouched controls. */
     reflectState(pad: VirtualGamepad): void;
     disconnectedCallback(): void;
+    private _tearDown;
 }
 export declare const b3dGamepad: import("tosijs").ElementCreator<B3dGamepad>;
 //# sourceMappingURL=glass-gamepad.d.ts.map

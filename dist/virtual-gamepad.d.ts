@@ -115,6 +115,8 @@ export declare class MappedInputProvider implements InputProvider {
     mapping: InputMapping;
     constructor(mapping: InputMapping, ...sources: GamepadSource[]);
     setMapping(mapping: InputMapping): void;
+    /** Add a source once: an input focus that is moved wires up again, and the
+     * provider it finds is the one it already fed. */
     addSource(source: GamepadSource): void;
     removeSource(source: GamepadSource): void;
     /** Returns the merged VirtualGamepad before mapping — useful for visualizers */

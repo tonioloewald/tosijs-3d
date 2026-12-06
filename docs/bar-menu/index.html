@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=b7c80074c907" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=c6af270e5726" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>bar-menu — tosijs-3d</title>
   <meta name="description" content="A button on the system bar that is a menu. Press it and a short list opens under the bar; pick one and the list closes." />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="A button on the system bar that is a menu. Press it and a short list opens under the bar; pick one and the list closes." />
   <meta property="og:url" content="https://3d.tosijs.net/bar-menu/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"bar-menu","description":"A button on the system bar that is a menu. Press it and a short list opens under the bar; pick one and the list closes.","url":"https://3d.tosijs.net/bar-menu/","inLanguage":"en","dateModified":"2026-11-26T11:21:12+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"bar-menu","description":"A button on the system bar that is a menu. Press it and a short list opens under the bar; pick one and the list closes.","url":"https://3d.tosijs.net/bar-menu/","inLanguage":"en","dateModified":"2026-12-04T15:48:01+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"In the scene and XR","item":"https://3d.tosijs.net/ui-in-scene/"},{"@type":"ListItem","position":3,"name":"b3d-panel","item":"https://3d.tosijs.net/b3d-panel/"},{"@type":"ListItem","position":4,"name":"system-bar","item":"https://3d.tosijs.net/system-bar/"},{"@type":"ListItem","position":5,"name":"bar-menu","item":"https://3d.tosijs.net/bar-menu/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=f5dc51624423" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="bar-menu.ts">
 <h1 id="bar-menu">bar-menu</h1>
 <p><strong>A button on the system bar that is a menu.</strong> Press it and a short list
@@ -99,6 +99,31 @@ character builder&#39;s <strong>Character</strong> menu is one:</p>
   ],
 })
 </code></pre>
+<p>A menu that fronts a panel (the panel has <code>barButton: &#39;off&#39;</code> and the menu&#39;s
+first item opens it, as the character builder&#39;s <strong>Animation</strong> menu does with
+Playback controls) names it as <code>panel</code>: holding the menu&#39;s button then brings
+that panel home and opens it, as holding a panel&#39;s own button does.</p>
+<h2 id="tools-that-stay-lit-and-one-press-actions">Tools that stay lit, and one-press actions</h2>
+<p>Not every button on the bar opens something. <code>barTools</code> is a group of modal
+tools, one button each: a press makes it the tool, and it stays lit while it
+is (<code>aria-pressed</code>, drawn lit on the bar flat and in a headset, ticked in the
+system ring). <code>barAction</code> is a button that just does something (undo): it
+fires and nothing stays lit. The bar shows them in the order they are in the
+scene, so put a tool group first, then the panels.</p>
+<pre><code>const tools = barTools({
+  tools: [
+    { value: &#39;select&#39;, icon: &#39;mousePointer&#39;, title: &#39;Select&#39; },
+    { value: &#39;insert&#39;, icon: &#39;plus&#39;, title: &#39;Insert&#39; },
+    { value: &#39;pan&#39;, icon: &#39;move&#39;, title: &#39;Pan&#39; },
+  ],
+  value: &#39;select&#39;,
+  handleChange: (tool) =&gt; editor.setTool(tool),
+})
+scene.append(...tools.buttons, barAction({ icon: &#39;rotateCcw&#39;, title: &#39;Undo&#39;, handleClick: undo }))
+tools.value = &#39;pan&#39; // from code: lights Pan, without calling handleChange
+</code></pre>
+<p>Each is a <code>&lt;tosi-b3d-panel&gt;</code> with a <code>whenPressed</code> callback and a <code>pressed</code>
+flag, which a page can also set on its own.</p>
 <p><code>layout: &#39;list&#39;</code> draws a row per option, its icon beside its caption; by
 default a menu whose options all have icons is a toolbar of icons instead.
 <code>viewMenu</code> uses the list, so &quot;front&quot; is not mistaken for &quot;back&quot;.</p>
@@ -297,6 +322,7 @@ default a menu whose options all have icons is a toolbar of icons instead.
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-conversation" aria-label="b3d-conversation"></button><a class="doc-link" href="../b3d-conversation/">b3d-conversation</a></div>
           <ul id="tosi-nav-b3d-conversation">
             <li><a class="doc-link" href="../balloon-layout/">balloon layout</a></li>
+            <li><a class="doc-link" href="../speech/">speech</a></li>
           </ul></li>
           <li><a class="doc-link" href="../conversation/">conversation</a></li>
           <li><a class="doc-link" href="../noise/">noise</a></li>
@@ -573,6 +599,7 @@ default a menu whose options all have icons is a toolbar of icons instead.
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.5/">0.13.5</a></li>
         <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
@@ -664,6 +691,6 @@ default a menu whose options all have icons is a toolbar of icons instead.
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-gj5q1sb0.js"></script>
+  <script type="module" src="../hydrate-bs8wkmvm.js"></script>
 </body>
 </html>

@@ -36,6 +36,12 @@ export interface BarMenuConfig {
      * Default: a toolbar when every option has an icon, else a list.
      */
     layout?: 'list' | 'toolbar';
+    /**
+     * The system panel this menu fronts (one with `barButton: 'off'` whose
+     * toggle is in the menu): holding the menu's button brings THAT panel home
+     * and opens it, as holding a panel's own button does.
+     */
+    panel?: Element;
 }
 export type BarMenu = B3dPanel & {
     value: string;
@@ -85,4 +91,36 @@ export declare function viewMenu(inspect: InspectView, host: Element, options?: 
     update(): void;
     dispose(): void;
 };
+export interface BarTool {
+    /** What choosing it chooses. */
+    value: string;
+    /** Its button's icon (an `svgIcons` name). */
+    icon: string;
+    /** Its name: the tooltip, the ring's label, what a screen reader says. */
+    title: string;
+}
+export interface BarToolsConfig {
+    tools: BarTool[];
+    /** The tool in use at the start; default the first. */
+    value?: string;
+    /** A press chose a tool (not called when `value` is set from code). */
+    handleChange?: (value: string) => void;
+}
+export interface BarTools {
+    /** One `<tosi-b3d-panel>` per tool, in order: append them to the scene. */
+    buttons: B3dPanel[];
+    /** The tool in use; setting it lights that one. */
+    value: string;
+}
+/**
+ * Modal tools on the system bar: a button each, one press makes it the tool,
+ * and it stays lit while it is. See "Tools that stay lit".
+ */
+export declare function barTools(config: BarToolsConfig): BarTools;
+/** A system-bar button that does something and stays unlit (undo, redo). */
+export declare function barAction(config: {
+    icon: string;
+    title: string;
+    handleClick: () => void;
+}): B3dPanel;
 //# sourceMappingURL=bar-menu.d.ts.map

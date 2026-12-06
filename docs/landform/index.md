@@ -18,6 +18,14 @@ terrain.provinceField = vesuvius.province
 terrain.regenerate()
 ```
 
+A smooth cone reads as a toy from far off. `gullies` cuts ravines down its
+flanks (`gullyDepth`, `gullyWidth`, `seed` for another set), leaving ridges
+between them; `flatten` below 1 lets the ground's own lumps through:
+
+```javascript
+volcano({ x: 45, z: -25, radius: 260, height: 100, gullies: 7, gullyDepth: 20, gullyWidth: 0.16, flatten: 0.45 })
+```
+
 > Shown, not run: it needs a `terrain` from the surrounding scene. Working
 > volcanoes are in [biome-chart](/biome-chart/)'s demo (a glowing cone at the
 > shore) and on the [[sdf-lattice]] page, where `volcano` builds the cone you

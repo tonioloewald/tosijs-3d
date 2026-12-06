@@ -83,12 +83,24 @@ export declare class B3dPanel extends Component {
     get screenAnchor(): ScreenAnchor | null;
     set screenAnchor(next: ScreenAnchor | null);
     private _screenAnchor;
+    /** What a press on its bar button does, in place of opening a panel (JS only). */
+    whenPressed: (() => void) | null;
+    /** Lit on the bar (the current tool), for a button with `whenPressed`. */
+    get pressed(): boolean;
+    set pressed(on: boolean);
+    private _pressed;
     /** Is it open now (a system panel)? */
     get isOpen(): boolean;
     /** Open it (a system panel). Before the scene is up, it opens at start. */
     show(): void;
     /** Close it (a system panel). */
     hide(): void;
+    /**
+     * Back where it first opened (its `screenAnchor`, or under the bar; in a
+     * headset, its first seat), and open: what holding its button on the bar
+     * does. For a panel with no button of its own (`bar-button="off"`).
+     */
+    home(): void;
     /** Open it if closed, close it if open. */
     toggle(): void;
     /**

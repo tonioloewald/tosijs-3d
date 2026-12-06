@@ -1,5 +1,11 @@
-/** Chrome's flags for a headset test: the real GPU, sound without a gesture, a local certificate. */
+/** Chrome's flags for a headset test: the real GPU (Metal on a Mac) and sound without a gesture. */
 export declare const XR_EMULATOR_CHROME_ARGS: string[];
+/**
+ * Turns certificate checks off for EVERY site the browser opens, so a local
+ * dev server's certificate passes. Only for a browser that opens nothing but
+ * your own pages; prefer `mkcert -install` or Playwright's `ignoreHTTPSErrors`.
+ */
+export declare const XR_EMULATOR_LOCAL_CERT_ARGS: string[];
 export interface XrTestOptions {
     /** One of iwer's device presets (default `metaQuest3`). */
     device?: string;

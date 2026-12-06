@@ -398,10 +398,21 @@ describe('readGlbClips: names', () => {
       buffers: [{ byteLength: bin.byteLength }],
       bufferViews: [
         { buffer: 0, byteOffset: 0, byteLength: times.byteLength },
-        { buffer: 0, byteOffset: times.byteLength, byteLength: quats.byteLength },
+        {
+          buffer: 0,
+          byteOffset: times.byteLength,
+          byteLength: quats.byteLength,
+        },
       ],
       accessors: [
-        { bufferView: 0, componentType: 5126, count: 2, type: 'SCALAR', min: [0], max: [1] },
+        {
+          bufferView: 0,
+          componentType: 5126,
+          count: 2,
+          type: 'SCALAR',
+          min: [0],
+          max: [1],
+        },
         { bufferView: 1, componentType: 5126, count: 2, type: 'VEC4' },
       ],
       animations: [

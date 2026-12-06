@@ -19,10 +19,16 @@ export declare class B3dConversation extends B3dChild {
         reach: number;
         balloonWidthDeg: number;
         balloonWidth: number;
+        voice: string;
+        spatial: string;
     };
     reach: number;
     balloonWidthDeg: number;
     balloonWidth: number;
+    /** `'off'`, `'on'`, or voice names to try first, comma-separated. */
+    voice: string;
+    /** `'on'` (default): the speaker's recordings are heard from its mouth. */
+    spatial: string;
     /** The script ([[conversation]]). */
     script: ConversationScript | null;
     /** The game's side: what the player carries, giving, taking, trading. */
@@ -36,6 +42,7 @@ export declare class B3dConversation extends B3dChild {
     private _mine;
     private _obs;
     private _audio;
+    private _clip;
     private _fading;
     private _durations;
     private _keys;
@@ -48,15 +55,20 @@ export declare class B3dConversation extends B3dChild {
     /** End the talk now. */
     stop(): void;
     private _lent;
+    private _lentFrom;
     private _stopPad;
     private _cleanup;
     private _preload;
     private _ensurePlanes;
     private _isPlayer;
     private _event;
+    private _speaking;
     private _play;
     private _stopAudio;
     private _frame;
+    private _placeVoice;
+    /** Where the speaker's voice comes from: a hand's breadth under the top of its head. */
+    private _mouth;
     private _face;
     private _place;
     private _fitInView;

@@ -247,7 +247,14 @@ export function playClip(
   return {
     place(p) {
       if (pan == null || stopped) return
-      setParams(pan.positionX, pan.positionY, pan.positionZ, p, c.currentTime, 0.05)
+      setParams(
+        pan.positionX,
+        pan.positionY,
+        pan.positionZ,
+        p,
+        c.currentTime,
+        0.05
+      )
     },
     stop() {
       if (stopped) return

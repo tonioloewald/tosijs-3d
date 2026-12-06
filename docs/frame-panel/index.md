@@ -81,10 +81,13 @@ pole.
 A panel is a flat plane, and its SVG gives it its shape: rounded corners and
 a translucent theme are both the picture's alpha. Babylon does not write a
 blended mesh to the depth buffer; it sorts blended meshes by distance each
-frame, and panels a centimetre apart can swap as the camera moves. So the
-order is never left to that sort. Screen panels in one layer are ranked (each
-sits a hair nearer than the ones below it, with `alphaIndex` from the same
-rank), and popups use [b3d-svg-plane](/b3d-svg-plane/)'s `transparent="depth"`,
+frame, and panels a centimetre apart can swap as the camera moves (in a
+headset, differently in each eye). So the order is never left to that sort.
+Screen panels in one layer are ranked, and so are seats that ask (`stack:
+'rank'`, a headset's system panels): each sits a hair nearer than the ones
+below it, with `alphaIndex` from the same rank, the newest and the last
+pressed in front. `stack: 'top'` is in front of all of them (the system bar),
+and popups use [b3d-svg-plane](/b3d-svg-plane/)'s `transparent="depth"`,
 which blends and still writes depth, with the empty corners discarded, so the
 z-buffer orders them.
 

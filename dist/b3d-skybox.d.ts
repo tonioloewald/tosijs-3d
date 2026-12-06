@@ -298,5 +298,11 @@ export declare class B3dSkybox extends AbstractMesh {
     sceneDispose(): void;
     render(): void;
 }
+/**
+ * How much of the night sky shows at an hour of the day, 0 to 1: none while
+ * the sun is up, all of it once twilight is over (`twilightHours` after
+ * sunset, and until that long before sunrise), eased between.
+ */
+export declare function starsShowing(timeOfDay: number, twilightHours?: number): number;
 export declare const b3dSkybox: import("tosijs").ElementCreator<B3dSkybox>;
 //# sourceMappingURL=b3d-skybox.d.ts.map

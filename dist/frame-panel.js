@@ -82,10 +82,13 @@ pole.
 A panel is a flat plane, and its SVG gives it its shape: rounded corners and
 a translucent theme are both the picture's alpha. Babylon does not write a
 blended mesh to the depth buffer; it sorts blended meshes by distance each
-frame, and panels a centimetre apart can swap as the camera moves. So the
-order is never left to that sort. Screen panels in one layer are ranked (each
-sits a hair nearer than the ones below it, with `alphaIndex` from the same
-rank), and popups use [b3d-svg-plane](/b3d-svg-plane/)'s `transparent="depth"`,
+frame, and panels a centimetre apart can swap as the camera moves (in a
+headset, differently in each eye). So the order is never left to that sort.
+Screen panels in one layer are ranked, and so are seats that ask (`stack:
+'rank'`, a headset's system panels): each sits a hair nearer than the ones
+below it, with `alphaIndex` from the same rank, the newest and the last
+pressed in front. `stack: 'top'` is in front of all of them (the system bar),
+and popups use [b3d-svg-plane](/b3d-svg-plane/)'s `transparent="depth"`,
 which blends and still writes depth, with the empty corners discarded, so the
 z-buffer orders them.
 
@@ -192,6 +195,10 @@ const draggedAnchors = new WeakSet();
 export function screenAnchorDragged(a) {
     return draggedAnchors.has(a);
 }
+/** Count `a` as put there by a person (a spot remembered from before). */
+export function markScreenAnchorDragged(a) {
+    draggedAnchors.add(a);
+}
 /**
  * How much of the world `c` shows at distance `d` in front of it, in metres,
  * for a view `W` by `H` pixels. An orthographic camera shows the same at
@@ -209,8 +216,24 @@ export function viewSpanAt(c, d, W, H) {
         ? { w: t, h: (t * H) / W }
         : { w: (t * W) / H, h: t };
 }
-/** Screen panels per drawing scene, bottom first (see "STACKED"). */
+/**
+ * Where a `'top'` panel's draw order starts: after anything else in the
+ * layer that sets its own (a headset's settings panel draws at 500).
+ */
+const TOP_ALPHA = 1000;
+/** Ranked panels per drawing scene, bottom first (see "STACKED"). */
 const screenStacks = new WeakMap();
+/**
+ * `'top'` panels after the rest (keeping each group's order), then every
+ * ranked panel placed again at its rank.
+ */
+function settleStack(s) {
+    const order = [...s.filter((e) => !e.top), ...s.filter((e) => e.top)];
+    for (let i = 0; i < order.length; i++)
+        s[i] = order[i];
+    for (const e of s)
+        e.restack();
+}
 /** How much nearer each screen panel is than the one below, as a fraction. */
 const STACK_STEP = 0.002;
 export function panelLayerScene(scene, layer) {
@@ -470,6 +493,10 @@ export function attachFramePanel(scene, cam, frame, spec) {
     const cosStart = Math.cos(startDeg * DEG);
     const cosFull = Math.cos(fullDeg * DEG);
     const alwaysOn = spec.reveal === 'always';
+    /** A ranked seat's nearness (see "SEATS TOO"): 1 unless ranked. */
+    let seatScale = 1;
+    /** Its size against the width it was attached at (`setAnchor`'s `size`). */
+    let sizeK = 1;
     // Resolve position: explicit, or by azimuth/elevation/distance off the focus.
     const resolve = (a) => {
         if (a.position != null)
@@ -477,7 +504,7 @@ export function attachFramePanel(scene, cam, frame, spec) {
         const f = a.focus ?? DEFAULT_FOCUS;
         const az = (a.azimuthDeg ?? 0) * DEG;
         const el = (a.elevationDeg ?? 0) * DEG;
-        const d = a.distance ?? 0.5;
+        const d = (a.distance ?? 0.5) * (a === anchor ? seatScale : 1);
         const horiz = d * Math.cos(el);
         return [
             f[0] + horiz * Math.sin(az),
@@ -647,7 +674,7 @@ export function attachFramePanel(scene, cam, frame, spec) {
         const vb = el.viewBox.baseVal;
         const sx = (vb.width || baseVb.w) / baseVb.w;
         const sy = (vb.height || baseVb.h) / baseVb.h;
-        let k = focused ? focusScale * pushed : screenK;
+        let k = focused ? focusScale * pushed : screenK * seatScale * sizeK;
         // Focused, it fits the view (90% of it at its distance) rather than being
         // cropped by it: a monitor sees far less than a headset.
         /*
@@ -716,23 +743,51 @@ export function attachFramePanel(scene, cam, frame, spec) {
     top, and a press brings a panel to the front. The pick follows the depth
     and the drawing follows `alphaIndex`, both from the same rank.
     */
+    /*
+    SEATS TOO (a headset's system panels, the bar): every one at 1.4 m was
+    left to Babylon's per-eye sort by distance to each centre, so overlapping
+    panels drew in a different order in each eye and swapped as the head
+    moved (z-chasing). Ranked like screen panels, a seat sits a hair nearer
+    per rank (scaled with it, so its angles and size hold) and draws by
+    `alphaIndex`. The bar is `'top'`: in front of every panel, and pressed
+    first where they overlap, however they are moved.
+    */
     const stackKey = drawScene;
-    const stacked = { raise: () => { } };
-    if (spec.screenAnchor) {
+    const ranked = spec.screenAnchor != null || spec.stack != null;
+    const stacked = {
+        raise: () => { },
+        top: spec.stack === 'top',
+        restack: () => { },
+    };
+    if (ranked) {
         let stack = screenStacks.get(stackKey);
         if (stack == null)
             screenStacks.set(stackKey, (stack = []));
         const s = stack;
         s.push(stacked);
+        settleStack(s);
         stacked.raise = () => {
             const i = s.indexOf(stacked);
             if (i >= 0 && i < s.length - 1) {
                 s.splice(i, 1);
                 s.push(stacked);
+                settleStack(s);
             }
         };
     }
-    const stackRank = () => screenStacks.get(stackKey)?.indexOf(stacked) ?? 0;
+    const stackRank = () => ranked ? screenStacks.get(stackKey)?.indexOf(stacked) ?? 0 : 0;
+    // A seat placed again at its rank (a screen panel reads it every frame).
+    if (ranked && spec.screenAnchor == null) {
+        stacked.restack = () => {
+            const rank = Math.max(0, stackRank());
+            seatScale = 1 - Math.min(0.2, STACK_STEP * rank);
+            shown.alphaIndex = stacked.top ? TOP_ALPHA + rank : rank;
+            if (!focused)
+                placeAt(anchor);
+            fit();
+        };
+        stacked.restack();
+    }
     // Where it last went on screen, in CSS pixels, for a drag to start from.
     let lastBox = null;
     const placeScreen = () => {
@@ -754,7 +809,7 @@ export function attachFramePanel(scene, cam, frame, spec) {
             (1 - Math.min(0.2, STACK_STEP * rank));
         // Drawn in the same order: blended meshes sort by the distance to their
         // CENTRE, which an off-centre panel loses whatever its depth.
-        shown.alphaIndex = rank;
+        shown.alphaIndex = stacked.top ? TOP_ALPHA + rank : rank;
         // Metres per pixel at that distance (the same at every distance, for an
         // orthographic camera).
         const perPx = viewSpanAt(c, d, W, H).h / H;
@@ -1026,6 +1081,7 @@ export function attachFramePanel(scene, cam, frame, spec) {
                 else if (kind === 'up') {
                     screenDrag = null;
                     releaseCamera();
+                    spec.handleMoved?.();
                 }
                 return;
             }
@@ -1038,6 +1094,21 @@ export function attachFramePanel(scene, cam, frame, spec) {
                 else if (kind === 'up') {
                     aimDrag = false;
                     releaseCamera();
+                    // Let go, it is kept clear of what it would hide (the bar), as
+                    // one brought to your gaze is.
+                    const a = {
+                        azimuthDeg: anchor.azimuthDeg ?? 0,
+                        elevationDeg: anchor.elevationDeg ?? 0,
+                    };
+                    const clear = spec.gazeSeat?.(a);
+                    if (clear != null &&
+                        (clear.azimuthDeg !== a.azimuthDeg ||
+                            clear.elevationDeg !== a.elevationDeg)) {
+                        anchor.azimuthDeg = clear.azimuthDeg;
+                        anchor.elevationDeg = Math.max(-80, Math.min(80, clear.elevationDeg));
+                        placeAt(anchor);
+                    }
+                    spec.handleMoved?.();
                 }
                 return;
             }
@@ -1076,6 +1147,7 @@ export function attachFramePanel(scene, cam, frame, spec) {
                     target.gripHit?.(lastX, lastY)) {
                     aimGrab(pressRay);
                     aimDrag = true;
+                    stacked.raise();
                     holdCamera();
                     info.event?.preventDefault?.();
                     claimPointer(info.event);
@@ -1340,12 +1412,15 @@ export function attachFramePanel(scene, cam, frame, spec) {
             return el;
         },
         setSvg: swapSvg,
-        setAnchor(next) {
+        setAnchor(next, size) {
             if (typeof spec.anchor === 'string')
                 return;
+            if (size != null && size > 0)
+                sizeK = size;
             Object.assign(anchor, next);
             if (!focused)
                 placeAt(anchor);
+            fit();
         },
         get folded() {
             return tabbed;
@@ -1394,8 +1469,10 @@ export function attachFramePanel(scene, cam, frame, spec) {
             const stack = screenStacks.get(stackKey);
             if (stack != null) {
                 const i = stack.indexOf(stacked);
-                if (i >= 0)
+                if (i >= 0) {
                     stack.splice(i, 1);
+                    settleStack(stack);
+                }
             }
             tex.dispose();
             mat.dispose();

@@ -393,6 +393,8 @@ b3d-conversation
   reach  = 4  — Metres: walk further than this from the speaker and the talk ends
   balloonWidthDeg  = 26  — The balloon's width in view, in degrees, whatever the distance (UI size: a comic's balloons do not shrink with distance); `0` uses `balloonWidth`
   balloonWidth  = 1.2  — The balloon's width in metres, when `balloonWidthDeg` is 0
+  voice  = 'off'  — `'on'`: a line of the other speaker's without `audio` is spoken by the browser, in a voice kept for that speaker ([[speech]]). Or the names of voices to try first, comma-separated (`'Daniel, Google UK English Male'`)
+  spatial  = 'on'  — The speaker's recorded lines are heard from its mouth, from where the camera is (in a headset, your head): full level within 3 m, half at 6. `'off'` plays them straight, as a radio or a narrator would be. The player's own lines are never placed
 
 ## b3d-crowd — <tosi-b3d-crowd>
 b3d-crowd
@@ -787,7 +789,7 @@ b3d-moon
 ## b3d-npc — <tosi-b3d-npc>
 b3d-npc
 
-  target  = 'player'  — Who it is after: the player (the input focus's biped)
+  target  = 'player'  — Who it is after: the player (the input focus's biped), or `none` for someone who goes about their business and never notices anyone
   skill  = 0  — 0..1: how often it thinks again, so how fast it reacts and how fresh its idea of where you are (dumb is the default)
   sightRange  = 50  — Metres it notices you in front
   sightDeg  = 180  — How wide "in front" is
@@ -1296,6 +1298,7 @@ b3d-terrain
   originResetThreshold  = 500  — Distance before origin rebase
   maxTravelDistance  = 5000  — Distance before firing recenter-needed event
   wireframe  = false  — Debug: render terrain as wireframe
+  solid  = 'on'  — Characters stand on it and walk up its slopes; `'off'` lets them through
 
 ## b3d-trail — <tosi-b3d-trail>
 b3d-trail

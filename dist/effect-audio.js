@@ -12,71 +12,10 @@ Browsers only play audio after a user gesture. Until then a voice is not
 started at all (the effect plays silently), exactly as thunder is skipped.
 */
 import * as BABYLON from '@babylonjs/core';
-import { realNow } from './clock.js';
-let ctx = null;
-// When the next resume may be tried. Callers ask every frame, and an iPhone
-// whose audio device will not start rejects every attempt.
-let nextResume = 0;
-function tryResume(c) {
-    const now = realNow();
-    if (now < nextResume)
-        return;
-    nextResume = now + 1000;
-    c.resume().catch(() => { });
-}
+import { effectAudio, listenAt } from './audio-context.js';
+// The context and its holds live in audio-context, shared with recorded lines.
+export { effectAudio, holdEffectAudio } from './audio-context.js';
 const buffers = new Map();
-// Holds on the voices (a scene still behind its loading spinner).
-const holds = new Set();
-/**
- * Silence the effect voices until the release is called: a scene holds them
- * while its loading spinner is up, so nothing is heard before anything is
- * seen. Voices are not started while held, and the context is suspended.
- */
-export function holdEffectAudio() {
-    const key = Symbol('hold');
-    holds.add(key);
-    ctx?.suspend().catch(() => { });
-    return () => {
-        if (!holds.delete(key))
-            return;
-        if (holds.size === 0 && ctx != null) {
-            nextResume = 0;
-            tryResume(ctx);
-        }
-    };
-}
-/** The shared audio context, running, or null (no audio yet, or none). */
-export function effectAudio() {
-    if (holds.size > 0)
-        return null;
-    try {
-        if (ctx == null) {
-            const C = globalThis.AudioContext ??
-                globalThis.webkitAudioContext;
-            if (C == null)
-                return null;
-            ctx = new C();
-            // A hidden tab draws no frames, so nothing would ever fade a voice
-            // out: it would hold its last sound for as long as the tab is away.
-            const doc = globalThis.document;
-            doc?.addEventListener('visibilitychange', () => {
-                if (ctx == null)
-                    return;
-                if (doc.hidden)
-                    ctx.suspend().catch(() => { });
-                else if (holds.size === 0)
-                    tryResume(ctx);
-            });
-        }
-        const hidden = globalThis.document?.hidden === true;
-        if (ctx.state === 'suspended' && !hidden)
-            tryResume(ctx);
-        return ctx.state === 'running' ? ctx : null;
-    }
-    catch {
-        return null;
-    }
-}
 /** Looping noise: white, brown (rolling, low) or crackle (sparse clicks). */
 function noise(ac, kind) {
     const key = `${kind}:${ac.sampleRate}`;
@@ -376,24 +315,6 @@ function sample(ac, url) {
 }
 /** Put the listener where the camera is, looking where it looks. */
 export function placeListener(camera) {
-    const ac = ctx;
-    if (ac == null || ac.state !== 'running')
-        return;
-    const l = ac.listener;
-    const p = camera.globalPosition;
-    const f = camera.getDirection(BABYLON.Axis.Z);
-    const u = camera.getDirection(BABYLON.Axis.Y);
-    const t = ac.currentTime;
-    if (l.positionX != null) {
-        l.positionX.setTargetAtTime(p.x, t, 0.02);
-        l.positionY.setTargetAtTime(p.y, t, 0.02);
-        l.positionZ.setTargetAtTime(-p.z, t, 0.02);
-        l.forwardX.setTargetAtTime(f.x, t, 0.02);
-        l.forwardY.setTargetAtTime(f.y, t, 0.02);
-        l.forwardZ.setTargetAtTime(-f.z, t, 0.02);
-        l.upX.setTargetAtTime(u.x, t, 0.02);
-        l.upY.setTargetAtTime(u.y, t, 0.02);
-        l.upZ.setTargetAtTime(-u.z, t, 0.02);
-    }
+    listenAt(camera.globalPosition, camera.getDirection(BABYLON.Axis.Z), camera.getDirection(BABYLON.Axis.Y));
 }
 //# sourceMappingURL=effect-audio.js.map

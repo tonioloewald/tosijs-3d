@@ -154,8 +154,13 @@ An editor's tools are several panels used together, not one at a time.
 `exclusive="off"` lets a system panel stay open beside the others, `open`
 opens it when the scene starts, and its `screenAnchor` is where it first
 appears (drag one and it reopens where you left it; hold its button to put it
-back). In a headset the same panels follow you in, left column left, right
-column right. An exclusive panel (the settings panel, an inventory) still
+back). Give it an `id` and it opens where it was left on the next visit too,
+flat and in a headset, each its own spot (kept in this browser, per page). In a headset the same panels follow you in, laid out by the same pins
+in the view ahead (the safe frustum standing in for the canvas, under the
+system bar), so columns stay columns, nothing overlaps that does not overlap
+on a screen, and nothing opens out of view. Where you drag them, they
+overlap in one order for both eyes, the last pressed in front, and never
+over the bar. An exclusive panel (the settings panel, an inventory) still
 opens and closes over them without closing them.
 
 ```js
@@ -165,7 +170,8 @@ import { tosi } from 'tosijs'
 const { editor } = tosi({ editor: { size: 1, name: 'crate' } })
 // One app panel: open at start, pinned flat to a side of the screen.
 const chrome = (icon, title, screenAnchor, ...widgets) => {
-  const el = b3dPanel({ icon, title, exclusive: 'off', open: true })
+  // An id: moved, it opens there next visit too.
+  const el = b3dPanel({ id: `chrome-${icon}`, icon, title, exclusive: 'off', open: true })
   el.screenAnchor = screenAnchor
   el.svg = panel3d({ width: 220 }, ...widgets)
   return el
@@ -242,7 +248,7 @@ The `<tosi-b3d-panel>` children are the set (none ship by default):
 
 Five more are JavaScript properties, not attributes, because they are
 objects: `svg` (live content, in place of an `<svg>` child: an `<svg>` whose own `handlePointer(kind, x, y)`
-gets the panel's pointer, such as an `inventoryDock`'s), `screenAnchor` (flat, pinned to the screen's edges in pixels, `%` or `vmin`: `{ left: '2vmin', top: '2vmin' }`; for a system panel, where it first opens, before it is dragged, and in a headset which side it goes), `flatAnchor` (where
+gets the panel's pointer, such as an `inventoryDock`'s), `screenAnchor` (flat, pinned to the screen's edges in pixels, `%` or `vmin`: `{ left: '2vmin', top: '2vmin' }`; for a system panel, where it first opens, before it is dragged, and in a headset the same pin solved in the view ahead), `flatAnchor` (where
 it goes in the flat view instead), `focusAnchor` and `focusScale` (where it
 comes, and how much bigger, when its content asks for focus with a
 `panelfocus` event). A system-bar panel with no `svg` opens a card with its title.
@@ -260,7 +266,8 @@ where it was put, until its button is held on the bar.
 
 **A game can open, close and flag one.** `el.show()`, `el.hide()` and
 `el.toggle()` open and close a system panel as its button does, and
-`el.isOpen` says which it is. `el.attention()` blinks its button on the bar,
+`el.isOpen` says which it is. `el.home()` puts it back where it first opened,
+and opens it, as holding its button does (for a panel opened from a menu). `el.attention()` blinks its button on the bar,
 flat and in a headset, for a moment (pass milliseconds for longer): an
 objective met while the list was closed. A `paneltoggle` event (`detail.open`)
 fires on the element whenever it opens or closes, by code or by a press, so a

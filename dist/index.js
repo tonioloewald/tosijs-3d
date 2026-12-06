@@ -111,7 +111,7 @@ export { XrGamepadSource } from './xr-gamepad.js';
 export { XrFrames, EntityFrame, angleDelta, dampYaw, facingYaw, gazeReveal, } from './xr-frames.js';
 export { attachFramePanel, panelLayerScene, pointerLayerScene, xrPointerOptions, pickPanelLayers, placeholderPanelSvg, opacityWeightedGlow, excludeFromGlow, viewSpanAt, pointerClaimedByPanel, } from './frame-panel.js';
 export { B3dPanel, b3dPanel } from './b3d-panel.js';
-export { barMenu, viewMenu, } from './bar-menu.js';
+export { barMenu, barTools, barAction, viewMenu, } from './bar-menu.js';
 export { radialMenuSvg, RADIAL_SIZE, } from './radial-menu.js';
 export { radialPick, radialSlot, radialSlice, radialLayout, gatedPick, gateState, RADIAL_APART_GAP, pressStep, pressState, DPAD_HOLD_MS, } from './radial-layout.js';
 export { RUMBLE, rumbleEffect, rumblePads, } from './rumble.js';
@@ -310,7 +310,7 @@ import { edit, insert, backspace, deleteForward, moveCaret, moveTo, selectAll, s
 import { selectionIcon, applySelection } from './selection.js';
 import { resolveColumns, visibleRows, contentHeight as tableContentHeight, maxScroll as tableMaxScroll, rowAt, columnAt, } from './table-layout.js';
 import { gamepadFocus, createFocusPulse } from './gamepad-focus.js';
-import { keyboard, inputField, fieldGroup, autoKeyboardEnabled, setAutoKeyboard, keyboardShowing, activeTextField, releaseTextFocus, } from './keyboard.js';
+import { keyboard, inputField, fieldGroup, autoKeyboardEnabled, setAutoKeyboard, keyboardShowing, activeTextField, releaseTextFocus, headsetBrowser, } from './keyboard.js';
 import { keyLayout, accentsFor, hasAccents, keyRects, keyboardHeight, keyAt, } from './key-layout.js';
 import { table } from './table.js';
 export const ui = {
@@ -354,6 +354,7 @@ export const ui = {
     keyboardShowing,
     activeTextField,
     releaseTextFocus,
+    headsetBrowser,
     keyLayout,
     accentsFor,
     hasAccents,
@@ -537,7 +538,7 @@ export { outlineField3d } from './outline-field.js';
 export { bindGarment, closestOnTriangle } from './garment-bind.js';
 export { writeGarmentGlb, writeGarmentObj, readGarment, garmentRigidity, referenceName, metaFromName, unwrapGarment, } from './garment-file.js';
 export { unwrapUvs, carryUnwrapped } from './uv-unwrap.js';
-export { writeCharacter, readCharacter, readGlbCharacter, CHARACTER_FORMAT, CHARACTER_VERSION, } from './character-file.js';
+export { writeCharacter, readCharacter, readGlbCharacter, bodyUrlAllowed, CHARACTER_FORMAT, CHARACTER_VERSION, } from './character-file.js';
 export { characterStore, splitBlobs, joinBlobs, CHARACTER_DB, WORKING_CHARACTER, nameCharacter, } from './character-store.js';
 export { rigidGroups, similarityFit, applyRigid, rigidWeights, rigidDelta, } from './proxy-rigid.js';
 export { clothShading, clothRecipe, FABRICS } from './cloth-shading.js';

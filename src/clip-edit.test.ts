@@ -282,8 +282,16 @@ describe('long clips and morph weights', () => {
   const blink: GlbClipChannel = (() => {
     const times = Float64Array.from({ length: 121 }, (_, i) => i / 30)
     const values = new Float64Array(times.length * 2)
-    times.forEach((t, i) => values.set([Math.abs(Math.sin(Math.PI * t)), 0.5], i * 2))
-    return { node: 'Face', path: 'weights', interpolation: 'LINEAR', times, values }
+    times.forEach((t, i) =>
+      values.set([Math.abs(Math.sin(Math.PI * t)), 0.5], i * 2)
+    )
+    return {
+      node: 'Face',
+      path: 'weights',
+      interpolation: 'LINEAR',
+      times,
+      values,
+    }
   })()
   const FACE: GlbClip = { ...SWAY, channels: [...SWAY.channels, blink] }
 
@@ -309,7 +317,9 @@ describe('long clips and morph weights', () => {
       start: 0,
       end: 1092,
       channels: [
-        channel('Spine', 'rotation', 1092, (t) => yaw(0.4 * Math.sin(2 * Math.PI * t))),
+        channel('Spine', 'rotation', 1092, (t) =>
+          yaw(0.4 * Math.sin(2 * Math.PI * t))
+        ),
       ],
     }
     expect(LONG.channels[0].times.length).toBeGreaterThan(32000)

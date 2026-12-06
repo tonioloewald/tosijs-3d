@@ -1031,19 +1031,46 @@ export class B3dChild extends Component {
                 if (this._attachedScene === owner.scene)
                     return;
                 this._attachedScene = owner.scene;
+                this._attachedParent = semanticParent(this);
                 this.owner = owner;
                 this.sceneReady(owner, owner.scene);
             });
         });
     }
+    /** The element it was nested in when it attached (see `disconnectedCallback`). */
+    _attachedParent = null;
+    _leaving = false;
+    /*
+    MOVED IS NOT REMOVED. Moving any ancestor disconnects and reconnects every
+    descendant in the same task: the doc site's hydration moves a page's
+    article after a scene in it is up. Disposing and setting up again on that
+    left the scene half rebuilt (bipeds in T-pose, the camera elsewhere, a
+    closed audio context in use). So the teardown waits a microtask, and is
+    skipped if the child is back in the same scene, nested in the same element.
+    Moved to another parent it is torn down and set up there, as before, since
+    where it is nested is part of what it set up (a mesh parented to its
+    parent's).
+  
+    Only what was set up is torn down: a disconnect before the scene came up has
+    nothing to dispose, and calling `sceneDispose` anyway is how a subclass ends
+    up guarding every field against a teardown that precedes its own
+    construction.
+    */
     disconnectedCallback() {
-        // Only tear down what was actually set up. A disconnect before the scene
-        // came up has nothing to dispose, and calling `sceneDispose` anyway is how
-        // a subclass ends up guarding every field against a teardown that precedes
-        // its own construction.
-        if (this._attachedScene != null) {
-            this._attachedScene = null;
-            this.sceneDispose();
+        if (this._attachedScene != null && !this._leaving) {
+            this._leaving = true;
+            queueMicrotask(() => {
+                this._leaving = false;
+                if (this._attachedScene == null)
+                    return;
+                if (this.isConnected &&
+                    semanticParent(this) === this._attachedParent &&
+                    findB3dOwner(this)?.scene === this._attachedScene)
+                    return;
+                this._attachedScene = null;
+                this._attachedParent = null;
+                this.sceneDispose();
+            });
         }
         super.disconnectedCallback();
     }

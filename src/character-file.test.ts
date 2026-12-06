@@ -84,7 +84,10 @@ describe('character-file', () => {
       weasel: {
         file: { name: 'weasel.glb', bytes: new Uint8Array([7, 8, 9, 200]) },
       },
-      hero: { url: 'https://cdn.tosijs.net/quaternius/hero.glb', pick: 'Hero_FullBody' },
+      hero: {
+        url: 'https://cdn.tosijs.net/quaternius/hero.glb',
+        pick: 'Hero_FullBody',
+      },
     }
     const json = JSON.stringify(writeCharacter({ ...ada, bodies }))
     const { character, warnings } = readCharacter(json, defaults)
@@ -140,7 +143,9 @@ describe('character-file', () => {
     expect(bodyUrlAllowed('data:model/gltf-binary;base64,AA==', o)).toBe(true)
     expect(bodyUrlAllowed('https://localhost:8030/a.glb', o)).toBe(true)
     expect(bodyUrlAllowed('http://cdn.tosijs.net/a.glb', o)).toBe(false)
-    expect(bodyUrlAllowed('https://cdn.tosijs.net.evil.example/a.glb', o)).toBe(false)
+    expect(bodyUrlAllowed('https://cdn.tosijs.net.evil.example/a.glb', o)).toBe(
+      false
+    )
     expect(bodyUrlAllowed('javascript:alert(1)', o)).toBe(false)
   })
 

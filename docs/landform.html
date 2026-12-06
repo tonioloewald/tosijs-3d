@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=b7c80074c907" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=c6af270e5726" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>landform — tosijs-3d</title>
   <meta name="description" content="Authored landforms as terrain overrides — where slope-profiles remap the noise (levels curves), a landform forces a shape through it: a volcano" />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="Authored landforms as terrain overrides — where slope-profiles remap the noise (levels curves), a landform forces a shape through it: a volcano" />
   <meta property="og:url" content="https://3d.tosijs.net/landform/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"landform","description":"Authored landforms as terrain overrides — where slope-profiles remap the noise (levels curves), a landform forces a shape through it: a volcano","url":"https://3d.tosijs.net/landform/","inLanguage":"en","dateModified":"2026-10-21T14:02:07+03:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"landform","description":"Authored landforms as terrain overrides — where slope-profiles remap the noise (levels curves), a landform forces a shape through it: a volcano","url":"https://3d.tosijs.net/landform/","inLanguage":"en","dateModified":"2026-12-06T18:30:05.099Z","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Terrain","item":"https://3d.tosijs.net/terrain/"},{"@type":"ListItem","position":2,"name":"b3d-terrain","item":"https://3d.tosijs.net/b3d-terrain/"},{"@type":"ListItem","position":3,"name":"landform","item":"https://3d.tosijs.net/landform/"}]}</script>
   <link rel="icon" href="favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="docs.json?v=f5dc51624423" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="landform.ts">
 <h1 id="landform">landform</h1>
 <p><strong>Authored landforms as terrain overrides</strong> — where <a href="/slope-profile/" class="wikilink">slope-profile</a>s <em>remap</em>
@@ -58,6 +58,11 @@ material, it&#39;s both:</p>
 terrain<span class="token punctuation">.</span>landform <span class="token operator">=</span> vesuvius<span class="token punctuation">.</span>landform
 terrain<span class="token punctuation">.</span>provinceField <span class="token operator">=</span> vesuvius<span class="token punctuation">.</span>province
 terrain<span class="token punctuation">.</span><span class="token function">regenerate</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+</code></pre>
+<p>A smooth cone reads as a toy from far off. <code>gullies</code> cuts ravines down its
+flanks (<code>gullyDepth</code>, <code>gullyWidth</code>, <code>seed</code> for another set), leaving ridges
+between them; <code>flatten</code> below 1 lets the ground&#39;s own lumps through:</p>
+<pre><code class="language-javascript" data-highlighted><span class="token function">volcano</span><span class="token punctuation">(</span><span class="token punctuation">{</span> <span class="token literal-property property">x</span><span class="token operator">:</span> <span class="token number">45</span><span class="token punctuation">,</span> <span class="token literal-property property">z</span><span class="token operator">:</span> <span class="token operator">-</span><span class="token number">25</span><span class="token punctuation">,</span> <span class="token literal-property property">radius</span><span class="token operator">:</span> <span class="token number">260</span><span class="token punctuation">,</span> <span class="token literal-property property">height</span><span class="token operator">:</span> <span class="token number">100</span><span class="token punctuation">,</span> <span class="token literal-property property">gullies</span><span class="token operator">:</span> <span class="token number">7</span><span class="token punctuation">,</span> <span class="token literal-property property">gullyDepth</span><span class="token operator">:</span> <span class="token number">20</span><span class="token punctuation">,</span> <span class="token literal-property property">gullyWidth</span><span class="token operator">:</span> <span class="token number">0.16</span><span class="token punctuation">,</span> <span class="token literal-property property">flatten</span><span class="token operator">:</span> <span class="token number">0.45</span> <span class="token punctuation">}</span><span class="token punctuation">)</span>
 </code></pre>
 <blockquote>
 <p>Shown, not run: it needs a <code>terrain</code> from the surrounding scene. Working
@@ -291,6 +296,7 @@ nobody made.</p>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-conversation" aria-label="b3d-conversation"></button><a class="doc-link" href="b3d-conversation/">b3d-conversation</a></div>
           <ul id="tosi-nav-b3d-conversation">
             <li><a class="doc-link" href="balloon-layout/">balloon layout</a></li>
+            <li><a class="doc-link" href="speech/">speech</a></li>
           </ul></li>
           <li><a class="doc-link" href="conversation/">conversation</a></li>
           <li><a class="doc-link" href="noise/">noise</a></li>
@@ -567,6 +573,7 @@ nobody made.</p>
       <li><a class="doc-link" href="Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="v0.13.5/">0.13.5</a></li>
         <li><a class="doc-link" href="v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="v0.13.2/">0.13.2</a></li>
@@ -658,6 +665,6 @@ nobody made.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="hydrate-gj5q1sb0.js"></script>
+  <script type="module" src="hydrate-bs8wkmvm.js"></script>
 </body>
 </html>

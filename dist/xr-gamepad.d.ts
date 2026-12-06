@@ -4,6 +4,10 @@ export declare class XrGamepadSource implements GamepadSource {
     private controllers;
     readonly kind = "xr";
     constructor(controllers: TosiXRControllerMap);
-    poll(): VirtualGamepad;
+    /**
+     * The controllers as a pad. `raw` keeps the buttons a radial menu owns
+     * (the radial host reads those; the game is given them as up).
+     */
+    poll(raw?: boolean): VirtualGamepad;
 }
 //# sourceMappingURL=xr-gamepad.d.ts.map

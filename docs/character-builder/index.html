@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=b7c80074c907" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=c6af270e5726" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Character Builder — tosijs-3d</title>
   <meta name="description" content="Make a person, and watch them walk. The first steps of the character creator (CHARACTER-DESIGN.md): MakeHuman&#39;s CC0 body (human-pack), reshaped by sliders…" />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="Make a person, and watch them walk. The first steps of the character creator (CHARACTER-DESIGN.md): MakeHuman&#39;s CC0 body (human-pack), reshaped by sliders…" />
   <meta property="og:url" content="https://3d.tosijs.net/character-builder/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Character Builder","description":"Make a person, and watch them walk. The first steps of the character creator (CHARACTER-DESIGN.md): MakeHuman's CC0 body (human-pack), reshaped by sliders…","url":"https://3d.tosijs.net/character-builder/","inLanguage":"en","dateModified":"2026-12-02T22:28:28+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Character Builder","description":"Make a person, and watch them walk. The first steps of the character creator (CHARACTER-DESIGN.md): MakeHuman's CC0 body (human-pack), reshaped by sliders…","url":"https://3d.tosijs.net/character-builder/","inLanguage":"en","dateModified":"2026-12-06T09:35:30+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Demos","item":"https://3d.tosijs.net/demos/"},{"@type":"ListItem","position":2,"name":"Character Builder","item":"https://3d.tosijs.net/character-builder/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=57efaf6e32f3" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=f5dc51624423" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="character-builder.ts">
 <h1 id="character-builder">Character Builder</h1>
 <p><strong>Make a person, and watch them walk.</strong> The first steps of the character
@@ -719,6 +719,8 @@ preview.append(
           icon: &#39;motion&#39;,
           title: &#39;Animation&#39;,
           layout: &#39;list&#39;,
+          // Holding Animation brings Playback controls home.
+          panel: playbackPanel,
           options: () =&gt; [
             // While rigging: pause holds the clip where it is, in perspective;
             // the rest pose (where markers move) is its own item, back to the
@@ -1112,14 +1114,24 @@ preview.append(
           const own = fileClips.get(name)
           if (own?.source) return own
           const bytes = own ? clipBytes.get(clipFiles.get(name))?.bytes : null
-          let from
-          if (bytes) from = readGlbClips(bytes)
-          else {
-            ualClips ??= fetch(assetUrl(&#39;quaternius/UAL_builder.glb&#39;)).then((r) =&gt; r.arrayBuffer()).then((b) =&gt; readGlbClips(new Uint8Array(b)))
-            from = await ualClips
+          try {
+            let from
+            if (bytes) from = readGlbClips(bytes)
+            else {
+              // A failed fetch is not kept: the next edit tries again.
+              ualClips ??= fetch(assetUrl(&#39;quaternius/UAL_builder.glb&#39;))
+                .then((r) =&gt; (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`UAL&#39;s clips: ${r.status}`))))
+                .then((b) =&gt; readGlbClips(new Uint8Array(b)))
+                .catch((e) =&gt; { ualClips = null; throw e })
+              from = await ualClips
+            }
+            const clip = from.clips.find((c) =&gt; c.name === name)
+            return clip ? { source: from, clip } : null
+          } catch (e) {
+            // Not a GLB (a .gltf), no skin, or the fetch failed.
+            console.warn(`character builder: cannot read ${name} as a clip`, e)
+            return null
           }
-          const clip = from.clips.find((c) =&gt; c.name === name)
-          return clip ? { source: from, clip } : null
         }
         // The transport&#39;s seconds (0..duration) are the clip&#39;s own, scaled.
         const toClip = (e, t) =&gt; e.clip.start + (t / (clipDuration() || 1)) * (e.clip.end - e.clip.start)
@@ -1717,7 +1729,7 @@ camera is your head.</p>
 <p><strong>Animation</strong> (on the bar) plays or pauses the clip and picks it: the
 everyday clips, a file&#39;s, then the rest of the library grouped by kind.
 <strong>Playback controls</strong> in that menu opens the transport (scrub, speed) as its
-own small panel. Its two brackets trim the clip, which then loops over the
+own small panel (holding Animation brings it back to where it first opened). Its two brackets trim the clip, which then loops over the
 trim; <strong>best loop</strong> moves the ends to where the poses match, and <strong>whole
 clip</strong> drops the trim. <strong>keep clip</strong> makes the trimmed loop a clip of your
 own (blended at the seam by <strong>loop blend</strong>) and <strong>keep pose</strong> the moment
@@ -2001,6 +2013,7 @@ body&#39;s triangles.</p>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-conversation" aria-label="b3d-conversation"></button><a class="doc-link" href="../b3d-conversation/">b3d-conversation</a></div>
           <ul id="tosi-nav-b3d-conversation">
             <li><a class="doc-link" href="../balloon-layout/">balloon layout</a></li>
+            <li><a class="doc-link" href="../speech/">speech</a></li>
           </ul></li>
           <li><a class="doc-link" href="../conversation/">conversation</a></li>
           <li><a class="doc-link" href="../noise/">noise</a></li>
@@ -2277,6 +2290,7 @@ body&#39;s triangles.</p>
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.13.5/">0.13.5</a></li>
         <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
         <li><a class="doc-link" href="../v0.13.2/">0.13.2</a></li>
@@ -2368,6 +2382,6 @@ body&#39;s triangles.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-gj5q1sb0.js"></script>
+  <script type="module" src="../hydrate-bs8wkmvm.js"></script>
 </body>
 </html>

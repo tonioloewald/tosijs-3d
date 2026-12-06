@@ -1,13 +1,6 @@
 import * as BABYLON from '@babylonjs/core';
 import type { VoiceKind } from './effect-recipe.js';
-/**
- * Silence the effect voices until the release is called: a scene holds them
- * while its loading spinner is up, so nothing is heard before anything is
- * seen. Voices are not started while held, and the context is suspended.
- */
-export declare function holdEffectAudio(): () => void;
-/** The shared audio context, running, or null (no audio yet, or none). */
-export declare function effectAudio(): AudioContext | null;
+export { effectAudio, holdEffectAudio } from './audio-context.js';
 export interface Voice {
     /** Gain 0 to 1 (before distance), pitch multiplier, filter 0 to 1. */
     set(gain: number, pitch: number, cutoff: number, distanceCutoffHz: number): void;

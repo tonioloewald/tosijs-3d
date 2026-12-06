@@ -30,6 +30,7 @@ For standalone keyboard-only or hardware-only sources, see
 | rightTrigger | R |
 | dpadDown | G (toggle) |
 | dpadLeft | J (a biped reloads) |
+| view | V (first or third person; a vehicle's camera) |
 
 The mouse wheel is ZOOM: it drives the pad's `zoom` axis, not the right
 stick or the d-pad (the d-pad is UI navigation). Mouse buttons count only when the press starts on a scene canvas.
@@ -126,6 +127,8 @@ const DEFAULT_BUTTONS = [
     { field: 'dpadDown', keys: ['G'], attack: 5, decay: 10, type: 'toggle' },
     // Reload, for a biped (d-pad left on a pad).
     { field: 'dpadLeft', keys: ['J'], attack: 5, decay: 10 },
+    // The view button: first or third person, a vehicle's camera (GTA V's V).
+    { field: 'view', keys: ['V'], attack: 5, decay: 10 },
 ];
 export class GameController extends Component {
     static preferredTagName = 'tosi-game-controller';

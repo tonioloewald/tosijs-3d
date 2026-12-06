@@ -191,4 +191,63 @@ export declare function clearOfBar(azimuthDeg: number, elevationDeg: number, hal
     halfDeg: number;
     halfWideDeg: number;
 }, viewBottomDeg: number): number;
+/** Room kept inside the view around the headset's layout rectangle, degrees. */
+export declare const XR_LAYOUT_MARGIN_DEG = 5;
+/** At most this far either side of ahead: past it you turn to read. */
+export declare const XR_LAYOUT_HALF_WIDE_DEG = 35;
+/** A length in a layout: units, a fraction of the axis, or of the shorter side. */
+export type LayoutLength = number | `${number}%` | `${number}vmin`;
+/** Where a panel is pinned in a layout (a system panel's `screenAnchor`). */
+export interface LayoutPin {
+    left?: LayoutLength;
+    right?: LayoutLength;
+    top?: LayoutLength;
+    bottom?: LayoutLength;
+    anchorX?: number;
+    anchorY?: number;
+    anchor?: 'center';
+    height?: LayoutLength;
+}
+/** The headset's stand-in for the canvas (see "One layout, two presentations"). */
+export interface XrLayoutRect {
+    /** Its size in layout units (a CSS pixel flat, a viewBox unit here). */
+    width: number;
+    height: number;
+    /** Degrees per unit, at the panels' distance. */
+    unitDeg: number;
+    /** The elevation of its top edge (y = 0), degrees. */
+    topDeg: number;
+}
+/**
+ * The headset's layout rectangle. `underBar` is where panels start below the
+ * bar on a screen (units): that line goes just under the headset's bar, so
+ * the band above it is the bar's, as on a screen. Its sides are the view's
+ * (no further than `XR_LAYOUT_HALF_WIDE_DEG`) and its bottom the view's
+ * bottom AT those sides, each inset by `XR_LAYOUT_MARGIN_DEG`: a view's edges
+ * are straight in tangents, so in angles its bottom rises toward its sides
+ * (a -45° bottom is -39° at 35° across).
+ */
+export declare function xrLayoutRect(o: {
+    barElevationDeg: number;
+    barHalfDeg: number;
+    viewBottomDeg: number;
+    viewHalfWideDeg: number;
+    underBar: number;
+    metresPerUnit: number;
+    distance: number;
+}): XrLayoutRect;
+/**
+ * Where a panel `size` units big, pinned by `pin`, sits in the rectangle:
+ * its middle's angles and the scale it is drawn at (below 1 when the room
+ * under its top is shorter than it, as on a screen). Unpinned, it hangs
+ * under the bar, centred. `underBar` is where an unpinned one starts.
+ */
+export declare function xrLayoutSeat(pin: LayoutPin | undefined, size: {
+    width: number;
+    height: number;
+}, rect: XrLayoutRect, underBar: number): {
+    azimuthDeg: number;
+    elevationDeg: number;
+    scale: number;
+};
 //# sourceMappingURL=panel-orbit.d.ts.map

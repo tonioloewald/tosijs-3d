@@ -9,8 +9,12 @@
 [github](https://github.com/tonioloewald/tosijs-3d/) | [live demo](https://3d.tosijs.net) | [npm](https://www.npmjs.com/package/tosijs-3d)
 
 <div style="text-align: center; margin: 20px">
-  <img style="width: 280px; height: 280px;" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
+  <img data-scene="home" style="width: 280px; height: 280px;" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
 </div>
+
+On [3d.tosijs.net](https://3d.tosijs.net) the logo is a live scene: a beach
+you can walk along (WASD or the left stick) and two people on it. Walk up to
+the guide, or press E or click someone, to talk.
 
 **tosijs-3d is a library for building 3D web apps** — and standalone apps, if
 that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB
@@ -2740,6 +2744,8 @@ preview.append(
           icon: 'motion',
           title: 'Animation',
           layout: 'list',
+          // Holding Animation brings Playback controls home.
+          panel: playbackPanel,
           options: () => [
             // While rigging: pause holds the clip where it is, in perspective;
             // the rest pose (where markers move) is its own item, back to the
@@ -3133,14 +3139,24 @@ preview.append(
           const own = fileClips.get(name)
           if (own?.source) return own
           const bytes = own ? clipBytes.get(clipFiles.get(name))?.bytes : null
-          let from
-          if (bytes) from = readGlbClips(bytes)
-          else {
-            ualClips ??= fetch(assetUrl('quaternius/UAL_builder.glb')).then((r) => r.arrayBuffer()).then((b) => readGlbClips(new Uint8Array(b)))
-            from = await ualClips
+          try {
+            let from
+            if (bytes) from = readGlbClips(bytes)
+            else {
+              // A failed fetch is not kept: the next edit tries again.
+              ualClips ??= fetch(assetUrl('quaternius/UAL_builder.glb'))
+                .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`UAL's clips: ${r.status}`))))
+                .then((b) => readGlbClips(new Uint8Array(b)))
+                .catch((e) => { ualClips = null; throw e })
+              from = await ualClips
+            }
+            const clip = from.clips.find((c) => c.name === name)
+            return clip ? { source: from, clip } : null
+          } catch (e) {
+            // Not a GLB (a .gltf), no skin, or the fetch failed.
+            console.warn(`character builder: cannot read ${name} as a clip`, e)
+            return null
           }
-          const clip = from.clips.find((c) => c.name === name)
-          return clip ? { source: from, clip } : null
         }
         // The transport's seconds (0..duration) are the clip's own, scaled.
         const toClip = (e, t) => e.clip.start + (t / (clipDuration() || 1)) * (e.clip.end - e.clip.start)
@@ -3745,7 +3761,7 @@ camera is your head.
 **Animation** (on the bar) plays or pauses the clip and picks it: the
 everyday clips, a file's, then the rest of the library grouped by kind.
 **Playback controls** in that menu opens the transport (scrub, speed) as its
-own small panel. Its two brackets trim the clip, which then loops over the
+own small panel (holding Animation brings it back to where it first opened). Its two brackets trim the clip, which then loops over the
 trim; **best loop** moves the ends to where the poses match, and **whole
 clip** drops the trim. **keep clip** makes the trimmed loop a clip of your
 own (blended at the seam by **loop blend**) and **keep pose** the moment
@@ -3924,7 +3940,10 @@ named in its recipe by a key ([material-pictures](/material-pictures/)), and
 SO DOES ITS BODY, when it is a mesh. `bodies` says where the body on show
 comes from: a URL (and the object picked in it) when it has one, or the file
 itself (base64, with its name) when it was opened from disk. A page that
-does not have that body makes it from there.
+does not have that body makes it from there. A URL is fetched only from this
+site or the asset CDN (`bodyUrlAllowed`): a file can name any address, and
+fetching one tells its host who opened the file. A body from anywhere else is
+skipped with a warning; pass `bodyOrigins` to trust more.
 
 AND THE CLIP IT PLAYS, when that is one of your own: `clips` carries the file
 it came from (a BVH capture or a GLB's animations, by file name, with its
@@ -6687,6 +6706,14 @@ that failed).
 
 Nothing is heard before the scene is shown: the effect voices and Babylon's
 own sounds are silent until it first appears.
+
+When it first appears the element dispatches `shown` (and `shown`, the
+property, is true from then on), so a page that kept a picture in its place
+until then (a poster) knows when to let it go:
+
+```javascript
+scene.addEventListener('shown', () => poster.remove(), { once: true })
+```
 
 Source: https://3d.tosijs.net/tosi-b3d/
 
@@ -10975,6 +11002,7 @@ layer can orchestrate a visual transition before calling `recenter()`.
 | `originResetThreshold` | `500` | Distance before origin rebase |
 | `maxTravelDistance` | `5000` | Distance before firing recenter-needed event |
 | `wireframe` | `false` | Debug: render terrain as wireframe |
+| `solid` | `'on'` | Characters stand on it and walk up its slopes; `'off'` lets them through |
 
 ## Profiling tile builds
 
@@ -11345,6 +11373,14 @@ const vesuvius = volcano({ x: 45, z: -25, radius: 55, height: 24, baseLevel: 5 }
 terrain.landform = vesuvius.landform
 terrain.provinceField = vesuvius.province
 terrain.regenerate()
+```
+
+A smooth cone reads as a toy from far off. `gullies` cuts ravines down its
+flanks (`gullyDepth`, `gullyWidth`, `seed` for another set), leaving ridges
+between them; `flatten` below 1 lets the ground's own lumps through:
+
+```javascript
+volcano({ x: 45, z: -25, radius: 260, height: 100, gullies: 7, gullyDepth: 20, gullyWidth: 0.16, flatten: 0.45 })
 ```
 
 > Shown, not run: it needs a `terrain` from the surrounding scene. Working
@@ -13699,7 +13735,7 @@ The Biped Playground has one standing guard past the crates.
 
 | Attribute | Default | Description |
 |-----------|---------|-------------|
-| `target` | `'player'` | Who it is after: the player (the input focus's biped) |
+| `target` | `'player'` | Who it is after: the player (the input focus's biped), or `none` for someone who goes about their business and never notices anyone |
 | `skill` | `0` | 0..1: how often it thinks again, so how fast it reacts and how fresh its idea of where you are (dumb is the default) |
 | `sightRange` | `50` | Metres it notices you in front |
 | `sightDeg` | `180` | How wide "in front" is |
@@ -13755,18 +13791,29 @@ talk.start(hero)
 A line's `gesture` is one of the biped's states (`yes`, `no`, `give`, `show`,
 `surprise`, `foldArms` in `ualAnimationStates`), or any state you add; without
 one the speaker talks for the line's length. A line with `audio` plays it (a
-URL) and lasts as long as it. While a trade is open the balloons are hidden.
+URL) and lasts as long as it; a line without one is spoken by the browser
+with `voice` on (see [[speech]]). Recordings are fetched once the scene is
+showing and play through the page's audio once a touch or key has started it
+(an iPhone starts audio only inside that event, so every line plays there
+too, and with the ringer on silent, as a video's sound does). The speaker's
+recorded lines are heard from its mouth (`spatial`): off to the side as you
+turn, quieter as you step back, and in a headset from where the speaker
+stands. While a trade is open the balloons are hidden.
 A balloon hangs in the world but is drawn over it (the UI layer), so a head,
 a counter or a wall between you and it never cuts through it. On a screen it
 stays in view, below the system bar: with no room above the speaker it comes
 down beside the head, its tail turned to the speaker. Lines that follow one
 another leave a short pause (the script's `pause`, see [[conversation]]).
+A speaker that is busy (an [[b3d-npc]] walking about) stops to talk and goes
+back to what it was doing when the talk ends.
 
 | Attribute | Default | Description |
 | --- | --- | --- |
 | `reach` | `4` | Metres: walk further than this from the speaker and the talk ends |
 | `balloonWidthDeg` | `26` | The balloon's width in view, in degrees, whatever the distance (UI size: a comic's balloons do not shrink with distance); `0` uses `balloonWidth` |
 | `balloonWidth` | `1.2` | The balloon's width in metres, when `balloonWidthDeg` is 0 |
+| `spatial` | `'on'` | The speaker's recorded lines are heard from its mouth, from where the camera is (in a headset, your head): full level within 3 m, half at 6. `'off'` plays them straight, as a radio or a narrator would be. The player's own lines are never placed |
+| `voice` | `'off'` | `'on'`: a line of the other speaker's without `audio` is spoken by the browser, in a voice kept for that speaker ([[speech]]). Or the names of voices to try first, comma-separated (`'Daniel, Google UK English Male'`) |
 
 `whenEvent(event, talk)` sees every [[conversation]] event; `whenEnded(talk)`
 is called when it ends. `talk` (the property) is the running conversation.
@@ -13784,6 +13831,33 @@ speaker's head, and which row a point is on. A caption too long for the room
 the replies leave is cut with an ellipsis. Pure.
 
 Source: https://3d.tosijs.net/balloon-layout/
+
+---
+
+# speech
+
+Lines spoken by the browser (the Web Speech API), for a conversation whose
+lines have no recordings: `<tosi-b3d-conversation voice="on">` speaks what the
+other speaker says. Each speaker keeps one voice and pitch, picked from the
+device's voices by their name, so the guide sounds the same every visit on one
+device (voices differ between devices: a recording is the way to sound the
+same everywhere).
+
+A browser speaks only after the page has been touched or a key pressed;
+`unlockSpeech()` waits for that and lets the first line through, and a line
+before it is silent (its balloon still shows it).
+
+A page can cast its speakers: `voice="Daniel, Google UK English Male"` tries
+those voices first (Apple's, then Google's), and a name the device does not
+have falls through to the pick.
+
+`pickVoice(name, voices, lang, prefer)` is the pure choice: voices in the page's
+language first (by its first part, `en` for `en-GB`), then the rest; among
+those the most natural kind there is (`voiceRank`: a sound effect or a 1990s
+robot voice only when there is nothing else); one per name, stable while the
+list is the same.
+
+Source: https://3d.tosijs.net/speech/
 
 ---
 
@@ -17947,6 +18021,7 @@ For standalone keyboard-only or hardware-only sources, see
 | rightTrigger | R |
 | dpadDown | G (toggle) |
 | dpadLeft | J (a biped reloads) |
+| view | V (first or third person; a vehicle's camera) |
 
 The mouse wheel is ZOOM: it drives the pad's `zoom` axis, not the right
 stick or the d-pad (the d-pad is UI navigation). Mouse buttons count only when the press starts on a scene canvas.
@@ -26755,8 +26830,13 @@ An editor's tools are several panels used together, not one at a time.
 `exclusive="off"` lets a system panel stay open beside the others, `open`
 opens it when the scene starts, and its `screenAnchor` is where it first
 appears (drag one and it reopens where you left it; hold its button to put it
-back). In a headset the same panels follow you in, left column left, right
-column right. An exclusive panel (the settings panel, an inventory) still
+back). Give it an `id` and it opens where it was left on the next visit too,
+flat and in a headset, each its own spot (kept in this browser, per page). In a headset the same panels follow you in, laid out by the same pins
+in the view ahead (the safe frustum standing in for the canvas, under the
+system bar), so columns stay columns, nothing overlaps that does not overlap
+on a screen, and nothing opens out of view. Where you drag them, they
+overlap in one order for both eyes, the last pressed in front, and never
+over the bar. An exclusive panel (the settings panel, an inventory) still
 opens and closes over them without closing them.
 
 ```js
@@ -26766,7 +26846,8 @@ import { tosi } from 'tosijs'
 const { editor } = tosi({ editor: { size: 1, name: 'crate' } })
 // One app panel: open at start, pinned flat to a side of the screen.
 const chrome = (icon, title, screenAnchor, ...widgets) => {
-  const el = b3dPanel({ icon, title, exclusive: 'off', open: true })
+  // An id: moved, it opens there next visit too.
+  const el = b3dPanel({ id: `chrome-${icon}`, icon, title, exclusive: 'off', open: true })
   el.screenAnchor = screenAnchor
   el.svg = panel3d({ width: 220 }, ...widgets)
   return el
@@ -26843,7 +26924,7 @@ The `<tosi-b3d-panel>` children are the set (none ship by default):
 
 Five more are JavaScript properties, not attributes, because they are
 objects: `svg` (live content, in place of an `<svg>` child: an `<svg>` whose own `handlePointer(kind, x, y)`
-gets the panel's pointer, such as an `inventoryDock`'s), `screenAnchor` (flat, pinned to the screen's edges in pixels, `%` or `vmin`: `{ left: '2vmin', top: '2vmin' }`; for a system panel, where it first opens, before it is dragged, and in a headset which side it goes), `flatAnchor` (where
+gets the panel's pointer, such as an `inventoryDock`'s), `screenAnchor` (flat, pinned to the screen's edges in pixels, `%` or `vmin`: `{ left: '2vmin', top: '2vmin' }`; for a system panel, where it first opens, before it is dragged, and in a headset the same pin solved in the view ahead), `flatAnchor` (where
 it goes in the flat view instead), `focusAnchor` and `focusScale` (where it
 comes, and how much bigger, when its content asks for focus with a
 `panelfocus` event). A system-bar panel with no `svg` opens a card with its title.
@@ -26861,7 +26942,8 @@ where it was put, until its button is held on the bar.
 
 **A game can open, close and flag one.** `el.show()`, `el.hide()` and
 `el.toggle()` open and close a system panel as its button does, and
-`el.isOpen` says which it is. `el.attention()` blinks its button on the bar,
+`el.isOpen` says which it is. `el.home()` puts it back where it first opened,
+and opens it, as holding its button does (for a panel opened from a menu). `el.attention()` blinks its button on the bar,
 flat and in a headset, for a moment (pass milliseconds for longer): an
 objective met while the list was closed. A `paneltoggle` event (`detail.open`)
 fires on the element whenever it opens or closes, by code or by a press, so a
@@ -26989,10 +27071,13 @@ pole.
 A panel is a flat plane, and its SVG gives it its shape: rounded corners and
 a translucent theme are both the picture's alpha. Babylon does not write a
 blended mesh to the depth buffer; it sorts blended meshes by distance each
-frame, and panels a centimetre apart can swap as the camera moves. So the
-order is never left to that sort. Screen panels in one layer are ranked (each
-sits a hair nearer than the ones below it, with `alphaIndex` from the same
-rank), and popups use [b3d-svg-plane](/b3d-svg-plane/)'s `transparent="depth"`,
+frame, and panels a centimetre apart can swap as the camera moves (in a
+headset, differently in each eye). So the order is never left to that sort.
+Screen panels in one layer are ranked, and so are seats that ask (`stack:
+'rank'`, a headset's system panels): each sits a hair nearer than the ones
+below it, with `alphaIndex` from the same rank, the newest and the last
+pressed in front. `stack: 'top'` is in front of all of them (the system bar),
+and popups use [b3d-svg-plane](/b3d-svg-plane/)'s `transparent="depth"`,
 which blends and still writes depth, with the empty corners discarded, so the
 z-buffer orders them.
 
@@ -27173,6 +27258,37 @@ barMenu({
   ],
 })
 ```
+
+A menu that fronts a panel (the panel has `barButton: 'off'` and the menu's
+first item opens it, as the character builder's **Animation** menu does with
+Playback controls) names it as `panel`: holding the menu's button then brings
+that panel home and opens it, as holding a panel's own button does.
+
+## Tools that stay lit, and one-press actions
+
+Not every button on the bar opens something. `barTools` is a group of modal
+tools, one button each: a press makes it the tool, and it stays lit while it
+is (`aria-pressed`, drawn lit on the bar flat and in a headset, ticked in the
+system ring). `barAction` is a button that just does something (undo): it
+fires and nothing stays lit. The bar shows them in the order they are in the
+scene, so put a tool group first, then the panels.
+
+```
+const tools = barTools({
+  tools: [
+    { value: 'select', icon: 'mousePointer', title: 'Select' },
+    { value: 'insert', icon: 'plus', title: 'Insert' },
+    { value: 'pan', icon: 'move', title: 'Pan' },
+  ],
+  value: 'select',
+  handleChange: (tool) => editor.setTool(tool),
+})
+scene.append(...tools.buttons, barAction({ icon: 'rotateCcw', title: 'Undo', handleClick: undo }))
+tools.value = 'pan' // from code: lights Pan, without calling handleChange
+```
+
+Each is a `<tosi-b3d-panel>` with a `whenPressed` callback and a `pressed`
+flag, which a page can also set on its own.
 
 `layout: 'list'` draws a row per option, its icon beside its caption; by
 default a menu whose options all have icons is a toolbar of icons instead.
@@ -27993,7 +28109,10 @@ button (a biped's reload on the left stops, for instance).
 
 Any button can do the same: `b3d.holdMenu('leftBumper', { tap, menu, key,
 handleSelect })` is GTA V's weapon wheel (`key` is a keyboard key that does
-the same, a `KeyboardEvent.code`).
+the same, a `KeyboardEvent.code`). In a headset the controllers are the pad:
+A and B on the right, X and Y on the left, the grips as bumpers, so a held Y
+opens a ring without aiming at anything. A headset has no D-pad, so a
+`setDpad` hold waits there.
 
 `b3d.openRadialMenu({ title, items, handleSelect })` opens one from code:
 either stick or the mouse points, a click or A picks, and B or a click in the
@@ -28010,7 +28129,11 @@ Let go without dragging and it stays open, to click.
 `b3d.meshMenu(mesh, { tap, menu, title, handleSelect })` puts a ring on a
 press and hold on a mesh (or its children; or pass a test on the mesh pressed).
 A quick press is `tap`, and a press that moves before the hold turns the view
-as usual, so it costs the camera nothing.
+as usual, so it costs the camera nothing. Each of `tap`, `menu`,
+`handleSelect` (its third argument) and a `title` function is told the mesh
+pressed, so one `meshMenu` with a test can serve every piece of an editor.
+The sky is the skybox, pressed in a headset as flat: a test that accepts it
+gives the scene a ring where there is nothing else.
 
 **A page with its own pointer handling** (an editor that selects on release)
 asks the scene whose press it was before acting. `b3d.ringTookPress` is true
@@ -30639,7 +30762,9 @@ it beside `tosijs-3d` in the project that runs the test.
 import { test, expect } from '@playwright/test'
 import { xrEmulatorScript, XR_EMULATOR_CHROME_ARGS } from 'tosijs-3d/xr-emulate'
 
-test.use({ launchOptions: { args: XR_EMULATOR_CHROME_ARGS } })
+// A dev server with a local certificate: ignoreHTTPSErrors is this test's
+// context only (see "Certificates" below).
+test.use({ launchOptions: { args: XR_EMULATOR_CHROME_ARGS }, ignoreHTTPSErrors: true })
 
 test('a controller press selects the piece', async ({ page }) => {
   await page.addInitScript({ content: await xrEmulatorScript() })
@@ -30669,7 +30794,7 @@ In the page, after `xrEmulatorScript()`:
 | `__deep(selector)` | `querySelector` through shadow roots (a doc page nests `tosi-b3d` in one) |
 | `__xr` | iwer's device: `__xr.quaternion.set(…)` turns the head, `__xr.position` moves it |
 | `__xrTest.b3d()` | the page's `<tosi-b3d>` |
-| `__xrTest.enter()` / `exit()` | start or end the session by the page's own button; resolves `true` when settled |
+| `__xrTest.enter()` / `exit()` | start or end the session by the page's own button; resolves `true` when settled. `enter()` throws iwer's error when the device could not be made (an unknown `device` preset), kept in `window.__xrErr` |
 | `__xrTest.frames()` | the engine's frame count: it must advance in a live session |
 | `__xrTest.controller(hand)` | Babylon's input source for `'left'` or `'right'` |
 | `__xrTest.ray(hand)` | that controller's pointer ray, in world space |
@@ -30705,6 +30830,20 @@ and nothing outside it (the radial menu's listener, your own) hears it.
 **Its session draws into the canvas's own framebuffer**, and a Quest's does
 not, so a question about which framebuffer is cleared still needs a device.
 Nor can it say anything about frame rate or multiview.
+
+## Chrome's flags
+
+`XR_EMULATOR_CHROME_ARGS` asks for the real GPU (ANGLE on Metal on a Mac; a
+GPU runner elsewhere uses its own, and without one Playwright falls back to
+SwiftShader, which renders but is nothing like what ships) and lets sound
+start with no one there to click.
+
+**Certificates.** A dev server with a local certificate is best trusted
+where the test runs (`mkcert -install`), or per test with Playwright's
+`ignoreHTTPSErrors: true`, which covers that test's context only.
+`XR_EMULATOR_LOCAL_CERT_ARGS` (`--ignore-certificate-errors`) is there for
+raw Chrome or Puppeteer, and turns certificate checks off for every site the
+browser opens: use it only in a browser that opens nothing but your own pages.
 
 In a checkout of this repo, `bun bin/xr-emulate.ts <path> --script file.js`
 runs the same helpers against the dev server and screenshots both eyes.
@@ -31247,13 +31386,14 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-## 0.13.4
+## 0.13.5
 
-The latest release. Clip editing in the character builder (trim a clip, find its best loop, keep the loop or a pose as a clip of your own), the emulated headset for your own tests (`tosijs-3d/xr-emulate`), and a way for a page with its own pointer handling to tell a press the UI took (`ringTookPress`, `uiHolds`). See [0.13.4](/v0.13.4/).
+The latest release. People you can hear (conversation lines spoken by the browser, or recorded and heard from the speaker's mouth) and NPCs that go about their business; system-bar tools and actions, panels that open where they were left, and one layout and drawing order for a headset's panels. See [0.13.5](/v0.13.5/).
 
 ## Every version
 
 <!-- toc -->
+- [0.13.5](/v0.13.5/)
 - [0.13.4](/v0.13.4/)
 - [0.13.3](/v0.13.3/)
 - [0.13.2](/v0.13.2/)
@@ -31330,6 +31470,56 @@ The latest release. Clip editing in the character builder (trim a clip, find its
 <!-- /toc -->
 
 Source: https://3d.tosijs.net/CHANGELOG/
+
+---
+
+# 0.13.5
+
+People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker's mouth, and NPCs that go about their business and stop to talk. System-bar tools and actions, system panels that open where they were left, and one layout and one drawing order for a headset's panels. Scenes keep running when a page moves them, and people wait for ground that is still being built.
+
+Size: barrel (min, packages external) 1904.7 KB raw / 664.2 KB gz, up 13.9 KB / 4.9 KB gz (+0.7%) on 0.13.4: voices and placed recordings, the bar's tools and the headset panel layout.
+
+### Added
+
+- `<tosi-b3d-conversation voice="on">` has the browser speak the other speaker's lines that have no `audio`, each speaker in a voice of their own (natural voices first, never the sound effects some systems list as voices). `voice` can also name voices to try first (`'Daniel, Google UK English Male'`). Speech starts after the page's first touch or key. The pure choice is `pickVoice` in `tosijs-3d/speech`.
+- a conversation's recorded lines are heard from the speaker's mouth (`<tosi-b3d-conversation spatial>`, default `on`): off to one side as you turn, quieter as you step back, and in a headset from where the speaker stands. `spatial="off"` plays them straight, as a radio or a narrator. The player's own lines are never placed.
+- `b3dNpc({ target: 'none' })` is someone who goes about their business (wanders, or stands) and never notices anyone. Before, `target` was ignored and every NPC went after the player.
+- system-bar buttons that are not panels. `barTools({ tools, value, handleChange })` is a group of modal tools, one button each, the current one lit (flat and in a headset) and ticked in the system ring; `barAction({ icon, title, handleClick })` fires and stays unlit. Underneath, a `<tosi-b3d-panel>` with `whenPressed` is a button and `pressed` lights it.
+- a system panel with an `id` that a person moved opens where it was left on the next visit too, flat and in a headset (each its own spot, kept in localStorage per page), until its button is held or `panel.home()`.
+- `panel.home()` puts a system panel back where it first opened and opens it, as holding its button does. `barMenu({ panel })` names the panel a menu fronts, so holding the menu's button brings that panel home.
+- `meshMenu`'s `tap`, `menu`, `handleSelect` (third argument) and a `title` function are told the mesh pressed, so one test-based `meshMenu` can serve many meshes.
+- `<tosi-b3d>` dispatches `shown` when the scene first appears, and its `shown` property is true from then, so a page that kept a picture in its place knows when to let it go.
+- V is the view button on the keyboard (first or third person on foot, a vehicle's camera), as in GTA V.
+- `volcano({ gullies, gullyDepth, gullyWidth, seed })` cuts ravines down a volcano's flanks, leaving ridges between them; without `gullies` it is the smooth cone it was. `volcano({ apron })` sets how far up from its foot the ground turns to rock (a fraction of the way to the rim, default 0.25); larger is a gentler change from the land around it.
+
+### Changed
+
+- `XR_EMULATOR_CHROME_ARGS` (`tosijs-3d/xr-emulate`) no longer turns certificate checks off for every site. A test against a dev server with a local certificate uses Playwright's `ignoreHTTPSErrors: true`, `mkcert -install`, or the new `XR_EMULATOR_LOCAL_CERT_ARGS` in a browser that opens only your own pages. `--use-angle=metal` is in the list on a Mac only, and `__xrTest.enter()` throws when the device could not be made (an unknown preset).
+- a speaker with a mind of its own (an NPC) stops to talk and goes back to what it was doing when the talk ends, rather than walking off mid-line.
+- in a headset, system panels are laid out by their `screenAnchor` pins in one rectangle that stands in for the canvas (the view ahead, under the bar, inside a margin), so an app's columns keep their arrangement, nothing overlaps that does not overlap on a screen, and a panel too tall for the room is drawn smaller rather than running out of view. A panel a person dragged keeps its spot; one moved into view on its own goes back to its layout next time.
+
+### Fixed
+
+- a character file's body URL is fetched only from the page's own site, the asset base or `cdn.tosijs.net`; one from anywhere else is skipped with a warning, since fetching it tells that site who opened the file. `readCharacter(doc, { bodyOrigins })` trusts others; `bodyUrlAllowed` is the rule.
+- in a headset, overlapping system panels draw in one order for both eyes (the last pressed in front) instead of z-chasing as the head moves, the system bar is always in front and pressed first (flat too), and a panel let go over the bar settles under it. `attachFramePanel`'s `stack: 'rank' | 'top'` does this for any panel.
+- a scene moved in the page after it is up (a page that re-parents its content, as a site's hydration does) keeps running as it was, instead of every scene element being torn down and set up again, which left bipeds in T-pose, the camera elsewhere and the glass gamepad dead. A `B3dChild` stays set up when it is back in the same scene under the same parent; moved to another parent it is set up there.
+- a biped on a terrain that is still building stands still where there is no ground yet, instead of falling through the world into the sea. `b3d.groundPending(x, z)` and `terrain.covers(x, z)` say where ground is still to come.
+- a terrain whose tile pool is smaller than its view (phones and headsets) no longer holds the scene's first showing for the full 20 s: `busy` counts only tiles it will build, nearest first.
+- a biped on `<tosi-b3d-terrain>` stands on it instead of falling through. The terrain is solid (`solid`, default `on`, as on the primitives).
+- a biped removed and put back plays its animations (it stood in T-pose).
+- a biped's chase camera starts where it belongs, and goes straight there when its body is put somewhere, instead of flying in from the world's origin after the scene is shown.
+- a conversation's recorded lines (`audio`) all play on an iPhone, not only one started by a touch: they play through the page's audio, started inside the first touch or key, and are heard with the ringer on silent. They are fetched once the scene is showing, not while it loads.
+- in a headset, a conversation's balloon stays upright, turned toward your head, instead of tilting with it.
+- in a headset's own browser (Quest, Pico, Wolvic), the scene keyboard waits for a headset trigger's slow press flat as well as in a session, so a press types its letter instead of opening the letter's accents. `ui.headsetBrowser()` is the test.
+- `holdMenu` works in a headset: the controllers are the pad (A/B right, X/Y left, grips as bumpers). A headset has no D-pad, so `setDpad` holds still wait there.
+- in a headset a press on the sky is a press on the skybox, as it is flat, so a `meshMenu` that accepts the sky opens there.
+- the scene's test checklist panel stays open beside the app (not exclusive), so a press on the scene is the scene's, and it opens to the right instead of in front of what is being tried.
+- a scene nobody is looking at (paused in a hidden frame) no longer takes the focus from the page around it, which dropped a press held on another scene there.
+- a composed icon (`rotateCcw`, `cornerUpLeft`, any rotated or mirrored name) on a system panel's bar button drew empty on the bar; it is drawn by name now.
+- the sky shows no stars while the sun is up. They come out over twilight, after sunset and before sunrise (`starsShowing(timeOfDay)`, an hour and a half). In vacuum they still show at noon.
+- trimming, looping or posing a long clip (a capture with thousands of keys) no longer stalls the page: `sampleChannel` finds its key by binary search. `trimClip`, `clipFrame` and `loopBlend` keep a clip's morph `weights` channels, `readGlbClips` names an unnamed animation `animation0` as Babylon does (it was `clip0`), and the builder's clip editing says why it cannot read a clip (a `.gltf`, a failed fetch, which it tries again next time) instead of throwing.
+
+Source: https://3d.tosijs.net/v0.13.5/
 
 ---
 

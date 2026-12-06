@@ -1408,6 +1408,8 @@ export class B3dBiped extends B3dControllable {
     _camFit = { distance: 5, height: 2, firstPerson: false };
     /** WE forced first person, so we may hand the view back when it clears. */
     _camForcedFpv = false;
+    /** Where the camera's subject was last frame (null: the camera is new). */
+    _camSubjectAt = null;
     _camRay = new BABYLON.Ray(BABYLON.Vector3.Zero(), BABYLON.Vector3.Forward(), 1);
     /**
      * How far the camera may sit behind, before something is in the way.
@@ -2694,6 +2696,19 @@ export class B3dBiped extends B3dControllable {
         const attrs = this;
         this._poseAge += dt;
         /*
+        GROUND NOT BUILT YET IS NOT A CLIFF. A streaming terrain builds its tiles
+        over many frames, and on a headset people loaded before the ground under
+        them and fell through the world into the sea. Until there is ground here
+        (or the terrain says none is coming), stand still.
+        */
+        {
+            const at = this.entries.rootNodes[0].position;
+            if (this.owner?.groundPending?.(at.x, at.z)) {
+                this._fallVel = 0;
+                return;
+            }
+        }
+        /*
         A CLIMB IN PROGRESS OWNS THE BODY.
     
         Advance it and take the frame. It is time-boxed by the clip and always
@@ -3076,7 +3091,22 @@ export class B3dBiped extends B3dControllable {
                 const off = this.camera.position.subtract(at);
                 const flat = Math.hypot(off.x, off.z);
                 const pulledIn = fit.distance < desiredRadius - 0.05 && flat > fit.distance + 0.05;
-                if (pulledIn || this._seenThroughWall(at, this.camera.position)) {
+                /*
+                A NEW CAMERA STARTS IN ITS SEAT, and so does one whose subject moved
+                further in a frame than anyone walks (put somewhere). Eased, it was
+                made at the origin a few frames before the scene was shown and flew
+                twenty metres to its seat in view.
+                */
+                const subject = camNode.getAbsolutePosition();
+                const seat = this._camSubjectAt == null ||
+                    BABYLON.Vector3.Distance(subject, this._camSubjectAt) > 5;
+                if (this._camSubjectAt == null)
+                    this._camSubjectAt = subject.clone();
+                else
+                    this._camSubjectAt.copyFrom(subject);
+                if (seat ||
+                    pulledIn ||
+                    this._seenThroughWall(at, this.camera.position)) {
                     const back = camNode.forward.scale(-fit.distance);
                     this.camera.position.set(at.x + back.x, at.y + fit.height, at.z + back.z);
                 }
@@ -4168,6 +4198,7 @@ export class B3dBiped extends B3dControllable {
         followCamera.rotationOffset = 180;
         followCamera.lockedTarget = cameraTarget;
         this.camera = followCamera;
+        this._camSubjectAt = null;
         // First-person camera — parented to the ROOT (not the head bone, which would
         // inherit animation bob and be nauseating), at eye height, looking forward.
         const fpv = new BABYLON.FreeCamera('biped-fpv', BABYLON.Vector3.Zero(), this.owner.scene);
@@ -4638,6 +4669,10 @@ export class B3dBiped extends B3dControllable {
             this.entries = undefined;
             this._eased.clear();
         }
+        // The clip playing went with the model: set up again, the same state must
+        // start the new model's clip, not be taken as already playing (T-pose).
+        this.animationState = undefined;
+        this.animationGroup = undefined;
         this.gameController = undefined;
         this.inputProvider = null;
         this.xrInputProvider = undefined;

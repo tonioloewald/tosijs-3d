@@ -97,6 +97,27 @@ export function volcanoSchema(extra = {}) {
                 { value: 1, label: 'erupting' },
             ],
         }),
+        gullies: num(0, {
+            minimum: 0,
+            maximum: 24,
+            multipleOf: 1,
+            description: 'Ravines cut down the flanks, this many round the cone.',
+        }),
+        gullyDepth: derived('height', 0.08, { ...M, minimum: 0 }),
+        gullyWidth: num(0.05, {
+            minimum: 0,
+            maximum: 0.5,
+            description: "A ravine's width at mid-flank, as a fraction of radius.",
+        }),
+        seed: num(0, {
+            multipleOf: 1,
+            description: 'Where the ravines fall: another seed, another set.',
+        }),
+        apron: num(0.25, {
+            minimum: 0.01,
+            maximum: 1,
+            description: 'How far up from the foot the ground takes to turn to rock, as a fraction of the way to the rim.',
+        }),
     }, ['x', 'z', 'radius', 'height'], extra);
 }
 export function impactCraterSchema(extra = {}) {

@@ -51,6 +51,7 @@ export declare class B3dTerrain extends B3dChild {
         originResetThreshold: number;
         maxTravelDistance: number;
         wireframe: boolean;
+        solid: string;
     };
     owner: B3d | null;
     grossFilter: GradientFilter;
@@ -283,7 +284,8 @@ export declare class B3dTerrain extends B3dChild {
     private static buildTileTemplate;
     private update;
     /** Desired tiles not yet built when the last fill pass ran out of budget.
-     * >0 means the ground is still coming in. */
+     * >0 means the ground is still coming in; 1 until the first pass, which
+     * has built nothing yet. */
     private _fillBacklog;
     /**
      * Is the terrain still streaming in tiles it wants?
@@ -294,6 +296,12 @@ export declare class B3dTerrain extends B3dChild {
      * (tosijs-3d#11).
      */
     get busy(): boolean;
+    /**
+     * Is the point `(x, z)` (scene metres) under a tile now? While `busy`, a
+     * point that is not is ground still to come (`<tosi-b3d>`'s
+     * `groundPending`, which a biped waits on rather than falling).
+     */
+    covers(x: number, z: number): boolean;
     /**
      * `reach`, clamped to something the tab can survive.
      *

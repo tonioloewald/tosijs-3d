@@ -59,7 +59,7 @@ export declare class B3dNpc extends B3dChild {
     };
     sceneReady(owner: B3d): void;
     sceneDispose(): void;
-    /** The target: the player biped, while there is one. */
+    /** The target: the player biped, while there is one (none for `target: 'none'`). */
     private _target;
     private _poll;
     /** A clear line from its chest to the target's: nothing solid in between. */

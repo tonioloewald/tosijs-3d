@@ -273,6 +273,7 @@ export interface KeyboardOptions {
     /** Caret nudged by the spacebar-as-trackpad gesture (±1 per step). */
     handleCaretMove?: (delta: number) => void;
 }
+export declare function headsetBrowser(ua?: string): boolean;
 export declare function setKeyboardHeadset(on: boolean): void;
 export declare function keyboard(config?: KeyboardOptions): Keyboard;
 //# sourceMappingURL=keyboard.d.ts.map

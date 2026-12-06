@@ -43,7 +43,7 @@ The Biped Playground has one standing guard past the crates.
 
 | Attribute | Default | Description |
 |-----------|---------|-------------|
-| `target` | `'player'` | Who it is after: the player (the input focus's biped) |
+| `target` | `'player'` | Who it is after: the player (the input focus's biped), or `none` for someone who goes about their business and never notices anyone |
 | `skill` | `0` | 0..1: how often it thinks again, so how fast it reacts and how fresh its idea of where you are (dumb is the default) |
 | `sightRange` | `50` | Metres it notices you in front |
 | `sightDeg` | `180` | How wide "in front" is |

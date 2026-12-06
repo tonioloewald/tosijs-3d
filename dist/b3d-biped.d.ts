@@ -515,6 +515,8 @@ export declare class B3dBiped extends B3dControllable {
     private _camFit;
     /** WE forced first person, so we may hand the view back when it clears. */
     private _camForcedFpv;
+    /** Where the camera's subject was last frame (null: the camera is new). */
+    private _camSubjectAt;
     private _camRay;
     /**
      * How far the camera may sit behind, before something is in the way.

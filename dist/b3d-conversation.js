@@ -29,18 +29,29 @@ talk.start(hero)
 A line's `gesture` is one of the biped's states (`yes`, `no`, `give`, `show`,
 `surprise`, `foldArms` in `ualAnimationStates`), or any state you add; without
 one the speaker talks for the line's length. A line with `audio` plays it (a
-URL) and lasts as long as it. While a trade is open the balloons are hidden.
+URL) and lasts as long as it; a line without one is spoken by the browser
+with `voice` on (see [[speech]]). Recordings are fetched once the scene is
+showing and play through the page's audio once a touch or key has started it
+(an iPhone starts audio only inside that event, so every line plays there
+too, and with the ringer on silent, as a video's sound does). The speaker's
+recorded lines are heard from its mouth (`spatial`): off to the side as you
+turn, quieter as you step back, and in a headset from where the speaker
+stands. While a trade is open the balloons are hidden.
 A balloon hangs in the world but is drawn over it (the UI layer), so a head,
 a counter or a wall between you and it never cuts through it. On a screen it
 stays in view, below the system bar: with no room above the speaker it comes
 down beside the head, its tail turned to the speaker. Lines that follow one
 another leave a short pause (the script's `pause`, see [[conversation]]).
+A speaker that is busy (an [[b3d-npc]] walking about) stops to talk and goes
+back to what it was doing when the talk ends.
 
 | Attribute | Default | Description |
 | --- | --- | --- |
 | `reach` | `4` | Metres: walk further than this from the speaker and the talk ends |
 | `balloonWidthDeg` | `26` | The balloon's width in view, in degrees, whatever the distance (UI size: a comic's balloons do not shrink with distance); `0` uses `balloonWidth` |
 | `balloonWidth` | `1.2` | The balloon's width in metres, when `balloonWidthDeg` is 0 |
+| `spatial` | `'on'` | The speaker's recorded lines are heard from its mouth, from where the camera is (in a headset, your head): full level within 3 m, half at 6. `'off'` plays them straight, as a radio or a narrator would be. The player's own lines are never placed |
+| `voice` | `'off'` | `'on'`: a line of the other speaker's without `audio` is spoken by the browser, in a voice kept for that speaker ([[speech]]). Or the names of voices to try first, comma-separated (`'Daniel, Google UK English Male'`) |
 
 `whenEvent(event, talk)` sees every [[conversation]] event; `whenEnded(talk)`
 is called when it ends. `talk` (the property) is the running conversation.
@@ -48,7 +59,7 @@ is called when it ends. `talk` (the property) is the running conversation.
 /*{ "parent": "b3d-npc" }*/
 import * as BABYLON from '@babylonjs/core';
 import { svgElements } from 'tosijs';
-import { B3dChild, semanticParent, sceneDelta } from './b3d-utils.js';
+import { B3dChild, semanticParent, sceneDelta, isOff } from './b3d-utils.js';
 import { b3dSvgPlane } from './b3d-svg-plane.js';
 import { w3dTheme } from './w3d-theme.js';
 import { startConversation, } from './conversation.js';
@@ -57,6 +68,8 @@ import { emptyInput } from './control-input.js';
 import { gamepadFocus } from './gamepad-focus.js';
 import { HardwareGamepadSource } from './hardware-gamepad.js';
 import { isTyping } from './text-entry.js';
+import { speakLine, stopSpeaking, unlockSpeech } from './speech.js';
+import { audioContext, clipNow, listenAt, loadClip, playClip, unlockAudio, } from './audio-context.js';
 const { svg, g, path, text, rect } = svgElements;
 /** A balloon: one live SVG, redrawn in place, that hit-tests its own rows. */
 class Balloon {
@@ -220,6 +233,8 @@ export class B3dConversation extends B3dChild {
         reach: 4,
         balloonWidthDeg: 26,
         balloonWidth: 1.2,
+        voice: 'off',
+        spatial: 'on',
     };
     /** The script ([[conversation]]). */
     script = null;
@@ -234,6 +249,7 @@ export class B3dConversation extends B3dChild {
     _mine = new Balloon();
     _obs = null;
     _audio = null;
+    _clip = null;
     _fading = [];
     _durations = new Map();
     _keys = (e) => {
@@ -255,6 +271,19 @@ export class B3dConversation extends B3dChild {
     sceneReady(owner, scene) {
         void owner;
         this._obs = scene.onBeforeRenderObservable.add(() => this._frame(scene));
+        // The page's first touch or key lets sound through, before anyone talks.
+        unlockAudio();
+        if (!isOff(String(this.voice ?? 'off')))
+            unlockSpeech();
+        // Recordings come down once the scene is up, not while it loads.
+        const preload = () => {
+            if (this.script != null && this.owner === owner)
+                this._preload(this.script);
+        };
+        if (owner.shown)
+            preload();
+        else
+            owner.addEventListener('shown', preload, { once: true });
     }
     sceneDispose() {
         this.stop();
@@ -269,7 +298,9 @@ export class B3dConversation extends B3dChild {
         this.stop();
         this._player = player ?? null;
         const speaker = this.speaker;
-        if (speaker != null && speaker.inputProvider == null) {
+        // It stops to talk: whatever drove it (an NPC's mind) is handed back after.
+        if (speaker != null && speaker.inputProvider !== STAND_STILL) {
+            this._lentFrom = speaker.inputProvider ?? null;
             speaker.inputProvider = STAND_STILL;
             this._lent = speaker;
         }
@@ -312,14 +343,16 @@ export class B3dConversation extends B3dChild {
         this._cleanup();
     }
     _lent = null;
+    _lentFrom = null;
     _stopPad = null;
     _cleanup() {
         window.removeEventListener('keydown', this._keys);
         this._stopPad?.();
         this._stopPad = null;
         if (this._lent != null && this._lent.inputProvider === STAND_STILL)
-            this._lent.inputProvider = null;
+            this._lent.inputProvider = this._lentFrom;
         this._lent = null;
+        this._lentFrom = null;
         this._stopAudio();
         this._theirs.set('', []);
         this._mine.set('', []);
@@ -339,9 +372,23 @@ export class B3dConversation extends B3dChild {
                 if (typeof r.line === 'object' && r.line.audio)
                     urls.add(r.line.audio);
         }
+        if (urls.size > 0) {
+            // Speech is heard with an iPhone's ringer on silent, as a video is.
+            const session = navigator.audioSession;
+            if (session != null && session.type === 'auto')
+                session.type = 'playback';
+        }
+        const ac = audioContext();
         for (const url of urls) {
             if (this._durations.has(url))
                 continue;
+            if (ac != null) {
+                void loadClip(url).then((b) => {
+                    if (b != null)
+                        this._durations.set(url, b.duration);
+                });
+                continue;
+            }
             const a = new Audio();
             a.preload = 'metadata';
             a.addEventListener('loadedmetadata', () => {
@@ -388,7 +435,7 @@ export class B3dConversation extends B3dChild {
                 if (!(gesture && speaker?.perform?.(gesture)))
                     speaker?.perform?.('talk', e.seconds);
             }
-            this._play(e.line.audio);
+            this._play(e.line.audio, mine ? null : e.line);
         }
         else if (e.type === 'lineEnd') {
             if (e.cut) {
@@ -415,10 +462,31 @@ export class B3dConversation extends B3dChild {
                 this.whenEnded?.(talk);
         }
     }
-    _play(url) {
+    _speaking = false;
+    _play(url, line) {
         this._stopAudio();
-        if (!url)
+        if (!url) {
+            // No recording: the browser says it, if asked to (`voice`).
+            const voice = String(this.voice ?? 'off').trim();
+            if (line != null && voice !== '' && !isOff(voice)) {
+                speakLine(line.text, line.speaker, voice === 'on' ? [] : voice.split(','));
+                this._speaking = true;
+            }
             return;
+        }
+        const buffer = clipNow(url);
+        // The speaker's line from its mouth; the player's own, straight.
+        const at = line != null && !isOff(this.spatial) ? this._mouth() : null;
+        // The ears where the camera is before the line starts, not gliding there.
+        const scene = this.owner?.scene;
+        if (at != null && scene != null)
+            this._placeVoice(scene, 0);
+        const clip = buffer != null ? playClip(buffer, at != null ? { at } : {}) : null;
+        if (clip != null) {
+            this._clip = clip;
+            return;
+        }
+        // Not decoded yet, or audio not started: the element, where it may play.
         const a = new Audio(url);
         this._audio = a;
         a.play().catch(() => {
@@ -430,6 +498,11 @@ export class B3dConversation extends B3dChild {
         if (this._audio != null)
             this._fading.push(this._audio);
         this._audio = null;
+        this._clip?.stop();
+        this._clip = null;
+        if (this._speaking)
+            stopSpeaking();
+        this._speaking = false;
     }
     _frame(scene) {
         const dt = sceneDelta(scene);
@@ -464,6 +537,28 @@ export class B3dConversation extends B3dChild {
         }
         this._place(this._theirs, them, !talk.trading, dt);
         this._place(this._mine, me, !talk.trading, dt);
+        this._placeVoice(scene);
+    }
+    // A placed line follows the speaker's mouth, heard from the camera.
+    _placeVoice(scene, ease = 0.02) {
+        const cam = scene.activeCamera;
+        if (cam == null)
+            return;
+        if (ease > 0) {
+            // Each frame, only while a placed line plays.
+            if (this._clip == null)
+                return;
+            const mouth = this._mouth();
+            if (mouth != null)
+                this._clip.place(mouth);
+        }
+        listenAt(cam.globalPosition, cam.getDirection(BABYLON.Axis.Z), cam.getDirection(BABYLON.Axis.Y), ease);
+    }
+    /** Where the speaker's voice comes from: a hand's breadth under the top of its head. */
+    _mouth() {
+        const them = this.speaker;
+        const top = them != null ? this._headTop(them) : null;
+        return top != null ? top.subtract(new BABYLON.Vector3(0, 0.15, 0)) : null;
     }
     // The speaker eases round to face whoever it is talking to.
     _face(node, target, dt) {
@@ -512,7 +607,6 @@ export class B3dConversation extends B3dChild {
                 ? { x: head.x, y: head.y, z: head.z }
                 : followHead(b.anchor, head, dt);
         const top = new BABYLON.Vector3(b.anchor.x, b.anchor.y, b.anchor.z);
-        mesh.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
         /*
         UNDER THE SCREEN PANELS. Blended meshes in a layer are drawn in
         `alphaIndex` order, and the screen panels (the system bar) take their
@@ -539,6 +633,25 @@ export class B3dConversation extends B3dChild {
         else {
             b.setTail(0.5);
             mesh.position.set(top.x, top.y + 0.1 + h / 2, top.z);
+        }
+        /*
+        UPRIGHT IN A HEADSET: turned toward your head, the world's way up.
+        Babylon's billboard copies the camera's whole turn, roll included, so a
+        head tilted sideways tilted every balloon with it. Flat, the camera
+        never rolls and the balloon sits in the view's plane (see _fitInView).
+        */
+        const xr = !!this.owner
+            ?.xrActive;
+        if (xr && cam != null) {
+            mesh.billboardMode = BABYLON.Mesh.BILLBOARDMODE_NONE;
+            // Its face is local -Z, so +Z points away from the viewer.
+            const f = mesh.position.subtract(cam.globalPosition);
+            mesh.rotationQuaternion = BABYLON.Quaternion.RotationYawPitchRoll(Math.atan2(f.x, f.z), Math.atan2(-f.y, Math.hypot(f.x, f.z)), 0);
+        }
+        else {
+            mesh.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+            mesh.rotationQuaternion = null;
+            mesh.rotation.setAll(0);
         }
     }
     /*

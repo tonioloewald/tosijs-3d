@@ -100,10 +100,18 @@ describe('audio-context: placed recordings', () => {
     const pan = made.find((n) => n.kind === 'panner') as any
     expect(pan.panningModel).toBe('HRTF')
     expect(pan.refDistance).toBe(3)
-    expect([pan.positionX.value, pan.positionY.value, pan.positionZ.value]).toEqual([1, 2, -3])
+    expect([
+      pan.positionX.value,
+      pan.positionY.value,
+      pan.positionZ.value,
+    ]).toEqual([1, 2, -3])
     // It follows the speaker.
     clip.place({ x: -4, y: 1.5, z: 10 })
-    expect([pan.positionX.value, pan.positionY.value, pan.positionZ.value]).toEqual([-4, 1.5, -10])
+    expect([
+      pan.positionX.value,
+      pan.positionY.value,
+      pan.positionZ.value,
+    ]).toEqual([-4, 1.5, -10])
   })
 
   test('a clip played straight has no panner', () => {
@@ -115,10 +123,19 @@ describe('audio-context: placed recordings', () => {
   })
 
   test('the ears go where they are put, z flipped', () => {
-    listenAt({ x: 0, y: 1.7, z: 5 }, { x: 0, y: 0, z: 1 }, { x: 0, y: 1, z: 0 }, 0)
+    listenAt(
+      { x: 0, y: 1.7, z: 5 },
+      { x: 0, y: 0, z: 1 },
+      { x: 0, y: 1, z: 0 },
+      0
+    )
     const l = (audioContext() as any).listener
-    expect([l.positionX.value, l.positionY.value, l.positionZ.value]).toEqual([0, 1.7, -5])
-    expect([l.forwardX.value, l.forwardY.value, l.forwardZ.value]).toEqual([0, 0, -1])
+    expect([l.positionX.value, l.positionY.value, l.positionZ.value]).toEqual([
+      0, 1.7, -5,
+    ])
+    expect([l.forwardX.value, l.forwardY.value, l.forwardZ.value]).toEqual([
+      0, 0, -1,
+    ])
     expect([l.upX.value, l.upY.value, l.upZ.value]).toEqual([0, 1, -0])
   })
 })

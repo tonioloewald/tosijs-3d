@@ -35,6 +35,10 @@ export declare function readGlbClips(bytes: Uint8Array, options?: {
 }): GlbClipSource;
 /** A channel's value at `t` seconds (held before the first key and after the last). */
 export declare function sampleChannel(ch: GlbClipChannel, t: number): number[];
+/** A channel's numbers per key: a rotation 4, a translation or scale 3, weights one per morph target. */
+export declare function channelSize(ch: GlbClipChannel): number;
+/** Two quaternions (`[x, y, z, w]`) slerped, the short way round. */
+export declare function slerp(a: number[], b: number[], u: number): number[];
 /**
  * The source's pose at `t`: each animated joint's local rotation (a top
  * joint's from the model root, as its rest), and the hips' position.

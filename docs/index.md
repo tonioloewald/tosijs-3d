@@ -3,8 +3,12 @@
 [github](https://github.com/tonioloewald/tosijs-3d/) | [live demo](https://3d.tosijs.net) | [npm](https://www.npmjs.com/package/tosijs-3d)
 
 <div style="text-align: center; margin: 20px">
-  <img style="width: 280px; height: 280px;" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
+  <img data-scene="home" style="width: 280px; height: 280px;" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
 </div>
+
+On [3d.tosijs.net](https://3d.tosijs.net) the logo is a live scene: a beach
+you can walk along (WASD or the left stick) and two people on it. Walk up to
+the guide, or press E or click someone, to talk.
 
 **tosijs-3d is a library for building 3D web apps** — and standalone apps, if
 that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB
