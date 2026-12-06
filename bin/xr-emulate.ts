@@ -56,7 +56,11 @@ FOUR TRAPS, each of which cost time and none of which announces itself:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import { xrTestHelpers } from '../src/xr-emulate.js'
+import {
+  xrTestHelpers,
+  XR_EMULATOR_CHROME_ARGS,
+  XR_EMULATOR_LOCAL_CERT_ARGS,
+} from '../src/xr-emulate.js'
 
 const args = process.argv.slice(2)
 const flag = (name: string): string | undefined => {
@@ -101,15 +105,11 @@ const chrome = Bun.spawn(
     '--headless=new',
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${join(outDir, 'profile')}`,
-    // The real GPU: SwiftShader renders, but nothing about it is what ships.
-    '--use-angle=metal',
-    '--enable-gpu',
-    '--ignore-gpu-blocklist',
+    // The real GPU, and sound with no one there to click.
+    ...XR_EMULATOR_CHROME_ARGS,
+    // This browser opens only the dev server, whose certificate is local.
+    ...XR_EMULATOR_LOCAL_CERT_ARGS,
     '--window-size=1400,800',
-    // No one is there to click: let effect voices and thunder start.
-    '--autoplay-policy=no-user-gesture-required',
-    // The dev server's cert is local.
-    '--ignore-certificate-errors',
     'about:blank',
   ],
   { stdout: 'ignore', stderr: 'ignore' }

@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { xrEmulatorScript, xrTestHelpers } from './xr-emulate.js'
+import {
+  xrEmulatorScript,
+  xrTestHelpers,
+  XR_EMULATOR_CHROME_ARGS,
+  XR_EMULATOR_LOCAL_CERT_ARGS,
+} from './xr-emulate.js'
 
 describe('xr-emulate', () => {
   test('the helpers parse, and name the device and stereo asked for', () => {
@@ -11,6 +16,22 @@ describe('xr-emulate', () => {
     const mono = xrTestHelpers({ device: 'metaQuest2', stereo: false })
     expect(mono).toContain('IWER["metaQuest2"]')
     expect(mono).toContain('d.stereoEnabled = false')
+  })
+
+  test('the shipped flags leave certificate checks on; Metal only on a Mac', () => {
+    expect(XR_EMULATOR_CHROME_ARGS.some((f) => /certificate/.test(f))).toBe(
+      false
+    )
+    expect(XR_EMULATOR_LOCAL_CERT_ARGS).toEqual(['--ignore-certificate-errors'])
+    expect(XR_EMULATOR_CHROME_ARGS.includes('--use-angle=metal')).toBe(
+      process.platform === 'darwin'
+    )
+  })
+
+  test('enter() says why when the device could not be made', () => {
+    expect(xrTestHelpers()).toContain(
+      "if (window.__xrErr) throw new Error('iwer: ' + window.__xrErr)"
+    )
   })
 
   test('a device that is not a preset name is refused', () => {

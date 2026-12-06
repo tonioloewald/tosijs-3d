@@ -23,7 +23,9 @@ it beside `tosijs-3d` in the project that runs the test.
 import { test, expect } from '@playwright/test'
 import { xrEmulatorScript, XR_EMULATOR_CHROME_ARGS } from 'tosijs-3d/xr-emulate'
 
-test.use({ launchOptions: { args: XR_EMULATOR_CHROME_ARGS } })
+// A dev server with a local certificate: ignoreHTTPSErrors is this test's
+// context only (see "Certificates" below).
+test.use({ launchOptions: { args: XR_EMULATOR_CHROME_ARGS }, ignoreHTTPSErrors: true })
 
 test('a controller press selects the piece', async ({ page }) => {
   await page.addInitScript({ content: await xrEmulatorScript() })
@@ -53,7 +55,7 @@ In the page, after `xrEmulatorScript()`:
 | `__deep(selector)` | `querySelector` through shadow roots (a doc page nests `tosi-b3d` in one) |
 | `__xr` | iwer's device: `__xr.quaternion.set(…)` turns the head, `__xr.position` moves it |
 | `__xrTest.b3d()` | the page's `<tosi-b3d>` |
-| `__xrTest.enter()` / `exit()` | start or end the session by the page's own button; resolves `true` when settled |
+| `__xrTest.enter()` / `exit()` | start or end the session by the page's own button; resolves `true` when settled. `enter()` throws iwer's error when the device could not be made (an unknown `device` preset), kept in `window.__xrErr` |
 | `__xrTest.frames()` | the engine's frame count: it must advance in a live session |
 | `__xrTest.controller(hand)` | Babylon's input source for `'left'` or `'right'` |
 | `__xrTest.ray(hand)` | that controller's pointer ray, in world space |
@@ -90,17 +92,41 @@ and nothing outside it (the radial menu's listener, your own) hears it.
 not, so a question about which framebuffer is cleared still needs a device.
 Nor can it say anything about frame rate or multiview.
 
+## Chrome's flags
+
+`XR_EMULATOR_CHROME_ARGS` asks for the real GPU (ANGLE on Metal on a Mac; a
+GPU runner elsewhere uses its own, and without one Playwright falls back to
+SwiftShader, which renders but is nothing like what ships) and lets sound
+start with no one there to click.
+
+**Certificates.** A dev server with a local certificate is best trusted
+where the test runs (`mkcert -install`), or per test with Playwright's
+`ignoreHTTPSErrors: true`, which covers that test's context only.
+`XR_EMULATOR_LOCAL_CERT_ARGS` (`--ignore-certificate-errors`) is there for
+raw Chrome or Puppeteer, and turns certificate checks off for every site the
+browser opens: use it only in a browser that opens nothing but your own pages.
+
 In a checkout of this repo, `bun bin/xr-emulate.ts <path> --script file.js`
 runs the same helpers against the dev server and screenshots both eyes.
 */
 /*{ "parent": "utilities", "order": 90 }*/
 
-/** Chrome's flags for a headset test: the real GPU, sound without a gesture, a local certificate. */
+/** Chrome's flags for a headset test: the real GPU (Metal on a Mac) and sound without a gesture. */
 export const XR_EMULATOR_CHROME_ARGS: string[] = [
-  '--use-angle=metal',
+  ...((globalThis as any).process?.platform === 'darwin'
+    ? ['--use-angle=metal']
+    : []),
   '--enable-gpu',
   '--ignore-gpu-blocklist',
   '--autoplay-policy=no-user-gesture-required',
+]
+
+/**
+ * Turns certificate checks off for EVERY site the browser opens, so a local
+ * dev server's certificate passes. Only for a browser that opens nothing but
+ * your own pages; prefer `mkcert -install` or Playwright's `ignoreHTTPSErrors`.
+ */
+export const XR_EMULATOR_LOCAL_CERT_ARGS: string[] = [
   '--ignore-certificate-errors',
 ]
 
@@ -170,6 +196,7 @@ window.__xrTest = (() => {
     wait, b3d, controller, ray,
     frames: () => b3d().scene.getEngine().frameId,
     async enter() {
+      if (window.__xrErr) throw new Error('iwer: ' + window.__xrErr)
       const b = b3d()
       // Already in a session (the page entered by itself): the button would exit.
       if (b.xrActive) return true
