@@ -70,13 +70,15 @@ export interface CharacterDoc {
 export declare function writeCharacter(c: Character, options?: {
     saved?: string;
 }): CharacterDoc;
-/** Sites a character file's body URL may come from besides this page's own and the asset base's. */
-export declare const BODY_ORIGINS: string[];
-/** This page's origin, the asset base's and `BODY_ORIGINS`. */
-export declare function bodyOrigins(): string[];
+/** Sites a character file may fetch from besides this page's own and the asset base's. */
+export declare const CHARACTER_ORIGINS: string[];
+/** The sites a character file may fetch from: this page's, the asset base's and `CHARACTER_ORIGINS`. */
+export declare function characterOrigins(): string[];
 /**
- * Whether a body URL a character file names may be fetched: a path on this
- * site, a `data:` URL, or an address on one of `origins`.
+ * Whether a body URL a character file names may be fetched: on this page's
+ * site, a `data:` URL, or on one of `origins`. Resolved as the browser
+ * resolves it, then compared by origin (`allowedUrl`, which also gives the
+ * address to fetch).
  */
 export declare function bodyUrlAllowed(url: string, origins?: string[]): boolean;
 export interface ReadCharacter {
@@ -88,15 +90,15 @@ export interface ReadCharacter {
  * Read a document (parsed, or its JSON text) against the page's defaults:
  * `settings` (every key the page has, with its default value) and `slots`
  * (the clothing slots, with their default look). Throws when it is not a
- * character document, or is newer than this module. A body URL from a site
- * not in `bodyOrigins` (default: this page, the asset base and the CDN) is
- * skipped with a warning.
+ * character document, or is newer than this module. A body URL or a recipe's
+ * picture on a site other than `characterOrigins()` (this page, the asset base
+ * and the CDN) and `origins` is skipped with a warning.
  */
 export declare function readCharacter(input: string | unknown, defaults: {
     settings: Record<string, unknown>;
     slots?: Record<string, SlotLook>;
-    /** Sites a body URL may come from (default `bodyOrigins()`). */
-    bodyOrigins?: string[];
+    /** More sites to trust, as well as `characterOrigins()`. */
+    origins?: string[];
 }): ReadCharacter;
 /** Where an export keeps its character: a key of `asset.extras`. */
 export declare const CHARACTER_EXTRA = "tosijsCharacter";

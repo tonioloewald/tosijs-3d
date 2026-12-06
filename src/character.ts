@@ -189,7 +189,8 @@ import { bodyFromMarkers, lidBlink, type RiggedBody } from './rigged-body.js'
 import { applyRigRecipe } from './rig-recipe-babylon.js'
 import type { RigRecipe } from './rig-recipe.js'
 import { assetUrl } from './asset-url.js'
-import type { SlotLook } from './character-file.js'
+import { characterOrigins, type SlotLook } from './character-file.js'
+import { pageBase } from './allowed-url.js'
 import type { MaterialRecipe } from './material-recipe.js'
 import {
   CHARACTER_SLOTS,
@@ -1006,6 +1007,18 @@ export async function makeCharacter(
   // What binding depends on: everything but the floor, which only moves it.
   const bindKey = (recipe: any) =>
     JSON.stringify(recipe ? { ...recipe, floor: undefined } : recipe)
+  // What a body file may fetch: the sites a character file may, and the
+  // body's own (a CDN pick's buffers sit beside it).
+  const originsOf = (from: { url?: string }) => {
+    const origins = characterOrigins()
+    try {
+      if (from.url)
+        origins.push(new URL(from.url, pageBase() ?? undefined).origin)
+    } catch {
+      /* a path off a page: its site is this one */
+    }
+    return origins
+  }
   const rig = async (name: string) => {
     const from = sources[name]
     if (!from) throw new Error('no such body')
@@ -1016,6 +1029,7 @@ export async function makeCharacter(
           name,
           await loadSkinnedBody(scene, from.file ?? from.url!, {
             pick: from.pick,
+            origins: originsOf(from),
           })
         )
       const own = skinned.get(name)
@@ -1026,6 +1040,7 @@ export async function makeCharacter(
         name,
         await loadRigTriangles(scene, from.file ?? from.url!, {
           pick: from.pick,
+          origins: originsOf(from),
         })
       )
     const kept = recipeOf(name)

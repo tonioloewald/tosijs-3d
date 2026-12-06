@@ -538,7 +538,7 @@ export { outlineField3d } from './outline-field.js';
 export { bindGarment, closestOnTriangle } from './garment-bind.js';
 export { writeGarmentGlb, writeGarmentObj, readGarment, garmentRigidity, referenceName, metaFromName, unwrapGarment, } from './garment-file.js';
 export { unwrapUvs, carryUnwrapped } from './uv-unwrap.js';
-export { writeCharacter, readCharacter, readGlbCharacter, bodyUrlAllowed, CHARACTER_FORMAT, CHARACTER_VERSION, } from './character-file.js';
+export { writeCharacter, readCharacter, readGlbCharacter, bodyUrlAllowed, characterOrigins, CHARACTER_FORMAT, CHARACTER_VERSION, } from './character-file.js';
 export { characterStore, splitBlobs, joinBlobs, CHARACTER_DB, WORKING_CHARACTER, nameCharacter, } from './character-store.js';
 export { rigidGroups, similarityFit, applyRigid, rigidWeights, rigidDelta, } from './proxy-rigid.js';
 export { clothShading, clothRecipe, FABRICS } from './cloth-shading.js';

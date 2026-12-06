@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=c6af270e5726" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=37d407f3935f" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>0.14.0 — tosijs-3d</title>
   <meta name="description" content="People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker&#39;s mouth, and NPCs that go…" />
@@ -36,16 +36,18 @@
   <meta property="og:description" content="People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker&#39;s mouth, and NPCs that go…" />
   <meta property="og:url" content="https://3d.tosijs.net/v0.14.0/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"0.14.0","description":"People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker's mouth, and NPCs that go…","url":"https://3d.tosijs.net/v0.14.0/","inLanguage":"en","dateModified":"2026-12-06T18:33:48.804Z","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"0.14.0","description":"People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker's mouth, and NPCs that go…","url":"https://3d.tosijs.net/v0.14.0/","inLanguage":"en","dateModified":"2026-12-06T19:57:42.048Z","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Upgrading","item":"https://3d.tosijs.net/upgrading/"},{"@type":"ListItem","position":2,"name":"Changelog","item":"https://3d.tosijs.net/CHANGELOG/"},{"@type":"ListItem","position":3,"name":"0.14.0","item":"https://3d.tosijs.net/v0.14.0/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=59ea3a35578d" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=a2a69bd0c77b" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="v0.14.0.md">
 <h1 id="0140">0.14.0</h1>
 <!--{ "parent": "CHANGELOG", "order": 9986000 }--><p>People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker&#39;s mouth, and NPCs that go about their business and stop to talk. System-bar tools and actions, system panels that open where they were left, and one layout and one drawing order for a headset&#39;s panels. Scenes keep running when a page moves them, and people wait for ground that is still being built.</p>
+<h3 id="️-breaking">⚠️ Breaking</h3>
+<p>The peer ranges are unchanged, but seven things change under existing code: xr-emulate&#39;s Chrome flags no longer turn certificate checks off; a character file fetches only from trusted sites; an unnamed animation is <code>animation0</code>; the terrain is solid; a <code>B3dChild</code> is disposed a microtask late, and not at all when put back where it was; a system panel with an <code>id</code> remembers where it was moved; the system bar is in front and pressed first, flat too. What to do about each: <a href="/Migration/">Migration</a>.</p>
 <p>Size: barrel (min, packages external) 1904.7 KB raw / 664.2 KB gz, up 13.9 KB / 4.9 KB gz (+0.7%) on 0.13.4: voices and placed recordings, the bar&#39;s tools and the headset panel layout.</p>
 <h3 id="added">Added</h3>
 <ul>
@@ -57,18 +59,20 @@
 <li><code>panel.home()</code> puts a system panel back where it first opened and opens it, as holding its button does. <code>barMenu({ panel })</code> names the panel a menu fronts, so holding the menu&#39;s button brings that panel home.</li>
 <li><code>meshMenu</code>&#39;s <code>tap</code>, <code>menu</code>, <code>handleSelect</code> (third argument) and a <code>title</code> function are told the mesh pressed, so one test-based <code>meshMenu</code> can serve many meshes.</li>
 <li><code>&lt;tosi-b3d&gt;</code> dispatches <code>shown</code> when the scene first appears, and its <code>shown</code> property is true from then, so a page that kept a picture in its place knows when to let it go.</li>
+<li><code>allowedUrl(url, origins)</code> (<code>tosijs-3d/allowed-url</code>) says where a URL goes the way the browser decides it, resolved against the page and compared by origin, and gives the address to fetch: the rule a character file&#39;s URLs and the test checklist&#39;s links go by.</li>
 <li>V is the view button on the keyboard (first or third person on foot, a vehicle&#39;s camera), as in GTA V.</li>
 <li><code>volcano({ gullies, gullyDepth, gullyWidth, seed })</code> cuts ravines down a volcano&#39;s flanks, leaving ridges between them; without <code>gullies</code> it is the smooth cone it was. <code>volcano({ apron })</code> sets how far up from its foot the ground turns to rock (a fraction of the way to the rim, default 0.25); larger is a gentler change from the land around it.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
-<li><code>XR_EMULATOR_CHROME_ARGS</code> (<code>tosijs-3d/xr-emulate</code>) no longer turns certificate checks off for every site. A test against a dev server with a local certificate uses Playwright&#39;s <code>ignoreHTTPSErrors: true</code>, <code>mkcert -install</code>, or the new <code>XR_EMULATOR_LOCAL_CERT_ARGS</code> in a browser that opens only your own pages. <code>--use-angle=metal</code> is in the list on a Mac only, and <code>__xrTest.enter()</code> throws when the device could not be made (an unknown preset).</li>
+<li><code>XR_EMULATOR_CHROME_ARGS</code> (<code>tosijs-3d/xr-emulate</code>) no longer turns certificate checks off for every site (0.13.4&#39;s did). A test against a dev server with a local certificate uses Playwright&#39;s <code>ignoreHTTPSErrors: true</code>, <code>mkcert -install</code>, or the new <code>XR_EMULATOR_LOCAL_CERT_ARGS</code> in a browser that opens only your own pages. <code>--use-angle=metal</code> is in the list on a Mac only, and <code>__xrTest.enter()</code> throws when the device could not be made (an unknown preset).</li>
 <li>a speaker with a mind of its own (an NPC) stops to talk and goes back to what it was doing when the talk ends, rather than walking off mid-line.</li>
 <li>in a headset, system panels are laid out by their <code>screenAnchor</code> pins in one rectangle that stands in for the canvas (the view ahead, under the bar, inside a margin), so an app&#39;s columns keep their arrangement, nothing overlaps that does not overlap on a screen, and a panel too tall for the room is drawn smaller rather than running out of view. A panel a person dragged keeps its spot; one moved into view on its own goes back to its layout next time.</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
-<li>a character file&#39;s body URL is fetched only from the page&#39;s own site, the asset base or <code>cdn.tosijs.net</code>; one from anywhere else is skipped with a warning, since fetching it tells that site who opened the file. <code>readCharacter(doc, { bodyOrigins })</code> trusts others; <code>bodyUrlAllowed</code> is the rule.</li>
+<li>a character file fetches only from the page&#39;s own site, the asset base or <code>cdn.tosijs.net</code> (<code>characterOrigins()</code>): a body&#39;s URL, a picture in a material recipe, and an address inside a body&#39;s own glTF. Since 0.11.6 a body URL was fetched from any site, which tells that site who opened the file. Each URL is resolved as the browser resolves it and compared by origin, and the resolved address is what is fetched, so spellings like <code>/\host/x</code> cannot slip past. One from another site is skipped with a warning; <code>readCharacter(doc, { settings, slots, origins: [...] })</code> trusts more sites as well. <code>loadRigTriangles</code> and <code>loadSkinnedBody</code> take the same <code>origins</code> for the addresses inside a file.</li>
+<li>where panels overlap, a press goes to the one drawn on top, flat and in a headset (in a headset the settings panel&#39;s close button, over an app&#39;s panels, went to the panel underneath). <code>topmostHit</code> (frame-panel) is the rule.</li>
 <li>in a headset, overlapping system panels draw in one order for both eyes (the last pressed in front) instead of z-chasing as the head moves, the system bar is always in front and pressed first (flat too), and a panel let go over the bar settles under it. <code>attachFramePanel</code>&#39;s <code>stack: &#39;rank&#39; | &#39;top&#39;</code> does this for any panel.</li>
 <li>a scene moved in the page after it is up (a page that re-parents its content, as a site&#39;s hydration does) keeps running as it was, instead of every scene element being torn down and set up again, which left bipeds in T-pose, the camera elsewhere and the glass gamepad dead. A <code>B3dChild</code> stays set up when it is back in the same scene under the same parent; moved to another parent it is set up there.</li>
 <li>a biped on a terrain that is still building stands still where there is no ground yet, instead of falling through the world into the sea. <code>b3d.groundPending(x, z)</code> and <code>terrain.covers(x, z)</code> say where ground is still to come.</li>
@@ -551,6 +555,7 @@
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="../utilities/">utilities</a></div>
     <ul id="tosi-nav-utilities">
       <li><a class="doc-link" href="../clock/">clock</a></li>
+      <li><a class="doc-link" href="../allowed-url/">allowed-url</a></li>
       <li><a class="doc-link" href="../xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="../undo-history/">undo history</a></li>
     </ul></li>
@@ -651,6 +656,6 @@
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-bs8wkmvm.js"></script>
+  <script type="module" src="../hydrate-6erk94fp.js"></script>
 </body>
 </html>

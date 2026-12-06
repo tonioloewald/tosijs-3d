@@ -4,6 +4,10 @@
 
 People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker's mouth, and NPCs that go about their business and stop to talk. System-bar tools and actions, system panels that open where they were left, and one layout and one drawing order for a headset's panels. Scenes keep running when a page moves them, and people wait for ground that is still being built.
 
+### ⚠️ Breaking
+
+The peer ranges are unchanged, but seven things change under existing code: xr-emulate's Chrome flags no longer turn certificate checks off; a character file fetches only from trusted sites; an unnamed animation is `animation0`; the terrain is solid; a `B3dChild` is disposed a microtask late, and not at all when put back where it was; a system panel with an `id` remembers where it was moved; the system bar is in front and pressed first, flat too. What to do about each: [Migration](/Migration/).
+
 Size: barrel (min, packages external) 1904.7 KB raw / 664.2 KB gz, up 13.9 KB / 4.9 KB gz (+0.7%) on 0.13.4: voices and placed recordings, the bar's tools and the headset panel layout.
 
 ### Added
@@ -16,18 +20,20 @@ Size: barrel (min, packages external) 1904.7 KB raw / 664.2 KB gz, up 13.9 KB / 
 - `panel.home()` puts a system panel back where it first opened and opens it, as holding its button does. `barMenu({ panel })` names the panel a menu fronts, so holding the menu's button brings that panel home.
 - `meshMenu`'s `tap`, `menu`, `handleSelect` (third argument) and a `title` function are told the mesh pressed, so one test-based `meshMenu` can serve many meshes.
 - `<tosi-b3d>` dispatches `shown` when the scene first appears, and its `shown` property is true from then, so a page that kept a picture in its place knows when to let it go.
+- `allowedUrl(url, origins)` (`tosijs-3d/allowed-url`) says where a URL goes the way the browser decides it, resolved against the page and compared by origin, and gives the address to fetch: the rule a character file's URLs and the test checklist's links go by.
 - V is the view button on the keyboard (first or third person on foot, a vehicle's camera), as in GTA V.
 - `volcano({ gullies, gullyDepth, gullyWidth, seed })` cuts ravines down a volcano's flanks, leaving ridges between them; without `gullies` it is the smooth cone it was. `volcano({ apron })` sets how far up from its foot the ground turns to rock (a fraction of the way to the rim, default 0.25); larger is a gentler change from the land around it.
 
 ### Changed
 
-- `XR_EMULATOR_CHROME_ARGS` (`tosijs-3d/xr-emulate`) no longer turns certificate checks off for every site. A test against a dev server with a local certificate uses Playwright's `ignoreHTTPSErrors: true`, `mkcert -install`, or the new `XR_EMULATOR_LOCAL_CERT_ARGS` in a browser that opens only your own pages. `--use-angle=metal` is in the list on a Mac only, and `__xrTest.enter()` throws when the device could not be made (an unknown preset).
+- `XR_EMULATOR_CHROME_ARGS` (`tosijs-3d/xr-emulate`) no longer turns certificate checks off for every site (0.13.4's did). A test against a dev server with a local certificate uses Playwright's `ignoreHTTPSErrors: true`, `mkcert -install`, or the new `XR_EMULATOR_LOCAL_CERT_ARGS` in a browser that opens only your own pages. `--use-angle=metal` is in the list on a Mac only, and `__xrTest.enter()` throws when the device could not be made (an unknown preset).
 - a speaker with a mind of its own (an NPC) stops to talk and goes back to what it was doing when the talk ends, rather than walking off mid-line.
 - in a headset, system panels are laid out by their `screenAnchor` pins in one rectangle that stands in for the canvas (the view ahead, under the bar, inside a margin), so an app's columns keep their arrangement, nothing overlaps that does not overlap on a screen, and a panel too tall for the room is drawn smaller rather than running out of view. A panel a person dragged keeps its spot; one moved into view on its own goes back to its layout next time.
 
 ### Fixed
 
-- a character file's body URL is fetched only from the page's own site, the asset base or `cdn.tosijs.net`; one from anywhere else is skipped with a warning, since fetching it tells that site who opened the file. `readCharacter(doc, { bodyOrigins })` trusts others; `bodyUrlAllowed` is the rule.
+- a character file fetches only from the page's own site, the asset base or `cdn.tosijs.net` (`characterOrigins()`): a body's URL, a picture in a material recipe, and an address inside a body's own glTF. Since 0.11.6 a body URL was fetched from any site, which tells that site who opened the file. Each URL is resolved as the browser resolves it and compared by origin, and the resolved address is what is fetched, so spellings like `/\host/x` cannot slip past. One from another site is skipped with a warning; `readCharacter(doc, { settings, slots, origins: [...] })` trusts more sites as well. `loadRigTriangles` and `loadSkinnedBody` take the same `origins` for the addresses inside a file.
+- where panels overlap, a press goes to the one drawn on top, flat and in a headset (in a headset the settings panel's close button, over an app's panels, went to the panel underneath). `topmostHit` (frame-panel) is the rule.
 - in a headset, overlapping system panels draw in one order for both eyes (the last pressed in front) instead of z-chasing as the head moves, the system bar is always in front and pressed first (flat too), and a panel let go over the bar settles under it. `attachFramePanel`'s `stack: 'rank' | 'top'` does this for any panel.
 - a scene moved in the page after it is up (a page that re-parents its content, as a site's hydration does) keeps running as it was, instead of every scene element being torn down and set up again, which left bipeds in T-pose, the camera elsewhere and the glass gamepad dead. A `B3dChild` stays set up when it is back in the same scene under the same parent; moved to another parent it is set up there.
 - a biped on a terrain that is still building stands still where there is no ground yet, instead of falling through the world into the sea. `b3d.groundPending(x, z)` and `terrain.covers(x, z)` say where ground is still to come.

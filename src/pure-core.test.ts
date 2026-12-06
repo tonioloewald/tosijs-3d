@@ -49,6 +49,7 @@ export const CHARACTER_CORE = [
   'uv-unwrap',
   'skin-tone',
   'character-file',
+  'allowed-url',
   'rigged-body',
   'character-settings',
   'proxy-cover',

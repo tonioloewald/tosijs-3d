@@ -11,7 +11,7 @@ and is staring at an error.
 
 ## 0.13.x → 0.14.0
 
-The peer ranges are unchanged. Four things change under you:
+The peer ranges are unchanged. Seven things change under you:
 
 1. **`XR_EMULATOR_CHROME_ARGS` (`tosijs-3d/xr-emulate`) no longer turns
    certificate checks off.** A test against a dev server with a local
@@ -19,15 +19,29 @@ The peer ranges are unchanged. Four things change under you:
    certificate (`mkcert -install`), or adds `XR_EMULATOR_LOCAL_CERT_ARGS` in a
    browser that opens only your own pages. `__xrTest.enter()` throws when the
    device could not be made (an unknown preset) instead of carrying on.
-2. **A character file's body URL is fetched only from the page's own site,
-   the asset base or `cdn.tosijs.net`.** One from anywhere else is skipped
-   with a warning. Pass `readCharacter(doc, { bodyOrigins })` to trust others.
+2. **A character file fetches only from the page's own site, the asset base
+   or `cdn.tosijs.net`**: a body's URL, a picture in a material recipe, and an
+   address inside a body's own glTF. One from anywhere else is skipped with a
+   warning. To trust more sites as well, pass them:
+   `readCharacter(doc, { settings, slots, origins: ['https://assets.example'] })`.
+   A body loaded with `loadRigTriangles` or `loadSkinnedBody` refuses an
+   address inside it only when you pass `origins`.
 3. **`readGlbClips` names an unnamed animation `animation0`**, as Babylon
    does, not `clip0`. Code that looked a clip up as `clip0` looks up
    `animation0`.
 4. **`<tosi-b3d-terrain>` is solid** (`solid`, default `on`), so a biped
    stands on it. A scene that put its own collider under the terrain can drop
    it, or set `solid="off"`.
+5. **A `B3dChild` is disposed a microtask after it leaves the DOM, and not at
+   all when it is put back in the same scene under the same parent** (a page
+   moving its content). A subclass whose `sceneDispose` must run at once, or
+   on every removal, disposes its own resources where it removes the element.
+6. **A system panel with an `id` opens where a person last moved it**, on
+   this page, kept in localStorage. Holding its button, or `panel.home()`,
+   puts it back; leave out the `id` for a panel that should always open in
+   its place.
+7. **The system bar is drawn in front of panels and pressed first, flat as
+   well as in a headset.** A panel placed over the bar no longer covers it.
 
 ## 0.12.x → 0.13.0
 

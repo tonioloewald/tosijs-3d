@@ -81,6 +81,7 @@ parent of `root`, not `root` itself.
 /*{ "parent": "b3d-biped", "order": 71 }*/
 import * as BABYLON from '@babylonjs/core';
 import { bodyFromMarkers, isEyeName, splitEyes, surfaceOf, } from './rigged-body.js';
+import { allowedUrl } from './allowed-url.js';
 import { materialConventions } from './b3d-utils.js';
 import { ownExportNames } from './glb-rig.js';
 /** A surface's material is a Babylon one here; the pure core types it by name only. */
@@ -331,20 +332,45 @@ export function surfaceMaterial(scene, name, body, pick) {
     multi.subMaterials = surfaces.map(pick);
     return multi;
 }
+/*
+WHAT A BODY FILE MAY FETCH. A glTF names its buffers and pictures by URI, and
+a body from someone else's file (a character file's) can name any address:
+fetching one tells that host who opened the file. With `origins`, an address
+inside the file is fetched only from one of them or this page's site,
+resolved as the browser resolves it (`allowedUrl`); any other fails the load
+and says which. Babylon's own check (no `..` in a URI) stops when a
+preprocessor is set, so it is repeated here.
+*/
+function containerOptions(source, origins) {
+    const options = {};
+    if (source instanceof File)
+        options.pluginExtension = source.name.toLowerCase().endsWith('.gltf')
+            ? '.gltf'
+            : '.glb';
+    if (origins != null)
+        options.pluginOptions = {
+            gltf: {
+                preprocessUrlAsync: async (url, rootUrl) => {
+                    const uri = rootUrl && url.startsWith(rootUrl) ? url.slice(rootUrl.length) : url;
+                    if (uri.includes('..'))
+                        throw new Error(`rig-build: ${uri} climbs out of its folder`);
+                    const at = allowedUrl(url, origins);
+                    if (at == null)
+                        throw new Error(`rig-build: ${uri} is on another site; not fetched`);
+                    return at;
+                },
+            },
+        };
+    return options;
+}
 /**
  * A model file's triangles, its skeleton (if any) ignored: a URL or a File
  * (GLB or glTF), and optionally the one node in it to take (`pick`, with its
- * children; a library holds many characters).
+ * children; a library holds many characters). With `origins`, an address
+ * inside the file is fetched only from one of them or this page's site.
  */
 export async function loadRigTriangles(scene, source, options = {}) {
-    const file = source instanceof File;
-    const container = await BABYLON.LoadAssetContainerAsync(source, scene, file
-        ? {
-            pluginExtension: source.name.toLowerCase().endsWith('.gltf')
-                ? '.gltf'
-                : '.glb',
-        }
-        : undefined);
+    const container = await BABYLON.LoadAssetContainerAsync(source, scene, containerOptions(source, options.origins));
     try {
         const root = (container.meshes.find((n) => n.name === '__root__') ??
             container.transformNodes[0]);
@@ -417,14 +443,7 @@ no markers, no bone heat. Its thumbs, toes and shoulders bend as made.
  * character in a library file.
  */
 export async function loadSkinnedBody(scene, source, options = {}) {
-    const file = source instanceof File;
-    const container = await BABYLON.LoadAssetContainerAsync(source, scene, file
-        ? {
-            pluginExtension: source.name.toLowerCase().endsWith('.gltf')
-                ? '.gltf'
-                : '.glb',
-        }
-        : undefined);
+    const container = await BABYLON.LoadAssetContainerAsync(source, scene, containerOptions(source, options.origins));
     try {
         const root = (container.meshes.find((n) => n.name === '__root__') ??
             container.transformNodes[0]);
@@ -530,7 +549,10 @@ export async function loadSkinnedBody(scene, source, options = {}) {
             weights,
             regions: {},
             ...surfaceOf(tris),
-            made: { by: 'skin', source: file ? source.name : source },
+            made: {
+                by: 'skin',
+                source: source instanceof File ? source.name : source,
+            },
         };
     }
     finally {

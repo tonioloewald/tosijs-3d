@@ -2258,6 +2258,7 @@ export {
   readCharacter,
   readGlbCharacter,
   bodyUrlAllowed,
+  characterOrigins,
   CHARACTER_FORMAT,
   CHARACTER_VERSION,
 } from './character-file.js'

@@ -92,6 +92,7 @@ import {
   type BodySurface,
   type RiggedBody,
 } from './rigged-body.js'
+import { allowedUrl } from './allowed-url.js'
 import { materialConventions } from './b3d-utils.js'
 import { ownExportNames } from './glb-rig.js'
 
@@ -422,27 +423,57 @@ export function surfaceMaterial(
   return multi
 }
 
+/*
+WHAT A BODY FILE MAY FETCH. A glTF names its buffers and pictures by URI, and
+a body from someone else's file (a character file's) can name any address:
+fetching one tells that host who opened the file. With `origins`, an address
+inside the file is fetched only from one of them or this page's site,
+resolved as the browser resolves it (`allowedUrl`); any other fails the load
+and says which. Babylon's own check (no `..` in a URI) stops when a
+preprocessor is set, so it is repeated here.
+*/
+function containerOptions(
+  source: string | File,
+  origins?: readonly string[]
+): BABYLON.LoadAssetContainerOptions {
+  const options: BABYLON.LoadAssetContainerOptions = {}
+  if (source instanceof File)
+    options.pluginExtension = source.name.toLowerCase().endsWith('.gltf')
+      ? '.gltf'
+      : '.glb'
+  if (origins != null)
+    options.pluginOptions = {
+      gltf: {
+        preprocessUrlAsync: async (url: string, rootUrl?: string) => {
+          const uri =
+            rootUrl && url.startsWith(rootUrl) ? url.slice(rootUrl.length) : url
+          if (uri.includes('..'))
+            throw new Error(`rig-build: ${uri} climbs out of its folder`)
+          const at = allowedUrl(url, origins)
+          if (at == null)
+            throw new Error(`rig-build: ${uri} is on another site; not fetched`)
+          return at
+        },
+      },
+    }
+  return options
+}
+
 /**
  * A model file's triangles, its skeleton (if any) ignored: a URL or a File
  * (GLB or glTF), and optionally the one node in it to take (`pick`, with its
- * children; a library holds many characters).
+ * children; a library holds many characters). With `origins`, an address
+ * inside the file is fetched only from one of them or this page's site.
  */
 export async function loadRigTriangles(
   scene: BABYLON.Scene,
   source: string | File,
-  options: { pick?: string } = {}
+  options: { pick?: string; origins?: readonly string[] } = {}
 ): Promise<RigTriangles> {
-  const file = source instanceof File
   const container = await BABYLON.LoadAssetContainerAsync(
     source,
     scene,
-    file
-      ? {
-          pluginExtension: source.name.toLowerCase().endsWith('.gltf')
-            ? '.gltf'
-            : '.glb',
-        }
-      : undefined
+    containerOptions(source, options.origins)
   )
   try {
     const root = (container.meshes.find((n) => n.name === '__root__') ??
@@ -525,19 +556,12 @@ no markers, no bone heat. Its thumbs, toes and shoulders bend as made.
 export async function loadSkinnedBody(
   scene: BABYLON.Scene,
   source: string | File,
-  options: { pick?: string } = {}
+  options: { pick?: string; origins?: readonly string[] } = {}
 ): Promise<RiggedBody | null> {
-  const file = source instanceof File
   const container = await BABYLON.LoadAssetContainerAsync(
     source,
     scene,
-    file
-      ? {
-          pluginExtension: source.name.toLowerCase().endsWith('.gltf')
-            ? '.gltf'
-            : '.glb',
-        }
-      : undefined
+    containerOptions(source, options.origins)
   )
   try {
     const root = (container.meshes.find((n) => n.name === '__root__') ??
@@ -656,7 +680,10 @@ export async function loadSkinnedBody(
       weights,
       regions: {},
       ...surfaceOf(tris),
-      made: { by: 'skin', source: file ? source.name : source },
+      made: {
+        by: 'skin',
+        source: source instanceof File ? source.name : source,
+      },
     }
   } finally {
     container.dispose()

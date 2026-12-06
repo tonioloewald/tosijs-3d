@@ -208,7 +208,58 @@ function makeLayer(
     if (cam.outputRenderTarget != null)
       layerScene.getEngine().clear(null, false, true, true)
   })
+  pickTopmost(layerScene)
   return u
+}
+
+/*
+A LAYER'S OWN PICKS GO TO WHAT IT DRAWS ON TOP (`topmostHit`). Babylon's
+utility layer picks its scene itself for every pointer event (`pickWithRay`
+for a controller, `pick` for a mouse) and takes the nearest hit, which in a
+layer drawn by `alphaIndex` can be a plane drawn underneath.
+*/
+function pickTopmost(layerScene: BABYLON.Scene): void {
+  const pickWithRay = layerScene.pickWithRay.bind(layerScene)
+  const pick = layerScene.pick.bind(layerScene)
+  // A single pick carries its ray and a multi-pick's hits do not; a panel's
+  // press needs it (its title strip drags along the controller's ray).
+  layerScene.pickWithRay = (ray, predicate, fastCheck, trianglePredicate) => {
+    if (!fastCheck) {
+      const hits = layerScene.multiPickWithRay(
+        ray,
+        predicate,
+        trianglePredicate
+      )
+      const top = topmostHit((hits ?? []).filter((h) => h.hit))
+      if (top) {
+        top.ray = ray
+        return top
+      }
+    }
+    return pickWithRay(ray, predicate, fastCheck, trianglePredicate)
+  }
+  layerScene.pick = (x, y, predicate, fastCheck, camera, trianglePredicate) => {
+    if (!fastCheck) {
+      const hits = layerScene.multiPick(
+        x,
+        y,
+        predicate,
+        camera ?? undefined,
+        trianglePredicate
+      )
+      const top = topmostHit((hits ?? []).filter((h) => h.hit))
+      if (top) {
+        top.ray = layerScene.createPickingRay(
+          x,
+          y,
+          BABYLON.Matrix.Identity(),
+          camera ?? null
+        )
+        return top
+      }
+    }
+    return pick(x, y, predicate, fastCheck, camera, trianglePredicate)
+  }
 }
 
 const pointerLayers = new WeakMap<BABYLON.Scene, BABYLON.UtilityLayerRenderer>()
@@ -384,10 +435,48 @@ export function panelLayerOf(
   return (mesh && layerOfScene.get(mesh.getScene())) || 'world'
 }
 
+/*
+A PRESS GOES TO WHAT IS DRAWN ON TOP, not to what is nearest. A panel layer
+draws its blended planes by rendering group, then `alphaIndex`, then farthest
+first, so the one you see where planes overlap is the highest group, then the
+highest `alphaIndex`, then the nearest. Picking the nearest instead gave a
+press to a plane drawn underneath: the settings panel (drawn over an app's
+panels) lost its close button to the panel behind it, which sat a few
+millimetres nearer.
+*/
+export function topmostHit<
+  T extends {
+    distance: number
+    pickedMesh: {
+      renderingGroupId: number
+      alphaIndex: number
+    } | null
+  }
+>(hits: readonly T[]): T | null {
+  let best: T | null = null
+  for (const h of hits) {
+    if (h.pickedMesh == null) continue
+    if (best == null) {
+      best = h
+      continue
+    }
+    const a = h.pickedMesh
+    const b = best.pickedMesh!
+    const order =
+      a.renderingGroupId - b.renderingGroupId ||
+      (Number.isFinite(a.alphaIndex) ? a.alphaIndex : 0) -
+        (Number.isFinite(b.alphaIndex) ? b.alphaIndex : 0) ||
+      best.distance - h.distance
+    if (order > 0) best = h
+  }
+  return best
+}
+
 /**
  * What a ray hits in the panel LAYERS of `scene`, top first (modal, then ui),
  * or null: for an XR controller ray, which Babylon picks against the world
- * and its own default layer only. Never makes a layer that does not exist.
+ * and its own default layer only. Within a layer, the plane drawn on top
+ * where they overlap (`topmostHit`). Never makes a layer that does not exist.
  */
 export function pickPanelLayers(
   scene: BABYLON.Scene,
@@ -396,8 +485,8 @@ export function pickPanelLayers(
   const pair = layers.get(scene)
   if (pair == null) return null
   for (const name of ['modal', 'ui'] as const) {
-    const ls = pair[name].utilityLayerScene
-    const pick = ls.pickWithRay(
+    // The layer's own pick, which takes what it draws on top (`pickTopmost`).
+    const pick = pair[name].utilityLayerScene.pickWithRay(
       ray,
       (m) => m.isPickable && m.isEnabled() && m.visibility > 0.5
     )

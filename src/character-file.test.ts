@@ -3,6 +3,7 @@ import {
   writeCharacter,
   readCharacter,
   bodyUrlAllowed,
+  characterOrigins,
   readGlbCharacter,
   CHARACTER_FORMAT,
   CHARACTER_VERSION,
@@ -123,19 +124,37 @@ describe('character-file', () => {
       'relative',
     ])
     expect(warnings).toEqual([
-      'body away: https://tracker.example/hero.glb is on another site, so it is not fetched; skipped',
-      'body sneaky: //tracker.example/hero.glb is on another site, so it is not fetched; skipped',
+      "body away: https://tracker.example/hero.glb is on another site, so it is not fetched (readCharacter's origins trusts more); skipped",
+      "body sneaky: //tracker.example/hero.glb is on another site, so it is not fetched (readCharacter's origins trusts more); skipped",
     ])
-    // A page can trust more.
+    // Off a page a path stays a path; what is kept is the resolved address.
+    expect(character.bodies?.relative?.url).toBe('/bodies/hero.glb')
+    // A page can trust more sites AS WELL as this one and the CDN.
     const trusting = readCharacter(doc, {
       ...defaults,
-      bodyOrigins: ['https://tracker.example'],
+      origins: ['https://tracker.example'],
     })
     expect(trusting.character.bodies?.away?.url).toBe(
       'https://tracker.example/hero.glb'
     )
-    expect(trusting.character.bodies?.cdn).toBeUndefined()
+    expect(trusting.character.bodies?.cdn?.url).toBe(
+      'https://cdn.tosijs.net/tonio/rigging/weasel.glb'
+    )
   })
+
+  // Spellings the eye reads as a path and the browser's parser reads as an
+  // address on another host (a backslash is a slash, leading blanks and
+  // tabs or newlines inside are dropped).
+  const SNEAKY = [
+    '\\\\evil.example/b.glb',
+    '/\\evil.example/b.glb',
+    '\\/evil.example/b.glb',
+    ' https://evil.example/b.glb',
+    '\thttps://evil.example/b.glb',
+    'ht\ntps://evil.example/b.glb',
+    '\n//evil.example/b.glb',
+    ' //evil.example/b.glb',
+  ]
 
   test('bodyUrlAllowed: paths and data here, origins by list', () => {
     const o = ['https://cdn.tosijs.net', 'https://localhost:8030']
@@ -147,6 +166,74 @@ describe('character-file', () => {
       false
     )
     expect(bodyUrlAllowed('javascript:alert(1)', o)).toBe(false)
+    for (const url of SNEAKY)
+      expect([url, bodyUrlAllowed(url, o)]).toEqual([url, false])
+  })
+
+  test('a picture in a recipe is fetched only from this site or the CDN, and nothing read names another site', () => {
+    const doc = writeCharacter({
+      ...ada,
+      settings: {
+        ...ada.settings,
+        look: {
+          type: 'cloth',
+          inputs: {
+            albedo: { image: '/\\tracker.example/p.png' },
+            normal: { image: 'https://cdn.tosijs.net/fabric/n.png' },
+            roughness: { image: 'picture:abc.png', intensity: 0.5 },
+          },
+        },
+      },
+      cloth: {
+        top: {
+          look: 'blue',
+          material: {
+            type: 'cloth',
+            inputs: {
+              albedo: { image: 'https://tracker.example/p.png', intensity: 1 },
+              recolour: 1,
+            },
+          },
+        },
+      },
+    }) as any
+    doc.bodies = Object.fromEntries(SNEAKY.map((url, i) => [`b${i}`, { url }]))
+    const { character, warnings } = readCharacter(doc, defaults)
+    const look = character.settings.look as any
+    expect(look.inputs.albedo).toBeUndefined()
+    expect(look.inputs.normal).toEqual({
+      image: 'https://cdn.tosijs.net/fabric/n.png',
+    })
+    expect(look.inputs.roughness).toEqual({
+      image: 'picture:abc.png',
+      intensity: 0.5,
+    })
+    const top = character.cloth.top.material as any
+    expect(top.inputs).toEqual({ recolour: 1 })
+    expect(character.bodies).toBeUndefined()
+    expect(warnings.slice(0, 2)).toEqual([
+      'look.inputs.albedo: picture /\\tracker.example/p.png is on another site, so it is not fetched; dropped',
+      'cloth.top.material.inputs.albedo: picture https://tracker.example/p.png is on another site, so it is not fetched; dropped',
+    ])
+    expect(warnings.length).toBe(2 + SNEAKY.length)
+    // The document itself is left as it was.
+    expect(doc.cloth.top.material.inputs.albedo.image).toBe(
+      'https://tracker.example/p.png'
+    )
+    // The closed set: every address in what was read is on a trusted site.
+    const addresses = (v: unknown, out: string[] = []): string[] => {
+      if (typeof v === 'string') {
+        if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) out.push(v)
+      } else if (v instanceof Uint8Array) return out
+      else if (Array.isArray(v)) for (const x of v) addresses(x, out)
+      else if (v != null && typeof v === 'object')
+        for (const x of Object.values(v)) addresses(x, out)
+      return out
+    }
+    const found = addresses(character)
+    expect(found).toEqual(['https://cdn.tosijs.net/fabric/n.png'])
+    for (const a of found)
+      expect(characterOrigins()).toContain(new URL(a).origin)
   })
 
   test('an unreadable body is skipped and said', () => {

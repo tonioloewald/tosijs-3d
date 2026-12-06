@@ -116,6 +116,8 @@ import { loadRigTriangles, loadSkinnedBody, buildBody, soleVertices, lowestOf, s
 import { bodyFromMarkers, lidBlink } from './rigged-body.js';
 import { applyRigRecipe } from './rig-recipe-babylon.js';
 import { assetUrl } from './asset-url.js';
+import { characterOrigins } from './character-file.js';
+import { pageBase } from './allowed-url.js';
 import { CHARACTER_SLOTS, DEFAULT_CHARACTER, hm08PackUrl, } from './character-settings.js';
 export { CHARACTER_SLOTS, DEFAULT_CHARACTER } from './character-settings.js';
 import { CHARACTER_SOURCES } from './character-sources.js';
@@ -701,6 +703,19 @@ export async function makeCharacter(scene, assets, options = {}) {
     const recipeOf = (name) => plain(s.rigs ?? {})[name] ?? sources[name]?.recipe ?? null;
     // What binding depends on: everything but the floor, which only moves it.
     const bindKey = (recipe) => JSON.stringify(recipe ? { ...recipe, floor: undefined } : recipe);
+    // What a body file may fetch: the sites a character file may, and the
+    // body's own (a CDN pick's buffers sit beside it).
+    const originsOf = (from) => {
+        const origins = characterOrigins();
+        try {
+            if (from.url)
+                origins.push(new URL(from.url, pageBase() ?? undefined).origin);
+        }
+        catch {
+            /* a path off a page: its site is this one */
+        }
+        return origins;
+    };
     const rig = async (name) => {
         const from = sources[name];
         if (!from)
@@ -710,6 +725,7 @@ export async function makeCharacter(scene, assets, options = {}) {
             if (!skinned.has(name))
                 skinned.set(name, await loadSkinnedBody(scene, from.file ?? from.url, {
                     pick: from.pick,
+                    origins: originsOf(from),
                 }));
             const own = skinned.get(name);
             if (own)
@@ -718,6 +734,7 @@ export async function makeCharacter(scene, assets, options = {}) {
         if (!triangles.has(name))
             triangles.set(name, await loadRigTriangles(scene, from.file ?? from.url, {
                 pick: from.pick,
+                origins: originsOf(from),
             }));
         const kept = recipeOf(name);
         const b = kept?.binding;

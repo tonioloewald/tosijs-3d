@@ -7,7 +7,7 @@ import { type GarmentProxy } from './garment-proxy.js';
 import { type BuiltBody } from './rig-build.js';
 import { type RiggedBody } from './rigged-body.js';
 import type { RigRecipe } from './rig-recipe.js';
-import type { SlotLook } from './character-file.js';
+import { type SlotLook } from './character-file.js';
 export { CHARACTER_SLOTS, DEFAULT_CHARACTER } from './character-settings.js';
 import { type CharacterSource } from './character-sources.js';
 export { AI_CHARACTER_SOURCES, CHARACTER_SOURCES, rigFromMarkers, type CharacterSource, } from './character-sources.js';

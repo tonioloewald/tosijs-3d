@@ -39,10 +39,20 @@ named in its recipe by a key ([material-pictures](/material-pictures/)), and
 SO DOES ITS BODY, when it is a mesh. `bodies` says where the body on show
 comes from: a URL (and the object picked in it) when it has one, or the file
 itself (base64, with its name) when it was opened from disk. A page that
-does not have that body makes it from there. A URL is fetched only from this
-site or the asset CDN (`bodyUrlAllowed`): a file can name any address, and
-fetching one tells its host who opened the file. A body from anywhere else is
-skipped with a warning; pass `bodyOrigins` to trust more.
+does not have that body makes it from there.
+
+ONLY FROM SITES THE PAGE TRUSTS. A file can name any address, and fetching one
+tells its host who opened the file. So a URL in it is fetched only from this
+page's site, the asset base or the CDN (`characterOrigins()`): a body's URL
+(`bodyUrlAllowed`), a picture in a material recipe (an `image` that is not a
+kept picture's key), and an address inside a body's own glTF. A URL is
+resolved as the browser resolves it and compared by origin, and the resolved
+address is what is fetched ([allowed-url](/allowed-url/)). One from anywhere
+else is skipped with a warning. To trust more sites as well:
+
+```javascript
+readCharacter(json, { settings, slots, origins: ['https://assets.example'] })
+```
 
 AND THE CLIP IT PLAYS, when that is one of your own: `clips` carries the file
 it came from (a BVH capture or a GLB's animations, by file name, with its
@@ -56,6 +66,7 @@ and the builder's import opens such a GLB.
 */
 /*{ "parent": "character-builder", "order": 20 }*/
 
+import { allowedUrl } from './allowed-url.js'
 import { getAssetBase } from './asset-url.js'
 import { readGlb } from './glb-chunks.js'
 
@@ -180,12 +191,12 @@ export function writeCharacter(
   }
 }
 
-/** Sites a character file's body URL may come from besides this page's own and the asset base's. */
-export const BODY_ORIGINS = ['https://cdn.tosijs.net']
+/** Sites a character file may fetch from besides this page's own and the asset base's. */
+export const CHARACTER_ORIGINS = ['https://cdn.tosijs.net']
 
-/** This page's origin, the asset base's and `BODY_ORIGINS`. */
-export function bodyOrigins(): string[] {
-  const origins = [...BODY_ORIGINS]
+/** The sites a character file may fetch from: this page's, the asset base's and `CHARACTER_ORIGINS`. */
+export function characterOrigins(): string[] {
+  const origins = [...CHARACTER_ORIGINS]
   const here = (globalThis as any).location?.origin
   if (typeof here === 'string' && here !== 'null') origins.push(here)
   try {
@@ -197,23 +208,57 @@ export function bodyOrigins(): string[] {
 }
 
 /**
- * Whether a body URL a character file names may be fetched: a path on this
- * site, a `data:` URL, or an address on one of `origins`.
+ * Whether a body URL a character file names may be fetched: on this page's
+ * site, a `data:` URL, or on one of `origins`. Resolved as the browser
+ * resolves it, then compared by origin (`allowedUrl`, which also gives the
+ * address to fetch).
  */
 export function bodyUrlAllowed(
   url: string,
-  origins: string[] = bodyOrigins()
+  origins: string[] = characterOrigins()
 ): boolean {
-  if (/^data:/i.test(url)) return true
-  // A path on this site (no scheme, not //host).
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith('//')) return true
-  try {
-    return origins.includes(
-      new URL(url.startsWith('//') ? `https:${url}` : url).origin
+  return allowedUrl(url, origins) != null
+}
+
+/*
+A recipe's pictures: every `{ image }` input whose image is an address, not a
+kept picture's key, is resolved and kept only when it is on a trusted site;
+one that is not is dropped (the input falls back to its default) and said. A
+copy: the document itself is left as it was.
+*/
+function trustedPictures(
+  value: unknown,
+  origins: string[],
+  where: string,
+  warnings: string[]
+): unknown {
+  if (Array.isArray(value))
+    return value.map((v, i) =>
+      trustedPictures(v, origins, `${where}[${i}]`, warnings)
     )
-  } catch {
-    return false
+  if (!isObject(value)) return value
+  const out: Record<string, unknown> = {}
+  for (const [key, v] of Object.entries(value)) {
+    const at = `${where}.${key}`
+    if (
+      isObject(v) &&
+      typeof v.image === 'string' &&
+      v.image !== '' &&
+      !v.image.startsWith('picture:')
+    ) {
+      const url = allowedUrl(v.image, origins)
+      if (url == null) {
+        warnings.push(
+          `${at}: picture ${v.image} is on another site, so it is not fetched; dropped`
+        )
+        continue
+      }
+      out[key] = { ...v, image: url }
+      continue
+    }
+    out[key] = trustedPictures(v, origins, at, warnings)
   }
+  return out
 }
 
 export interface ReadCharacter {
@@ -226,19 +271,20 @@ export interface ReadCharacter {
  * Read a document (parsed, or its JSON text) against the page's defaults:
  * `settings` (every key the page has, with its default value) and `slots`
  * (the clothing slots, with their default look). Throws when it is not a
- * character document, or is newer than this module. A body URL from a site
- * not in `bodyOrigins` (default: this page, the asset base and the CDN) is
- * skipped with a warning.
+ * character document, or is newer than this module. A body URL or a recipe's
+ * picture on a site other than `characterOrigins()` (this page, the asset base
+ * and the CDN) and `origins` is skipped with a warning.
  */
 export function readCharacter(
   input: string | unknown,
   defaults: {
     settings: Record<string, unknown>
     slots?: Record<string, SlotLook>
-    /** Sites a body URL may come from (default `bodyOrigins()`). */
-    bodyOrigins?: string[]
+    /** More sites to trust, as well as `characterOrigins()`. */
+    origins?: string[]
   }
 ): ReadCharacter {
+  const origins = [...characterOrigins(), ...(defaults.origins ?? [])]
   const raw = typeof input === 'string' ? JSON.parse(input) : input
   if (
     raw == null ||
@@ -257,7 +303,8 @@ export function readCharacter(
       continue
     }
     const v = given[key]
-    if (sameKind(v, fallback)) settings[key] = v
+    if (sameKind(v, fallback))
+      settings[key] = trustedPictures(v, origins, key, warnings)
     else {
       settings[key] = fallback
       warnings.push(
@@ -273,18 +320,25 @@ export function readCharacter(
   const looks = isObject(doc.cloth) ? doc.cloth : {}
   const wellFormed = (v: any): v is SlotLook =>
     isObject(v) && typeof v.look === 'string' && isObject(v.material)
+  const lookOf = (slot: string, v: SlotLook): SlotLook => ({
+    look: v.look,
+    material: trustedPictures(
+      v.material,
+      origins,
+      `cloth.${slot}.material`,
+      warnings
+    ),
+  })
   if (defaults.slots) {
     for (const [slot, fallback] of Object.entries(defaults.slots)) {
       const v = looks[slot]
-      cloth[slot] = wellFormed(v)
-        ? { look: v.look, material: v.material }
-        : fallback
+      cloth[slot] = wellFormed(v) ? lookOf(slot, v) : fallback
     }
   } else {
     // No slots given (a page that only wears the character): every look the
     // file has. Reading none left a biped's tailored clothes white.
     for (const [slot, v] of Object.entries(looks))
-      if (wellFormed(v)) cloth[slot] = { look: v.look, material: v.material }
+      if (wellFormed(v)) cloth[slot] = lookOf(slot, v)
   }
 
   const tailor = Array.isArray(doc.tailor)
@@ -330,13 +384,15 @@ export function readCharacter(
           },
         }
       else if (typeof b.url === 'string') {
-        if (!bodyUrlAllowed(b.url, defaults.bodyOrigins ?? bodyOrigins())) {
+        // The resolved address is what is kept and fetched, never the string.
+        const url = allowedUrl(b.url, origins)
+        if (url == null) {
           warnings.push(
-            `body ${name}: ${b.url} is on another site, so it is not fetched; skipped`
+            `body ${name}: ${b.url} is on another site, so it is not fetched (readCharacter's origins trusts more); skipped`
           )
           continue
         }
-        bodies[name] = { ...pick, url: b.url }
+        bodies[name] = { ...pick, url }
       } else throw new Error('no url or data')
     } catch {
       warnings.push(`body ${name}: unreadable; skipped`)

@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=c6af270e5726" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=37d407f3935f" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Migration — tosijs-3d</title>
   <meta name="description" content="What to change when upgrading. Only breaking changes are listed — everything else is additive. The full detail for each is in CHANGELOG.md." />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="What to change when upgrading. Only breaking changes are listed — everything else is additive. The full detail for each is in CHANGELOG.md." />
   <meta property="og:url" content="https://3d.tosijs.net/Migration/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Migration","description":"What to change when upgrading. Only breaking changes are listed — everything else is additive. The full detail for each is in CHANGELOG.md.","url":"https://3d.tosijs.net/Migration/","inLanguage":"en","dateModified":"2026-12-06T18:34:36.708Z","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Migration","description":"What to change when upgrading. Only breaking changes are listed — everything else is additive. The full detail for each is in CHANGELOG.md.","url":"https://3d.tosijs.net/Migration/","inLanguage":"en","dateModified":"2026-12-06T19:39:57.604Z","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Upgrading","item":"https://3d.tosijs.net/upgrading/"},{"@type":"ListItem","position":2,"name":"Migration","item":"https://3d.tosijs.net/Migration/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=59ea3a35578d" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=a2a69bd0c77b" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="Migration.md">
 <h1 id="migration">Migration</h1>
 <!--{ "parent": "upgrading", "order": 10 }--><p>What to change when upgrading. Only breaking changes are listed — everything
@@ -51,7 +51,7 @@ else is additive. The full detail for each is in <a href="https://3d.tosijs.net/
 read on GitHub does not exist for someone who has already installed the thing
 and is staring at an error.</p>
 <h2 id="013x--0140">0.13.x → 0.14.0</h2>
-<p>The peer ranges are unchanged. Four things change under you:</p>
+<p>The peer ranges are unchanged. Seven things change under you:</p>
 <ol>
 <li><strong><code>XR_EMULATOR_CHROME_ARGS</code> (<code>tosijs-3d/xr-emulate</code>) no longer turns
 certificate checks off.</strong> A test against a dev server with a local
@@ -59,15 +59,29 @@ certificate passes Playwright&#39;s <code>ignoreHTTPSErrors: true</code>, instal
 certificate (<code>mkcert -install</code>), or adds <code>XR_EMULATOR_LOCAL_CERT_ARGS</code> in a
 browser that opens only your own pages. <code>__xrTest.enter()</code> throws when the
 device could not be made (an unknown preset) instead of carrying on.</li>
-<li><strong>A character file&#39;s body URL is fetched only from the page&#39;s own site,
-the asset base or <code>cdn.tosijs.net</code>.</strong> One from anywhere else is skipped
-with a warning. Pass <code>readCharacter(doc, { bodyOrigins })</code> to trust others.</li>
+<li><strong>A character file fetches only from the page&#39;s own site, the asset base
+or <code>cdn.tosijs.net</code></strong>: a body&#39;s URL, a picture in a material recipe, and an
+address inside a body&#39;s own glTF. One from anywhere else is skipped with a
+warning. To trust more sites as well, pass them:
+<code>readCharacter(doc, { settings, slots, origins: [&#39;https://assets.example&#39;] })</code>.
+A body loaded with <code>loadRigTriangles</code> or <code>loadSkinnedBody</code> refuses an
+address inside it only when you pass <code>origins</code>.</li>
 <li><strong><code>readGlbClips</code> names an unnamed animation <code>animation0</code></strong>, as Babylon
 does, not <code>clip0</code>. Code that looked a clip up as <code>clip0</code> looks up
 <code>animation0</code>.</li>
 <li><strong><code>&lt;tosi-b3d-terrain&gt;</code> is solid</strong> (<code>solid</code>, default <code>on</code>), so a biped
 stands on it. A scene that put its own collider under the terrain can drop
 it, or set <code>solid=&quot;off&quot;</code>.</li>
+<li><strong>A <code>B3dChild</code> is disposed a microtask after it leaves the DOM, and not at
+all when it is put back in the same scene under the same parent</strong> (a page
+moving its content). A subclass whose <code>sceneDispose</code> must run at once, or
+on every removal, disposes its own resources where it removes the element.</li>
+<li><strong>A system panel with an <code>id</code> opens where a person last moved it</strong>, on
+this page, kept in localStorage. Holding its button, or <code>panel.home()</code>,
+puts it back; leave out the <code>id</code> for a panel that should always open in
+its place.</li>
+<li><strong>The system bar is drawn in front of panels and pressed first, flat as
+well as in a headset.</strong> A panel placed over the bar no longer covers it.</li>
 </ol>
 <h2 id="012x--0130">0.12.x → 0.13.0</h2>
 <p>The peer ranges are unchanged. Four things change under you:</p>
@@ -1063,6 +1077,7 @@ semver sorts beta below rc, so <code>@next</code> resolved <em>backwards</em> to
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="../utilities/">utilities</a></div>
     <ul id="tosi-nav-utilities">
       <li><a class="doc-link" href="../clock/">clock</a></li>
+      <li><a class="doc-link" href="../allowed-url/">allowed-url</a></li>
       <li><a class="doc-link" href="../xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="../undo-history/">undo history</a></li>
     </ul></li>
@@ -1163,6 +1178,6 @@ semver sorts beta below rc, so <code>@next</code> resolved <em>backwards</em> to
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-bs8wkmvm.js"></script>
+  <script type="module" src="../hydrate-6erk94fp.js"></script>
 </body>
 </html>

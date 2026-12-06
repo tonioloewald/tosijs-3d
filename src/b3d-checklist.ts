@@ -33,6 +33,7 @@ import {
   type ChecklistState,
 } from './checklist-client.js'
 export { setChecklistEndpoint } from './checklist-client.js'
+import { allowedUrl } from './allowed-url.js'
 import { b3dPanel, type B3dPanel } from './b3d-panel.js'
 import { BAR_HEIGHT } from './system-bar.js'
 import { iconGrid3d } from './icon-grid.js'
@@ -117,9 +118,9 @@ const summaryOf = (c: { pass: number; fail: number; open: number }) =>
     ? 'Nothing to check'
     : `${c.pass} passed · ${c.fail} failed · ${c.open} to check`
 
-/** A site path: what the scene's panel will open (it leaves the page). */
-const sitePath = (url?: string) =>
-  url != null && url.startsWith('/') && !url.startsWith('//')
+/** Where an item's page is, when it is on this site (the panel opens it, leaving the page); else null. */
+export const sitePage = (url?: string): string | null =>
+  url == null ? null : allowedUrl(url, [], { data: false })
 
 /**
  * The checklist as a panel, ONE ITEM AT A TIME (a panel scrolls badly under a
@@ -236,8 +237,9 @@ export function checklistPanel(
           return next === 'pass' ? [0] : next === 'fail' ? [1] : []
         },
       })
+      const page = sitePage(item.url)
       widgets.push(
-        sitePath(item.url)
+        page != null
           ? row3d(
               { weights: [1, 1] },
               verdicts,
@@ -245,7 +247,7 @@ export function checklistPanel(
                 label: 'open',
                 title: `open ${item.url}`,
                 handleClick: () => {
-                  location.href = item.url!
+                  location.href = page
                 },
               })
             )

@@ -6,14 +6,14 @@
   <img data-scene="home" style="width: 280px; height: 280px;" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
 </div>
 
-On [3d.tosijs.net](https://3d.tosijs.net) the logo is a live scene: a beach
-you can walk along (WASD or the left stick) and two people on it. Walk up to
-the guide, or press E or click someone, to talk.
-
 **tosijs-3d is a library for building 3D web apps** — and standalone apps, if
 that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB
 for models and the usual bitmap formats for textures — but it also leans on
 **SVG**, for textures and for the entire user interface.
+
+On [3d.tosijs.net](https://3d.tosijs.net) the logo is a live scene: a beach
+you can walk along (WASD or the left stick) and two people on it. Walk up to
+the guide, or press E or click someone, to talk.
 
 Free and open source, and light for what it is (Babylon is not small; this
 adds little to it). Scenes are composed from **web components**, so a world is

@@ -38,10 +38,20 @@ named in its recipe by a key ([material-pictures](/material-pictures/)), and
 SO DOES ITS BODY, when it is a mesh. `bodies` says where the body on show
 comes from: a URL (and the object picked in it) when it has one, or the file
 itself (base64, with its name) when it was opened from disk. A page that
-does not have that body makes it from there. A URL is fetched only from this
-site or the asset CDN (`bodyUrlAllowed`): a file can name any address, and
-fetching one tells its host who opened the file. A body from anywhere else is
-skipped with a warning; pass `bodyOrigins` to trust more.
+does not have that body makes it from there.
+
+ONLY FROM SITES THE PAGE TRUSTS. A file can name any address, and fetching one
+tells its host who opened the file. So a URL in it is fetched only from this
+page's site, the asset base or the CDN (`characterOrigins()`): a body's URL
+(`bodyUrlAllowed`), a picture in a material recipe (an `image` that is not a
+kept picture's key), and an address inside a body's own glTF. A URL is
+resolved as the browser resolves it and compared by origin, and the resolved
+address is what is fetched ([allowed-url](/allowed-url/)). One from anywhere
+else is skipped with a warning. To trust more sites as well:
+
+```javascript
+readCharacter(json, { settings, slots, origins: ['https://assets.example'] })
+```
 
 AND THE CLIP IT PLAYS, when that is one of your own: `clips` carries the file
 it came from (a BVH capture or a GLB's animations, by file name, with its

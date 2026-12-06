@@ -20,7 +20,7 @@ don't clobber each other; the `iframe` attribute isolates DOM/CSS, not state.
 
 ## Docs
 
-- [tosijs-3d](https://3d.tosijs.net/index.md): On 3d.tosijs.net the logo is a live scene: a beach you can walk along (WASD or the left stick) and two people on it.
+- [tosijs-3d](https://3d.tosijs.net/index.md): Tosijs-3d is a library for building 3D web apps — and standalone apps, if that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB
 - [Getting started](https://3d.tosijs.net/getting-started/index.md): From nothing to a lit scene you can walk around, then where to go next.
 
 ## Demos
@@ -361,8 +361,9 @@ don't clobber each other; the `iframe` attribute isolates DOM/CSS, not state.
 
 ## utilities
 
-- [utilities](https://3d.tosijs.net/utilities/index.md): - clock - emulated headset - undo history
+- [utilities](https://3d.tosijs.net/utilities/index.md): - clock - allowed-url - emulated headset - undo history
 - [clock](https://3d.tosijs.net/clock/index.md): Game code does not read the wall clock. Time in a simulation comes from the simulation: sceneDelta(scene) for a frame's step and sceneSeconds(scene)
+- [allowed-url](https://3d.tosijs.net/allowed-url/index.md): Where a URL goes, decided the way the browser decides it. allowedUrl resolves a URL against the page with the same parser fetch, XHR and an image use…
 - [emulated headset](https://3d.tosijs.net/xr-emulate/index.md): Does a controller press reach this? Is the frame stereo? An emulated headset answers both without a headset, in a test that runs in CI.
 - [undo history](https://3d.tosijs.net/undo-history/index.md): A list of states and a place in it: the one undo model behind the character builder and the rig tool. A tool records its whole state after each change that
 

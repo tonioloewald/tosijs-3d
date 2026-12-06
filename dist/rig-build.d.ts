@@ -54,10 +54,12 @@ export declare function surfaceMaterial(scene: BABYLON.Scene, name: string, body
 /**
  * A model file's triangles, its skeleton (if any) ignored: a URL or a File
  * (GLB or glTF), and optionally the one node in it to take (`pick`, with its
- * children; a library holds many characters).
+ * children; a library holds many characters). With `origins`, an address
+ * inside the file is fetched only from one of them or this page's site.
  */
 export declare function loadRigTriangles(scene: BABYLON.Scene, source: string | File, options?: {
     pick?: string;
+    origins?: readonly string[];
 }): Promise<RigTriangles>;
 /**
  * A file's character as a rigged body from its OWN skin, or null when its
@@ -66,6 +68,7 @@ export declare function loadRigTriangles(scene: BABYLON.Scene, source: string | 
  */
 export declare function loadSkinnedBody(scene: BABYLON.Scene, source: string | File, options?: {
     pick?: string;
+    origins?: readonly string[];
 }): Promise<RiggedBody | null>;
 export interface BuiltBody extends BuiltRig {
     /** The rigged body it was built from. */

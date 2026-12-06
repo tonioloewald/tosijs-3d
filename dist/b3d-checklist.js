@@ -26,6 +26,7 @@ for a host that places it somewhere else.
 /*{ "parent": "ui", "description": "The dev server's test checklist on a scene's system bar: answer an agent's list with 👍, 👎 and a comment, flat and in a headset." }*/
 import { fetchChecklist, hasChecklistEndpoint, sendChecklistAnswer, } from './checklist-client.js';
 export { setChecklistEndpoint } from './checklist-client.js';
+import { allowedUrl } from './allowed-url.js';
 import { b3dPanel } from './b3d-panel.js';
 import { BAR_HEIGHT } from './system-bar.js';
 import { iconGrid3d } from './icon-grid.js';
@@ -70,8 +71,8 @@ export function checklistCounts(list, answers) {
 const summaryOf = (c) => c.pass + c.fail + c.open === 0
     ? 'Nothing to check'
     : `${c.pass} passed · ${c.fail} failed · ${c.open} to check`;
-/** A site path: what the scene's panel will open (it leaves the page). */
-const sitePath = (url) => url != null && url.startsWith('/') && !url.startsWith('//');
+/** Where an item's page is, when it is on this site (the panel opens it, leaving the page); else null. */
+export const sitePage = (url) => url == null ? null : allowedUrl(url, [], { data: false });
 /**
  * The checklist as a panel, ONE ITEM AT A TIME (a panel scrolls badly under a
  * controller ray): the list's title and count, a pager whose dots are green
@@ -156,12 +157,13 @@ export function checklistPanel(state, handleAnswer, options = {}) {
                     return next === 'pass' ? [0] : next === 'fail' ? [1] : [];
                 },
             });
-            widgets.push(sitePath(item.url)
+            const page = sitePage(item.url);
+            widgets.push(page != null
                 ? row3d({ weights: [1, 1] }, verdicts, button3d({
                     label: 'open',
                     title: `open ${item.url}`,
                     handleClick: () => {
-                        location.href = item.url;
+                        location.href = page;
                     },
                 }))
                 : verdicts);

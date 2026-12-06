@@ -12,14 +12,14 @@
   <img data-scene="home" style="width: 280px; height: 280px;" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
 </div>
 
-On [3d.tosijs.net](https://3d.tosijs.net) the logo is a live scene: a beach
-you can walk along (WASD or the left stick) and two people on it. Walk up to
-the guide, or press E or click someone, to talk.
-
 **tosijs-3d is a library for building 3D web apps** — and standalone apps, if
 that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB
 for models and the usual bitmap formats for textures — but it also leans on
 **SVG**, for textures and for the entire user interface.
+
+On [3d.tosijs.net](https://3d.tosijs.net) the logo is a live scene: a beach
+you can walk along (WASD or the left stick) and two people on it. Walk up to
+the guide, or press E or click someone, to talk.
 
 Free and open source, and light for what it is (Babylon is not small; this
 adds little to it). Scenes are composed from **web components**, so a world is
@@ -3948,10 +3948,20 @@ named in its recipe by a key ([material-pictures](/material-pictures/)), and
 SO DOES ITS BODY, when it is a mesh. `bodies` says where the body on show
 comes from: a URL (and the object picked in it) when it has one, or the file
 itself (base64, with its name) when it was opened from disk. A page that
-does not have that body makes it from there. A URL is fetched only from this
-site or the asset CDN (`bodyUrlAllowed`): a file can name any address, and
-fetching one tells its host who opened the file. A body from anywhere else is
-skipped with a warning; pass `bodyOrigins` to trust more.
+does not have that body makes it from there.
+
+ONLY FROM SITES THE PAGE TRUSTS. A file can name any address, and fetching one
+tells its host who opened the file. So a URL in it is fetched only from this
+page's site, the asset base or the CDN (`characterOrigins()`): a body's URL
+(`bodyUrlAllowed`), a picture in a material recipe (an `image` that is not a
+kept picture's key), and an address inside a body's own glTF. A URL is
+resolved as the browser resolves it and compared by origin, and the resolved
+address is what is fetched ([allowed-url](/allowed-url/)). One from anywhere
+else is skipped with a warning. To trust more sites as well:
+
+```javascript
+readCharacter(json, { settings, slots, origins: ['https://assets.example'] })
+```
 
 AND THE CLIP IT PLAYS, when that is one of your own: `clips` carries the file
 it came from (a BVH capture or a GLB's animations, by file name, with its
@@ -14582,6 +14592,7 @@ import { humanBodyMaker } from 'tosijs-3d/human-rig'
 | [`eye-art`](/eye-art/) | Tonio's eye art with its iris recoloured, and UVs that map both eyes onto it |
 | `png`, [`jpeg`](/jpeg/) | PNG read and written, byte for byte, and JPEG read (baseline and progressive), with no canvas |
 | [`character-file`](/character-file/) | a character as one versioned JSON document |
+| [`allowed-url`](/allowed-url/) | where a URL goes, decided as the browser decides it: what a character file may fetch |
 | [`character-settings`](/character-settings/) | every setting a character has, with its default; the slots; hair colours; the body pack's URL |
 | [`proxy-cover`](/proxy-cover/) | the skin under what is worn, tucked in and hidden |
 | [`skinned-glb`](/skinned-glb/), [`glb-chunks`](/glb-chunks/) | a rigged, morphing body out as a GLB (validator-clean); GLB chunks read and written |
@@ -30712,6 +30723,7 @@ Source: https://3d.tosijs.net/debug-sink/
 
 <!-- toc -->
 - [clock](/clock/)
+- [allowed-url](/allowed-url/)
 - [emulated headset](/xr-emulate/)
 - [undo history](/undo-history/)
 <!-- /toc -->
@@ -30743,6 +30755,41 @@ If you are about to call one of these from something that lives in the world
 (a projectile, an animation, an AI's patience), you want the scene's clock.
 
 Source: https://3d.tosijs.net/clock/
+
+---
+
+# allowed-url
+
+**Where a URL goes, decided the way the browser decides it.** `allowedUrl`
+resolves a URL against the page with the same parser fetch, XHR and an image
+use, then compares the result by origin. It returns the address to fetch, or
+null when that address is on a site you did not list.
+
+```javascript
+import { allowedUrl } from 'tosijs-3d/allowed-url'
+
+allowedUrl('/bodies/hero.glb', ['https://cdn.tosijs.net']) // this page's site
+allowedUrl('https://cdn.tosijs.net/a.glb', ['https://cdn.tosijs.net']) // listed
+allowedUrl('/\\evil.example/a.glb', ['https://cdn.tosijs.net']) // null
+```
+
+NEVER BY LOOKING AT THE STRING. "No scheme, so a path on this site" is wrong
+for spellings the parser reads differently from the eye: `\\host/x` and
+`/\host/x` (a backslash is a slash in an http URL), a leading space or tab
+(stripped), a newline inside `https` (removed). Each of those fetches from
+another host.
+
+AND WHAT IS FETCHED IS WHAT WAS CHECKED: forward the address `allowedUrl`
+returns, never the string you were given, so no later step can read the
+string another way.
+
+`data:` URLs are allowed unless `data: false`. Off a page (no base to resolve
+against) a path stays a path from the site's root. A character file's body
+and picture URLs go through it ([character-file](/character-file/)), and so
+does the test checklist's open link. Pure: it reads the page's base address
+and nothing else.
+
+Source: https://3d.tosijs.net/allowed-url/
 
 ---
 
@@ -30922,7 +30969,7 @@ and is staring at an error.
 
 ## 0.13.x → 0.14.0
 
-The peer ranges are unchanged. Four things change under you:
+The peer ranges are unchanged. Seven things change under you:
 
 1. **`XR_EMULATOR_CHROME_ARGS` (`tosijs-3d/xr-emulate`) no longer turns
    certificate checks off.** A test against a dev server with a local
@@ -30930,15 +30977,29 @@ The peer ranges are unchanged. Four things change under you:
    certificate (`mkcert -install`), or adds `XR_EMULATOR_LOCAL_CERT_ARGS` in a
    browser that opens only your own pages. `__xrTest.enter()` throws when the
    device could not be made (an unknown preset) instead of carrying on.
-2. **A character file's body URL is fetched only from the page's own site,
-   the asset base or `cdn.tosijs.net`.** One from anywhere else is skipped
-   with a warning. Pass `readCharacter(doc, { bodyOrigins })` to trust others.
+2. **A character file fetches only from the page's own site, the asset base
+   or `cdn.tosijs.net`**: a body's URL, a picture in a material recipe, and an
+   address inside a body's own glTF. One from anywhere else is skipped with a
+   warning. To trust more sites as well, pass them:
+   `readCharacter(doc, { settings, slots, origins: ['https://assets.example'] })`.
+   A body loaded with `loadRigTriangles` or `loadSkinnedBody` refuses an
+   address inside it only when you pass `origins`.
 3. **`readGlbClips` names an unnamed animation `animation0`**, as Babylon
    does, not `clip0`. Code that looked a clip up as `clip0` looks up
    `animation0`.
 4. **`<tosi-b3d-terrain>` is solid** (`solid`, default `on`), so a biped
    stands on it. A scene that put its own collider under the terrain can drop
    it, or set `solid="off"`.
+5. **A `B3dChild` is disposed a microtask after it leaves the DOM, and not at
+   all when it is put back in the same scene under the same parent** (a page
+   moving its content). A subclass whose `sceneDispose` must run at once, or
+   on every removal, disposes its own resources where it removes the element.
+6. **A system panel with an `id` opens where a person last moved it**, on
+   this page, kept in localStorage. Holding its button, or `panel.home()`,
+   puts it back; leave out the `id` for a panel that should always open in
+   its place.
+7. **The system bar is drawn in front of panels and pressed first, flat as
+   well as in a headset.** A panel placed over the bar no longer covers it.
 
 ## 0.12.x → 0.13.0
 
@@ -31416,7 +31477,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## 0.14.0
 
-The latest release. People you can hear (conversation lines spoken by the browser, or recorded and heard from the speaker's mouth) and NPCs that go about their business; system-bar tools and actions, panels that open where they were left, and one layout and drawing order for a headset's panels. See [0.14.0](/v0.14.0/).
+The latest release. People you can hear (conversation lines spoken by the browser, or recorded and heard from the speaker's mouth) and NPCs that go about their business; system-bar tools and actions, panels that open where they were left, and one layout and drawing order for a headset's panels. See [0.14.0](/v0.14.0/); seven things change under existing code, listed in [Migration](/Migration/).
 
 ## Every version
 
@@ -31505,6 +31566,10 @@ Source: https://3d.tosijs.net/CHANGELOG/
 
 People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker's mouth, and NPCs that go about their business and stop to talk. System-bar tools and actions, system panels that open where they were left, and one layout and one drawing order for a headset's panels. Scenes keep running when a page moves them, and people wait for ground that is still being built.
 
+### ⚠️ Breaking
+
+The peer ranges are unchanged, but seven things change under existing code: xr-emulate's Chrome flags no longer turn certificate checks off; a character file fetches only from trusted sites; an unnamed animation is `animation0`; the terrain is solid; a `B3dChild` is disposed a microtask late, and not at all when put back where it was; a system panel with an `id` remembers where it was moved; the system bar is in front and pressed first, flat too. What to do about each: [Migration](/Migration/).
+
 Size: barrel (min, packages external) 1904.7 KB raw / 664.2 KB gz, up 13.9 KB / 4.9 KB gz (+0.7%) on 0.13.4: voices and placed recordings, the bar's tools and the headset panel layout.
 
 ### Added
@@ -31517,18 +31582,20 @@ Size: barrel (min, packages external) 1904.7 KB raw / 664.2 KB gz, up 13.9 KB / 
 - `panel.home()` puts a system panel back where it first opened and opens it, as holding its button does. `barMenu({ panel })` names the panel a menu fronts, so holding the menu's button brings that panel home.
 - `meshMenu`'s `tap`, `menu`, `handleSelect` (third argument) and a `title` function are told the mesh pressed, so one test-based `meshMenu` can serve many meshes.
 - `<tosi-b3d>` dispatches `shown` when the scene first appears, and its `shown` property is true from then, so a page that kept a picture in its place knows when to let it go.
+- `allowedUrl(url, origins)` (`tosijs-3d/allowed-url`) says where a URL goes the way the browser decides it, resolved against the page and compared by origin, and gives the address to fetch: the rule a character file's URLs and the test checklist's links go by.
 - V is the view button on the keyboard (first or third person on foot, a vehicle's camera), as in GTA V.
 - `volcano({ gullies, gullyDepth, gullyWidth, seed })` cuts ravines down a volcano's flanks, leaving ridges between them; without `gullies` it is the smooth cone it was. `volcano({ apron })` sets how far up from its foot the ground turns to rock (a fraction of the way to the rim, default 0.25); larger is a gentler change from the land around it.
 
 ### Changed
 
-- `XR_EMULATOR_CHROME_ARGS` (`tosijs-3d/xr-emulate`) no longer turns certificate checks off for every site. A test against a dev server with a local certificate uses Playwright's `ignoreHTTPSErrors: true`, `mkcert -install`, or the new `XR_EMULATOR_LOCAL_CERT_ARGS` in a browser that opens only your own pages. `--use-angle=metal` is in the list on a Mac only, and `__xrTest.enter()` throws when the device could not be made (an unknown preset).
+- `XR_EMULATOR_CHROME_ARGS` (`tosijs-3d/xr-emulate`) no longer turns certificate checks off for every site (0.13.4's did). A test against a dev server with a local certificate uses Playwright's `ignoreHTTPSErrors: true`, `mkcert -install`, or the new `XR_EMULATOR_LOCAL_CERT_ARGS` in a browser that opens only your own pages. `--use-angle=metal` is in the list on a Mac only, and `__xrTest.enter()` throws when the device could not be made (an unknown preset).
 - a speaker with a mind of its own (an NPC) stops to talk and goes back to what it was doing when the talk ends, rather than walking off mid-line.
 - in a headset, system panels are laid out by their `screenAnchor` pins in one rectangle that stands in for the canvas (the view ahead, under the bar, inside a margin), so an app's columns keep their arrangement, nothing overlaps that does not overlap on a screen, and a panel too tall for the room is drawn smaller rather than running out of view. A panel a person dragged keeps its spot; one moved into view on its own goes back to its layout next time.
 
 ### Fixed
 
-- a character file's body URL is fetched only from the page's own site, the asset base or `cdn.tosijs.net`; one from anywhere else is skipped with a warning, since fetching it tells that site who opened the file. `readCharacter(doc, { bodyOrigins })` trusts others; `bodyUrlAllowed` is the rule.
+- a character file fetches only from the page's own site, the asset base or `cdn.tosijs.net` (`characterOrigins()`): a body's URL, a picture in a material recipe, and an address inside a body's own glTF. Since 0.11.6 a body URL was fetched from any site, which tells that site who opened the file. Each URL is resolved as the browser resolves it and compared by origin, and the resolved address is what is fetched, so spellings like `/\host/x` cannot slip past. One from another site is skipped with a warning; `readCharacter(doc, { settings, slots, origins: [...] })` trusts more sites as well. `loadRigTriangles` and `loadSkinnedBody` take the same `origins` for the addresses inside a file.
+- where panels overlap, a press goes to the one drawn on top, flat and in a headset (in a headset the settings panel's close button, over an app's panels, went to the panel underneath). `topmostHit` (frame-panel) is the rule.
 - in a headset, overlapping system panels draw in one order for both eyes (the last pressed in front) instead of z-chasing as the head moves, the system bar is always in front and pressed first (flat too), and a panel let go over the bar settles under it. `attachFramePanel`'s `stack: 'rank' | 'top'` does this for any panel.
 - a scene moved in the page after it is up (a page that re-parents its content, as a site's hydration does) keeps running as it was, instead of every scene element being torn down and set up again, which left bipeds in T-pose, the camera elsewhere and the glass gamepad dead. A `B3dChild` stays set up when it is back in the same scene under the same parent; moved to another parent it is set up there.
 - a biped on a terrain that is still building stands still where there is no ground yet, instead of falling through the world into the sea. `b3d.groundPending(x, z)` and `terrain.covers(x, z)` say where ground is still to come.

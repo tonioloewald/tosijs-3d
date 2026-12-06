@@ -3,6 +3,7 @@ import { Window } from 'happy-dom'
 
 // frame-panel pulls in tosijs, which needs a DOM before import.
 let presentationSpec: typeof import('./frame-panel.js').presentationSpec
+let topmostHit: typeof import('./frame-panel.js').topmostHit
 beforeAll(async () => {
   const win = new Window() as any
   const g = globalThis as any
@@ -14,7 +15,9 @@ beforeAll(async () => {
       /* off-document getters */
     }
   }
-  presentationSpec = (await import('./frame-panel.js')).presentationSpec
+  const m = await import('./frame-panel.js')
+  presentationSpec = m.presentationSpec
+  topmostHit = m.topmostHit
 })
 
 describe('presentationSpec: one panel, two presentations', () => {
@@ -42,5 +45,36 @@ describe('presentationSpec: one panel, two presentations', () => {
     const plain = { frame: 'body' as const, anchor: 'waist' as const }
     expect(presentationSpec(plain, true)).toBe(plain)
     expect(presentationSpec(plain, false)).toBe(plain)
+  })
+})
+
+describe('topmostHit: a press goes to what is drawn on top', () => {
+  const hit = (
+    name: string,
+    distance: number,
+    alphaIndex: number,
+    renderingGroupId = 0
+  ) => ({ name, distance, pickedMesh: { alphaIndex, renderingGroupId } })
+
+  test('a plane drawn over a nearer one takes the press (the settings panel over an app panel)', () => {
+    const app = hit('app panel', 1.406, 0)
+    const settings = hit('settings', 1.48, 500)
+    expect(topmostHit([app, settings])?.name).toBe('settings')
+    expect(topmostHit([settings, app])?.name).toBe('settings')
+  })
+
+  test('the bar over everything; a later rendering group over a higher alphaIndex', () => {
+    const bar = hit('bar', 1.5, 1000)
+    const settings = hit('settings', 1.4, 500)
+    const tip = hit('popup group 1', 1.6, 0, 1)
+    expect(topmostHit([settings, bar])?.name).toBe('bar')
+    expect(topmostHit([settings, bar, tip])?.name).toBe('popup group 1')
+  })
+
+  test('drawn alike, the nearest is on top', () => {
+    const far = hit('far', 2, 3)
+    const near = hit('near', 1, 3)
+    expect(topmostHit([far, near])?.name).toBe('near')
+    expect(topmostHit([])).toBeNull()
   })
 })

@@ -104,4 +104,14 @@ describe('b3d-checklist', () => {
     named('previous').activate()
     expect(named('passes: opens')).toBeDefined()
   })
+
+  test("an item's open link goes only to this site's pages", () => {
+    // happy-dom's page is about:blank, which resolves nothing: a path stays a path.
+    expect(m.sitePage('/b3d-panel/')).toBe('/b3d-panel/')
+    expect(m.sitePage(undefined)).toBeNull()
+    expect(m.sitePage('/\\evil.example/')).toBeNull()
+    expect(m.sitePage('/\t/evil.example/')).toBeNull()
+    expect(m.sitePage('https://evil.example/')).toBeNull()
+    expect(m.sitePage('data:text/html,hi')).toBeNull()
+  })
 })

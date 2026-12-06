@@ -83,10 +83,18 @@ export declare function pointerClaimedByPanel(e: Event): boolean;
 export declare function claimPointer(e: Event | null | undefined): void;
 /** Which layer a mesh is in: a popup takes its opener's. */
 export declare function panelLayerOf(mesh: BABYLON.Node | null | undefined): PanelLayer;
+export declare function topmostHit<T extends {
+    distance: number;
+    pickedMesh: {
+        renderingGroupId: number;
+        alphaIndex: number;
+    } | null;
+}>(hits: readonly T[]): T | null;
 /**
  * What a ray hits in the panel LAYERS of `scene`, top first (modal, then ui),
  * or null: for an XR controller ray, which Babylon picks against the world
- * and its own default layer only. Never makes a layer that does not exist.
+ * and its own default layer only. Within a layer, the plane drawn on top
+ * where they overlap (`topmostHit`). Never makes a layer that does not exist.
  */
 export declare function pickPanelLayers(scene: BABYLON.Scene, ray: BABYLON.Ray): BABYLON.PickingInfo | null;
 /** A length on screen: pixels, a fraction of the axis, or of the shorter side. */

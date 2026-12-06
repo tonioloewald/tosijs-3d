@@ -39,6 +39,7 @@ import { humanBodyMaker } from 'tosijs-3d/human-rig'
 | [`eye-art`](/eye-art/) | Tonio's eye art with its iris recoloured, and UVs that map both eyes onto it |
 | `png`, [`jpeg`](/jpeg/) | PNG read and written, byte for byte, and JPEG read (baseline and progressive), with no canvas |
 | [`character-file`](/character-file/) | a character as one versioned JSON document |
+| [`allowed-url`](/allowed-url/) | where a URL goes, decided as the browser decides it: what a character file may fetch |
 | [`character-settings`](/character-settings/) | every setting a character has, with its default; the slots; hair colours; the body pack's URL |
 | [`proxy-cover`](/proxy-cover/) | the skin under what is worn, tucked in and hidden |
 | [`skinned-glb`](/skinned-glb/), [`glb-chunks`](/glb-chunks/) | a rigged, morphing body out as a GLB (validator-clean); GLB chunks read and written |

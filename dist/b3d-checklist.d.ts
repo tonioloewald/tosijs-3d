@@ -34,6 +34,8 @@ export declare function checklistCounts(list: ListShape, answers: Record<string,
     fail: number;
     open: number;
 };
+/** Where an item's page is, when it is on this site (the panel opens it, leaving the page); else null. */
+export declare const sitePage: (url?: string) => string | null;
 /**
  * The checklist as a panel, ONE ITEM AT A TIME (a panel scrolls badly under a
  * controller ray): the list's title and count, a pager whose dots are green
