@@ -8,7 +8,7 @@ People you can hear: conversation lines spoken by the browser in a voice per spe
 
 The peer ranges are unchanged, but seven things change under existing code: xr-emulate's Chrome flags no longer turn certificate checks off; a character file fetches only from trusted sites; an unnamed animation is `animation0`; the terrain is solid; a `B3dChild` is disposed a microtask late, and not at all when put back where it was; a system panel with an `id` remembers where it was moved; the system bar is in front and pressed first, flat too. What to do about each: [Migration](/Migration/).
 
-Size: barrel (min, packages external) 1904.7 KB raw / 664.2 KB gz, up 13.9 KB / 4.9 KB gz (+0.7%) on 0.13.4: voices and placed recordings, the bar's tools and the headset panel layout.
+Size: barrel (min, packages external) 1907.3 KB raw / 665.3 KB gz, up 16.5 KB / 6.0 KB gz (+0.9%) on 0.13.4: voices and placed recordings, the bar's tools, the headset panel layout and the URL checks.
 
 ### Added
 
