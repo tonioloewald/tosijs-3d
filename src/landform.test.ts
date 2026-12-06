@@ -598,3 +598,36 @@ describe('a volcano says where it is active', () => {
     expect(vent.scale).toBeCloseTo(55 / 4.5)
   })
 })
+
+describe('a volcano with ravines', () => {
+  const opts = { x: 0, z: 0, radius: 300, height: 180, baseLevel: 0 }
+  const smooth = volcano(opts).landform
+  const cut = volcano({ ...opts, gullies: 9, seed: 3 }).landform
+  const round = (f: (x: number, z: number, h: number) => number, r: number) =>
+    Array.from({ length: 360 }, (_, i) => {
+      const a = (i / 360) * Math.PI * 2
+      return f(Math.cos(a) * r, Math.sin(a) * r, 0)
+    })
+  test('a smooth cone is the same all the way round; ravines cut it at mid-flank', () => {
+    const plain = round(smooth, 150)
+    expect(Math.max(...plain) - Math.min(...plain)).toBeLessThan(1e-6)
+    const ravined = round(cut, 150)
+    expect(Math.max(...ravined)).toBeCloseTo(plain[0], 5)
+    // Cut by metres, not centimetres, and never above the plain cone.
+    expect(plain[0] - Math.min(...ravined)).toBeGreaterThan(5)
+    for (const h of ravined) expect(h).toBeLessThanOrEqual(plain[0] + 1e-9)
+  })
+  test('the crater and the edge are as they were', () => {
+    for (const r of [0, 40, 299.5]) {
+      const a = round(smooth, r)
+      const b = round(cut, r)
+      for (let i = 0; i < a.length; i++) expect(b[i]).toBeCloseTo(a[i], 6)
+    }
+  })
+  test('another seed, other ravines', () => {
+    const other = volcano({ ...opts, gullies: 9, seed: 4 }).landform
+    const a = round(cut, 150)
+    const b = round(other, 150)
+    expect(a.some((h, i) => Math.abs(h - b[i]) > 1)).toBe(true)
+  })
+})

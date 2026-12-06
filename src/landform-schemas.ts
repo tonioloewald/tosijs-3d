@@ -124,6 +124,23 @@ export function volcanoSchema(extra: Prop = {}): Prop {
           { value: 1, label: 'erupting' },
         ],
       }),
+      gullies: num(0, {
+        minimum: 0,
+        maximum: 24,
+        multipleOf: 1,
+        description: 'Ravines cut down the flanks, this many round the cone.',
+      }),
+      gullyDepth: derived('height', 0.08, { ...M, minimum: 0 }),
+      gullyWidth: num(0.05, {
+        minimum: 0,
+        maximum: 0.5,
+        description:
+          "A ravine's width at mid-flank, as a fraction of radius.",
+      }),
+      seed: num(0, {
+        multipleOf: 1,
+        description: 'Where the ravines fall: another seed, another set.',
+      }),
     },
     ['x', 'z', 'radius', 'height'],
     extra

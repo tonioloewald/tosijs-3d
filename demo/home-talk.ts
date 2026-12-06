@@ -105,7 +105,7 @@ const SHOW: ConversationReply[] = [
   back,
 ]
 const HOW: ConversationReply[] = [
-  { id: 'island', label: 'Who made the island?', then: [{ goto: 'island' }] },
+  { id: 'island', label: 'Who made this place?', then: [{ goto: 'island' }] },
   { id: 'vr', label: 'Does it work in VR?', then: [{ goto: 'vr' }] },
   { id: 'people', label: 'Can I make people?', then: [{ goto: 'people' }] },
   { id: 'agents', label: 'Can an AI use it?', then: [{ goto: 'agents' }] },
@@ -138,7 +138,7 @@ export const GUIDE_TALK: ConversationScript = {
       lines: [
         say('A library for 3D and VR on the web.'),
         say(
-          'A scene is a web component. The sky, the sea, the island and me: each is an element inside it.',
+          'A scene is a web component. The sky, the sea, the volcano and me: each is an element inside it.',
           'show'
         ),
         say('Babylon.js does the drawing.'),
@@ -149,7 +149,7 @@ export const GUIDE_TALK: ConversationScript = {
     showMore: { lines: [say('What else?')], replies: SHOW },
     erupt: {
       lines: [
-        say('Watch the island.', 'show'),
+        say('Watch the volcano.', 'show'),
         say(
           'An effect is particles, light and sound on one clock, written as data. One dial takes it from smoking to erupting.'
         ),

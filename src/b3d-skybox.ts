@@ -2209,15 +2209,16 @@ export class B3dSkybox extends AbstractMesh {
     atmosphere it sits behind.
     */
     /*
-    THE BACKDROP DIES BY GAMMA, not linearly. A linear fade left the whole
-    galaxy visible at dawn — dayBrightness 0.43 at 6:30 meant 57% stars.
-    Tonio: "the starmap should be more gammaed towards black when there's
-    any hint of sun in the sky." d^0.25 kills the stars by the first hint
-    of daylight while keeping the fade smooth.
+    NO STARS WHILE THE SUN IS UP. They come out over twilight, after sunset
+    and before sunrise (`starsShowing`), whatever the day curve says: a
+    gamma on the day curve still left a fifth of the galaxy over a lit
+    beach and a third at sunset. In vacuum (no air) there is no bright sky
+    to stop down for, so the stars show at noon.
     */
+    const starLevel = 1 - air * (1 - starsShowing(attrs.timeOfDay))
     if (this._starCube != null) {
       const sm = material as unknown as BABYLON.ShaderMaterial
-      sm.setFloat?.('b3dStarLevel', 1 - Math.pow(dayBrightness * air, 0.25))
+      sm.setFloat?.('b3dStarLevel', starLevel)
     }
     /*
     THE DECODED STARS DIM ON THE SAME CURVE, because they are the same sky.
@@ -2227,10 +2228,10 @@ export class B3dSkybox extends AbstractMesh {
     */
     if (this._starData != null) {
       const sm = material as unknown as BABYLON.ShaderMaterial
-      sm.setFloat?.('b3dStarDataLevel', 1 - Math.pow(dayBrightness * air, 0.25))
+      sm.setFloat?.('b3dStarDataLevel', starLevel)
     }
     // How dark the sky is: a town's glow shows only against a night sky.
-    this._night = 1 - Math.pow(dayBrightness * air, 0.25)
+    this._night = starLevel
     /*
     THE DOME ORIENTS THE WHOLE SKY. Tonio: "The sky itself is little more
     than a gradient with a glowing sun and moon stuck on top of them. It's
@@ -2298,7 +2299,7 @@ export class B3dSkybox extends AbstractMesh {
       if (!this._glowExcluded && this.owner?.scene != null) {
         this._excludeFromGlow(this.owner.scene)
       }
-      const exposed = 1 - dayBrightness * air
+      const exposed = starLevel
       const m = this._starfieldMesh.material as BABYLON.StandardMaterial
       /*
       TWO KINDS OF BACKDROP, TWO DIFFERENT KNOBS, ONE exposure.
@@ -2843,6 +2844,24 @@ export class B3dSkybox extends AbstractMesh {
     this._applyStarLook()
     this.updateSky()
   }
+}
+
+/** The model's sun crosses the horizon this long after 6:00 and before 18:00 (its arc runs 4% past the horizon at each end). */
+const HORIZON_HOURS = (12 * 0.02) / 1.04
+/**
+ * How much of the night sky shows at an hour of the day, 0 to 1: none while
+ * the sun is up, all of it once twilight is over (`twilightHours` after
+ * sunset, and until that long before sunrise), eased between.
+ */
+export function starsShowing(timeOfDay: number, twilightHours = 1.5): number {
+  const t = ((timeOfDay % 24) + 24) % 24
+  const rise = 6 + HORIZON_HOURS
+  const set = 18 - HORIZON_HOURS
+  if (t > rise && t < set) return 0
+  const fromSunset = (t - set + 24) % 24
+  const toSunrise = (rise - t + 24) % 24
+  const u = Math.min(1, Math.min(fromSunset, toSunrise) / twilightHours)
+  return u * u * (3 - 2 * u)
 }
 
 export const b3dSkybox = B3dSkybox.elementCreator()

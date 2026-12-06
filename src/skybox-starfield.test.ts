@@ -188,3 +188,15 @@ describe('twinkle is the air', () => {
     el.sceneDispose()
   })
 })
+
+describe('stars come out over twilight', () => {
+  test('none while the sun is up, all once twilight is over', () => {
+    for (const t of [6.5, 9, 12, 16.5, 17.5, 17.75]) expect(S.starsShowing(t)).toBe(0)
+    for (const t of [19.5, 22, 0, 3, 4.5]) expect(S.starsShowing(t)).toBe(1)
+    // Half an hour after sunset (17.77): some, not all; the same before sunrise.
+    const dusk = S.starsShowing(18.27)
+    expect(dusk).toBeGreaterThan(0.1)
+    expect(dusk).toBeLessThan(0.6)
+    expect(S.starsShowing(5.73)).toBeCloseTo(dusk, 5)
+  })
+})

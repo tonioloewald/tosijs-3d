@@ -41,6 +41,8 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - Fixed: in a headset's own browser (Quest, Pico, Wolvic), the scene keyboard waits for a headset trigger's slow press flat as well as in a session, so a press types its letter instead of opening the letter's accents. `ui.headsetBrowser()` is the test.
 - Added: V is the view button on the keyboard (first or third person on foot, a vehicle's camera), as in GTA V.
 - Fixed: a biped's chase camera starts where it belongs, and goes straight there when its body is put somewhere, instead of flying in from the world's origin after the scene is shown.
+- Added: `volcano({ gullies, gullyDepth, gullyWidth, seed })` cuts ravines down a volcano's flanks, leaving ridges between them; without `gullies` it is the smooth cone it was.
+- Fixed: the sky shows no stars while the sun is up. They come out over twilight, after sunset and before sunrise (`starsShowing(timeOfDay)`, an hour and a half); before, a fifth of the galaxy showed over a lit landscape and a third at sunset. In vacuum they still show at noon.
 
 ## 0.13.4
 

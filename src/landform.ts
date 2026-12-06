@@ -19,6 +19,14 @@ terrain.provinceField = vesuvius.province
 terrain.regenerate()
 ```
 
+A smooth cone reads as a toy from far off. `gullies` cuts ravines down its
+flanks (`gullyDepth`, `gullyWidth`, `seed` for another set), leaving ridges
+between them; `flatten` below 1 lets the ground's own lumps through:
+
+```javascript
+volcano({ x: 45, z: -25, radius: 260, height: 100, gullies: 7, gullyDepth: 20, gullyWidth: 0.16, flatten: 0.45 })
+```
+
 > Shown, not run: it needs a `terrain` from the surrounding scene. Working
 > volcanoes are in [biome-chart](/biome-chart/)'s demo (a glowing cone at the
 > shore) and on the [[sdf-lattice]] page, where `volcano` builds the cone you
@@ -257,6 +265,17 @@ export interface VolcanoOptions {
   /** Province intensity at the vent (0..1 → the volcanism ladder). The glow
    * fades down the flanks and ends before the footprint. Default 1. */
   glow?: number
+  /** Ravines cut down the flanks, this many round the cone (they wander a
+   * little and are spaced unevenly). Default 0: a smooth cone. */
+  gullies?: number
+  /** How deep the ravines cut (m) at mid-flank. Default `height * 0.08`. */
+  gullyDepth?: number
+  /** How wide a ravine is at mid-flank, as a fraction of `radius` (each
+   * varies by a half either way, and opens downhill). Default 0.05. Seen
+   * from far off, a terrain's coarse tiles need them wider. */
+  gullyWidth?: number
+  /** Where the ravines fall: another seed, another set. Default 0. */
+  seed?: number
 }
 
 /**
@@ -284,7 +303,47 @@ export function volcano(opts: VolcanoOptions): AuthoredLandform {
     flatten = 0.7,
     glow = 1,
     activity = 0,
+    gullies = 0,
+    gullyDepth = height * 0.08,
+    gullyWidth = 0.05,
+    seed = 0,
   } = opts
+  /*
+  RAVINES: each a centre angle (spaced round the cone, jittered), a width
+  that grows downhill, and a wander. They start below the rim and fade out
+  before the footprint, so the crater and the seam at the edge are as they
+  were; the cone between them stands as ridges.
+  */
+  const ravines = Array.from({ length: Math.max(0, Math.floor(gullies)) }, (_, k) => {
+    const n = Math.max(1, Math.floor(gullies))
+    return {
+      at: ((k + 0.7 * (hash01i(seed, k, 1, 17) - 0.5)) / n) * Math.PI * 2,
+      width: gullyWidth * (0.5 + hash01i(seed, k, 2, 17)),
+      wander: 0.08 + 0.12 * hash01i(seed, k, 3, 17),
+      phase: hash01i(seed, k, 4, 17) * Math.PI * 2,
+      depth: 0.6 + 0.4 * hash01i(seed, k, 5, 17),
+    }
+  })
+  const ravine = (dx: number, dz: number, d: number): number => {
+    if (ravines.length === 0) return 0
+    const r = d / radius
+    const along =
+      smooth((d - craterRadius * 1.15) / (radius * 0.18)) *
+      smooth((0.92 - r) / 0.3)
+    if (along <= 0) return 0
+    const theta = Math.atan2(dz, dx)
+    let cut = 0
+    for (const g of ravines) {
+      const centre = g.at + g.wander * Math.sin(r * 7 + g.phase)
+      let a = Math.abs(theta - centre) % (Math.PI * 2)
+      if (a > Math.PI) a = Math.PI * 2 - a
+      // Across the ravine in metres, against a width that opens downhill.
+      const w = (g.width * radius * (0.4 + r)) / 0.9
+      const across = (a * d) / w
+      if (across < 1) cut = Math.max(cut, g.depth * (1 - across * across))
+    }
+    return gullyDepth * along * cut
+  }
   // The vent's effect is sized by the crater: the volcano preset is a vent
   // about 4.5 m across, so a 55 m crater takes it at 12.
   const vents: Vent[] =
@@ -313,7 +372,7 @@ export function volcano(opts: VolcanoOptions): AuthoredLandform {
     const cone = Math.pow(dome, 1.6)
     const crater = smooth((craterRadius - d) / (craterRadius * 0.45))
     const based = h + (baseLevel - h) * dome * clamp01(flatten)
-    return based + height * cone - craterDepth * crater
+    return based + height * cone - craterDepth * crater - ravine(dx, dz, d)
   }
   const province = (x: number, z: number) => {
     const dx = x - cx

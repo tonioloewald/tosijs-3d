@@ -1,5 +1,5 @@
 /*
-THE HOME PAGE'S SCENE: a beach, a volcanic island out to sea and a few clouds.
+THE HOME PAGE'S SCENE: a beach, a headland with a volcano at its end and a few clouds.
 You are one of three people on the beach: one wanders about, and the guide
 explains what tosijs-3d is (and shows some of it: the volcano, a storm, the
 night). The sky stays fair until you ask him for the storm.
@@ -38,14 +38,16 @@ import {
 } from '../src/index'
 import { GUIDE_TALK, WANDERER_TALK, withAudio } from './home-talk'
 
-const { home } = tosi({ home: { time: 16.5, speed: 40, coverage: 0.25 } })
+// An hour of the sky every eight minutes or so: sunset a quarter of an hour
+// in, so it is day while the guide offers you the night.
+const { home } = tosi({ home: { time: 16, speed: 2, coverage: 0.25 } })
 
 const MANNEQUIN = () => assetUrl('quaternius/UAL1_core.glb', 5)
 
 /*
 THE COAST. The beach runs along x with the sea toward -z: 2.4 m of sand 40 m
 inland, the waterline near z = 0, then the seabed shelving to 24 m and staying
-there, so nothing rises out of the sea but the island. Inland, the hills are
+there, so nothing rises out of the sea but the headland. Inland, the hills are
 the noise's, never lower than the top of the beach.
 */
 const SAND_TOP = 2.4
@@ -59,27 +61,67 @@ function shore(s: number): number {
   if (s < 250) return -1.8 - (s - 30) * 0.1
   return -23.8
 }
-function coast(x: number, z: number, h: number): number {
-  // The waterline wanders a little along the beach.
-  const s = -z + 14 * Math.sin(x / 90) + 6 * Math.sin(x / 37 + 1)
+/** Land `s` metres out to sea from its waterline (negative: inland), over noise `h`. */
+function fromShore(s: number, h: number): number {
   if (s >= -40) return shore(s)
   const floor = SAND_TOP + (-40 - s) * 0.03
   const inland = Math.max(h, floor)
   return floor + (inland - floor) * (1 - smooth((s + 120) / 80))
 }
+/*
+THE HEADLAND: land running out from the east end of the beach to the
+volcano, narrow where it leaves the beach and wide round the volcano's foot,
+with a beach of its own all round.
+*/
+const SPINE = [
+  { x: 600, z: 40, width: 110 },
+  { x: 430, z: -320, width: 160 },
+  { x: 60, z: -620, width: 350 },
+]
+/** Metres out to sea from the headland's waterline at x, z (negative: on it). */
+function offHeadland(x: number, z: number): number {
+  let best = Infinity
+  for (let i = 0; i + 1 < SPINE.length; i++) {
+    const a = SPINE[i]
+    const b = SPINE[i + 1]
+    const ex = b.x - a.x
+    const ez = b.z - a.z
+    const t = Math.max(
+      0,
+      Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez))
+    )
+    const d = Math.hypot(x - a.x - ex * t, z - a.z - ez * t)
+    best = Math.min(best, d - (a.width + (b.width - a.width) * t))
+  }
+  // Its waterline wanders, as the beach's does.
+  return best + 18 * Math.sin(x / 70 + z / 110) + 8 * Math.sin(z / 31 + 2)
+}
+function coast(x: number, z: number, h: number): number {
+  // The waterline wanders a little along the beach.
+  const s = -z + 14 * Math.sin(x / 90) + 6 * Math.sin(x / 37 + 1)
+  return Math.max(fromShore(s, h), fromShore(offHeadland(x, z), h))
+}
 
 /** A place on the beach, standing on the sand (someone with no mind of their own stays where they start). */
 const onSand = (x: number, z: number) => ({ x, z, y: coast(x, z, 0) + 0.02 })
 
-/** Where the island's volcano is, and how it starts: smoking, glowing now and then. */
-const ISLAND = { x: 300, z: -1300 }
+/** Where the volcano is, at the headland's end, and how it starts: smoking, glowing now and then. */
+const VOLCANO = { x: 40, z: -660 }
 const theVolcano = volcano({
-  ...ISLAND,
-  radius: 520,
-  height: 320,
-  baseLevel: -24,
-  craterRadius: 60,
-  craterDepth: 45,
+  ...VOLCANO,
+  radius: 260,
+  height: 100,
+  baseLevel: 6,
+  craterRadius: 28,
+  craterDepth: 20,
+  // The headland's own lumps show through the flanks, and ravines run down them.
+  flatten: 0.45,
+  gullies: 7,
+  gullyDepth: 20,
+  gullyWidth: 0.16,
+  // Green low down, bare rock higher up, the ravines' light and shadow seen.
+  glow: 0.65,
+  seed: 2,
   activity: 0.5,
 })
 
@@ -96,7 +138,7 @@ export function homeScene(): HTMLElement {
     // Tiles are tileSize × horizScale: 256 m at the finest, which draws the
     // beach within a centimetre of its true height (1024 m tiles drew the sand
     // 0.8 m high, and the guide, placed at the true height, stood in it). More
-    // levels carry the coarse tiles out to the island.
+    // levels carry the coarse tiles out to the volcano.
     tileSize: 32,
     lodLevels: light ? 4 : 5,
     splitFactor: 2,
@@ -134,7 +176,7 @@ export function homeScene(): HTMLElement {
     ry: 0,
     player: true,
     cameraType: 'follow',
-    // Low behind you, so the island and the sky are in view.
+    // Low behind you, so the volcano and the sky are in view.
     cameraHeightOffset: 0.9,
   }) as any
 
@@ -327,8 +369,16 @@ export function homeScene(): HTMLElement {
       scene.append(storm)
     }
   }
+  // Night is what the sky shows, whoever made it: the guide offers the day
+  // back once it is dark, however it got dark.
+  const dark = () => {
+    const sky = scene.querySelector('tosi-b3d-skybox') as {
+      daylight?: number
+    } | null
+    return (sky?.daylight ?? 1) < 0.5
+  }
   guideTalk.host = {
-    flag: (name: string) => flags.get(name),
+    flag: (name: string) => (name === 'night' ? dark() : flags.get(name)),
     setFlag: (name: string, value: unknown) => {
       flags.set(name, value)
       react(name, value)
