@@ -76,7 +76,7 @@ with a beach of its own all round.
 const SPINE = [
   { x: 600, z: 40, width: 110 },
   { x: 430, z: -320, width: 160 },
-  { x: 60, z: -620, width: 350 },
+  { x: 60, z: -630, width: 240 },
 ]
 /** Metres out to sea from the headland's waterline at x, z (negative: on it). */
 function offHeadland(x: number, z: number): number {
@@ -109,18 +109,20 @@ const onSand = (x: number, z: number) => ({ x, z, y: coast(x, z, 0) + 0.02 })
 const VOLCANO = { x: 40, z: -660 }
 const theVolcano = volcano({
   ...VOLCANO,
-  radius: 260,
-  height: 100,
+  radius: 170,
+  height: 60,
   baseLevel: 6,
-  craterRadius: 28,
-  craterDepth: 20,
+  craterRadius: 18,
+  craterDepth: 12,
   // The headland's own lumps show through the flanks, and ravines run down them.
   flatten: 0.45,
   gullies: 7,
-  gullyDepth: 20,
+  gullyDepth: 12,
   gullyWidth: 0.16,
-  // Green low down, bare rock higher up, the ravines' light and shadow seen.
+  // Green low down, bare rock higher up, the ravines' light and shadow seen,
+  // and the land turning to rock gradually most of the way up.
   glow: 0.65,
+  apron: 0.75,
   seed: 2,
   activity: 0.5,
 })
@@ -208,9 +210,11 @@ export function homeScene(): HTMLElement {
       url: MANNEQUIN(),
       animationStates: ualAnimationStates(),
       id: 'Wanderer',
-      ...onSand(10, 15),
+      ...onSand(18, 17),
     },
-    b3dNpc({ target: 'none', wanderRadius: 14, seed: 4 }),
+    // Its ground stops 11 m short of the guide, so the two never crowd each
+    // other's name and balloon.
+    b3dNpc({ target: 'none', wanderRadius: 9, seed: 4 }),
     wandererTalk,
     b3dInteractive({ reach: 3, whenActivated: talkToWanderer })
   )

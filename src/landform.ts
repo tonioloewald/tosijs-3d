@@ -276,6 +276,10 @@ export interface VolcanoOptions {
   gullyWidth?: number
   /** Where the ravines fall: another seed, another set. Default 0. */
   seed?: number
+  /** How far up from the foot the ground takes to turn to rock, as a
+   * fraction of the way to the rim. Default 0.25; larger is a gentler
+   * change from the land around it to basalt. */
+  apron?: number
 }
 
 /**
@@ -307,6 +311,7 @@ export function volcano(opts: VolcanoOptions): AuthoredLandform {
     gullyDepth = height * 0.08,
     gullyWidth = 0.05,
     seed = 0,
+    apron = 0.25,
   } = opts
   /*
   RAVINES: each a centre angle (spaced round the cone, jittered), a width
@@ -407,7 +412,7 @@ export function volcano(opts: VolcanoOptions): AuthoredLandform {
     veins until you're inside the cone."
     */
     const t = 1 - clamp01((d - craterRadius) / (radius * 0.75))
-    const basalt = smooth(clamp01(t / 0.25))
+    const basalt = smooth(clamp01(t / Math.max(0.01, apron)))
     const veins = smooth(clamp01((t - 0.55) / 0.45))
     return glow * (BASALT_HEAT * basalt + (RIM_HEAT - BASALT_HEAT) * veins)
   }

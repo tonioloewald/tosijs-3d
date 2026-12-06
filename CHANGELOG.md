@@ -43,6 +43,8 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - Fixed: a biped's chase camera starts where it belongs, and goes straight there when its body is put somewhere, instead of flying in from the world's origin after the scene is shown.
 - Added: `volcano({ gullies, gullyDepth, gullyWidth, seed })` cuts ravines down a volcano's flanks, leaving ridges between them; without `gullies` it is the smooth cone it was.
 - Fixed: the sky shows no stars while the sun is up. They come out over twilight, after sunset and before sunrise (`starsShowing(timeOfDay)`, an hour and a half); before, a fifth of the galaxy showed over a lit landscape and a third at sunset. In vacuum they still show at noon.
+- Fixed: in a headset, a conversation's balloon stays upright, turned toward your head, instead of tilting with it when you tilt your head.
+- Added: `volcano({ apron })` sets how far up from its foot the ground takes to turn to rock (a fraction of the way to the rim, default 0.25); larger is a gentler change from the land around it.
 
 ## 0.13.4
 

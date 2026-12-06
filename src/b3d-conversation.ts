@@ -701,7 +701,6 @@ export class B3dConversation extends B3dChild {
         ? { x: head.x, y: head.y, z: head.z }
         : followHead(b.anchor, head, dt)
     const top = new BABYLON.Vector3(b.anchor.x, b.anchor.y, b.anchor.z)
-    mesh.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL
     /*
     UNDER THE SCREEN PANELS. Blended meshes in a layer are drawn in
     `alphaIndex` order, and the screen panels (the system bar) take their
@@ -729,6 +728,28 @@ export class B3dConversation extends B3dChild {
     else {
       b.setTail(0.5)
       mesh.position.set(top.x, top.y + 0.1 + h / 2, top.z)
+    }
+    /*
+    UPRIGHT IN A HEADSET: turned toward your head, the world's way up.
+    Babylon's billboard copies the camera's whole turn, roll included, so a
+    head tilted sideways tilted every balloon with it. Flat, the camera
+    never rolls and the balloon sits in the view's plane (see _fitInView).
+    */
+    const xr = !!(this.owner as unknown as { xrActive?: boolean } | null)
+      ?.xrActive
+    if (xr && cam != null) {
+      mesh.billboardMode = BABYLON.Mesh.BILLBOARDMODE_NONE
+      // Its face is local -Z, so +Z points away from the viewer.
+      const f = mesh.position.subtract(cam.globalPosition)
+      mesh.rotationQuaternion = BABYLON.Quaternion.RotationYawPitchRoll(
+        Math.atan2(f.x, f.z),
+        Math.atan2(-f.y, Math.hypot(f.x, f.z)),
+        0
+      )
+    } else {
+      mesh.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL
+      mesh.rotationQuaternion = null
+      mesh.rotation.setAll(0)
     }
   }
 

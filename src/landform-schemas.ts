@@ -141,6 +141,12 @@ export function volcanoSchema(extra: Prop = {}): Prop {
         multipleOf: 1,
         description: 'Where the ravines fall: another seed, another set.',
       }),
+      apron: num(0.25, {
+        minimum: 0.01,
+        maximum: 1,
+        description:
+          'How far up from the foot the ground takes to turn to rock, as a fraction of the way to the rim.',
+      }),
     },
     ['x', 'z', 'radius', 'height'],
     extra
