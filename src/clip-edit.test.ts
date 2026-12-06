@@ -276,3 +276,47 @@ describe.skipIf(!existsSync(UAL))("on UAL's own clips", () => {
     }
   })
 })
+
+describe('long clips and morph weights', () => {
+  // Two morph targets: a blink that closes and opens once a second.
+  const blink: GlbClipChannel = (() => {
+    const times = Float64Array.from({ length: 121 }, (_, i) => i / 30)
+    const values = new Float64Array(times.length * 2)
+    times.forEach((t, i) => values.set([Math.abs(Math.sin(Math.PI * t)), 0.5], i * 2))
+    return { node: 'Face', path: 'weights', interpolation: 'LINEAR', times, values }
+  })()
+  const FACE: GlbClip = { ...SWAY, channels: [...SWAY.channels, blink] }
+
+  test('trim, pose and loop keep a morph weights channel, its values per key', () => {
+    for (const out of [
+      trimClip(FACE, 0.5, 3),
+      clipFrame(FACE, 1.5),
+      loopBlend(SOURCE, FACE, 0.5),
+    ]) {
+      const w = out.channels.find((c) => c.path === 'weights')!
+      expect(w).toBeDefined()
+      expect(w.values.length).toBe(w.times.length * 2)
+      expect(sampleChannel(w, 0)[1]).toBeCloseTo(0.5, 9)
+    }
+    const t = trimClip(FACE, 0.5, 3)
+    const w = t.channels.find((c) => c.path === 'weights')!
+    expect(sampleChannel(w, 0)[0]).toBeCloseTo(1, 6) // eyes shut at 0.5 s
+  })
+
+  test('a 32k-key capture trims and loops in a moment', () => {
+    const LONG: GlbClip = {
+      name: 'long',
+      start: 0,
+      end: 1092,
+      channels: [
+        channel('Spine', 'rotation', 1092, (t) => yaw(0.4 * Math.sin(2 * Math.PI * t))),
+      ],
+    }
+    expect(LONG.channels[0].times.length).toBeGreaterThan(32000)
+    const t0 = performance.now()
+    trimClip(LONG, 1, 1091)
+    loopBlend(SOURCE, LONG, 1)
+    // Walking the keys for every sample took a quarter of a second here.
+    expect(performance.now() - t0).toBeLessThan(150)
+  })
+})

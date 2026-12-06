@@ -272,7 +272,8 @@ export function readGlbClips(
       })
     }
     return {
-      name: a.name ?? `clip${i}`,
+      // Babylon's own name for an unnamed one, so the two agree.
+      name: a.name || `animation${i}`,
       start: Number.isFinite(start) ? start : 0,
       end: Number.isFinite(end) ? end : 0,
       channels,
@@ -283,7 +284,7 @@ export function readGlbClips(
 
 /** A channel's value at `t` seconds (held before the first key and after the last). */
 export function sampleChannel(ch: GlbClipChannel, t: number): number[] {
-  const size = ch.path === 'rotation' ? 4 : ch.path === 'weights' ? 0 : 3
+  const size = channelSize(ch)
   const n = ch.times.length
   const stride = ch.interpolation === 'CUBICSPLINE' ? size * 3 : size
   const at = (k: number) => {
@@ -293,14 +294,33 @@ export function sampleChannel(ch: GlbClipChannel, t: number): number[] {
   if (n === 0 || size === 0) return []
   if (t <= ch.times[0]) return at(0)
   if (t >= ch.times[n - 1]) return at(n - 1)
-  let k = 0
-  while (k < n - 2 && ch.times[k + 1] <= t) k++
+  // The last key at or before t (binary search: a capture has thousands).
+  let lo = 0
+  let hi = n - 1
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (ch.times[mid] <= t) lo = mid
+    else hi = mid
+  }
+  const k = lo
   const a = at(k)
   if (ch.interpolation === 'STEP') return a
   const b = at(k + 1)
   const u = (t - ch.times[k]) / (ch.times[k + 1] - ch.times[k] || 1)
-  if (size !== 4) return a.map((x, i) => x + (b[i] - x) * u)
-  // Slerp, the short way round.
+  if (ch.path !== 'rotation') return a.map((x, i) => x + (b[i] - x) * u)
+  return slerp(a, b, u)
+}
+
+/** A channel's numbers per key: a rotation 4, a translation or scale 3, weights one per morph target. */
+export function channelSize(ch: GlbClipChannel): number {
+  if (ch.path === 'rotation') return 4
+  if (ch.path !== 'weights') return 3
+  const keys = ch.times.length * (ch.interpolation === 'CUBICSPLINE' ? 3 : 1)
+  return keys > 0 ? ch.values.length / keys : 0
+}
+
+/** Two quaternions (`[x, y, z, w]`) slerped, the short way round. */
+export function slerp(a: number[], b: number[], u: number): number[] {
   let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
   const bb = dot < 0 ? b.map((x) => -x) : b
   dot = Math.abs(dot)

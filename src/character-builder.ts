@@ -1073,14 +1073,24 @@ preview.append(
           const own = fileClips.get(name)
           if (own?.source) return own
           const bytes = own ? clipBytes.get(clipFiles.get(name))?.bytes : null
-          let from
-          if (bytes) from = readGlbClips(bytes)
-          else {
-            ualClips ??= fetch(assetUrl('quaternius/UAL_builder.glb')).then((r) => r.arrayBuffer()).then((b) => readGlbClips(new Uint8Array(b)))
-            from = await ualClips
+          try {
+            let from
+            if (bytes) from = readGlbClips(bytes)
+            else {
+              // A failed fetch is not kept: the next edit tries again.
+              ualClips ??= fetch(assetUrl('quaternius/UAL_builder.glb'))
+                .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`UAL's clips: ${r.status}`))))
+                .then((b) => readGlbClips(new Uint8Array(b)))
+                .catch((e) => { ualClips = null; throw e })
+              from = await ualClips
+            }
+            const clip = from.clips.find((c) => c.name === name)
+            return clip ? { source: from, clip } : null
+          } catch (e) {
+            // Not a GLB (a .gltf), no skin, or the fetch failed.
+            console.warn(`character builder: cannot read ${name} as a clip`, e)
+            return null
           }
-          const clip = from.clips.find((c) => c.name === name)
-          return clip ? { source: from, clip } : null
         }
         // The transport's seconds (0..duration) are the clip's own, scaled.
         const toClip = (e, t) => e.clip.start + (t / (clipDuration() || 1)) * (e.clip.end - e.clip.start)

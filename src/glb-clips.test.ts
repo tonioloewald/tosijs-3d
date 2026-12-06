@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { validateBytes } from 'gltf-validator'
 import { readGlbClips, clipPose, bakeClip, sampleChannel } from './glb-clips.js'
-import { readGlb } from './glb-chunks.js'
+import { readGlb, writeGlb } from './glb-chunks.js'
 
 const ASSETS = join(import.meta.dir, '..', '..', 'static-assets', 'assets')
 const UAL = join(ASSETS, 'quaternius', 'UAL1.glb')
@@ -381,5 +381,37 @@ describe.skipIf(!existsSync(UAL))('glb clips: mirror', () => {
       }
     }
     expect(sum / count).toBeLessThan(5)
+  })
+})
+
+describe('readGlbClips: names', () => {
+  test("an unnamed animation takes Babylon's name for it (animation0)", () => {
+    const times = new Float32Array([0, 1])
+    const quats = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1])
+    const bin = new Uint8Array(times.byteLength + quats.byteLength)
+    bin.set(new Uint8Array(times.buffer), 0)
+    bin.set(new Uint8Array(quats.buffer), times.byteLength)
+    const json = {
+      asset: { version: '2.0' },
+      nodes: [{ name: 'Hips' }],
+      skins: [{ joints: [0] }],
+      buffers: [{ byteLength: bin.byteLength }],
+      bufferViews: [
+        { buffer: 0, byteOffset: 0, byteLength: times.byteLength },
+        { buffer: 0, byteOffset: times.byteLength, byteLength: quats.byteLength },
+      ],
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 2, type: 'SCALAR', min: [0], max: [1] },
+        { bufferView: 1, componentType: 5126, count: 2, type: 'VEC4' },
+      ],
+      animations: [
+        {
+          channels: [{ sampler: 0, target: { node: 0, path: 'rotation' } }],
+          samplers: [{ input: 0, output: 1 }],
+        },
+      ],
+    }
+    const src = readGlbClips(writeGlb(json, bin))
+    expect(src.clips.map((c) => c.name)).toEqual(['animation0'])
   })
 })

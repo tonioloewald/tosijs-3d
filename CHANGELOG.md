@@ -36,6 +36,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - Added: `<tosi-b3d>`'s `shown` property, true once the scene has first appeared.
 - Fixed: a character file's body URL is fetched only from the page's own site, the asset base or `cdn.tosijs.net`; one from anywhere else is skipped with a warning, since fetching it tells that site who opened the file. `readCharacter(doc, { bodyOrigins })` trusts others; `bodyUrlAllowed` is the rule.
 - Changed: `XR_EMULATOR_CHROME_ARGS` (`tosijs-3d/xr-emulate`) no longer turns certificate checks off for every site. A test against a dev server with a local certificate uses Playwright's `ignoreHTTPSErrors: true`, `mkcert -install`, or the new `XR_EMULATOR_LOCAL_CERT_ARGS` in a browser that opens only your own pages. `--use-angle=metal` is in the list on a Mac only, and `__xrTest.enter()` throws when the device could not be made (an unknown preset).
+- Fixed: trimming, looping or posing a long clip (a capture with thousands of keys) no longer stalls the page: `sampleChannel` finds its key by binary search. `trimClip`, `clipFrame` and `loopBlend` keep a clip's morph `weights` channels, `readGlbClips` names an unnamed animation `animation0` as Babylon does (it was `clip0`, so the builder could not find it), and the builder's clip editing says why it cannot read a clip (a `.gltf`, a failed fetch, which it tries again next time) instead of throwing.
 
 ## 0.13.4
 
