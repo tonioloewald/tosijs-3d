@@ -33,7 +33,10 @@ URL) and lasts as long as it; a line without one is spoken by the browser
 with `voice` on (see [[speech]]). Recordings are fetched once the scene is
 showing and play through the page's audio once a touch or key has started it
 (an iPhone starts audio only inside that event, so every line plays there
-too, and with the ringer on silent, as a video's sound does). While a trade is open the balloons are hidden.
+too, and with the ringer on silent, as a video's sound does). The speaker's
+recorded lines are heard from its mouth (`spatial`): off to the side as you
+turn, quieter as you step back, and in a headset from where the speaker
+stands. While a trade is open the balloons are hidden.
 A balloon hangs in the world but is drawn over it (the UI layer), so a head,
 a counter or a wall between you and it never cuts through it. On a screen it
 stays in view, below the system bar: with no room above the speaker it comes
@@ -47,6 +50,7 @@ back to what it was doing when the talk ends.
 | `reach` | `4` | Metres: walk further than this from the speaker and the talk ends |
 | `balloonWidthDeg` | `26` | The balloon's width in view, in degrees, whatever the distance (UI size: a comic's balloons do not shrink with distance); `0` uses `balloonWidth` |
 | `balloonWidth` | `1.2` | The balloon's width in metres, when `balloonWidthDeg` is 0 |
+| `spatial` | `'on'` | The speaker's recorded lines are heard from its mouth, from where the camera is (in a headset, your head): full level within 3 m, half at 6. `'off'` plays them straight, as a radio or a narrator would be. The player's own lines are never placed |
 | `voice` | `'off'` | `'on'`: a line of the other speaker's without `audio` is spoken by the browser, in a voice kept for that speaker ([[speech]]). Or the names of voices to try first, comma-separated (`'Daniel, Google UK English Male'`) |
 
 `whenEvent(event, talk)` sees every [[conversation]] event; `whenEnded(talk)`
@@ -92,6 +96,7 @@ import { speakLine, stopSpeaking, unlockSpeech } from './speech.js'
 import {
   audioContext,
   clipNow,
+  listenAt,
   loadClip,
   playClip,
   unlockAudio,
@@ -305,6 +310,7 @@ export class B3dConversation extends B3dChild {
     balloonWidthDeg: 26,
     balloonWidth: 1.2,
     voice: 'off',
+    spatial: 'on',
   }
 
   declare reach: number
@@ -312,6 +318,8 @@ export class B3dConversation extends B3dChild {
   declare balloonWidth: number
   /** `'off'`, `'on'`, or voice names to try first, comma-separated. */
   declare voice: string
+  /** `'on'` (default): the speaker's recordings are heard from its mouth. */
+  declare spatial: string
 
   /** The script ([[conversation]]). */
   script: ConversationScript | null = null
@@ -548,7 +556,13 @@ export class B3dConversation extends B3dChild {
       return
     }
     const buffer = clipNow(url)
-    const clip = buffer != null ? playClip(buffer) : null
+    // The speaker's line from its mouth; the player's own, straight.
+    const at = line != null && !isOff(this.spatial) ? this._mouth() : null
+    // The ears where the camera is before the line starts, not gliding there.
+    const scene = this.owner?.scene
+    if (at != null && scene != null) this._placeVoice(scene, 0)
+    const clip =
+      buffer != null ? playClip(buffer, at != null ? { at } : {}) : null
     if (clip != null) {
       this._clip = clip
       return
@@ -599,6 +613,32 @@ export class B3dConversation extends B3dChild {
     }
     this._place(this._theirs, them, !talk.trading, dt)
     this._place(this._mine, me, !talk.trading, dt)
+    this._placeVoice(scene)
+  }
+
+  // A placed line follows the speaker's mouth, heard from the camera.
+  private _placeVoice(scene: BABYLON.Scene, ease = 0.02): void {
+    const cam = scene.activeCamera
+    if (cam == null) return
+    if (ease > 0) {
+      // Each frame, only while a placed line plays.
+      if (this._clip == null) return
+      const mouth = this._mouth()
+      if (mouth != null) this._clip.place(mouth)
+    }
+    listenAt(
+      cam.globalPosition,
+      cam.getDirection(BABYLON.Axis.Z),
+      cam.getDirection(BABYLON.Axis.Y),
+      ease
+    )
+  }
+
+  /** Where the speaker's voice comes from: a hand's breadth under the top of its head. */
+  private _mouth(): BABYLON.Vector3 | null {
+    const them = this.speaker
+    const top = them != null ? this._headTop(them) : null
+    return top != null ? top.subtract(new BABYLON.Vector3(0, 0.15, 0)) : null
   }
 
   // The speaker eases round to face whoever it is talking to.

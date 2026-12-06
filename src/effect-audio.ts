@@ -14,7 +14,7 @@ started at all (the effect plays silently), exactly as thunder is skipped.
 
 import * as BABYLON from '@babylonjs/core'
 import type { VoiceKind } from './effect-recipe.js'
-import { currentAudio, effectAudio } from './audio-context.js'
+import { effectAudio, listenAt } from './audio-context.js'
 
 // The context and its holds live in audio-context, shared with recorded lines.
 export { effectAudio, holdEffectAudio } from './audio-context.js'
@@ -360,22 +360,9 @@ function sample(ac: AudioContext, url: string): Graph {
 
 /** Put the listener where the camera is, looking where it looks. */
 export function placeListener(camera: BABYLON.Camera): void {
-  const ac = currentAudio()
-  if (ac == null || ac.state !== 'running') return
-  const l = ac.listener
-  const p = camera.globalPosition
-  const f = camera.getDirection(BABYLON.Axis.Z)
-  const u = camera.getDirection(BABYLON.Axis.Y)
-  const t = ac.currentTime
-  if (l.positionX != null) {
-    l.positionX.setTargetAtTime(p.x, t, 0.02)
-    l.positionY.setTargetAtTime(p.y, t, 0.02)
-    l.positionZ.setTargetAtTime(-p.z, t, 0.02)
-    l.forwardX.setTargetAtTime(f.x, t, 0.02)
-    l.forwardY.setTargetAtTime(f.y, t, 0.02)
-    l.forwardZ.setTargetAtTime(-f.z, t, 0.02)
-    l.upX.setTargetAtTime(u.x, t, 0.02)
-    l.upY.setTargetAtTime(u.y, t, 0.02)
-    l.upZ.setTargetAtTime(-u.z, t, 0.02)
-  }
+  listenAt(
+    camera.globalPosition,
+    camera.getDirection(BABYLON.Axis.Z),
+    camera.getDirection(BABYLON.Axis.Y)
+  )
 }

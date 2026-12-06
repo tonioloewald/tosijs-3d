@@ -6,7 +6,9 @@ inside the touch or key event itself, so `unlockAudio()` starts it there.
 
 Recordings (`loadClip`, `playClip`) are decoded once per URL and played
 through it, so every line of a talk plays on an iPhone, not just the one the
-touch started.
+touch started. A clip played `at` a point is heard from there (HRTF), from
+where the page's ears are (`listenAt`: the camera, which in a headset is the
+head).
 */
 
 import { realNow } from './clock.js'
@@ -149,23 +151,104 @@ export function clipNow(url: string): AudioBuffer | null {
   return decoded.get(url) ?? null
 }
 
+/** A point in the scene, in metres (Babylon's frame: left-handed). */
+export interface AudioPoint {
+  x: number
+  y: number
+  z: number
+}
+
+/*
+LEFT HAND TO RIGHT. Babylon is left-handed and Web Audio right-handed, so
+every position and direction handed to Web Audio has its z negated.
+*/
+function setParams(
+  x: AudioParam,
+  y: AudioParam,
+  z: AudioParam,
+  p: AudioPoint,
+  t: number,
+  ease: number
+): void {
+  if (ease > 0) {
+    x.setTargetAtTime(p.x, t, ease)
+    y.setTargetAtTime(p.y, t, ease)
+    z.setTargetAtTime(-p.z, t, ease)
+  } else {
+    x.setValueAtTime(p.x, t)
+    y.setValueAtTime(p.y, t)
+    z.setValueAtTime(-p.z, t)
+  }
+}
+
+/** Put the page's ears at `p`, facing `forward` with `up` (scene vectors), eased over `ease` seconds (0: at once). */
+export function listenAt(
+  p: AudioPoint,
+  forward: AudioPoint,
+  up: AudioPoint,
+  ease = 0.02
+): void {
+  const ac = currentAudio()
+  if (ac == null || ac.state !== 'running') return
+  const l = ac.listener
+  const t = ac.currentTime
+  if (l.positionX != null) {
+    setParams(l.positionX, l.positionY, l.positionZ, p, t, ease)
+    setParams(l.forwardX, l.forwardY, l.forwardZ, forward, t, ease)
+    setParams(l.upX, l.upY, l.upZ, up, t, ease)
+  } else {
+    // Browsers without the listener's AudioParams (Firefox).
+    l.setPosition(p.x, p.y, -p.z)
+    l.setOrientation(forward.x, forward.y, -forward.z, up.x, up.y, -up.z)
+  }
+}
+
 /** A recording playing; `stop()` fades it out quickly. */
 export interface PlayingClip {
   stop(): void
+  /** Where it is heard from, for a clip played `at` a point (eased, so a walk does not click). */
+  place(p: AudioPoint): void
 }
 
-/** Play a decoded recording now, if audio is running (and not held); null otherwise. */
-export function playClip(buffer: AudioBuffer): PlayingClip | null {
+/**
+ * Play a decoded recording now, if audio is running (and not held); null
+ * otherwise. With `at`, it is heard from that point: full level within
+ * `refDistance` metres (default 3), half at twice that.
+ */
+export function playClip(
+  buffer: AudioBuffer,
+  options: { at?: AudioPoint; refDistance?: number } = {}
+): PlayingClip | null {
   const c = effectAudio()
   if (c == null) return null
   const gain = c.createGain()
-  gain.connect(c.destination)
+  let pan: PannerNode | null = null
+  if (options.at != null) {
+    pan = c.createPanner()
+    pan.panningModel = 'HRTF'
+    pan.distanceModel = 'inverse'
+    pan.refDistance = options.refDistance ?? 3
+    pan.rolloffFactor = 1
+    setParams(
+      pan.positionX,
+      pan.positionY,
+      pan.positionZ,
+      options.at,
+      c.currentTime,
+      0
+    )
+    gain.connect(pan).connect(c.destination)
+  } else gain.connect(c.destination)
   const src = c.createBufferSource()
   src.buffer = buffer
   src.connect(gain)
   src.start()
   let stopped = false
   return {
+    place(p) {
+      if (pan == null || stopped) return
+      setParams(pan.positionX, pan.positionY, pan.positionZ, p, c.currentTime, 0.05)
+    },
     stop() {
       if (stopped) return
       stopped = true
