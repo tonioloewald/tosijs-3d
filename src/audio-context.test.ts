@@ -80,7 +80,14 @@ afterAll(() => {
   delete (globalThis as any).AudioContext
 })
 
-const { audioContext, listenAt, playClip } = await import('./audio-context.js')
+// The page's one context is module state, and another test file in this
+// process can leave it held (a scene built and never shown holds the audio)
+// or already made. A fresh copy of the module sees only what these tests set
+// up; the query string is what makes it a separate instance.
+const isolated = './audio-context.js?isolated'
+const { audioContext, listenAt, playClip } = (await import(
+  isolated
+)) as typeof import('./audio-context.js')
 
 /** The chain from a node to the speakers, by kind. */
 const chain = (n: Node | null): string[] => {
