@@ -97,8 +97,11 @@ replace the previous release's `## <version>` block with this one's: the heading
 `parent`. An entry says what changed and what to do; the story goes in the
 commit or the card. The page carries headline Added/Changed/Fixed, and —
 critically — a **⚠️ Breaking** block for any peer-dependency range change (what
-moved, and what the consumer must do). A `^8`-pinned consumer hitting an
-`ERESOLVE` deserves a note that says why.
+moved, and what the consumer must do), and for anything else that changes under
+existing code: whatever `Migration.md` lists for the version, named, with a link
+to it. A `^8`-pinned consumer hitting an `ERESOLVE` deserves a note that says
+why, and so does one whose test broke because a default moved (0.14.0 shipped
+its page without the block until the gate asked).
 
 3b. **Map-drift gate** — every new `src/*.ts` this release must be in **both**
 `CLAUDE.md`'s "Key Files" table, **and** its doc comment must name a `parent`
@@ -232,8 +235,9 @@ issues get fixed while we're not looking, and a stale Open row is worse than no
 row: it asserts a workaround is still needed. (`tosijs-ui#63` sat in Open for a
 release after being closed.)
 
-5a. **Review gate** — for a minor/major: run the nine-lens pre-release review
-(`/pre-release-review`) at **full** depth on the first rc, and a **fast**-depth
+5a. **Review gate** — for a minor/major: run the pre-release review
+(`/pre-release-review`) at its **pre-minor** tier (correctness, security, blast
+radius, efficiency, docs) and **full** depth on the first rc, and a **fast**-depth
 gate over `<last-rc>..HEAD` before tagging the final. Tag only on GO /
 GO_WITH_FOLLOWUPS — and file every follow-up before moving on (BLOCK means fix
 and re-gate). The bump + changelog may sit committed "awaiting gate"; the TAG
