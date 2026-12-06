@@ -69,10 +69,27 @@ describe('allowed-url', () => {
         }
       )
     ).toBe('https://assets.example/a.png')
-    // A page with no origin of its own (a file) trusts only the list.
-    expect(allowedUrl('a.png', [], { base: 'file:///Users/x/page.html' })).toBe(
+    // A page whose origin is opaque (an app's own scheme, a file) still has
+    // a site: its scheme and host. Its paths are its own; others are not.
+    const TAURI = 'tauri://localhost/index.html'
+    expect(allowedUrl('/bodies/a.glb', [], { base: TAURI })).toBe(
+      'tauri://localhost/bodies/a.glb'
+    )
+    expect(allowedUrl('https://evil.example/a.glb', [], { base: TAURI })).toBe(
       null
     )
+    expect(allowedUrl('tauri://evil/a.glb', [], { base: TAURI })).toBe(null)
+    expect(
+      allowedUrl('tauri://localhost/a.glb', ['tauri://localhost'], {
+        base: null,
+      })
+    ).toBe('tauri://localhost/a.glb')
+    expect(allowedUrl('a.png', [], { base: 'file:///Users/x/page.html' })).toBe(
+      'file:///Users/x/a.png'
+    )
+    expect(
+      allowedUrl('javascript:alert(1)', ['javascript:'], { base: TAURI })
+    ).toBe(null)
     // A base with nowhere to resolve a path (a test DOM's about:blank) is
     // no page at all: a path stays a path.
     expect(allowedUrl('/a.png', [], { base: 'about:blank' })).toBe('/a.png')

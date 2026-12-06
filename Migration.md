@@ -25,7 +25,8 @@ The peer ranges are unchanged. Seven things change under you:
    warning. To trust more sites as well, pass them:
    `readCharacter(doc, { settings, slots, origins: ['https://assets.example'] })`.
    A body loaded with `loadRigTriangles` or `loadSkinnedBody` refuses an
-   address inside it only when you pass `origins`.
+   address inside it only when you pass `origins`, and then a body given as
+   a File, a `data:` or a `blob:` URL must be glTF or GLB.
 3. **`readGlbClips` names an unnamed animation `animation0`**, as Babylon
    does, not `clip0`. Code that looked a clip up as `clip0` looks up
    `animation0`.

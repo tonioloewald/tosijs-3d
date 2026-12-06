@@ -236,6 +236,18 @@ describe('character-file', () => {
       expect(characterOrigins()).toContain(new URL(a).origin)
   })
 
+  test('a file nested very deep is read, the deep part dropped and said', () => {
+    const doc = writeCharacter(ada) as any
+    const top: any = {}
+    let at = top
+    for (let i = 0; i < 100000; i++) at = at.x = {}
+    doc.settings.look = top
+    const { warnings } = readCharacter(doc, defaults)
+    expect(warnings.some((w) => w.endsWith('nested too deep; dropped'))).toBe(
+      true
+    )
+  })
+
   test('an unreadable body is skipped and said', () => {
     const doc = writeCharacter(ada) as any
     doc.bodies = { odd: { pick: 'x' }, bad: 'no' }

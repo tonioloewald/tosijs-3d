@@ -224,17 +224,25 @@ export function bodyUrlAllowed(
 A recipe's pictures: every `{ image }` input whose image is an address, not a
 kept picture's key, is resolved and kept only when it is on a trusted site;
 one that is not is dropped (the input falls back to its default) and said. A
-copy: the document itself is left as it was.
+copy: the document itself is left as it was. Nothing a page keeps nests
+deeper than a few levels, so past MAX_DEPTH a value is dropped and said
+(a hostile file nested a hundred thousand deep would exhaust the stack).
 */
+const MAX_DEPTH = 32
 function trustedPictures(
   value: unknown,
   origins: string[],
   where: string,
-  warnings: string[]
+  warnings: string[],
+  depth = 0
 ): unknown {
+  if ((Array.isArray(value) || isObject(value)) && depth > MAX_DEPTH) {
+    warnings.push(`${where}: nested too deep; dropped`)
+    return undefined
+  }
   if (Array.isArray(value))
     return value.map((v, i) =>
-      trustedPictures(v, origins, `${where}[${i}]`, warnings)
+      trustedPictures(v, origins, `${where}[${i}]`, warnings, depth + 1)
     )
   if (!isObject(value)) return value
   const out: Record<string, unknown> = {}
@@ -256,7 +264,7 @@ function trustedPictures(
       out[key] = { ...v, image: url }
       continue
     }
-    out[key] = trustedPictures(v, origins, at, warnings)
+    out[key] = trustedPictures(v, origins, at, warnings, depth + 1)
   }
   return out
 }

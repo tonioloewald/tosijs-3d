@@ -71,6 +71,21 @@ describe('topmostHit: a press goes to what is drawn on top', () => {
     expect(topmostHit([settings, bar, tip])?.name).toBe('popup group 1')
   })
 
+  test('a plane not drawn (visibility 0) never takes the press', () => {
+    const hidden = {
+      name: 'hidden',
+      distance: 1,
+      pickedMesh: {
+        alphaIndex: Number.MAX_VALUE,
+        renderingGroupId: 0,
+        visibility: 0,
+      },
+    }
+    const shown = hit('shown', 1.5, 2)
+    expect(topmostHit([hidden, shown])?.name).toBe('shown')
+    expect(topmostHit([hidden])).toBeNull()
+  })
+
   test('drawn alike, the nearest is on top', () => {
     const far = hit('far', 2, 3)
     const near = hit('near', 1, 3)

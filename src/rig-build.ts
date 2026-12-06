@@ -431,6 +431,14 @@ inside the file is fetched only from one of them or this page's site,
 resolved as the browser resolves it (`allowedUrl`); any other fails the load
 and says which. Babylon's own check (no `..` in a URI) stops when a
 preprocessor is set, so it is repeated here.
+
+ONLY THE glTF LOADER READS IT. The gate is the glTF loader's hook, and Babylon
+picks a loader for a `data:` URL by sniffing its text: one that says "babylon"
+went to the `.babylon` loader, which fetched its textures without asking. So a
+body that is not an address on a trusted site (a File, a `data:` or `blob:`
+URL) is always read as glTF (`.glb` when it is binary), and anything else
+fails to load. An address keeps its extension: it is on a trusted site, and so
+is what sits beside it.
 */
 function containerOptions(
   source: string | File,
@@ -441,6 +449,11 @@ function containerOptions(
     options.pluginExtension = source.name.toLowerCase().endsWith('.gltf')
       ? '.gltf'
       : '.glb'
+  else if (origins != null && /^\s*(data|blob):/i.test(source))
+    options.pluginExtension =
+      /^\s*blob:/i.test(source) || /^\s*data:[^,]*;base64,/i.test(source)
+        ? '.glb'
+        : '.gltf'
   if (origins != null)
     options.pluginOptions = {
       gltf: {

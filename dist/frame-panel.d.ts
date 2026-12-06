@@ -88,6 +88,7 @@ export declare function topmostHit<T extends {
     pickedMesh: {
         renderingGroupId: number;
         alphaIndex: number;
+        visibility?: number;
     } | null;
 }>(hits: readonly T[]): T | null;
 /**

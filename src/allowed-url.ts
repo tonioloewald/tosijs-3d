@@ -54,10 +54,22 @@ export function pageBase(): string | null {
 // elsewhere. `.invalid` is reserved: it never names a real host.
 const OFF_PAGE = 'https://off-page.invalid'
 
-const originOf = (url: string): string | null => {
+/*
+A URL's SITE: its origin, or, for a scheme whose origin is opaque (an app's own
+`tauri://localhost` or `app://`, a `file:` page), its scheme and host, so a
+page there can fetch its own paths and a list can name it. Schemes that name
+no place (`data:`, `blob:` with no origin, `javascript:`, `about:`) have none.
+*/
+const NO_PLACE = new Set(['data:', 'blob:', 'javascript:', 'about:'])
+const siteOfUrl = (u: URL): string | null =>
+  u.origin !== 'null'
+    ? u.origin
+    : NO_PLACE.has(u.protocol)
+    ? null
+    : `${u.protocol}//${u.host}`
+const siteOf = (url: string): string | null => {
   try {
-    const o = new URL(url).origin
-    return o === 'null' ? null : o
+    return siteOfUrl(new URL(url))
   } catch {
     return null
   }
@@ -82,15 +94,16 @@ export function allowedUrl(
     return null
   }
   if (u.protocol === 'data:') return options.data === false ? null : u.href
-  const trusted = origins.map(originOf).filter((o) => o != null)
+  const trusted = origins.map(siteOf).filter((o) => o != null)
+  const site = siteOfUrl(u)
   if (base == null) {
     // `//` would name a host when forwarded on its own.
     if (u.origin === OFF_PAGE)
       return u.pathname.startsWith('//') ? null : u.pathname + u.search + u.hash
-    return trusted.includes(u.origin) ? u.href : null
+    return site != null && trusted.includes(site) ? u.href : null
   }
-  const here = originOf(base)
-  return (here != null && u.origin === here) || trusted.includes(u.origin)
+  const here = siteOf(base)
+  return site != null && (site === here || trusted.includes(site))
     ? u.href
     : null
 }

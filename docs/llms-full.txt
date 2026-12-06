@@ -30983,7 +30983,8 @@ The peer ranges are unchanged. Seven things change under you:
    warning. To trust more sites as well, pass them:
    `readCharacter(doc, { settings, slots, origins: ['https://assets.example'] })`.
    A body loaded with `loadRigTriangles` or `loadSkinnedBody` refuses an
-   address inside it only when you pass `origins`.
+   address inside it only when you pass `origins`, and then a body given as
+   a File, a `data:` or a `blob:` URL must be glTF or GLB.
 3. **`readGlbClips` names an unnamed animation `animation0`**, as Babylon
    does, not `clip0`. Code that looked a clip up as `clip0` looks up
    `animation0`.
@@ -31594,7 +31595,7 @@ Size: barrel (min, packages external) 1904.7 KB raw / 664.2 KB gz, up 13.9 KB / 
 
 ### Fixed
 
-- a character file fetches only from the page's own site, the asset base or `cdn.tosijs.net` (`characterOrigins()`): a body's URL, a picture in a material recipe, and an address inside a body's own glTF. Since 0.11.6 a body URL was fetched from any site, which tells that site who opened the file. Each URL is resolved as the browser resolves it and compared by origin, and the resolved address is what is fetched, so spellings like `/\host/x` cannot slip past. One from another site is skipped with a warning; `readCharacter(doc, { settings, slots, origins: [...] })` trusts more sites as well. `loadRigTriangles` and `loadSkinnedBody` take the same `origins` for the addresses inside a file.
+- a character file fetches only from the page's own site, the asset base or `cdn.tosijs.net` (`characterOrigins()`): a body's URL, a picture in a material recipe, and an address inside a body's own glTF. Since 0.11.6 a body URL was fetched from any site, which tells that site who opened the file. Each URL is resolved as the browser resolves it and compared by origin, and the resolved address is what is fetched, so spellings like `/\host/x` cannot slip past. One from another site is skipped with a warning; `readCharacter(doc, { settings, slots, origins: [...] })` trusts more sites as well. `loadRigTriangles` and `loadSkinnedBody` take the same `origins` for the addresses inside a file; with it, a body given as a File, a `data:` or a `blob:` URL is read only as glTF, whose every address passes the check.
 - where panels overlap, a press goes to the one drawn on top, flat and in a headset (in a headset the settings panel's close button, over an app's panels, went to the panel underneath). `topmostHit` (frame-panel) is the rule.
 - in a headset, overlapping system panels draw in one order for both eyes (the last pressed in front) instead of z-chasing as the head moves, the system bar is always in front and pressed first (flat too), and a panel let go over the bar settles under it. `attachFramePanel`'s `stack: 'rank' | 'top'` does this for any panel.
 - a scene moved in the page after it is up (a page that re-parents its content, as a site's hydration does) keeps running as it was, instead of every scene element being torn down and set up again, which left bipeds in T-pose, the camera elsewhere and the glass gamepad dead. A `B3dChild` stays set up when it is back in the same scene under the same parent; moved to another parent it is set up there.

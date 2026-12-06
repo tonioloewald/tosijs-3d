@@ -439,7 +439,8 @@ export function panelLayerOf(
 A PRESS GOES TO WHAT IS DRAWN ON TOP, not to what is nearest. A panel layer
 draws its blended planes by rendering group, then `alphaIndex`, then farthest
 first, so the one you see where planes overlap is the highest group, then the
-highest `alphaIndex`, then the nearest. Picking the nearest instead gave a
+highest `alphaIndex`, then the nearest, among the planes drawn at all
+(visibility above 0). Picking the nearest instead gave a
 press to a plane drawn underneath: the settings panel (drawn over an app's
 panels) lost its close button to the panel behind it, which sat a few
 millimetres nearer.
@@ -450,12 +451,15 @@ export function topmostHit<
     pickedMesh: {
       renderingGroupId: number
       alphaIndex: number
+      visibility?: number
     } | null
   }
 >(hits: readonly T[]): T | null {
   let best: T | null = null
   for (const h of hits) {
-    if (h.pickedMesh == null) continue
+    // Not drawn at all, so never the one on top (Babylon's own pick asks
+    // only isVisible, and a gaze-hidden panel keeps that).
+    if (h.pickedMesh == null || h.pickedMesh.visibility === 0) continue
     if (best == null) {
       best = h
       continue
