@@ -154,6 +154,14 @@ tail found from its shape and bound by bone heat. Hair, tails and capes hang on
 [rig tool](https://3d.tosijs.net/rig-tool/) does it in the browser and saves a
 recipe a game applies in one call, and an editor can mount it in its own scene.
 
+**People you can talk to** — [NPCs](https://3d.tosijs.net/b3d-npc/) that stand
+guard, patrol or wander, notice you by sight and sound, chase, search and go
+back, or go about their business and stop to talk. A
+[conversation](https://3d.tosijs.net/b3d-conversation/) is a script as data,
+staged in a balloon over the speaker, flat and in a headset; its lines are
+recordings heard from the speaker's mouth, or spoken by the browser in a voice
+for each speaker.
+
 **Effects as data** — an [effect](https://3d.tosijs.net/b3d-effect/) is
 particles, light and sound as layers on one clock, with one `activity` dial (a
 volcano dormant, semi-active or erupting is one recipe). Presets for
@@ -180,9 +188,9 @@ renders as a DOM overlay, as a texture on a surface in the scene, and as a
 floating panel in a headset, from the same declaration. Includes a
 [flowing box model](https://3d.tosijs.net/box/), [menus and panels](https://3d.tosijs.net/surface/),
 a data table, and an on-screen keyboard — because a headset has nowhere to type.
-A [system bar](https://3d.tosijs.net/system-bar/) of buttons and
+A [system bar](https://3d.tosijs.net/system-bar/) of buttons, tool groups and
 [cascading menus](https://3d.tosijs.net/bar-menu/) sits in the corner flat and
-up ahead in VR.
+up ahead in VR, and the panels it opens come back where you left them.
 
 **SVG textures** — [draw with SVG](https://3d.tosijs.net/svg-texture/), use it as
 a live texture. Designer artwork becomes a HUD, a gauge, or a control surface
@@ -212,7 +220,7 @@ or a server imports them without Babylon.
 
 **Pure models, actually tested** — the flight model, ballistics, guidance, biome
 classification, layout and text editing are engine-free and unit-tested (about
-3,900 tests, run in about a minute with no GPU). If it can be a function of its inputs,
+4,200 tests, run in about a minute and a half with no GPU). If it can be a function of its inputs,
 it is.
 
 ## Development
@@ -30912,6 +30920,26 @@ This file ships **inside the package**, because a migration table you can only
 read on GitHub does not exist for someone who has already installed the thing
 and is staring at an error.
 
+## 0.13.x → 0.14.0
+
+The peer ranges are unchanged. Four things change under you:
+
+1. **`XR_EMULATOR_CHROME_ARGS` (`tosijs-3d/xr-emulate`) no longer turns
+   certificate checks off.** A test against a dev server with a local
+   certificate passes Playwright's `ignoreHTTPSErrors: true`, installs the
+   certificate (`mkcert -install`), or adds `XR_EMULATOR_LOCAL_CERT_ARGS` in a
+   browser that opens only your own pages. `__xrTest.enter()` throws when the
+   device could not be made (an unknown preset) instead of carrying on.
+2. **A character file's body URL is fetched only from the page's own site,
+   the asset base or `cdn.tosijs.net`.** One from anywhere else is skipped
+   with a warning. Pass `readCharacter(doc, { bodyOrigins })` to trust others.
+3. **`readGlbClips` names an unnamed animation `animation0`**, as Babylon
+   does, not `clip0`. Code that looked a clip up as `clip0` looks up
+   `animation0`.
+4. **`<tosi-b3d-terrain>` is solid** (`solid`, default `on`), so a biped
+   stands on it. A scene that put its own collider under the terrain can drop
+   it, or set `solid="off"`.
+
 ## 0.12.x → 0.13.0
 
 The peer ranges are unchanged. Four things change under you:
@@ -31386,14 +31414,14 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-## 0.13.5
+## 0.14.0
 
-The latest release. People you can hear (conversation lines spoken by the browser, or recorded and heard from the speaker's mouth) and NPCs that go about their business; system-bar tools and actions, panels that open where they were left, and one layout and drawing order for a headset's panels. See [0.13.5](/v0.13.5/).
+The latest release. People you can hear (conversation lines spoken by the browser, or recorded and heard from the speaker's mouth) and NPCs that go about their business; system-bar tools and actions, panels that open where they were left, and one layout and drawing order for a headset's panels. See [0.14.0](/v0.14.0/).
 
 ## Every version
 
 <!-- toc -->
-- [0.13.5](/v0.13.5/)
+- [0.14.0](/v0.14.0/)
 - [0.13.4](/v0.13.4/)
 - [0.13.3](/v0.13.3/)
 - [0.13.2](/v0.13.2/)
@@ -31473,7 +31501,7 @@ Source: https://3d.tosijs.net/CHANGELOG/
 
 ---
 
-# 0.13.5
+# 0.14.0
 
 People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker's mouth, and NPCs that go about their business and stop to talk. System-bar tools and actions, system panels that open where they were left, and one layout and one drawing order for a headset's panels. Scenes keep running when a page moves them, and people wait for ground that is still being built.
 
@@ -31519,7 +31547,7 @@ Size: barrel (min, packages external) 1904.7 KB raw / 664.2 KB gz, up 13.9 KB / 
 - the sky shows no stars while the sun is up. They come out over twilight, after sunset and before sunrise (`starsShowing(timeOfDay)`, an hour and a half). In vacuum they still show at noon.
 - trimming, looping or posing a long clip (a capture with thousands of keys) no longer stalls the page: `sampleChannel` finds its key by binary search. `trimClip`, `clipFrame` and `loopBlend` keep a clip's morph `weights` channels, `readGlbClips` names an unnamed animation `animation0` as Babylon does (it was `clip0`), and the builder's clip editing says why it cannot read a clip (a `.gltf`, a failed fetch, which it tries again next time) instead of throwing.
 
-Source: https://3d.tosijs.net/v0.13.5/
+Source: https://3d.tosijs.net/v0.14.0/
 
 ---
 

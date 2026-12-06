@@ -9,6 +9,26 @@ This file ships **inside the package**, because a migration table you can only
 read on GitHub does not exist for someone who has already installed the thing
 and is staring at an error.
 
+## 0.13.x → 0.14.0
+
+The peer ranges are unchanged. Four things change under you:
+
+1. **`XR_EMULATOR_CHROME_ARGS` (`tosijs-3d/xr-emulate`) no longer turns
+   certificate checks off.** A test against a dev server with a local
+   certificate passes Playwright's `ignoreHTTPSErrors: true`, installs the
+   certificate (`mkcert -install`), or adds `XR_EMULATOR_LOCAL_CERT_ARGS` in a
+   browser that opens only your own pages. `__xrTest.enter()` throws when the
+   device could not be made (an unknown preset) instead of carrying on.
+2. **A character file's body URL is fetched only from the page's own site,
+   the asset base or `cdn.tosijs.net`.** One from anywhere else is skipped
+   with a warning. Pass `readCharacter(doc, { bodyOrigins })` to trust others.
+3. **`readGlbClips` names an unnamed animation `animation0`**, as Babylon
+   does, not `clip0`. Code that looked a clip up as `clip0` looks up
+   `animation0`.
+4. **`<tosi-b3d-terrain>` is solid** (`solid`, default `on`), so a biped
+   stands on it. A scene that put its own collider under the terrain can drop
+   it, or set `solid="off"`.
+
 ## 0.12.x → 0.13.0
 
 The peer ranges are unchanged. Four things change under you:

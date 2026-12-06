@@ -148,6 +148,14 @@ tail found from its shape and bound by bone heat. Hair, tails and capes hang on
 [rig tool](https://3d.tosijs.net/rig-tool/) does it in the browser and saves a
 recipe a game applies in one call, and an editor can mount it in its own scene.
 
+**People you can talk to** — [NPCs](https://3d.tosijs.net/b3d-npc/) that stand
+guard, patrol or wander, notice you by sight and sound, chase, search and go
+back, or go about their business and stop to talk. A
+[conversation](https://3d.tosijs.net/b3d-conversation/) is a script as data,
+staged in a balloon over the speaker, flat and in a headset; its lines are
+recordings heard from the speaker's mouth, or spoken by the browser in a voice
+for each speaker.
+
 **Effects as data** — an [effect](https://3d.tosijs.net/b3d-effect/) is
 particles, light and sound as layers on one clock, with one `activity` dial (a
 volcano dormant, semi-active or erupting is one recipe). Presets for
@@ -174,9 +182,9 @@ renders as a DOM overlay, as a texture on a surface in the scene, and as a
 floating panel in a headset, from the same declaration. Includes a
 [flowing box model](https://3d.tosijs.net/box/), [menus and panels](https://3d.tosijs.net/surface/),
 a data table, and an on-screen keyboard — because a headset has nowhere to type.
-A [system bar](https://3d.tosijs.net/system-bar/) of buttons and
+A [system bar](https://3d.tosijs.net/system-bar/) of buttons, tool groups and
 [cascading menus](https://3d.tosijs.net/bar-menu/) sits in the corner flat and
-up ahead in VR.
+up ahead in VR, and the panels it opens come back where you left them.
 
 **SVG textures** — [draw with SVG](https://3d.tosijs.net/svg-texture/), use it as
 a live texture. Designer artwork becomes a HUD, a gauge, or a control surface
@@ -206,7 +214,7 @@ or a server imports them without Babylon.
 
 **Pure models, actually tested** — the flight model, ballistics, guidance, biome
 classification, layout and text editing are engine-free and unit-tested (about
-3,900 tests, run in about a minute with no GPU). If it can be a function of its inputs,
+4,200 tests, run in about a minute and a half with no GPU). If it can be a function of its inputs,
 it is.
 
 ## Development

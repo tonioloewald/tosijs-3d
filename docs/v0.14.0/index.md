@@ -1,6 +1,6 @@
-# 0.13.5
+# 0.14.0
 
-<!--{ "parent": "CHANGELOG", "order": 9986995 }-->
+<!--{ "parent": "CHANGELOG", "order": 9986000 }-->
 
 People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker's mouth, and NPCs that go about their business and stop to talk. System-bar tools and actions, system panels that open where they were left, and one layout and one drawing order for a headset's panels. Scenes keep running when a page moves them, and people wait for ground that is still being built.
 
