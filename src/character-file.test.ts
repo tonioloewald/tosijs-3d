@@ -2,6 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import {
   writeCharacter,
   readCharacter,
+  bodyUrlAllowed,
   readGlbCharacter,
   CHARACTER_FORMAT,
   CHARACTER_VERSION,
@@ -83,13 +84,13 @@ describe('character-file', () => {
       weasel: {
         file: { name: 'weasel.glb', bytes: new Uint8Array([7, 8, 9, 200]) },
       },
-      hero: { url: 'https://example.com/hero.glb', pick: 'Hero_FullBody' },
+      hero: { url: 'https://cdn.tosijs.net/quaternius/hero.glb', pick: 'Hero_FullBody' },
     }
     const json = JSON.stringify(writeCharacter({ ...ada, bodies }))
     const { character, warnings } = readCharacter(json, defaults)
     expect(warnings).toEqual([])
     expect(character.bodies?.hero).toEqual({
-      url: 'https://example.com/hero.glb',
+      url: 'https://cdn.tosijs.net/quaternius/hero.glb',
       pick: 'Hero_FullBody',
     })
     expect(character.bodies?.weasel.file?.name).toBe('weasel.glb')
@@ -101,6 +102,46 @@ describe('character-file', () => {
       readCharacter(JSON.stringify(writeCharacter(ada)), defaults).character
         .bodies
     ).toBeUndefined()
+  })
+
+  test('a body URL is fetched only from this site or the CDN', () => {
+    const doc = writeCharacter(ada) as any
+    doc.bodies = {
+      cdn: { url: 'https://cdn.tosijs.net/tonio/rigging/weasel.glb' },
+      here: { url: '/bodies/hero.glb' },
+      relative: { url: 'bodies/hero.glb' },
+      away: { url: 'https://tracker.example/hero.glb' },
+      sneaky: { url: '//tracker.example/hero.glb' },
+    }
+    const { character, warnings } = readCharacter(doc, defaults)
+    expect(Object.keys(character.bodies ?? {}).sort()).toEqual([
+      'cdn',
+      'here',
+      'relative',
+    ])
+    expect(warnings).toEqual([
+      'body away: https://tracker.example/hero.glb is on another site, so it is not fetched; skipped',
+      'body sneaky: //tracker.example/hero.glb is on another site, so it is not fetched; skipped',
+    ])
+    // A page can trust more.
+    const trusting = readCharacter(doc, {
+      ...defaults,
+      bodyOrigins: ['https://tracker.example'],
+    })
+    expect(trusting.character.bodies?.away?.url).toBe(
+      'https://tracker.example/hero.glb'
+    )
+    expect(trusting.character.bodies?.cdn).toBeUndefined()
+  })
+
+  test('bodyUrlAllowed: paths and data here, origins by list', () => {
+    const o = ['https://cdn.tosijs.net', 'https://localhost:8030']
+    expect(bodyUrlAllowed('/a.glb', o)).toBe(true)
+    expect(bodyUrlAllowed('data:model/gltf-binary;base64,AA==', o)).toBe(true)
+    expect(bodyUrlAllowed('https://localhost:8030/a.glb', o)).toBe(true)
+    expect(bodyUrlAllowed('http://cdn.tosijs.net/a.glb', o)).toBe(false)
+    expect(bodyUrlAllowed('https://cdn.tosijs.net.evil.example/a.glb', o)).toBe(false)
+    expect(bodyUrlAllowed('javascript:alert(1)', o)).toBe(false)
   })
 
   test('an unreadable body is skipped and said', () => {

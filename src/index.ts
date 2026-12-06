@@ -2255,6 +2255,7 @@ export {
   writeCharacter,
   readCharacter,
   readGlbCharacter,
+  bodyUrlAllowed,
   CHARACTER_FORMAT,
   CHARACTER_VERSION,
 } from './character-file.js'

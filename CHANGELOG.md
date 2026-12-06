@@ -34,6 +34,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - Fixed: a biped removed and put back plays its animations (it stood in T-pose: it took the clip it had before as still playing).
 - Fixed: a conversation's recorded lines (`audio`) all play on an iPhone, not only one started by a touch: they play through the page's audio, started inside the first touch or key, and are heard with the ringer on silent. They are fetched once the scene is showing, not while it loads.
 - Added: `<tosi-b3d>`'s `shown` property, true once the scene has first appeared.
+- Fixed: a character file's body URL is fetched only from the page's own site, the asset base or `cdn.tosijs.net`; one from anywhere else is skipped with a warning, since fetching it tells that site who opened the file. `readCharacter(doc, { bodyOrigins })` trusts others; `bodyUrlAllowed` is the rule.
 
 ## 0.13.4
 
