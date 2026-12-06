@@ -1440,6 +1440,7 @@ import {
   keyboardShowing,
   activeTextField,
   releaseTextFocus,
+  headsetBrowser,
 } from './keyboard.js'
 import {
   keyLayout,
@@ -1492,6 +1493,7 @@ export const ui = {
   keyboardShowing,
   activeTextField,
   releaseTextFocus,
+  headsetBrowser,
   keyLayout,
   accentsFor,
   hasAccents,

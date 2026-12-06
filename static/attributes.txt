@@ -394,6 +394,7 @@ b3d-conversation
   balloonWidthDeg  = 26  — The balloon's width in view, in degrees, whatever the distance (UI size: a comic's balloons do not shrink with distance); `0` uses `balloonWidth`
   balloonWidth  = 1.2  — The balloon's width in metres, when `balloonWidthDeg` is 0
   voice  = 'off'  — `'on'`: a line of the other speaker's without `audio` is spoken by the browser, in a voice kept for that speaker ([[speech]]). Or the names of voices to try first, comma-separated (`'Daniel, Google UK English Male'`)
+  spatial  = 'on'  — The speaker's recorded lines are heard from its mouth, from where the camera is (in a headset, your head): full level within 3 m, half at 6. `'off'` plays them straight, as a radio or a narrator would be. The player's own lines are never placed
 
 ## b3d-crowd — <tosi-b3d-crowd>
 b3d-crowd

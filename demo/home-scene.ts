@@ -176,7 +176,8 @@ export function homeScene(): HTMLElement {
   const scene = b3d(
     {
       style: { width: '100%', height: '100%' },
-      gamepad: 'left_stick,right_stick,A,B',
+      // The view button switches first and third person (V on a keyboard).
+      gamepad: 'left_stick,right_stick,A,B,view',
       panelTitle: 'tosijs-3d',
       // The wind blows across the view, so smoke and cloud are seen to drift.
       windSpeed: 6,

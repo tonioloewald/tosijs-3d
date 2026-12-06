@@ -11,7 +11,9 @@ const voices = [
 
 describe('speech', () => {
   test('a speaker keeps one voice', () => {
-    expect(pickVoice('Guide', voices, 'en-US')).toBe(pickVoice('Guide', voices, 'en-US'))
+    expect(pickVoice('Guide', voices, 'en-US')).toBe(
+      pickVoice('Guide', voices, 'en-US')
+    )
   })
   test("the page's language first, by its first part", () => {
     for (const name of ['Guide', 'Wanderer', 'Shopkeeper', 'Ada'])
@@ -38,13 +40,21 @@ describe('speech', () => {
     const pc = [
       { name: 'Microsoft David', lang: 'en-US' },
       { name: 'Google US English', lang: 'en-US' },
-      { name: 'Microsoft Aria Online (Natural) - English (United States)', lang: 'en-US' },
+      {
+        name: 'Microsoft Aria Online (Natural) - English (United States)',
+        lang: 'en-US',
+      },
     ]
     for (const name of ['Guide', 'Wanderer', 'Ada'])
       expect(pickVoice(name, pc, 'en')!.name).not.toBe('Microsoft David')
-    const old = [{ name: 'Fred', lang: 'en-US' }, { name: 'Microsoft David', lang: 'en-US' }]
+    const old = [
+      { name: 'Fred', lang: 'en-US' },
+      { name: 'Microsoft David', lang: 'en-US' },
+    ]
     expect(pickVoice('Guide', old, 'en')!.name).toBe('Microsoft David')
-    expect(pickVoice('Guide', [{ name: 'Fred', lang: 'en-US' }], 'en')!.name).toBe('Fred')
+    expect(
+      pickVoice('Guide', [{ name: 'Fred', lang: 'en-US' }], 'en')!.name
+    ).toBe('Fred')
   })
   test('a cast voice first, when the device has it', () => {
     const mac = [
@@ -52,9 +62,15 @@ describe('speech', () => {
       { name: 'Daniel', lang: 'en-GB' },
       { name: 'Eddy (English (United States))', lang: 'en-US' },
     ]
-    expect(pickVoice('Guide', mac, 'en', ['Nobody', 'Daniel'])!.name).toBe('Daniel')
-    expect(pickVoice('Guide', mac, 'en', ['eddy'])!.name).toBe('Eddy (English (United States))')
-    expect(pickVoice('Guide', mac, 'en', ['Nobody'])).toBe(pickVoice('Guide', mac, 'en'))
+    expect(pickVoice('Guide', mac, 'en', ['Nobody', 'Daniel'])!.name).toBe(
+      'Daniel'
+    )
+    expect(pickVoice('Guide', mac, 'en', ['eddy'])!.name).toBe(
+      'Eddy (English (United States))'
+    )
+    expect(pickVoice('Guide', mac, 'en', ['Nobody'])).toBe(
+      pickVoice('Guide', mac, 'en')
+    )
   })
   test('tone stays near normal', () => {
     for (const name of ['Guide', 'Wanderer', 'x', '']) {

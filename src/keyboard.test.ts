@@ -1523,3 +1523,20 @@ describe('inputField: the colour swatch', () => {
     expect(swatchOf(f)?.getAttribute('fill')).toBe('#abcdef')
   })
 })
+
+describe("a headset's own browser", () => {
+  test('is known by its user agent, so its slow trigger types off a session too', () => {
+    const quest =
+      'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/157.0.0.22.15.1116689667 Chrome/157.0.8103.38 VR Safari/537.36'
+    const pico =
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/3.3.22 Chrome/105.0.5195.68 VR Safari/537.36'
+    const desktop =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36'
+    const phone =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+    expect(K.headsetBrowser(quest)).toBe(true)
+    expect(K.headsetBrowser(pico)).toBe(true)
+    expect(K.headsetBrowser(desktop)).toBe(false)
+    expect(K.headsetBrowser(phone)).toBe(false)
+  })
+})

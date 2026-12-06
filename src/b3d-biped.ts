@@ -1613,6 +1613,8 @@ export class B3dBiped extends B3dControllable {
   private _camFit: ChaseFit = { distance: 5, height: 2, firstPerson: false }
   /** WE forced first person, so we may hand the view back when it clears. */
   private _camForcedFpv = false
+  /** Where the camera's subject was last frame (null: the camera is new). */
+  private _camSubjectAt: BABYLON.Vector3 | null = null
   private _camRay = new BABYLON.Ray(
     BABYLON.Vector3.Zero(),
     BABYLON.Vector3.Forward(),
@@ -3550,7 +3552,23 @@ export class B3dBiped extends B3dControllable {
         const flat = Math.hypot(off.x, off.z)
         const pulledIn =
           fit.distance < desiredRadius - 0.05 && flat > fit.distance + 0.05
-        if (pulledIn || this._seenThroughWall(at, this.camera.position)) {
+        /*
+        A NEW CAMERA STARTS IN ITS SEAT, and so does one whose subject moved
+        further in a frame than anyone walks (put somewhere). Eased, it was
+        made at the origin a few frames before the scene was shown and flew
+        twenty metres to its seat in view.
+        */
+        const subject = camNode.getAbsolutePosition()
+        const seat =
+          this._camSubjectAt == null ||
+          BABYLON.Vector3.Distance(subject, this._camSubjectAt) > 5
+        if (this._camSubjectAt == null) this._camSubjectAt = subject.clone()
+        else this._camSubjectAt.copyFrom(subject)
+        if (
+          seat ||
+          pulledIn ||
+          this._seenThroughWall(at, this.camera.position)
+        ) {
           const back = camNode.forward.scale(-fit.distance)
           this.camera.position.set(
             at.x + back.x,
@@ -4740,6 +4758,7 @@ export class B3dBiped extends B3dControllable {
     followCamera.rotationOffset = 180
     followCamera.lockedTarget = cameraTarget as any
     this.camera = followCamera
+    this._camSubjectAt = null
 
     // First-person camera — parented to the ROOT (not the head bone, which would
     // inherit animation bob and be nauseating), at eye height, looking forward.

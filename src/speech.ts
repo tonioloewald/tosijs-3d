@@ -99,8 +99,13 @@ const NATURAL = new Set([
   'veena',
   'zoe',
 ])
-const NATURAL_WORDS = /\b(google|natural|neural|premium|enhanced|online|siri)\b/i
-const bare = (v: VoiceLike) => v.name.toLowerCase().replace(/\s*\(.*\)\s*$/, '').trim()
+const NATURAL_WORDS =
+  /\b(google|natural|neural|premium|enhanced|online|siri)\b/i
+const bare = (v: VoiceLike) =>
+  v.name
+    .toLowerCase()
+    .replace(/\s*\(.*\)\s*$/, '')
+    .trim()
 
 /** How good a voice is to speak with: 2 natural, 1 ordinary, 0 an effect or a robot. */
 export function voiceRank(v: VoiceLike): 0 | 1 | 2 {
@@ -124,11 +129,15 @@ export function pickVoice<V extends VoiceLike>(
   if (voices.length === 0) return null
   for (const want of prefer) {
     const w = want.trim().toLowerCase()
-    const found = voices.find((v) => bare(v) === w || v.name.toLowerCase() === w)
+    const found = voices.find(
+      (v) => bare(v) === w || v.name.toLowerCase() === w
+    )
     if (found != null) return found
   }
   const base = lang.toLowerCase().split('-')[0]
-  const mine = voices.filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base)
+  const mine = voices.filter(
+    (v) => v.lang.toLowerCase().split(/[-_]/)[0] === base
+  )
   const inLang = mine.length > 0 ? mine : voices
   const best = Math.max(...inLang.map(voiceRank))
   const from = inLang.filter((v) => voiceRank(v) === best)
@@ -199,7 +208,12 @@ export function speakLine(
   // What happened, for a device that cannot be watched (the dev server's
   // debug sink; nothing is sent anywhere else).
   u.onerror = (e) =>
-    sendDebug('speech', { error: e.error, speaker, voice: voice?.name ?? null, unlocked })
+    sendDebug('speech', {
+      error: e.error,
+      speaker,
+      voice: voice?.name ?? null,
+      unlocked,
+    })
   u.onstart = () =>
     sendDebug('speech', { started: speaker, voice: voice?.name ?? null })
   s.speak(u)

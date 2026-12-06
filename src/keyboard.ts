@@ -2032,7 +2032,19 @@ on a letter with accents it opened the strip instead of typing, which read as
 a lost key. In a session the hold is longer. \`<tosi-b3d>\` sets this on
 entering and leaving a headset session.
 */
-let headsetTiming = false
+/*
+A HEADSET'S OWN BROWSER has the slow trigger off a session too: a page shown
+flat on a Quest is pressed with the same controller, and there every key
+opened its accents instead of typing. So the browser counts, not only the
+session.
+*/
+export function headsetBrowser(
+  ua: string = (globalThis as { navigator?: { userAgent?: string } }).navigator
+    ?.userAgent ?? ''
+): boolean {
+  return /OculusBrowser|PicoBrowser|Wolvic|\bVR\b/.test(ua)
+}
+let headsetTiming = headsetBrowser()
 /** Longer holds for a headset's trigger (set by \`<tosi-b3d>\` in a session). */
 /**
  * How big a key's ring is, in the board's units: about 1.35 keys across its
@@ -2056,7 +2068,7 @@ function keyRingSize(
 }
 
 export function setKeyboardHeadset(on: boolean): void {
-  headsetTiming = on
+  headsetTiming = on || headsetBrowser()
 }
 
 /** How much a pressed key grows (drawn in front, and where its release still counts). */

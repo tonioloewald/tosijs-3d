@@ -32,6 +32,8 @@ const SAY_AS: [RegExp, string][] = [
   [/tosijs-3d/g, 'Tossy JS 3D'],
   [/\btosijs\b/g, 'Tossy JS'],
   [/\bnpm\b/g, 'N P M'],
+  // A lone letter is slurred ("V" was heard as "the").
+  [/\bV\b/g, 'Vee'],
   [/Babylon\.js/g, 'Babylon J S'],
 ]
 /** A line as the voice is given it. */
@@ -124,6 +126,9 @@ export const GUIDE_TALK: ConversationScript = {
     hello: {
       lines: [
         say('Hello! Welcome to tosijs-3d.', 'show'),
+        say(
+          'Try seeing it through your own eyes: the V key, or the view button, takes you in and out of first person.'
+        ),
         say('Ask me anything.'),
       ],
       replies: MAIN,
