@@ -389,8 +389,8 @@ export function attachEdgeTab(
     const halfW = wM / 2 / dist
     // Each eye sees it from a little to the side: room for that too.
     const parallax = eyeOff / dist
-    // The top of a headset's view is the hardest to see (the lens is softest
-    // there and the brow hides some of it): tabs stand further in from it.
+    // `EDGE_TAB_TOP_INSET` (none by default: the person's top is already
+    // well under the lens's).
     const inView: TangentBounds = {
       left: view.left + parallax,
       right: view.right - parallax,
