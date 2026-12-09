@@ -414,6 +414,7 @@ caret" are the same code path.
 
 import { svgElements } from 'tosijs'
 import { isTextEntry, setSceneTyping } from './text-entry.js'
+import { sendDebug } from './debug-sink.js'
 import {
   keyLayout,
   keyRects,
@@ -1152,6 +1153,7 @@ export function inputField(config: InputFieldOptions = {}): InputField {
     for (const g of attachedGroups.keys()) if (!g.has(api)) g.blur()
     if (focused) return
     focused = true
+    traceTyping('focus')
     paintRef()
     cfg$<() => void>('handleFocus', 'onFocus')?.()
     api$<() => void>('handleFocus', 'onFocus')?.()
@@ -1510,6 +1512,7 @@ export function inputField(config: InputFieldOptions = {}): InputField {
     }
     // Take it over rather than adding a second: see `liveKeyboard`.
     keyboardTakeover = true
+    traceTyping('keyboard')
     try {
       liveKeyboard?.close()
     } finally {
@@ -1519,7 +1522,10 @@ export function inputField(config: InputFieldOptions = {}): InputField {
 
     const kb = keyboard({
       mode: api.keyboardMode,
-      handleKey: (k) => api.insert(k),
+      handleKey: (k) => {
+        traceTyping('key')
+        api.insert(k)
+      },
       handleAction: (a) => api.action(a),
       handleCaretMove: (d) => api.moveCaret(d),
     })
@@ -2045,6 +2051,10 @@ export function headsetBrowser(
   return /OculusBrowser|PicoBrowser|Wolvic|\bVR\b/.test(ua)
 }
 let headsetTiming = headsetBrowser()
+/** Typing in a headset, to the debug sink (no characters): see frame-panel's `xr-panel`. */
+function traceTyping(event: string): void {
+  if (headsetTiming) sendDebug('xr-type', { event })
+}
 /** Longer holds for a headset's trigger (set by \`<tosi-b3d>\` in a session). */
 /**
  * How big a key's ring is, in the board's units: about 1.35 keys across its

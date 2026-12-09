@@ -186,6 +186,13 @@ window.__xrTest = (() => {
     const x = cross(a, c); const w = 1 + dot(a, c); const l = Math.hypot(...x, w)
     return [x[0]/l, x[1]/l, x[2]/l, w/l]
   }
+  // v turned by the unit quaternion q.
+  const rot = (q, v) => {
+    const u = [q[0], q[1], q[2]]
+    const t = cross(u, v).map((n) => 2 * n)
+    const tt = cross(u, t)
+    return [v[0] + q[3]*t[0] + tt[0], v[1] + q[3]*t[1] + tt[1], v[2] + q[3]*t[2] + tt[2]]
+  }
   const qmul = (p, q) => [
     p[3]*q[0] + p[0]*q[3] + p[1]*q[2] - p[2]*q[1],
     p[3]*q[1] - p[0]*q[2] + p[1]*q[3] + p[2]*q[0],
@@ -220,11 +227,30 @@ window.__xrTest = (() => {
     async aim(hand, point) {
       const c = window.__xr.controllers[hand]
       let q = [c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w]
+      /*
+      A scene direction in the device's space, MEASURED from the head: the
+      device's head turn against the XR camera's turn in the scene. That
+      covers whatever lies between them (the rig, a re-seat that turns the
+      reference space, the world scale, either handedness), where a modelled
+      map missed the playground's turned arrival and aimed backwards.
+      */
+      const rh = !!b3d().scene.useRightHandedSystem
+      const toXr = (v) => {
+        const cam = b3d().xrHelper.baseExperience.camera
+        cam.computeWorldMatrix(true)
+        const m = cam.getWorldMatrix().m
+        const sx = norm([m[0], m[1], m[2]]), sy = norm([m[4], m[5], m[6]]), sz = norm([m[8], m[9], m[10]])
+        const h = window.__xr.quaternion
+        const qh = [h.x, h.y, h.z, h.w]
+        const ex = rot(qh, [1, 0, 0]), ey = rot(qh, [0, 1, 0]), ez = rot(qh, [0, 0, 1])
+        // Device x, y, z land on the camera's x, y and (left-handed) -z.
+        const a = dot(sx, v), b = dot(sy, v), z = rh ? dot(sz, v) : -dot(sz, v)
+        return [ex[0]*a + ey[0]*b + ez[0]*z, ex[1]*a + ey[1]*b + ez[1]*z, ex[2]*a + ey[2]*b + ez[2]*z]
+      }
       for (let i = 0; i < 4; i++) {
         const r = ray(hand)
-        // Babylon is left-handed, XR right-handed: flip z going back.
-        const now = [r.direction.x, r.direction.y, -r.direction.z]
-        const want = [point.x - r.origin.x, point.y - r.origin.y, -(point.z - r.origin.z)]
+        const now = toXr([r.direction.x, r.direction.y, r.direction.z])
+        const want = toXr([point.x - r.origin.x, point.y - r.origin.y, point.z - r.origin.z])
         q = qmul(arc(now, want), q)
         c.quaternion.set(q[0], q[1], q[2], q[3])
         await wait(350)
