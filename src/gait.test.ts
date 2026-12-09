@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { forwardGait, nextPace, paceShare } from './gait.js'
+import {
+  clipRate,
+  forwardGait,
+  MIN_CLIP_RATE,
+  nextPace,
+  paceShare,
+} from './gait.js'
 
 describe('forwardGait', () => {
   test('walks, runs, then sprints as the speed rises', () => {
@@ -41,5 +47,16 @@ describe('paces', () => {
     expect(forwardGait(1, paceShare('walk'), false, true).state).toBe('walk')
     expect(forwardGait(1, paceShare('jog'), false, true).state).toBe('run')
     expect(forwardGait(1, paceShare('run'), false, true).state).toBe('sprint')
+  })
+})
+
+describe('clipRate', () => {
+  test('plays a clip at the speed the body moves', () => {
+    // UAL's backward walk covers 1.05 m/s; walking back at 1 m/s.
+    expect(clipRate(1, 1.05)).toBeCloseTo(0.952, 3)
+    expect(clipRate(-2.1, 1.05)).toBeCloseTo(2, 6)
+  })
+  test('never slower than MIN_CLIP_RATE', () => {
+    expect(clipRate(0.05, 1)).toBe(MIN_CLIP_RATE)
   })
 })

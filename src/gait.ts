@@ -9,6 +9,10 @@ a little, so an analog trigger near the line does not flicker between them.
 
 `PACES` are what clicking the left stick cycles (GTA VI's walk, jog, run):
 the share of running pushing forward gives with no trigger held.
+
+`clipRate` plays a clip at the speed the body moves: a clip that says how
+much ground it covers (`metresPerSecond` on an animation state) is sped up
+or slowed so a planted foot stays put.
 */
 
 export type Pace = 'walk' | 'jog' | 'run'
@@ -51,4 +55,15 @@ export function forwardGait(
     return { state: 'run', scale: sprintSpeed + 0.25, sprinting }
   }
   return { state: 'walk', scale: speed + 0.25, sprinting }
+}
+
+/** Below this a clip looks frozen, so it plays no slower (a small stick). */
+export const MIN_CLIP_RATE = 0.3
+
+/**
+ * The speed ratio that makes a clip covering `metresPerSecond` keep up with a
+ * body moving at `travel` metres per second, so its feet do not slide.
+ */
+export function clipRate(travel: number, metresPerSecond: number): number {
+  return Math.max(MIN_CLIP_RATE, Math.abs(travel) / metresPerSecond)
 }

@@ -177,7 +177,7 @@ b3d-biped
   turnSpeed  = 180  — Degrees per second
   forwardSpeed  = 2  — Walk speed
   runSpeed  = 5  — Sprint speed
-  backwardSpeed  = 1  — Backward speed
+  backwardSpeed  = 1  — Walking backwards, metres per second at full stick (times `sneakSpeed` while sneaking)
   cameraHeightOffset  = 2  — Camera height above target
   cameraTargetHeight  = 1.4  — Height of the point the camera looks at
   cameraMinFollowDistance  = 4  — Closest follow distance
