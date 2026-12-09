@@ -1472,6 +1472,23 @@ and applied at once to the tabs and the panel layout. The headset's own
 per-eye view goes to the debug sink at each session (`xr-view`), so defaults
 can be set from measurements rather than from this note.
 
+**When a panel folds is its own setting.** Tonio's next thought: fold only
+once more than half of a panel is out of view, not a tenth. A tenth over read
+as folding at once, and a panel you glance past is still mostly in view, so
+half out is the default now (`fold`, a percentage of the panel). It is a
+separate setting from the edges because it answers a different question: the
+edges say where the comfortable view ends, and the layout uses them too; the
+fold point says how much of a panel may leave it.
+
+With half out, the sides need no extra degrees: a panel whose middle is at
+the shared edge is still mostly seen by the outer eye, so `sides` went back
+to 0. At the bottom, half out lets a panel go further than a tenth did, which
+works against the first report. The bottom stays at -10° rather than -20°
+because the layout reads the same edge, and -20° would draw a tall panel about
+a third smaller. If the bottom should fold sooner, that is the bottom slider.
+Only what a person changes is kept, so a change to these defaults still
+reaches everything they left alone.
+
 ## An app's panels in a headset: one layout, one order (2026-12-04)
 
 From the ensemble editor's first real-headset pass (board #4671, #4712,

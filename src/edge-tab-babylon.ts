@@ -14,7 +14,6 @@ import { claimPointer, excludeFromGlow } from './frame-panel.js'
 import {
   EDGE_TAB_HEIGHT,
   EDGE_TAB_MARGIN,
-  EDGE_TAB_OVERHANG,
   EDGE_TAB_TOP_INSET,
   edgeCollapsed,
   edgeTabAvoid,
@@ -39,7 +38,10 @@ export interface EdgeTabOptions {
   handleTap?: () => void
   /** The scene the tab is drawn and pressed in (a panel layer). Default `scene`. */
   drawScene?: BABYLON.Scene
-  /** See `EDGE_TAB_OVERHANG`. */
+  /**
+   * How much of the panel (a fraction) may be past an edge before it folds.
+   * Default: the person's `fold` setting (view-comfort). See `EDGE_TAB_OVERHANG`.
+   */
   overhang?: number
 }
 
@@ -227,7 +229,6 @@ export function attachEdgeTab(
   const drawScene = options.drawScene ?? scene
   let title = options.title ?? ''
   const icon = options.icon
-  const overhang = options.overhang ?? EDGE_TAB_OVERHANG
   let angle = 90
   let lit = false
   let el = tabSvg(title, icon, angle, lit)
@@ -323,9 +324,12 @@ export function attachEdgeTab(
     cam.getDirectionToRef(BABYLON.Axis.X, right)
     cam.getDirectionToRef(scene.useRightHandedSystem ? BACK : FORWARD, fwd)
     const eyes = cam.rigCameras.length > 0 ? cam.rigCameras : [cam]
-    // The view as the person sees it comfortably (view-comfort).
+    // The view as the person sees it comfortably, and how far out of it a
+    // panel may go (view-comfort).
+    const comfort = viewComfort()
     const view = comfortView(
-      tangentBounds(eyes.map((e) => eyeBounds(e, right, up, fwd, inv, ta, tb)))
+      tangentBounds(eyes.map((e) => eyeBounds(e, right, up, fwd, inv, ta, tb))),
+      comfort
     )
     // How far an eye is from the middle of the head, for the parallax below.
     let eyeOff = 0
@@ -359,7 +363,12 @@ export function attachEdgeTab(
     mid.scaleInPlace(1 / 4)
     const ext = panelExtent(corners)
     last = { ext, view }
-    collapsed = edgeCollapsed(ext, view, collapsed, overhang)
+    collapsed = edgeCollapsed(
+      ext,
+      view,
+      collapsed,
+      options.overhang ?? comfort.fold / 100
+    )
     if (!collapsed) {
       if (mesh.isEnabled()) mesh.setEnabled(false)
       pressed = false

@@ -20,13 +20,15 @@ bar's tab opens the bar as a ring where you are looking.
 
 Measured in the headset's own view, the narrower of the two eyes on each side,
 so a tab is never in one eye only, then adjusted by the person's own setting
-(see view-comfort): by default 5° more room at the sides and 10° less at the
-bottom, where the lens is hard to look at.
+(see view-comfort): by default 10° less at the bottom, where the lens is hard
+to look at.
 
-- A panel that fits in view becomes a tab when more than a tenth of it would
-  be past an edge (`EDGE_TAB_OVERHANG`), and opens again when all of it fits
-  with a margin to spare (`EDGE_TAB_MARGIN`). The gap between the two keeps a
-  panel at the edge from flickering.
+- A panel that fits in view becomes a tab when more than half of it would be
+  past an edge (the person's `fold` setting, see view-comfort;
+  `EDGE_TAB_OVERHANG` is the pure rule's default), so glancing past a panel
+  does not fold it. It opens again when all of it fits with a margin to spare
+  (`EDGE_TAB_MARGIN`). The gap between the two keeps a panel at the edge from
+  flickering.
 - A panel bigger than the view, on either axis, stays open while the middle of
   the view is on it, since it can never fit.
 - A panel behind you, or beside you, is a tab.
@@ -92,9 +94,10 @@ export interface PanelExtent extends TangentBounds {
 
 /**
  * How much of a panel (a fraction of its own width or height) may be past an
- * edge before it becomes a tab. A hair of overlap does not flip it.
+ * edge before it becomes a tab: until its middle leaves the view. In a headset
+ * the person's `fold` setting (view-comfort) takes its place.
  */
-export const EDGE_TAB_OVERHANG = 0.1
+export const EDGE_TAB_OVERHANG = 0.5
 /**
  * Room to spare, as a fraction of the view, that a tab needs before it opens
  * again; also how far a tab sits in from the edge.

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 /*
-THE PERSON'S VIEW IN A HEADSET: the measured view turned out (or in) by a
-number of degrees on each side, kept for the site, applied at once.
+THE PERSON'S VIEW IN A HEADSET: how much of a panel may leave the view before
+it folds, and the measured view turned out (or in) by a number of degrees on
+each side, kept for the site, applied at once.
 */
 
 // A fresh copy of the module (its setting is module state) over a storage of
@@ -34,13 +35,13 @@ const view = (l: number, r: number, b: number, t: number) => ({
 describe('view-comfort', () => {
   beforeEach(() => store.clear())
 
-  test('defaults: 5° more at the sides, 10° less at the bottom, the top as measured', async () => {
+  test('defaults: folds half out, 10° less at the bottom, the rest as measured', async () => {
     const { m, restore } = await load()
     try {
-      expect(m.viewComfort()).toEqual({ sides: 5, top: 0, bottom: -10 })
+      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: 0, bottom: -10 })
       const v = m.comfortView(view(-40, 42, -48, 46))
-      expect(deg(v.left)).toBeCloseTo(-45, 6)
-      expect(deg(v.right)).toBeCloseTo(47, 6)
+      expect(deg(v.left)).toBeCloseTo(-40, 6)
+      expect(deg(v.right)).toBeCloseTo(42, 6)
       expect(deg(v.bottom)).toBeCloseTo(-38, 6)
       expect(deg(v.top)).toBeCloseTo(46, 6)
     } finally {
@@ -56,10 +57,10 @@ describe('view-comfort', () => {
       m.setViewComfort({ bottom: -15 })
       off()
       m.setViewComfort({ sides: 8 })
-      expect(heard).toEqual([{ sides: 5, top: 0, bottom: -15 }])
+      expect(heard).toEqual([{ fold: 50, sides: 0, top: 0, bottom: -15 }])
+      // Only what the person changed is kept, so new defaults reach the rest.
       expect(JSON.parse(store.get('tosijs-3d:view-comfort')!)).toEqual({
         sides: 8,
-        top: 0,
         bottom: -15,
       })
     } finally {
@@ -67,9 +68,19 @@ describe('view-comfort', () => {
     }
     const again = await load()
     try {
-      expect(again.m.viewComfort()).toEqual({ sides: 8, top: 0, bottom: -15 })
+      expect(again.m.viewComfort()).toEqual({
+        fold: 50,
+        sides: 8,
+        top: 0,
+        bottom: -15,
+      })
       again.m.resetViewComfort()
-      expect(again.m.viewComfort()).toEqual({ sides: 5, top: 0, bottom: -10 })
+      expect(again.m.viewComfort()).toEqual({
+        fold: 50,
+        sides: 0,
+        top: 0,
+        bottom: -10,
+      })
       expect(store.has('tosijs-3d:view-comfort')).toBe(false)
     } finally {
       again.restore()
@@ -83,14 +94,16 @@ describe('view-comfort', () => {
     )
     const { m, restore } = await load()
     try {
-      expect(m.viewComfort()).toEqual({ sides: 5, top: 0, bottom: -10 })
+      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: 0, bottom: -10 })
       expect(
-        m.readViewComfort({ sides: 'wide', top: 99, bottom: -1e9 })
+        m.readViewComfort({ fold: 2, sides: 'wide', top: 99, bottom: -1e9 })
       ).toEqual({
-        sides: 5,
+        fold: 10,
+        sides: 0,
         top: 15,
         bottom: -25,
       })
+      expect(m.readViewComfort({ fold: 400 }).fold).toBe(90)
     } finally {
       restore()
     }
@@ -100,6 +113,7 @@ describe('view-comfort', () => {
     const { m, restore } = await load()
     try {
       const narrow = m.comfortView(view(-12, 12, -10, 10), {
+        fold: 50,
         sides: -25,
         top: -25,
         bottom: -25,
@@ -107,6 +121,7 @@ describe('view-comfort', () => {
       expect(deg(narrow.right) - deg(narrow.left)).toBeCloseTo(10, 6)
       expect(deg(narrow.top) - deg(narrow.bottom)).toBeCloseTo(10, 6)
       const wide = m.comfortView(view(-80, 80, -80, 80), {
+        fold: 50,
         sides: 15,
         top: 15,
         bottom: 15,
@@ -124,7 +139,8 @@ describe('view-comfort', () => {
     try {
       const m = await import(`./view-comfort.ts?isolated=${Math.random()}`)
       expect(m.setViewComfort({ top: -5 })).toEqual({
-        sides: 5,
+        fold: 50,
+        sides: 0,
         top: -5,
         bottom: -10,
       })

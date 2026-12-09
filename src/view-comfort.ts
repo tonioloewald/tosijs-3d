@@ -2,73 +2,95 @@
 # view-comfort
 
 In a headset, panels are laid out inside the view and fold to a tab at its
-edge (see edge-tab). The view a headset reports is where it draws, which is
-not quite what a person sees comfortably: the bottom of the lens is hard to
-look at, and at the sides one eye still sees past where both eyes do. So the
-measured view is adjusted on each side by a number of degrees, and a person
-can set those numbers for themselves.
+edge (see edge-tab). How far out of view a panel may go before it folds, and
+where the edge of the view is, are the person's to set, because the view a
+headset reports is where it draws, which is not quite what a person sees
+comfortably: the bottom of the lens is hard to look at, and at the sides one
+eye still sees past where both eyes do.
 
-- **sides**: degrees added on the left and the right (5 by default: a panel
-  can go a little past where both eyes see before it folds).
+- **fold**: how much of a panel, as a percentage of it, may be out of view
+  before it folds (50 by default: a panel stays open until its middle leaves
+  the view, so glancing past it does not fold it).
+- **sides**: degrees added to the view on the left and the right (0 by
+  default).
 - **top**: degrees added at the top (0 by default).
-- **bottom**: degrees added at the bottom (-10 by default: a panel low in
-  the view folds sooner, and the layout keeps panels higher).
+- **bottom**: degrees added at the bottom (-10 by default: the layout keeps
+  panels higher, and one low in the view folds sooner).
 
-A positive number gives more room, a negative one less. In a headset, the
-settings panel's header has a **Headset view** button (the corners icon)
-that shows the three as sliders; a change applies at once, to the edge tabs
-and to where system panels are laid out.
+For the three edges, a positive number gives more room and a negative one
+less. In a headset, the settings panel's header has a **Headset view** button
+(the corners icon) that shows the four as sliders; a change applies at once,
+to the edge tabs and to where system panels are laid out.
 
 The setting belongs to the person, not the page: it is kept in this browser
 for the whole site (localStorage), so it follows them from scene to scene.
+Only what they changed is kept, so the defaults still reach the rest.
 
 ```javascript
 import { viewComfort, setViewComfort } from 'tosijs-3d/view-comfort'
 
 setViewComfort({ bottom: -15 })
-viewComfort() // { sides: 5, top: 0, bottom: -15 }
+viewComfort() // { fold: 50, sides: 0, top: 0, bottom: -15 }
 ```
 
-`comfortView(view, comfort)` applies it to a view given as tangents (an
-edge-tab `TangentBounds`); `onViewComfort(cb)` is told of each change and
+`comfortView(view, comfort)` applies the edges to a view given as tangents
+(an edge-tab `TangentBounds`); `onViewComfort(cb)` is told of each change and
 returns a function that stops it.
-*/
-/*{ "parent": "b3d-panel", "order": 45 }*/
+*//*{ "parent": "b3d-panel", "order": 45 }*/
 
 import type { TangentBounds } from './edge-tab.js'
 
-/** Degrees added to the measured view on each side (negative takes away). */
+/**
+ * How much of a panel may leave the view before it folds, and degrees added
+ * to the measured view on each side (negative takes away).
+ */
 export interface ViewComfort {
+  /** Percent of a panel past an edge before it folds to a tab. */
+  fold: number
   sides: number
   top: number
   bottom: number
 }
 
 export const DEFAULT_VIEW_COMFORT: Readonly<ViewComfort> = Object.freeze({
-  sides: 5,
+  fold: 50,
+  sides: 0,
   top: 0,
   bottom: -10,
 })
 
-/** How far each number can go, degrees. */
+/** How far each edge can move, degrees. */
 export const VIEW_COMFORT_RANGE = { min: -25, max: 15 } as const
+/** How far the fold point can go, percent of the panel. */
+export const VIEW_FOLD_RANGE = { min: 10, max: 90 } as const
 
 const STORE_KEY = 'tosijs-3d:view-comfort'
 const DEG = Math.PI / 180
 
-const clampDeg = (v: unknown, fallback: number): number =>
+const KEYS = ['fold', 'sides', 'top', 'bottom'] as const
+const rangeOf = (k: keyof ViewComfort) =>
+  k === 'fold' ? VIEW_FOLD_RANGE : VIEW_COMFORT_RANGE
+const valid = (v: unknown): v is number =>
   typeof v === 'number' && Number.isFinite(v)
-    ? Math.min(VIEW_COMFORT_RANGE.max, Math.max(VIEW_COMFORT_RANGE.min, v))
-    : fallback
+const clampTo = (k: keyof ViewComfort, v: number) =>
+  Math.min(rangeOf(k).max, Math.max(rangeOf(k).min, v))
+
+/** Only the valid numbers of a stored or given value, clamped. */
+const chosenOf = (value: unknown): Partial<ViewComfort> => {
+  const v = (
+    value != null && typeof value === 'object' ? value : {}
+  ) as Partial<Record<keyof ViewComfort, unknown>>
+  const out: Partial<ViewComfort> = {}
+  for (const k of KEYS) {
+    const n = v[k]
+    if (valid(n)) out[k] = clampTo(k, n)
+  }
+  return out
+}
 
 /** A stored or given value made valid: missing or wrong numbers take the default. */
 export function readViewComfort(value: unknown): ViewComfort {
-  const v = (value ?? {}) as Partial<Record<keyof ViewComfort, unknown>>
-  return {
-    sides: clampDeg(v.sides, DEFAULT_VIEW_COMFORT.sides),
-    top: clampDeg(v.top, DEFAULT_VIEW_COMFORT.top),
-    bottom: clampDeg(v.bottom, DEFAULT_VIEW_COMFORT.bottom),
-  }
+  return { ...DEFAULT_VIEW_COMFORT, ...chosenOf(value) }
 }
 
 const storage = (): Storage | null => {
@@ -79,6 +101,8 @@ const storage = (): Storage | null => {
   }
 }
 
+// What the person changed (kept), and that over the defaults (used).
+let chosen: Partial<ViewComfort> | null = null
 let current: ViewComfort | null = null
 const listeners = new Set<(c: ViewComfort) => void>()
 
@@ -101,17 +125,20 @@ export function viewComfort(): ViewComfort {
     } catch {
       stored = null
     }
-    current = readViewComfort(stored)
+    chosen = chosenOf(stored)
+    current = readViewComfort(chosen)
   }
   return { ...current }
 }
 
 /** Change some of it; kept for the site, applied at once. */
 export function setViewComfort(changes: Partial<ViewComfort>): ViewComfort {
-  const next = readViewComfort({ ...viewComfort(), ...changes })
+  viewComfort()
+  chosen = { ...chosen, ...chosenOf(changes) }
+  const next = readViewComfort(chosen)
   current = next
   try {
-    storage()?.setItem(STORE_KEY, JSON.stringify(next))
+    storage()?.setItem(STORE_KEY, JSON.stringify(chosen))
   } catch {
     // No storage (a private window): it still applies for this visit.
   }
@@ -126,6 +153,7 @@ export function resetViewComfort(): ViewComfort {
   } catch {
     // As above.
   }
+  chosen = {}
   current = { ...DEFAULT_VIEW_COMFORT }
   tell(current)
   return { ...current }
@@ -138,7 +166,7 @@ export function onViewComfort(cb: (c: ViewComfort) => void): () => void {
 }
 
 /**
- * A view (tangents of its half-angles) with the setting applied: each edge
+ * A view (tangents of its half-angles) with the setting's edges applied: each edge
  * turned out by its number of degrees (in by a negative one). Every edge stays
  * within 85° of ahead and each axis keeps at least 10° across, so no setting
  * can leave a view that nothing fits in.

@@ -12,7 +12,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-- Added: in a headset, the settings panel's **Headset view** button (the corners icon) shows three sliders for the room panels get at the sides, top and bottom of the view, in degrees. They set when a panel folds to a tab at the edge and where system panels are laid out, and are kept for the whole site, since they belong to the person rather than the page. By default panels get 5° more at the sides and 10° less at the bottom than the headset reports. `viewComfort`, `setViewComfort`, `resetViewComfort` and `onViewComfort` read and set it from code (`tosijs-3d/view-comfort`).
+- Added: in a headset, the settings panel's **Headset view** button (the corners icon) shows four sliders: how much of a panel may be out of view before it folds to a tab, and the room panels get at the sides, top and bottom of the view, in degrees. Kept for the whole site, since they belong to the person rather than the page. By default a panel folds when more than half of it is out (it was a tenth), and the view is 10° shorter at the bottom than the headset reports, which also sets where system panels are laid out. `viewComfort`, `setViewComfort`, `resetViewComfort` and `onViewComfort` read and set it from code (`tosijs-3d/view-comfort`); `EDGE_TAB_OVERHANG` is now 0.5.
 
 ## 0.14.0
 

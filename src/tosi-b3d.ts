@@ -510,6 +510,7 @@ import type { TangentBounds } from './edge-tab.js'
 import {
   DEFAULT_VIEW_COMFORT,
   VIEW_COMFORT_RANGE,
+  VIEW_FOLD_RANGE,
   onViewComfort,
   resetViewComfort,
   setViewComfort,
@@ -10399,8 +10400,8 @@ export class B3d extends Component {
   private _xrViewOpen = false
   /*
   THE PERSON'S VIEW, on the headset's settings panel (view-comfort): how much
-  room panels get at the sides, top and bottom before they fold to a tab, and
-  where system panels are laid out. A setting of the person's, so it is kept
+  of a panel may be out of view before it folds to a tab, how much room panels
+  get at the sides, top and bottom, and where system panels are laid out. A setting of the person's, so it is kept
   for the site, and it exists only in a headset (flat has no view to adjust).
   */
   private _viewComfortRows(): Widget3d[] {
@@ -10420,7 +10421,18 @@ export class B3d extends Component {
         handleChange: (v: number) => setViewComfort({ [key]: v }),
       })
     return [
-      label3d({ text: 'Headset view: more room is +', muted: true }),
+      slider3d({
+        label: 'fold at',
+        value: c.fold,
+        min: VIEW_FOLD_RANGE.min,
+        max: VIEW_FOLD_RANGE.max,
+        step: 5,
+        showValue: 'always',
+        format: (v: number) => `${Math.round(v)}% out`,
+        notches: [DEFAULT_VIEW_COMFORT.fold],
+        handleChange: (v: number) => setViewComfort({ fold: v }),
+      }),
+      label3d({ text: 'Edges of the view: more room is +', muted: true }),
       row('sides', 'sides'),
       row('top', 'top'),
       row('bottom', 'bottom'),

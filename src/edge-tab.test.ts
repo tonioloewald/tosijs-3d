@@ -76,9 +76,18 @@ describe('when a panel folds', () => {
     expect(edgeCollapsed(p, NARROW, false)).toBe(false)
   })
 
-  test('more than a tenth of it past the edge folds it', () => {
-    expect(edgeCollapsed(panel(25, 0, 0.4, 0.2), NARROW, false)).toBe(true)
-    expect(edgeCollapsed(panel(0, 25, 0.4, 0.2), NARROW, false)).toBe(true)
+  test('more than half of it past the edge folds it', () => {
+    // Its middle (25°) still in view (28.5°): open, though a third is out.
+    const p = panel(25, 0, 0.4, 0.2)
+    expect(p.right).toBeGreaterThan(NARROW.right)
+    expect(edgeCollapsed(p, NARROW, false)).toBe(false)
+    expect(edgeCollapsed(panel(35, 0, 0.4, 0.2), NARROW, false)).toBe(true)
+    expect(edgeCollapsed(panel(0, 35, 0.4, 0.2), NARROW, false)).toBe(true)
+  })
+
+  test('the fold point is a setting: a tenth folds it sooner', () => {
+    expect(edgeCollapsed(panel(25, 0, 0.4, 0.2), NARROW, false, 0.1)).toBe(true)
+    expect(edgeCollapsed(panel(0, 25, 0.4, 0.2), NARROW, false, 0.1)).toBe(true)
   })
 
   test('it opens again only with room to spare, so the edge does not flicker', () => {
