@@ -7,17 +7,19 @@ A SCENE is an element with `data-scene="<name>"`:
     <div data-scene="home"></div>
 
 GitHub, npm and a page without JavaScript show nothing there. Here, once it
-is near the screen, the scene registered under that name is built in a frame
-in its place, and fades itself in when it is ready (a scene's canvas does).
-Leaving the page removes the frame, and the scene with it.
+is near the screen, the scene registered under that name is built in its
+place, in a frame that keeps the space and shows nothing but the scene's own
+spinner (a CSS animation, which the compositor turns however busy the page
+is) until the scene fades itself in. Leaving the page removes the frame, and
+the scene with it.
 
 An ANIMATED LOGO is an image with `data-lottie="<animation.json>"`: the Lottie
 animation plays where it is, from its first frame to `data-lottie-rest` (the
-frame that looks like the image), and stops there. While a scene on the page
-is still loading it goes on round (from the rest frame to its end and from
-its start to the rest frame again), so it is the page's loading animation,
-and it comes to rest once every scene is shown. A tap plays it round once.
-With reduced motion asked for, the image stays.
+frame that looks like the image), and stops there; a tap plays it on from
+there to its end and round to the rest frame again. A Lottie is drawn by the
+page's script, so it stutters while a scene loads: it waits, showing the
+image, until every scene on the page is up. With reduced motion asked for,
+the image stays.
 
 On another host (the dev server), a picture addressed to 3d.tosijs.net is
 loaded from this host, so a new one shows before it is published.
@@ -49,6 +51,8 @@ StyleSheet('scene-posters', {
     inset: '0',
     width: '100%',
     height: '100%',
+    // No black box while it loads: the spinner on the page, then the scene.
+    background: 'transparent',
   },
   '.lottie-poster': {
     position: 'relative',
@@ -70,6 +74,20 @@ StyleSheet('scene-posters', {
 /** Whether a scene on the page has yet to show itself. */
 function sceneLoading(): boolean {
   return document.querySelector('.scene-poster:not(.shown)') != null
+}
+
+/** Dispatched on the document when a scene here first shows itself. */
+const SCENE_SHOWN = 'scene-poster-shown'
+
+/** Run `then` once no scene on the page is still loading. */
+function whenScenesUp(then: () => void): void {
+  if (!sceneLoading()) return then()
+  const check = () => {
+    if (sceneLoading()) return
+    document.removeEventListener(SCENE_SHOWN, check)
+    then()
+  }
+  document.addEventListener(SCENE_SHOWN, check)
 }
 
 /** A picture addressed to the published site, loaded from this host. */
@@ -114,15 +132,15 @@ async function animate(img: HTMLImageElement): Promise<void> {
       ],
       true
     )
-  // At the rest frame: round again while a scene is loading, else stop.
   anim.addEventListener('complete', () => {
-    if (sceneLoading()) round()
-    else busy = false
+    busy = false
   })
   anim.addEventListener('DOMLoaded', () => {
     end = anim.totalFrames
-    frame.classList.add('playing')
-    anim.playSegments([0, rest], true)
+    whenScenesUp(() => {
+      frame.classList.add('playing')
+      anim.playSegments([0, rest], true)
+    })
   })
   frame.addEventListener('click', () => {
     if (busy) return
@@ -156,9 +174,14 @@ export function scenePosters(scenes: Record<string, SceneBuilder>): () => void {
     frame.className = 'scene-poster'
     place.replaceWith(frame)
     const scene = build()
-    scene.addEventListener('shown', () => frame.classList.add('shown'), {
-      once: true,
-    })
+    scene.addEventListener(
+      'shown',
+      () => {
+        frame.classList.add('shown')
+        document.dispatchEvent(new Event(SCENE_SHOWN))
+      },
+      { once: true }
+    )
     frame.append(scene)
   }
   const scan = () => {
