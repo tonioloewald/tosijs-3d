@@ -581,3 +581,34 @@ describe('one layout, two presentations', () => {
     expect(b.azimuthDeg - a.azimuthDeg).toBeGreaterThan(2 * halfAz)
   })
 })
+
+describe('the system bar follows the top of the view, inside the lens', () => {
+  /*
+  0.14.1 gate B1: the bar followed the person's top edge with no limit, so a
+  top set past the lens (the editor allows +15°) put it at 53.6° on a Quest 3,
+  where nothing is drawn. Swept over every top the setting allows, on a Quest
+  3's two measured eyes.
+  */
+  test('for every top setting, on a Quest 3, the bar is inside the lens and follows the edge below it', async () => {
+    const { comfortView, VIEW_COMFORT_RANGE, DEFAULT_VIEW_COMFORT } =
+      await import('./view-comfort.js')
+    const { tangentBounds } = await import('./edge-tab.js')
+    const T = (d: number) => Math.tan((d * Math.PI) / 180)
+    const D = (t: number) => (Math.atan(t) * 180) / Math.PI
+    const eye = (l: number, r: number) => ({
+      left: T(l),
+      right: T(r),
+      bottom: T(-55),
+      top: T(44),
+    })
+    const lens = tangentBounds([eye(-54, 40), eye(-40, 54)])
+    const half = 2.43
+    for (let top = VIEW_COMFORT_RANGE.min; top <= VIEW_COMFORT_RANGE.max; top++) {
+      const view = comfortView(lens, { ...DEFAULT_VIEW_COMFORT, top })
+      const bar = xrBarElevation(D(view.top), half, D(lens.top))
+      expect(bar + half).toBeLessThanOrEqual(D(lens.top) - XR_VIEW_MARGIN_DEG + 1e-9)
+      if (D(view.top) <= D(lens.top))
+        expect(bar).toBeCloseTo(D(view.top) - half - XR_VIEW_MARGIN_DEG, 6)
+    }
+  })
+})

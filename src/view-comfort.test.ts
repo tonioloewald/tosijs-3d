@@ -59,7 +59,7 @@ describe('view-comfort', () => {
       m.setViewComfort({ sides: 8 })
       expect(heard).toEqual([{ fold: 50, sides: 0, top: -18, bottom: -15 }])
       // Only what the person changed is kept, so new defaults reach the rest.
-      expect(JSON.parse(store.get('tosijs-3d:view-comfort')!)).toEqual({
+      expect(JSON.parse(store.get('tosijs-3d:view-comfort/2')!)).toEqual({
         sides: 8,
         bottom: -15,
       })
@@ -81,7 +81,7 @@ describe('view-comfort', () => {
         top: -18,
         bottom: -10,
       })
-      expect(store.has('tosijs-3d:view-comfort')).toBe(false)
+      expect(store.has('tosijs-3d:view-comfort/2')).toBe(false)
     } finally {
       again.restore()
     }
@@ -89,7 +89,7 @@ describe('view-comfort', () => {
 
   test('a stored value that is wrong is read as the defaults, and out of range is clamped', async () => {
     store.set(
-      'tosijs-3d:view-comfort',
+      'tosijs-3d:view-comfort/2',
       '{"sides":"wide","top":99,"bottom":null'
     )
     const { m, restore } = await load()
@@ -133,6 +133,25 @@ describe('view-comfort', () => {
     }
   })
 
+  test('a small window keeps a view on both sides of ahead (see-through glasses)', async () => {
+    const { m, restore } = await load()
+    try {
+      // ±14.5°, and a window that reaches 17° up and 30° down.
+      for (const v of [view(-14.5, 14.5, -14.5, 14.5), view(-14.5, 14.5, -30, 17)]) {
+        const c = m.comfortView(v)
+        expect(deg(c.top)).toBeGreaterThan(0)
+        expect(deg(c.bottom)).toBeLessThan(0)
+        expect(deg(c.top) - deg(c.bottom)).toBeGreaterThanOrEqual(10 - 1e-9)
+      }
+      // A Quest 3's defaults are not limited by it.
+      const q = m.comfortView(view(-40, 40, -55, 44))
+      expect(deg(q.top)).toBeCloseTo(26, 6)
+      expect(deg(q.bottom)).toBeCloseTo(-45, 6)
+    } finally {
+      restore()
+    }
+  })
+
   test('works with no storage at all (a private window)', async () => {
     const before = g.localStorage
     delete g.localStorage
@@ -147,6 +166,35 @@ describe('view-comfort', () => {
       expect(m.viewComfort().top).toBe(-5)
     } finally {
       g.localStorage = before
+    }
+  })
+})
+
+describe('a setting kept by an earlier build', () => {
+  beforeEach(() => store.clear())
+
+  test('under the old key, is ignored and removed (it held defaults as if chosen)', async () => {
+    store.clear()
+    store.set('tosijs-3d:view-comfort', JSON.stringify({ sides: 5, top: 0, bottom: -10, fold: 70 }))
+    const { m, restore } = await load()
+    try {
+      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: -18, bottom: -10 })
+      expect(store.has('tosijs-3d:view-comfort')).toBe(false)
+    } finally {
+      restore()
+    }
+  })
+
+  test('numbers that are not numbers are dropped, from a change as from storage', async () => {
+    const { m, restore } = await load()
+    try {
+      m.setViewComfort({ sides: NaN, top: Infinity, bottom: -Infinity })
+      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: -18, bottom: -10 })
+      const measured = view(-44, 44, -45, 45)
+      m.setViewComfort(m.dragViewEdge('left', { x: NaN, y: 0 }, measured))
+      expect(m.viewComfort().sides).toBe(0)
+    } finally {
+      restore()
     }
   })
 })

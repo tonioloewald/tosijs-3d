@@ -1545,6 +1545,13 @@ And anything drawn at a fixed distance in a headset is in ROOM metres: the
 Headset view box was one world unit away, and passthrough scales you to the
 scene (6.67 on the panel page), which put it 15 cm from his nose.
 
+**A kept setting whose meaning changes gets a new key.** The view setting
+was first kept whole, defaults and all, then as only what the person had
+changed; the old blobs read as choices, so the −18° default never reached the
+one headset that had run the first build, and every look at the bar that
+afternoon was at someone else's numbers (0.14.1 gate, M1). It is
+`tosijs-3d:view-comfort/2` now, and the old key is removed when read.
+
 **A Quest 3's view, measured** (the `xr-view` debug-sink line, one session):
 each eye sees 54° outward and 40° inward, 55° down and 44° up, so the view
 both eyes share is ±40°, -55° to 44°. The emulator's ±44.5°, ±45° is not

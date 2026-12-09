@@ -280,7 +280,7 @@ document.body.append(
 | `enterXrOnResume` | `'off'` | `'on'`: resuming enters immersive VR where the device supports it. The Continue tap is the user gesture `enterXRAsync` requires |
 | `reseatFreeze` | `'on'` | Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input |
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
-| `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
+| `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |
@@ -10337,6 +10337,8 @@ export class B3d extends Component {
         // defaults from a real device (the debug sink).
         logged = true
         sendDebug('xr-view', {
+          // Which device: an emulator's rows otherwise read like a headset's.
+          ua: typeof navigator === 'undefined' ? '' : navigator.userAgent,
           eyes: eyeViews(cam).map(degs),
           used: degs(view),
           comfort: viewComfort(),
@@ -10346,7 +10348,12 @@ export class B3d extends Component {
       this._xrViewBottomDeg = (Math.atan(view.bottom) * 180) / Math.PI
       this._xrViewHalfWideDeg =
         (Math.min(-Math.atan(view.left), Math.atan(view.right)) * 180) / Math.PI
-      this._xrBarElev = xrBarElevation(topDeg, this._xrBarHalfDeg)
+      const lens = headView(cam, null)
+      this._xrBarElev = xrBarElevation(
+        topDeg,
+        this._xrBarHalfDeg,
+        lens == null ? topDeg : (Math.atan(lens.top) * 180) / Math.PI
+      )
       panel.setAnchor({ elevationDeg: this._xrBarElev })
       // Panels laid out before the view was measured, laid out in it.
       this._reseatXrSystemPanels()

@@ -72,7 +72,14 @@ export const VIEW_COMFORT_RANGE = { min: -25, max: 15 } as const
 /** How far the fold point can go, percent of the panel. */
 export const VIEW_FOLD_RANGE = { min: 10, max: 90 } as const
 
-const STORE_KEY = 'tosijs-3d:view-comfort'
+/*
+VERSIONED: what the key holds changed while it was unreleased (every field,
+defaults included, then only what the person changed), and values from then
+outranked new defaults on the one headset that ran it. A key whose meaning
+changes gets a new name; the old one is removed when it is read.
+*/
+const STORE_KEY = 'tosijs-3d:view-comfort/2'
+const OLD_KEYS = ['tosijs-3d:view-comfort']
 const DEG = Math.PI / 180
 
 const KEYS = ['fold', 'sides', 'top', 'bottom'] as const
@@ -129,6 +136,7 @@ export function viewComfort(): ViewComfort {
   if (current == null) {
     let stored: unknown
     try {
+      for (const k of OLD_KEYS) storage()?.removeItem(k)
       stored = JSON.parse(storage()?.getItem(STORE_KEY) ?? 'null')
     } catch {
       stored = null
@@ -175,9 +183,11 @@ export function onViewComfort(cb: (c: ViewComfort) => void): () => void {
 
 /**
  * A view (tangents of its half-angles) with the setting's edges applied: each edge
- * turned out by its number of degrees (in by a negative one). Every edge stays
- * within 85° of ahead and each axis keeps at least 10° across, so no setting
- * can leave a view that nothing fits in.
+ * turned out by its number of degrees (in by a negative one). An edge moves in
+ * by at most 60% of its measured angle, so a small window (see-through glasses,
+ * ±15°) keeps a view on both sides of ahead; every edge stays within 85° of
+ * ahead and each axis keeps at least 10° across, so no setting can leave a view
+ * that nothing fits in.
  */
 export function comfortView(
   view: TangentBounds,
@@ -186,9 +196,12 @@ export function comfortView(
   const LIMIT = 85
   const MIN_SPAN = 10
   const deg = (t: number) => Math.atan(t) / DEG
+  const KEEP = 0.4
   const axis = (lo: number, hi: number, outLo: number, outHi: number) => {
     let a = Math.max(-LIMIT, deg(lo) - outLo)
     let b = Math.min(LIMIT, deg(hi) + outHi)
+    if (deg(lo) < 0) a = Math.min(a, deg(lo) * KEEP)
+    if (deg(hi) > 0) b = Math.max(b, deg(hi) * KEEP)
     if (b - a < MIN_SPAN) {
       const mid = Math.min(
         LIMIT - MIN_SPAN / 2,

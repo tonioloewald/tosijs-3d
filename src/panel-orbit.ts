@@ -143,10 +143,19 @@ export const XR_VIEW_MARGIN_DEG = 3
  * Where the system bar goes: at the top of the view (degrees above straight
  * ahead, looking level), under it by `XR_VIEW_MARGIN_DEG`. The view is the
  * person's (view-comfort), so the top edge they set in Headset view is where
- * the bar is, and the bar marks where the view ends. Never below the horizon.
+ * the bar is, and the bar marks where the view ends. Never above the top of
+ * the lens (`lensTopDeg`, the view the headset measured): a top set past the
+ * lens would put the bar where nothing is drawn. Never below the horizon.
  */
-export function xrBarElevation(viewTopDeg: number, barHalfDeg: number): number {
-  return Math.max(0, viewTopDeg - barHalfDeg - XR_VIEW_MARGIN_DEG)
+export function xrBarElevation(
+  viewTopDeg: number,
+  barHalfDeg: number,
+  lensTopDeg = viewTopDeg
+): number {
+  return Math.max(
+    0,
+    Math.min(viewTopDeg, lensTopDeg) - barHalfDeg - XR_VIEW_MARGIN_DEG
+  )
 }
 
 /**
