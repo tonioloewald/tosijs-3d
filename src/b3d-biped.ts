@@ -520,8 +520,9 @@ export const AIM_CLIPS: Record<'pistol' | 'bow', AimClips> = {
  *
  * Two things it buys beyond names. Walking backwards is UAL's own backward
  * walk (`Walk_Bwd_Loop`; the walk played in reverse where the file lacks it)
- * and sneaking backwards its backward crouch, each played at the speed you
- * move, and `sneak` gets a crouch that holds at rest.
+ * and sneaking backwards its backward crouch; the walks and crouches play at
+ * the speed you move, so the feet stay planted; and `sneak` gets a crouch that
+ * holds at rest.
  *
  * Pass `extra` to add or override entries; a later entry with the same `name`
  * wins, so a project can retarget one state without restating the rest.
@@ -545,7 +546,7 @@ const MELEE_GROUND = new Set([
 export function ualAnimationStates(extra: AnimStateSpec[] = []): AnimState[] {
   const base: AnimStateSpec[] = [
     { name: 'idle', animation: 'Idle_Loop', loop: true },
-    { name: 'walk', animation: 'Walk_Loop', loop: true },
+    { name: 'walk', animation: 'Walk_Loop', loop: true, metresPerSecond: 0.97 },
     { name: 'run', animation: 'Jog_Fwd_Loop', loop: true },
     { name: 'sprint', animation: 'Sprint_Loop', loop: true },
     // Ground covered, from UAL's root-motion files: a clip plays at the
@@ -570,7 +571,12 @@ export function ualAnimationStates(extra: AnimStateSpec[] = []): AnimState[] {
     },
     { name: 'strafeLeft', animation: 'Jog_Left_Loop', loop: true },
     { name: 'strafeRight', animation: 'Jog_Right_Loop', loop: true },
-    { name: 'sneak', animation: 'Crouch_Fwd_Loop', loop: true },
+    {
+      name: 'sneak',
+      animation: 'Crouch_Fwd_Loop',
+      loop: true,
+      metresPerSecond: 0.75,
+    },
     { name: 'sneakIdle', animation: 'Crouch_Idle_Loop', loop: true },
     { name: 'sneakLeft', animation: 'Crouch_Left_Loop', loop: true },
     { name: 'sneakRight', animation: 'Crouch_Right_Loop', loop: true },
@@ -4571,7 +4577,10 @@ export class B3dBiped extends B3dControllable {
           this._clipRate(back, backTravel, Math.abs(speed) + 0.25)
         )
       } else if (this._sneaking && Math.abs(speed) > 0.1) {
-        this.setAnimationState('sneak', Math.abs(speed) + 0.25)
+        this.setAnimationState(
+          'sneak',
+          this._clipRate('sneak', Math.abs(totalSpeed), Math.abs(speed) + 0.25)
+        )
       } else if (speed > 0.1) {
         /*
         RUN, THEN SPRINT. The jog is the run up to near full speed; past it,
@@ -4587,7 +4596,10 @@ export class B3dBiped extends B3dControllable {
           this.animationStates.some((st) => st.name === 'sprint')
         )
         this._sprinting = gait.sprinting
-        this.setAnimationState(gait.state, gait.scale)
+        this.setAnimationState(
+          gait.state,
+          this._clipRate(gait.state, totalSpeed, gait.scale)
+        )
       } else if (this._stanceLeft > 0 && Math.abs(rotation) <= 0.1) {
         this.setAnimationState(this._stanceClip)
       } else if (
