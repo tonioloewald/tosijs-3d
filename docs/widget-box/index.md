@@ -77,7 +77,7 @@ svgEl.addEventListener('pointerup', (e) => s.handlePointer('up', ...at(e)))
 // 3D side — panelScene routes scene picks to the SAME surface, so the slider
 // drags and toggles work identically on the plane (the path a VR ray takes).
 const { plane, sceneCreated } = panelScene({ svg: svgEl, target: s })
-const scene = b3d({ style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
+const scene = b3d({ xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
 
 preview.append(
   div({ style: 'display:flex;flex-direction:column;height:100%;background:#0c0e14' },

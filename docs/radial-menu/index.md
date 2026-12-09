@@ -67,6 +67,7 @@ const painting = {
 }
 scene = b3d(
   {
+    xrPassthrough: 'offer',
     sceneCreated(el, BABYLON) {
       babylon = BABYLON
       box = el.make.box({ size: 1.5, y: 0.75, color: COLOURS[0].color })

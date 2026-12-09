@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=9285bca62e6c" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=ebd529f56cf4" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>materialPicker3d — tosijs-3d</title>
   <meta name="description" content="A material as one row: tap the swatch, edit in a popup. The colour picker&#39;s shape, for a whole material." />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="A material as one row: tap the swatch, edit in a popup. The colour picker&#39;s shape, for a whole material." />
   <meta property="og:url" content="https://3d.tosijs.net/material-picker/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"materialPicker3d","description":"A material as one row: tap the swatch, edit in a popup. The colour picker's shape, for a whole material.","url":"https://3d.tosijs.net/material-picker/","inLanguage":"en","dateModified":"2026-11-07T23:25:25+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"materialPicker3d","description":"A material as one row: tap the swatch, edit in a popup. The colour picker's shape, for a whole material.","url":"https://3d.tosijs.net/material-picker/","inLanguage":"en","dateModified":"2026-12-09T12:47:08+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"Controls","item":"https://3d.tosijs.net/ui-controls/"},{"@type":"ListItem","position":3,"name":"materialPicker3d","item":"https://3d.tosijs.net/material-picker/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=60cb8bc81435" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=3d89cf0d3c57" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="material-picker.ts">
 <h1 id="materialpicker3d">materialPicker3d</h1>
 <p><strong>A material as one row: tap the swatch, edit in a popup.</strong> The
@@ -73,6 +73,7 @@ const show = () =&gt; { if (ball) applyMaterial(ball.material, matDemo.look.valu
 preview.append(
   b3d(
     {
+      xrPassthrough: &#39;on&#39;,
       sceneCreated(el, BABYLON) {
         const scene = el.scene
         studioEnvironment(scene)
@@ -568,6 +569,7 @@ its own for the recolour to keep.</p>
             <li><a class="doc-link" href="../bar-menu/">bar-menu</a></li>
           </ul></li>
           <li><a class="doc-link" href="../edge-tab/">edge-tab</a></li>
+          <li><a class="doc-link" href="../view-comfort/">view-comfort</a></li>
         </ul></li>
         <li><a class="doc-link" href="../b3d-svg-plane/">b3d-svg-plane</a></li>
         <li><a class="doc-link" href="../svg-texture/">svg-texture</a></li>
@@ -626,6 +628,7 @@ its own for the recolour to keep.</p>
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.14.1/">0.14.1</a></li>
         <li><a class="doc-link" href="../v0.14.0/">0.14.0</a></li>
         <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
@@ -718,6 +721,6 @@ its own for the recolour to keep.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-c7bqgv2h.js"></script>
+  <script type="module" src="../hydrate-49px3ja0.js"></script>
 </body>
 </html>

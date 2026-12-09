@@ -24,31 +24,32 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=9285bca62e6c" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=ebd529f56cf4" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>system-bar — tosijs-3d</title>
-  <meta name="description" content="The scene&#39;s system bar: one row of buttons, flat and in a headset. Flat it sits in the top-left corner of the screen; in a headset, ahead of you, 15° above" />
+  <meta name="description" content="The scene&#39;s system bar: one row of buttons, flat and in a headset. Flat it sits in the top-left corner of the screen; in a headset, ahead of you at the top" />
   <link rel="canonical" href="https://3d.tosijs.net/system-bar/" />
   <link rel="alternate" type="text/markdown" href="index.md" title="system-bar — tosijs-3d (markdown)" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="tosijs-3d" />
   <meta property="og:title" content="system-bar — tosijs-3d" />
-  <meta property="og:description" content="The scene&#39;s system bar: one row of buttons, flat and in a headset. Flat it sits in the top-left corner of the screen; in a headset, ahead of you, 15° above" />
+  <meta property="og:description" content="The scene&#39;s system bar: one row of buttons, flat and in a headset. Flat it sits in the top-left corner of the screen; in a headset, ahead of you at the top" />
   <meta property="og:url" content="https://3d.tosijs.net/system-bar/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"system-bar","description":"The scene's system bar: one row of buttons, flat and in a headset. Flat it sits in the top-left corner of the screen; in a headset, ahead of you, 15° above","url":"https://3d.tosijs.net/system-bar/","inLanguage":"en","dateModified":"2026-12-04T15:48:01+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"system-bar","description":"The scene's system bar: one row of buttons, flat and in a headset. Flat it sits in the top-left corner of the screen; in a headset, ahead of you at the top","url":"https://3d.tosijs.net/system-bar/","inLanguage":"en","dateModified":"2026-12-09T13:30:19+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"In the scene and XR","item":"https://3d.tosijs.net/ui-in-scene/"},{"@type":"ListItem","position":3,"name":"b3d-panel","item":"https://3d.tosijs.net/b3d-panel/"},{"@type":"ListItem","position":4,"name":"system-bar","item":"https://3d.tosijs.net/system-bar/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=60cb8bc81435" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=3d89cf0d3c57" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="system-bar.ts">
 <h1 id="system-bar">system-bar</h1>
 <p><strong>The scene&#39;s system bar: one row of buttons, flat and in a headset.</strong> Flat it
-sits in the top-left corner of the screen; in a headset, ahead of you, 15° above
-the horizon (lower if the headset&#39;s view does not reach that high), where you
-notice it without looking for it. It opens the scene&#39;s settings panel (the owl),
+sits in the top-left corner of the screen; in a headset, ahead of you at the top
+of your view (about 20° above the horizon on a Quest 3), where you notice it
+without looking for it. The top of the view is yours to set (Headset view, see
+view-comfort), and the bar moves with it. It opens the scene&#39;s settings panel (the owl),
 the panels you put on it (a <code>&lt;tosi-b3d-panel icon=&quot;personStanding&quot; title=&quot;Inventory&quot;&gt;</code>
 with what it shows inside: it opens under the bar), and carries Enter or Exit VR and
 full screen. One UI, arranged a little differently on each.</p>
@@ -483,6 +484,7 @@ for them. <code>&lt;tosi-b3d flat-ui=&quot;dom&quot;&gt;</code> keeps the HTML o
             <li><a class="doc-link" href="../bar-menu/">bar-menu</a></li>
           </ul></li>
           <li><a class="doc-link" href="../edge-tab/">edge-tab</a></li>
+          <li><a class="doc-link" href="../view-comfort/">view-comfort</a></li>
         </ul></li>
         <li><a class="doc-link" href="../b3d-svg-plane/">b3d-svg-plane</a></li>
         <li><a class="doc-link" href="../svg-texture/">svg-texture</a></li>
@@ -541,6 +543,7 @@ for them. <code>&lt;tosi-b3d flat-ui=&quot;dom&quot;&gt;</code> keeps the HTML o
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.14.1/">0.14.1</a></li>
         <li><a class="doc-link" href="../v0.14.0/">0.14.0</a></li>
         <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="../v0.13.3/">0.13.3</a></li>
@@ -633,6 +636,6 @@ for them. <code>&lt;tosi-b3d flat-ui=&quot;dom&quot;&gt;</code> keeps the HTML o
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-c7bqgv2h.js"></script>
+  <script type="module" src="../hydrate-49px3ja0.js"></script>
 </body>
 </html>

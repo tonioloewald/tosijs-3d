@@ -24,9 +24,10 @@ export interface PanelExtent extends TangentBounds {
 }
 /**
  * How much of a panel (a fraction of its own width or height) may be past an
- * edge before it becomes a tab. A hair of overlap does not flip it.
+ * edge before it becomes a tab: until its middle leaves the view. In a headset
+ * the person's `fold` setting (view-comfort) takes its place.
  */
-export declare const EDGE_TAB_OVERHANG = 0.1;
+export declare const EDGE_TAB_OVERHANG = 0.5;
 /**
  * Room to spare, as a fraction of the view, that a tab needs before it opens
  * again; also how far a tab sits in from the edge.
@@ -34,14 +35,16 @@ export declare const EDGE_TAB_OVERHANG = 0.1;
 export declare const EDGE_TAB_MARGIN = 0.04;
 /**
  * How much further in from the TOP edge a tab stands, as a fraction of the
- * view: the top of a headset's view is the hardest to see (the lens is softest
- * there and the brow hides some of it).
+ * view. None: the top of the view is the person's (view-comfort), set well
+ * under the top of the lens, where the system bar is.
  */
-export declare const EDGE_TAB_TOP_INSET = 0.08;
+export declare const EDGE_TAB_TOP_INSET = 0;
 /** A tab's height, in radians of view (about 2.6°). */
 export declare const EDGE_TAB_HEIGHT = 0.045;
 /** The view both eyes share: the narrower bound on each side. */
 export declare function tangentBounds(eyes: TangentBounds[]): TangentBounds;
+/** What either eye draws: the wider bound on each side. */
+export declare function unionBounds(eyes: TangentBounds[]): TangentBounds;
 /**
  * A panel's corners (head frame) as an extent in the view. A corner less
  * than 3° ahead of the side of your head makes it `behind`: its tangent is

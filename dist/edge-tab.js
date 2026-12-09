@@ -19,12 +19,17 @@ bar's tab opens the bar as a ring where you are looking.
 ## When a panel becomes a tab
 
 Measured in the headset's own view, the narrower of the two eyes on each side,
-so a tab is never in one eye only.
+so a tab is never in one eye only, then adjusted by the person's own setting
+(see view-comfort): by default 10° less at the bottom, where the lens is hard
+to look at, and 18° less at the top, where the system bar marks the end of
+the view.
 
-- A panel that fits in view becomes a tab when more than a tenth of it would
-  be past an edge (`EDGE_TAB_OVERHANG`), and opens again when all of it fits
-  with a margin to spare (`EDGE_TAB_MARGIN`). The gap between the two keeps a
-  panel at the edge from flickering.
+- A panel that fits in view becomes a tab when more than half of it would be
+  past an edge (the person's `fold` setting, see view-comfort;
+  `EDGE_TAB_OVERHANG` is the pure rule's default), so glancing past a panel
+  does not fold it. It opens again when all of it fits with a margin to spare
+  (`EDGE_TAB_MARGIN`). The gap between the two keeps a panel at the edge from
+  flickering.
 - A panel bigger than the view, on either axis, stays open while the middle of
   the view is on it, since it can never fit.
 - A panel behind you, or beside you, is a tab.
@@ -40,8 +45,7 @@ to where you are looking.
 The tab is at the panel's distance, so it sits about as deep as the panel, and
 the same angular size wherever it is (about 2.6° tall). It points toward the
 middle of the panel, along the line from the middle of the view. Two tabs on
-one edge stand side by side. A tab at the top stands further in
-(`EDGE_TAB_TOP_INSET`): the top of a headset's view is the hardest to see.
+one edge stand side by side.
 
 ## Using it
 
@@ -62,9 +66,10 @@ axis of a wide headset it covers nearly twice the tangent its size suggests.
 /*{ "parent": "b3d-panel", "order": 40 }*/
 /**
  * How much of a panel (a fraction of its own width or height) may be past an
- * edge before it becomes a tab. A hair of overlap does not flip it.
+ * edge before it becomes a tab: until its middle leaves the view. In a headset
+ * the person's `fold` setting (view-comfort) takes its place.
  */
-export const EDGE_TAB_OVERHANG = 0.1;
+export const EDGE_TAB_OVERHANG = 0.5;
 /**
  * Room to spare, as a fraction of the view, that a tab needs before it opens
  * again; also how far a tab sits in from the edge.
@@ -72,10 +77,10 @@ export const EDGE_TAB_OVERHANG = 0.1;
 export const EDGE_TAB_MARGIN = 0.04;
 /**
  * How much further in from the TOP edge a tab stands, as a fraction of the
- * view: the top of a headset's view is the hardest to see (the lens is softest
- * there and the brow hides some of it).
+ * view. None: the top of the view is the person's (view-comfort), set well
+ * under the top of the lens, where the system bar is.
  */
-export const EDGE_TAB_TOP_INSET = 0.08;
+export const EDGE_TAB_TOP_INSET = 0;
 /** A tab's height, in radians of view (about 2.6°). */
 export const EDGE_TAB_HEIGHT = 0.045;
 /** The view both eyes share: the narrower bound on each side. */
@@ -87,6 +92,17 @@ export function tangentBounds(eyes) {
         right: Math.min(...eyes.map((e) => e.right)),
         bottom: Math.max(...eyes.map((e) => e.bottom)),
         top: Math.min(...eyes.map((e) => e.top)),
+    };
+}
+/** What either eye draws: the wider bound on each side. */
+export function unionBounds(eyes) {
+    if (eyes.length === 0)
+        return { left: -1, right: 1, bottom: -1, top: 1 };
+    return {
+        left: Math.min(...eyes.map((e) => e.left)),
+        right: Math.max(...eyes.map((e) => e.right)),
+        bottom: Math.min(...eyes.map((e) => e.bottom)),
+        top: Math.max(...eyes.map((e) => e.top)),
     };
 }
 /**

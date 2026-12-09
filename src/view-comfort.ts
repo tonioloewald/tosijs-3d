@@ -47,13 +47,10 @@ viewComfort() // { fold: 50, sides: 0, top: -18, bottom: -15 }
 `comfortView(view, comfort)` applies the edges to a view given as tangents
 (an edge-tab `TangentBounds`); `onViewComfort(cb)` is told of each change and
 returns a function that stops it.
-*//*{ "parent": "b3d-panel", "order": 45 }*/
+*/
+/*{ "parent": "b3d-panel", "order": 45 }*/
 
-import {
-  tangentBounds,
-  unionBounds,
-  type TangentBounds,
-} from './edge-tab.js'
+import { tangentBounds, unionBounds, type TangentBounds } from './edge-tab.js'
 
 /**
  * How much of a panel may leave the view before it folds, and degrees added
@@ -283,10 +280,10 @@ export function dragViewEdge(
     edge === 'left'
       ? deg(measured.left) - deg(p.x)
       : edge === 'right'
-        ? deg(p.x) - deg(measured.right)
-        : edge === 'top'
-          ? deg(p.y) - deg(measured.top)
-          : deg(measured.bottom) - deg(p.y)
+      ? deg(p.x) - deg(measured.right)
+      : edge === 'top'
+      ? deg(p.y) - deg(measured.top)
+      : deg(measured.bottom) - deg(p.y)
   const key = edge === 'left' || edge === 'right' ? 'sides' : edge
   return { [key]: clampTo(key, Math.round(room)) }
 }

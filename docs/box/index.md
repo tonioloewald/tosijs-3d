@@ -77,6 +77,7 @@ const { plane, sceneCreated } = panelScene({ svg: svgEl, target: panel })
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     // No fixed size: b3d's :host is already display:block / height:100%, so it
     // CLEAVES TO ITS CONTAINER. Pinning it to px means the resize path is never
     // exercised, which is exactly how resize bugs survive to production.
@@ -217,7 +218,7 @@ const { plane, sceneCreated } = panelScene({
 })
 applySize()
 const scene = b3d(
-  { style: 'border-radius:8px;overflow:hidden', sceneCreated },
+  { xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated },
   b3dLight({ intensity: 1 }),
   plane
 )

@@ -118,6 +118,7 @@ svgEl.addEventListener('pointerup', (e) => s.handlePointer('up', ...toXY(e)))
 const { plane, sceneCreated } = panelScene({ svg: svgEl, target: s, width: 2.6, camera: { radius: 3.4 } })
 const scene = (sceneEl = b3d(
   {
+    xrPassthrough: 'on',
     // Cleaves to its container: see the note in the box demo.
     style: 'border-radius:8px;overflow:hidden',
     sceneCreated,

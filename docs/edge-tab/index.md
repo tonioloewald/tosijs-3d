@@ -18,12 +18,17 @@ bar's tab opens the bar as a ring where you are looking.
 ## When a panel becomes a tab
 
 Measured in the headset's own view, the narrower of the two eyes on each side,
-so a tab is never in one eye only.
+so a tab is never in one eye only, then adjusted by the person's own setting
+(see view-comfort): by default 10° less at the bottom, where the lens is hard
+to look at, and 18° less at the top, where the system bar marks the end of
+the view.
 
-- A panel that fits in view becomes a tab when more than a tenth of it would
-  be past an edge (`EDGE_TAB_OVERHANG`), and opens again when all of it fits
-  with a margin to spare (`EDGE_TAB_MARGIN`). The gap between the two keeps a
-  panel at the edge from flickering.
+- A panel that fits in view becomes a tab when more than half of it would be
+  past an edge (the person's `fold` setting, see view-comfort;
+  `EDGE_TAB_OVERHANG` is the pure rule's default), so glancing past a panel
+  does not fold it. It opens again when all of it fits with a margin to spare
+  (`EDGE_TAB_MARGIN`). The gap between the two keeps a panel at the edge from
+  flickering.
 - A panel bigger than the view, on either axis, stays open while the middle of
   the view is on it, since it can never fit.
 - A panel behind you, or beside you, is a tab.
@@ -39,8 +44,7 @@ to where you are looking.
 The tab is at the panel's distance, so it sits about as deep as the panel, and
 the same angular size wherever it is (about 2.6° tall). It points toward the
 middle of the panel, along the line from the middle of the view. Two tabs on
-one edge stand side by side. A tab at the top stands further in
-(`EDGE_TAB_TOP_INSET`): the top of a headset's view is the hardest to see.
+one edge stand side by side.
 
 ## Using it
 

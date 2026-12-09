@@ -19,7 +19,7 @@ import { skyWatch, sceneCompass } from 'tosijs-3d/dials'
 
 const skybox = b3dSkybox({ timeOfDay: 9, realtimeScale: 0 })
 const scene = b3d(
-  {},
+  { xrPassthrough: 'offer' },
   b3dLight({ intensity: 0.4 }),
   b3dSun({}),
   skybox,

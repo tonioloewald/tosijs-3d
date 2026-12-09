@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=9285bca62e6c" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=ebd529f56cf4" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>edge-tab — tosijs-3d</title>
   <meta name="description" content="In a headset, a panel that would go out of view is drawn as its header: a rounded tab at the edge of what you can see, on the side the panel went." />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="In a headset, a panel that would go out of view is drawn as its header: a rounded tab at the edge of what you can see, on the side the panel went." />
   <meta property="og:url" content="https://3d.tosijs.net/edge-tab/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"edge-tab","description":"In a headset, a panel that would go out of view is drawn as its header: a rounded tab at the edge of what you can see, on the side the panel went.","url":"https://3d.tosijs.net/edge-tab/","inLanguage":"en","dateModified":"2026-11-30T09:29:01+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"edge-tab","description":"In a headset, a panel that would go out of view is drawn as its header: a rounded tab at the edge of what you can see, on the side the panel went.","url":"https://3d.tosijs.net/edge-tab/","inLanguage":"en","dateModified":"2026-12-09T15:22:25+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"In the scene and XR","item":"https://3d.tosijs.net/ui-in-scene/"},{"@type":"ListItem","position":3,"name":"b3d-panel","item":"https://3d.tosijs.net/b3d-panel/"},{"@type":"ListItem","position":4,"name":"edge-tab","item":"https://3d.tosijs.net/edge-tab/"}]}</script>
   <link rel="icon" href="favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=60cb8bc81435" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="docs.json?v=3d89cf0d3c57" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="edge-tab.ts">
 <h1 id="edge-tab">edge-tab</h1>
 <p>In a headset, a panel that would go out of view is drawn as its header: a
@@ -59,12 +59,17 @@ itself do this in a headset, as does any frame panel given <code>edgeTab</code>.
 bar&#39;s tab opens the bar as a ring where you are looking.</p>
 <h2 id="when-a-panel-becomes-a-tab">When a panel becomes a tab</h2>
 <p>Measured in the headset&#39;s own view, the narrower of the two eyes on each side,
-so a tab is never in one eye only.</p>
+so a tab is never in one eye only, then adjusted by the person&#39;s own setting
+(see view-comfort): by default 10° less at the bottom, where the lens is hard
+to look at, and 18° less at the top, where the system bar marks the end of
+the view.</p>
 <ul>
-<li>A panel that fits in view becomes a tab when more than a tenth of it would
-be past an edge (<code>EDGE_TAB_OVERHANG</code>), and opens again when all of it fits
-with a margin to spare (<code>EDGE_TAB_MARGIN</code>). The gap between the two keeps a
-panel at the edge from flickering.</li>
+<li>A panel that fits in view becomes a tab when more than half of it would be
+past an edge (the person&#39;s <code>fold</code> setting, see view-comfort;
+<code>EDGE_TAB_OVERHANG</code> is the pure rule&#39;s default), so glancing past a panel
+does not fold it. It opens again when all of it fits with a margin to spare
+(<code>EDGE_TAB_MARGIN</code>). The gap between the two keeps a panel at the edge from
+flickering.</li>
 <li>A panel bigger than the view, on either axis, stays open while the middle of
 the view is on it, since it can never fit.</li>
 <li>A panel behind you, or beside you, is a tab.</li>
@@ -79,8 +84,7 @@ to where you are looking.</p>
 <p>The tab is at the panel&#39;s distance, so it sits about as deep as the panel, and
 the same angular size wherever it is (about 2.6° tall). It points toward the
 middle of the panel, along the line from the middle of the view. Two tabs on
-one edge stand side by side. A tab at the top stands further in
-(<code>EDGE_TAB_TOP_INSET</code>): the top of a headset&#39;s view is the hardest to see.</p>
+one edge stand side by side.</p>
 <h2 id="using-it">Using it</h2>
 <p><code>attachEdgeTab(scene, { title, icon, handleTap, drawScene })</code> returns
 <code>{ update(panel), hide(), collapsed, intoView(margin), mesh, dispose() }</code>.
@@ -509,6 +513,7 @@ axis of a wide headset it covers nearly twice the tangent its size suggests.</p>
             <li><a class="doc-link" href="bar-menu/">bar-menu</a></li>
           </ul></li>
           <li><a class="doc-link current" href="edge-tab/" aria-current="page">edge-tab</a></li>
+          <li><a class="doc-link" href="view-comfort/">view-comfort</a></li>
         </ul></li>
         <li><a class="doc-link" href="b3d-svg-plane/">b3d-svg-plane</a></li>
         <li><a class="doc-link" href="svg-texture/">svg-texture</a></li>
@@ -567,6 +572,7 @@ axis of a wide headset it covers nearly twice the tangent its size suggests.</p>
       <li><a class="doc-link" href="Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="v0.14.1/">0.14.1</a></li>
         <li><a class="doc-link" href="v0.14.0/">0.14.0</a></li>
         <li><a class="doc-link" href="v0.13.4/">0.13.4</a></li>
         <li><a class="doc-link" href="v0.13.3/">0.13.3</a></li>
@@ -659,6 +665,6 @@ axis of a wide headset it covers nearly twice the tangent its size suggests.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="hydrate-c7bqgv2h.js"></script>
+  <script type="module" src="hydrate-49px3ja0.js"></script>
 </body>
 </html>

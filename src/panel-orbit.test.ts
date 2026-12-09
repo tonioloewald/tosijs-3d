@@ -331,7 +331,9 @@ describe('the system bar sits in view, where it is noticed', () => {
   test('at the top of the view, which is where it is noticed', () => {
     // A Quest 3's view, by default 18° under the 44° it reports.
     expect(xrBarElevation(26, 2.5, 44)).toBeCloseTo(20.5, 6)
-    expect(Math.abs(xrBarElevation(26, 2.5, 44) - XR_BAR_NOTICE_DEG)).toBeLessThan(2)
+    expect(
+      Math.abs(xrBarElevation(26, 2.5, 44) - XR_BAR_NOTICE_DEG)
+    ).toBeLessThan(2)
   })
 
   test('on narrow glasses, under the top of the view by the margin', () => {
@@ -603,10 +605,16 @@ describe('the system bar follows the top of the view, inside the lens', () => {
     })
     const lens = tangentBounds([eye(-54, 40), eye(-40, 54)])
     const half = 2.43
-    for (let top = VIEW_COMFORT_RANGE.min; top <= VIEW_COMFORT_RANGE.max; top++) {
+    for (
+      let top = VIEW_COMFORT_RANGE.min;
+      top <= VIEW_COMFORT_RANGE.max;
+      top++
+    ) {
       const view = comfortView(lens, { ...DEFAULT_VIEW_COMFORT, top })
       const bar = xrBarElevation(D(view.top), half, D(lens.top))
-      expect(bar + half).toBeLessThanOrEqual(D(lens.top) - XR_VIEW_MARGIN_DEG + 1e-9)
+      expect(bar + half).toBeLessThanOrEqual(
+        D(lens.top) - XR_VIEW_MARGIN_DEG + 1e-9
+      )
       if (D(view.top) <= D(lens.top))
         expect(bar).toBeCloseTo(D(view.top) - half - XR_VIEW_MARGIN_DEG, 6)
     }

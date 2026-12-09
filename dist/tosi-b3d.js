@@ -280,7 +280,7 @@ document.body.append(
 | `enterXrOnResume` | `'off'` | `'on'`: resuming enters immersive VR where the device supports it. The Continue tap is the user gesture `enterXRAsync` requires |
 | `reseatFreeze` | `'on'` | Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input |
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
-| `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid, transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
+| `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |
@@ -396,7 +396,10 @@ import { b3dGamepad } from './glass-gamepad.js';
 import { XrGamepadSource } from './xr-gamepad.js';
 import { XrFrames, EntityFrame } from './xr-frames.js';
 import { attachFramePanel, panelPresses, pickPanelLayers, pointerClaimedByPanel, presentationSpec, screenAnchorDragged, markScreenAnchorDragged, placeholderPanelSvg, setPanelsHidden, opacityWeightedGlow, panelLayerScene, xrPointerOptions, } from './frame-panel.js';
-import { attachEdgeTab, headView } from './edge-tab-babylon.js';
+import { attachEdgeTab, eyeViews, headView } from './edge-tab-babylon.js';
+import { tangentBounds } from './edge-tab.js';
+import { onViewComfort, viewComfort } from './view-comfort.js';
+import { openViewComfortEditor, } from './view-comfort-editor.js';
 import { runProbe, hydrateProfileFromCache } from './b3d-probe.js';
 import { compositeFog, approachFog, } from './atmosphere.js';
 import { setQuality, qualityBudgets, onQualityChange, effectiveTier, renderScalingLevel, } from './b3d-quality.js';
@@ -649,8 +652,9 @@ export class B3d extends Component {
         /*
         PASSTHROUGH. 'on' makes Enter VR start an immersive-ar session where the
         device offers one (a Quest's passthrough): the room shows behind the
-        scene, the sky and the floor grid are left out and the clear colour is
-        transparent. Elsewhere it enters VR as before. 'offer' lets the person
+        scene, the sky, the floor grid and a b3dGround are left out (a mesh with
+        `metadata.b3dBackdrop` is too; a ground is still there to stand on) and
+        the clear colour is transparent. Elsewhere it enters VR as before. 'offer' lets the person
         choose: where the device has both, the bar's VR button is a menu (VR,
         Passthrough); where it has one, the button enters it. Read on entering.
         */
@@ -6706,23 +6710,47 @@ export class B3d extends Component {
      * and every sky mesh (they are `infiniteDistance`) is hidden for the session;
      * the skybox stops writing the clear colour while `passthrough` is set.
      */
+    /*
+    IN PASSTHROUGH THE ROOM IS THE BACKDROP: the clear colour is transparent,
+    and the scene's own backdrop is left out: anything at infinite distance (the
+    sky, the stars) and anything marked `metadata.b3dBackdrop` (a b3dGround).
+    Left out by `visibility` 0, which the draw list skips and picking does not,
+    so a ground is still there to stand on and point at. Held every frame, not
+    set once: the sky turns its own dome back on as it updates (it did, and
+    the sky covered the room), and a backdrop made during the session is caught
+    within a quarter of a second.
+    */
     _enterPassthrough() {
         const scene = this.scene;
         this.passthrough = true;
         const clear = scene.clearColor.clone();
-        const hidden = scene.meshes.filter((m) => m.infiniteDistance && m.isEnabled());
-        for (const m of hidden)
-            m.setEnabled(false);
-        const keepClear = scene.onBeforeRenderObservable.add(() => {
+        const hidden = new Map();
+        const isBackdrop = (m) => m.infiniteDistance ||
+            m.metadata?.b3dBackdrop === true;
+        const sweep = () => {
+            for (const m of scene.meshes)
+                if (!hidden.has(m) && isBackdrop(m))
+                    hidden.set(m, m.visibility);
+        };
+        sweep();
+        let frame = 0;
+        const keep = scene.onBeforeRenderObservable.add(() => {
             scene.clearColor.set(0, 0, 0, 0);
+            if (++frame % 15 === 0)
+                sweep();
+            for (const m of hidden.keys())
+                if (m.visibility !== 0)
+                    m.visibility = 0;
         });
+        for (const m of hidden.keys())
+            m.visibility = 0;
         return () => {
             this.passthrough = false;
-            scene.onBeforeRenderObservable.remove(keepClear);
+            scene.onBeforeRenderObservable.remove(keep);
             scene.clearColor.copyFrom(clear);
-            for (const m of hidden)
+            for (const [m, v] of hidden)
                 if (!m.isDisposed())
-                    m.setEnabled(true);
+                    m.visibility = v;
         };
     }
     async _setupXR() {
@@ -8184,6 +8212,8 @@ export class B3d extends Component {
                 this._refreshXrPanel = noopRefresh;
                 this._xrPanelEl = null;
                 panel?.dispose();
+                this._viewEditor?.dispose();
+                this._viewEditor = null;
                 this._closeXrSettings = noop;
                 this._toggleXrSettings = noop;
                 this._carrySystemPanels(false);
@@ -9286,11 +9316,11 @@ export class B3d extends Component {
         const vb = bar.svg.viewBox.baseVal;
         const width = 0.0022 * (vb.width || 100);
         /*
-        IN VIEW, WHERE IT IS NOTICED (panel-orbit's `xrBarElevation`): 15° up, or
-        lower when the headset's view does not reach that high with a margin, as
-        on see-through glasses with a small window. The view is known once the
-        eyes have their projections, on the first frame or so, and the bar moves
-        there then.
+        AT THE TOP OF THE VIEW (panel-orbit's `xrBarElevation`): the person's
+        view (view-comfort), whose top is by default well under the lens's, about
+        20° up on a Quest 3. The view is known once the eyes have their
+        projections, on the first frame or so, and the bar moves there then; it
+        moves again when the person changes the top of their view.
         */
         this._xrBarHalfDeg =
             (Math.atan2((0.0022 * (vb.height || 40)) / 2, XR_BAR_DISTANCE) * 180) /
@@ -9298,6 +9328,15 @@ export class B3d extends Component {
         this._xrBarHalfWideDeg =
             (Math.atan2(width / 2, XR_BAR_DISTANCE) * 180) / Math.PI;
         let measured = false;
+        let logged = false;
+        let logLater;
+        const deg = (t) => Math.round((Math.atan(t) * 1800) / Math.PI) / 10;
+        const degs = (v) => ({
+            left: deg(v.left),
+            right: deg(v.right),
+            bottom: deg(v.bottom),
+            top: deg(v.top),
+        });
         const measure = () => {
             const view = headView(cam);
             if (view == null)
@@ -9307,7 +9346,33 @@ export class B3d extends Component {
             this._xrViewBottomDeg = (Math.atan(view.bottom) * 180) / Math.PI;
             this._xrViewHalfWideDeg =
                 (Math.min(-Math.atan(view.left), Math.atan(view.right)) * 180) / Math.PI;
-            this._xrBarElev = xrBarElevation(topDeg, this._xrBarHalfDeg);
+            // The top of the lens, measured even when the whole view is not.
+            const lensTop = (Math.atan(tangentBounds(eyeViews(cam)).top) * 180) / Math.PI;
+            this._xrBarElev = xrBarElevation(topDeg, this._xrBarHalfDeg, Number.isFinite(lensTop) ? lensTop : topDeg);
+            /*
+            THE HEADSET'S OWN VIEW, each eye, the view used and where the bar went,
+            for tuning view-comfort from a real device (the debug sink). Again a
+            second after the setting last changed, so a drag's result arrives. The
+            emulated headset says so: its user agent is a Quest's.
+            */
+            const logView = () => sendDebug('xr-view', {
+                emulated: typeof globalThis.__xrTest !==
+                    'undefined',
+                ua: typeof navigator === 'undefined' ? '' : navigator.userAgent,
+                eyes: eyeViews(cam).map(degs),
+                used: degs(view),
+                comfort: viewComfort(),
+                bar: Math.round(this._xrBarElev * 10) / 10,
+                lensTop: Math.round(lensTop * 10) / 10,
+            });
+            if (!logged) {
+                logged = true;
+                logView();
+            }
+            else {
+                clearTimeout(logLater);
+                logLater = setTimeout(logView, 1000);
+            }
             panel.setAnchor({ elevationDeg: this._xrBarElev });
             // Panels laid out before the view was measured, laid out in it.
             this._reseatXrSystemPanels();
@@ -9341,6 +9406,10 @@ export class B3d extends Component {
                 },
             },
         });
+        // A change to the person's view setting lays the panels out again.
+        const comfortOff = onViewComfort(() => {
+            measured = false;
+        });
         let checkIn = 30;
         return {
             update: () => {
@@ -9362,6 +9431,8 @@ export class B3d extends Component {
                 panel.update();
             },
             dispose: () => {
+                comfortOff();
+                clearTimeout(logLater);
                 if (this._xrBarSvg === bar.svg)
                     this._xrBarSvg = null;
                 this._xrBarButtons = null;
@@ -9369,6 +9440,32 @@ export class B3d extends Component {
                 bar.dispose();
             },
         };
+    }
+    /** The Headset view editor, while it is open (headset only). */
+    _viewEditor = null;
+    /*
+    THE PERSON'S VIEW (view-comfort): the Headset view button on the headset's
+    settings panel closes it and shows the view as a box whose edges are
+    dragged to taste, with the fold point, Default and Done; Done brings the
+    settings panel back. A setting of the person's, kept for the site, and only
+    in a headset (flat has no view to adjust).
+    */
+    _openViewEditor() {
+        const scene = this.scene;
+        const cam = this.xrHelper?.baseExperience?.camera;
+        if (scene == null || cam == null)
+            return;
+        this._viewEditor?.dispose();
+        this._closeXrSettings();
+        this._viewEditor = openViewComfortEditor({
+            camera: cam,
+            drawScene: panelLayerScene(scene, 'ui'),
+            scale: this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor,
+            handleDone: () => {
+                this._viewEditor = null;
+                this._toggleXrSettings();
+            },
+        });
     }
     /** The VR toolbar's SVG while a session has one (for tests and tools). */
     _xrBarSvg = null;
@@ -9457,10 +9554,16 @@ export class B3d extends Component {
                         active: false,
                         handleClick: () => this.recenterXr(),
                     },
+                    {
+                        icon: 'maximize',
+                        title: 'Headset view',
+                        active: false,
+                        handleClick: () => this._openViewEditor(),
+                    },
                     ...this._barItems(),
                 ],
             });
-            const rows = [...this._panelWidgets(true)];
+            const rows = this._panelWidgets(true);
             // A ×, as the flat panel has: one UI (it closes to the system bar).
             return this._makePanel(rows, [barRow], true, 620, () => this._closeXrSettings());
         };

@@ -38,7 +38,12 @@ describe('view-comfort', () => {
   test('defaults: folds half out, 18° less at the top, 10° less at the bottom', async () => {
     const { m, restore } = await load()
     try {
-      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: -18, bottom: -10 })
+      expect(m.viewComfort()).toEqual({
+        fold: 50,
+        sides: 0,
+        top: -18,
+        bottom: -10,
+      })
       const v = m.comfortView(view(-40, 42, -48, 46))
       expect(deg(v.left)).toBeCloseTo(-40, 6)
       expect(deg(v.right)).toBeCloseTo(42, 6)
@@ -94,7 +99,12 @@ describe('view-comfort', () => {
     )
     const { m, restore } = await load()
     try {
-      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: -18, bottom: -10 })
+      expect(m.viewComfort()).toEqual({
+        fold: 50,
+        sides: 0,
+        top: -18,
+        bottom: -10,
+      })
       expect(
         m.readViewComfort({ fold: 2, sides: 'wide', top: 99, bottom: -1e9 })
       ).toEqual({
@@ -137,7 +147,10 @@ describe('view-comfort', () => {
     const { m, restore } = await load()
     try {
       // ±14.5°, and a window that reaches 17° up and 30° down.
-      for (const v of [view(-14.5, 14.5, -14.5, 14.5), view(-14.5, 14.5, -30, 17)]) {
+      for (const v of [
+        view(-14.5, 14.5, -14.5, 14.5),
+        view(-14.5, 14.5, -30, 17),
+      ]) {
         const c = m.comfortView(v)
         expect(deg(c.top)).toBeGreaterThan(0)
         expect(deg(c.bottom)).toBeLessThan(0)
@@ -175,10 +188,18 @@ describe('a setting kept by an earlier build', () => {
 
   test('under the old key, is ignored and removed (it held defaults as if chosen)', async () => {
     store.clear()
-    store.set('tosijs-3d:view-comfort', JSON.stringify({ sides: 5, top: 0, bottom: -10, fold: 70 }))
+    store.set(
+      'tosijs-3d:view-comfort',
+      JSON.stringify({ sides: 5, top: 0, bottom: -10, fold: 70 })
+    )
     const { m, restore } = await load()
     try {
-      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: -18, bottom: -10 })
+      expect(m.viewComfort()).toEqual({
+        fold: 50,
+        sides: 0,
+        top: -18,
+        bottom: -10,
+      })
       expect(store.has('tosijs-3d:view-comfort')).toBe(false)
     } finally {
       restore()
@@ -189,7 +210,12 @@ describe('a setting kept by an earlier build', () => {
     const { m, restore } = await load()
     try {
       m.setViewComfort({ sides: NaN, top: Infinity, bottom: -Infinity })
-      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: -18, bottom: -10 })
+      expect(m.viewComfort()).toEqual({
+        fold: 50,
+        sides: 0,
+        top: -18,
+        bottom: -10,
+      })
       const measured = view(-44, 44, -45, 45)
       m.setViewComfort(m.dragViewEdge('left', { x: NaN, y: 0 }, measured))
       expect(m.viewComfort().sides).toBe(0)
@@ -226,7 +252,9 @@ describe('dragging an edge of the view', () => {
         x: Math.tan(x * DEG),
         y: Math.tan(y * DEG),
       })
-      expect(m.dragViewEdge('left', p(-50.2, 0), measured)).toEqual({ sides: 6 })
+      expect(m.dragViewEdge('left', p(-50.2, 0), measured)).toEqual({
+        sides: 6,
+      })
       expect(m.dragViewEdge('right', p(40, 0), measured)).toEqual({ sides: -4 })
       expect(m.dragViewEdge('top', p(0, 47), measured)).toEqual({ top: 2 })
       expect(m.dragViewEdge('bottom', p(0, -33), measured)).toEqual({
@@ -263,13 +291,24 @@ describe('the view things are placed in', () => {
       const R = m.VIEW_COMFORT_RANGE
       for (let d = R.min; d <= R.max; d++)
         for (const key of ['sides', 'top', 'bottom'] as const) {
-          const v = m.comfortViewOf(eyes, { ...m.DEFAULT_VIEW_COMFORT, [key]: d })
+          const v = m.comfortViewOf(eyes, {
+            ...m.DEFAULT_VIEW_COMFORT,
+            [key]: d,
+          })
           expect(v.left).toBeGreaterThanOrEqual(u.left - 1e-12)
           expect(v.right).toBeLessThanOrEqual(u.right + 1e-12)
           expect(v.bottom).toBeGreaterThanOrEqual(u.bottom - 1e-12)
           expect(v.top).toBeLessThanOrEqual(u.top + 1e-12)
           // A panel straight up, out of view: its tab is inside the lens.
-          const above = { left: -0.2, right: 0.2, bottom: 3, top: 3.5, cx: 0, cy: 3.2, behind: false }
+          const above = {
+            left: -0.2,
+            right: 0.2,
+            bottom: 3,
+            top: 3.5,
+            cx: 0,
+            cy: 3.2,
+            behind: false,
+          }
           const hw = 0.06
           const hh = 0.0225
           const spot = edgeTabSpot(above, v, hw, hh)

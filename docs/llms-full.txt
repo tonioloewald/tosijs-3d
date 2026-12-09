@@ -6665,7 +6665,7 @@ document.body.append(
 | `enterXrOnResume` | `'off'` | `'on'`: resuming enters immersive VR where the device supports it. The Continue tap is the user gesture `enterXRAsync` requires |
 | `reseatFreeze` | `'on'` | Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input |
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
-| `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid, transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
+| `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |
@@ -22871,7 +22871,7 @@ preview.append(panel)
 // camera-yield and capture semantics.
 const { plane, sceneCreated } = panelScene({ svg: panel, target: panel, resolution: 512, camera: { beta: Math.PI / 2.4, radius: 4 } })
 
-const sceneEl = b3d({ sceneCreated }, b3dLight(), plane)
+const sceneEl = b3d({ xrPassthrough: 'on', sceneCreated }, b3dLight(), plane)
 preview.append(sceneEl)
 // No manual Enter-VR button needed — b3d offers one automatically whenever an
 // immersive-vr session is supported (suppress it with the `no-xr` attribute).
@@ -22904,6 +22904,7 @@ const cube = b3dBox({ meshName: 'cube', size: 1, y: 1, color: '#39c5ff' })
 let spin = 0
 const sceneEl = b3d(
   {
+    xrPassthrough: 'on',
     panelTitle: 'Scene settings',
     scenePanel: () => [
       toggle3d({ label: 'spin', value: cfg.spin }),
@@ -23216,7 +23217,7 @@ const panel = panel3d(
 )
 
 const { plane, sceneCreated } = panelScene({ svg: panel, target: panel, width: 2.4, camera: { radius: 3.2 } })
-const scene = b3d({ style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
+const scene = b3d({ xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
 
 preview.append(
   div(
@@ -23351,7 +23352,7 @@ svgEl.addEventListener('pointerup', (e) => s.handlePointer('up', ...at(e)))
 // 3D side — panelScene routes scene picks to the SAME surface, so the slider
 // drags and toggles work identically on the plane (the path a VR ray takes).
 const { plane, sceneCreated } = panelScene({ svg: svgEl, target: s })
-const scene = b3d({ style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
+const scene = b3d({ xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
 
 preview.append(
   div({ style: 'display:flex;flex-direction:column;height:100%;background:#0c0e14' },
@@ -23419,7 +23420,7 @@ const panel = panel3d(
 
 // One panel, shown twice: as DOM, and on a plane in a scene.
 const { plane, sceneCreated } = panelScene({ svg: panel, target: panel, width: 2.4, camera: { radius: 3.2 } })
-const scene = b3d({ style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
+const scene = b3d({ xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
 
 preview.append(
   div(
@@ -23740,7 +23741,7 @@ import { skyWatch, sceneCompass } from 'tosijs-3d/dials'
 
 const skybox = b3dSkybox({ timeOfDay: 9, realtimeScale: 0 })
 const scene = b3d(
-  {},
+  { xrPassthrough: 'offer' },
   b3dLight({ intensity: 0.4 }),
   b3dSun({}),
   skybox,
@@ -23849,7 +23850,7 @@ const panel = panel3d(
 )
 
 const { plane, sceneCreated } = panelScene({ svg: panel, target: panel, width: 2.4, camera: { radius: 3.2 } })
-const scene = b3d({ style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
+const scene = b3d({ xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
 
 preview.append(
   div(
@@ -24181,6 +24182,7 @@ const rebuild = () => {
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     // `flex:1` on the ELEMENT, not just its wrapper: a <tosi-b3d> in a flex row
     // has no flex-grow of its own, so it shrinks to content width — which is 0,
     // and renders a 0x296 canvas that looks exactly like a broken scene.
@@ -24531,6 +24533,7 @@ const show = () => { if (ball) applyMaterial(ball.material, matDemo.look.value) 
 preview.append(
   b3d(
     {
+      xrPassthrough: 'on',
       sceneCreated(el, BABYLON) {
         const scene = el.scene
         studioEnvironment(scene)
@@ -24844,7 +24847,7 @@ const panel = panel3d(
 show()
 
 const { plane, sceneCreated } = panelScene({ svg: panel, target: panel, width: 2.2, camera: { radius: 3 } })
-const scene = b3d({ style: 'flex:1;min-width:0;border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
+const scene = b3d({ xrPassthrough: 'on', style: 'flex:1;min-width:0;border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
 
 preview.append(
   div(
@@ -24948,6 +24951,7 @@ const panel = panel3d({ width: 300 }, label3d({ text: 'Colour' }), picker)
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     style: 'width:100%;height:100%',
     sceneCreated(el, BABYLON) {
       el.scene.clearColor = new BABYLON.Color4(0.02, 0.02, 0.03, 1)
@@ -25411,7 +25415,7 @@ const { plane, sceneCreated } = panelScene({ svg: svgEl, target: s, width: 2.2, 
 // DOM: the camera yields during a panel press (a press on UI is a gesture, not
 // an orbit) and an off-plane release still ends the gesture.
 const scene = b3d(
-  { style: 'border-radius:8px;overflow:hidden', sceneCreated },
+  { xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated },
   b3dLight({ intensity: 1 }),
   plane
 )
@@ -25686,7 +25690,7 @@ svgEl.focus()
 // 3D side — the same surface on a plane; drag the body to scroll with the ray
 // path, exactly as a headset would.
 const { plane, sceneCreated } = panelScene({ svg: svgEl, target: s })
-const scene = b3d({ style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
+const scene = b3d({ xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
 
 preview.append(
   div({ style: 'display:flex;flex-direction:column;height:100%;background:#0c0e14' },
@@ -26029,6 +26033,7 @@ const { plane, sceneCreated } = panelScene({ svg: svgEl, target: panel })
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     // No fixed size: b3d's :host is already display:block / height:100%, so it
     // CLEAVES TO ITS CONTAINER. Pinning it to px means the resize path is never
     // exercised, which is exactly how resize bugs survive to production.
@@ -26169,7 +26174,7 @@ const { plane, sceneCreated } = panelScene({
 })
 applySize()
 const scene = b3d(
-  { style: 'border-radius:8px;overflow:hidden', sceneCreated },
+  { xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated },
   b3dLight({ intensity: 1 }),
   plane
 )
@@ -26465,6 +26470,7 @@ svgEl.addEventListener('pointerup', (e) => s.handlePointer('up', ...toXY(e)))
 const { plane, sceneCreated } = panelScene({ svg: svgEl, target: s, width: 2.6, camera: { radius: 3.4 } })
 const scene = (sceneEl = b3d(
   {
+    xrPassthrough: 'on',
     // Cleaves to its container: see the note in the box demo.
     style: 'border-radius:8px;overflow:hidden',
     sceneCreated,
@@ -26539,6 +26545,7 @@ const card = (title, lines, w = 220, h = 130) =>
 let opened = []
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     sceneCreated(el) {
       orbitCam(el, { radius: 4.2, beta: Math.PI / 2.6, target: [0, 1.2, 0] })
 
@@ -26714,6 +26721,7 @@ const { cfg } = tosi({ cfg: { height: 1 } })
 
 const scene = b3d(
   {
+    xrPassthrough: 'offer',
     // Start with the flat panel open so it's visible without hunting for the owl.
     scenePanelOpen: true,
     panelTitle: 'Settings',
@@ -26776,7 +26784,7 @@ const journal = b3dPanel({ icon: 'book', title: 'Journal' })
 
 preview.append(
   b3d(
-    {},
+    { xrPassthrough: 'offer' },
     b3dLight({ intensity: 1 }),
     b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
     b3dPanel(
@@ -26826,7 +26834,7 @@ import { b3d, b3dPanel, b3dLight, b3dSkybox, b3dGround } from 'tosijs-3d'
 
 preview.append(
   b3d(
-    {},
+    { xrPassthrough: 'offer' },
     b3dLight({ y: 1, intensity: 0.8 }),
     b3dSkybox({ timeOfDay: 12 }),
     b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
@@ -26874,7 +26882,7 @@ const chrome = (icon, title, screenAnchor, ...widgets) => {
 
 preview.append(
   b3d(
-    {},
+    { xrPassthrough: 'offer' },
     b3dLight({ y: 1, intensity: 0.8 }),
     b3dSkybox({ timeOfDay: 12 }),
     b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
@@ -27183,9 +27191,10 @@ Source: https://3d.tosijs.net/xr-grab/
 # system-bar
 
 **The scene's system bar: one row of buttons, flat and in a headset.** Flat it
-sits in the top-left corner of the screen; in a headset, ahead of you, 15° above
-the horizon (lower if the headset's view does not reach that high), where you
-notice it without looking for it. It opens the scene's settings panel (the owl),
+sits in the top-left corner of the screen; in a headset, ahead of you at the top
+of your view (about 20° above the horizon on a Quest 3), where you notice it
+without looking for it. The top of the view is yours to set (Headset view, see
+view-comfort), and the bar moves with it. It opens the scene's settings panel (the owl),
 the panels you put on it (a `<tosi-b3d-panel icon="personStanding" title="Inventory">`
 with what it shows inside: it opens under the bar), and carries Enter or Exit VR and
 full screen. One UI, arranged a little differently on each.
@@ -27238,7 +27247,7 @@ const weather = barMenu({
 })
 preview.append(
   b3d(
-    {},
+    { xrPassthrough: 'offer' },
     b3dLight({ intensity: 1 }),
     b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
     weather
@@ -27337,12 +27346,17 @@ bar's tab opens the bar as a ring where you are looking.
 ## When a panel becomes a tab
 
 Measured in the headset's own view, the narrower of the two eyes on each side,
-so a tab is never in one eye only.
+so a tab is never in one eye only, then adjusted by the person's own setting
+(see view-comfort): by default 10° less at the bottom, where the lens is hard
+to look at, and 18° less at the top, where the system bar marks the end of
+the view.
 
-- A panel that fits in view becomes a tab when more than a tenth of it would
-  be past an edge (`EDGE_TAB_OVERHANG`), and opens again when all of it fits
-  with a margin to spare (`EDGE_TAB_MARGIN`). The gap between the two keeps a
-  panel at the edge from flickering.
+- A panel that fits in view becomes a tab when more than half of it would be
+  past an edge (the person's `fold` setting, see view-comfort;
+  `EDGE_TAB_OVERHANG` is the pure rule's default), so glancing past a panel
+  does not fold it. It opens again when all of it fits with a margin to spare
+  (`EDGE_TAB_MARGIN`). The gap between the two keeps a panel at the edge from
+  flickering.
 - A panel bigger than the view, on either axis, stays open while the middle of
   the view is on it, since it can never fit.
 - A panel behind you, or beside you, is a tab.
@@ -27358,8 +27372,7 @@ to where you are looking.
 The tab is at the panel's distance, so it sits about as deep as the panel, and
 the same angular size wherever it is (about 2.6° tall). It points toward the
 middle of the panel, along the line from the middle of the view. Two tabs on
-one edge stand side by side. A tab at the top stands further in
-(`EDGE_TAB_TOP_INSET`): the top of a headset's view is the hardest to see.
+one edge stand side by side.
 
 ## Using it
 
@@ -27381,6 +27394,59 @@ Source: https://3d.tosijs.net/edge-tab/
 
 ---
 
+# view-comfort
+
+In a headset, panels are laid out inside the view and fold to a tab at its
+edge (see edge-tab). How far out of view a panel may go before it folds, and
+where the edge of the view is, are the person's to set, because the view a
+headset reports is where it draws, which is not quite what a person sees
+comfortably: the bottom of the lens is hard to look at, and at the sides one
+eye still sees past where both eyes do.
+
+- **fold**: how much of a panel, as a percentage of it, may be out of view
+  before it folds (50 by default: a panel stays open until its middle leaves
+  the view, so glancing past it does not fold it).
+- **sides**: degrees added to the view on the left and the right (0 by
+  default).
+- **top**: degrees added at the top (-18 by default). The system bar sits at
+  the top of the view, so this is also where the bar is: about 20° up on a
+  Quest 3, whose lens reaches 44°.
+
+No edge goes past what either eye draws (the top and bottom of the lens, and
+at the sides each eye's outer edge), whatever the number says.
+- **bottom**: degrees added at the bottom (-10 by default: the layout keeps
+  panels higher, and one low in the view folds sooner).
+
+For the three edges, a positive number gives more room and a negative one
+less. In a headset, the settings panel's header has a **Headset view** button
+(the corners icon). It shows the view as a box ahead of you, the rest dimmed
+and the headset's own edges as thin lines, and you drag the box's edges to
+where you see comfortably (the left and right move together). A card in the
+middle sets the fold point and has Default and Done. A change applies at
+once, to the edge tabs, the system bar and where system panels are laid
+out. The box holds
+still where you were looking when it opened: turn your head to reach an edge
+at the side, then look at the card to judge it.
+
+The setting belongs to the person, not the page: it is kept in this browser
+for the whole site (localStorage), so it follows them from scene to scene.
+Only what they changed is kept, so the defaults still reach the rest.
+
+```javascript
+import { viewComfort, setViewComfort } from 'tosijs-3d/view-comfort'
+
+setViewComfort({ bottom: -15 })
+viewComfort() // { fold: 50, sides: 0, top: -18, bottom: -15 }
+```
+
+`comfortView(view, comfort)` applies the edges to a view given as tangents
+(an edge-tab `TangentBounds`); `onViewComfort(cb)` is told of each change and
+returns a function that stops it.
+
+Source: https://3d.tosijs.net/view-comfort/
+
+---
+
 # b3d-svg-plane
 
 A plane mesh textured with SVG content. Supports static SVG from a URL or
@@ -27398,6 +27464,7 @@ import { orbitCam } from 'tosijs-3d/demo-utils'
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     sceneCreated(el, BABYLON) {
       orbitCam(el, { alpha: -Math.PI / 2, beta: Math.PI / 3, radius: 5, target: [0, 0, 0] })
     },
@@ -27520,6 +27587,7 @@ setInterval(() => {
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     sceneCreated(el, BABYLON) {
       orbitCam(el, { alpha: -Math.PI / 2, beta: Math.PI / 3, radius: 5, target: [0, 0, 0] })
 
@@ -27599,6 +27667,7 @@ function inBtn(sx, sy) {
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     sceneCreated(el, BABYLON) {
       orbitCam(el, { alpha: -Math.PI / 2, beta: Math.PI / 3, radius: 5, target: [0, 0, 0] })
 
@@ -27817,6 +27886,7 @@ import { orbitCam } from 'tosijs-3d/demo-utils'
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     sceneCreated(el, BABYLON) {
       orbitCam(el, { alpha: -Math.PI / 2, beta: Math.PI / 3, radius: 5, target: [0, 0, 0] })
 
@@ -28072,6 +28142,7 @@ const painting = {
 }
 scene = b3d(
   {
+    xrPassthrough: 'offer',
     sceneCreated(el, BABYLON) {
       babylon = BABYLON
       box = el.make.box({ size: 1.5, y: 0.75, color: COLOURS[0].color })
@@ -28398,7 +28469,7 @@ const build = () => {
     width: 2.4,
     camera: { beta: Math.PI / 2.4, radius: 3.4 },
   })
-  const next = b3d({ sceneCreated }, b3dLight({ y: 1, intensity: 0.9 }), plane)
+  const next = b3d({ xrPassthrough: 'on', sceneCreated }, b3dLight({ y: 1, intensity: 0.9 }), plane)
   scene ? scene.replaceWith(next) : stage.append(next)
   scene = next
 
@@ -28657,6 +28728,7 @@ plane.svgElement = sheet
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     // <tosi-b3d> has no intrinsic size — it MUST be given one or it collapses to
     // zero height and the canvas renders blank (a snapshot() still works, since
     // that renders offscreen, so size it explicitly for the on-page view).
@@ -30967,6 +31039,23 @@ This file ships **inside the package**, because a migration table you can only
 read on GitHub does not exist for someone who has already installed the thing
 and is staring at an error.
 
+## 0.14.0 → 0.14.1
+
+The peer ranges are unchanged. Three defaults move in a headset, and one call changes:
+
+1. **A panel folds to its tab once more than half of it is out of view** (it
+   was a tenth): `EDGE_TAB_OVERHANG` is 0.5. A frame panel's `edgeTab`
+   `overhang` option still sets its own. The person can move it in Headset view.
+2. **The system bar sits at the top of the person's view** (about 20° up on a
+   Quest 3; it was 15°). `xrBarElevation(viewTopDeg, barHalfDeg, lensTopDeg)`
+   (`tosijs-3d/panel-orbit`) takes the top of the lens as a third argument and
+   never goes above it. Pass the lens top in degrees (the arctangent of
+   `tangentBounds(eyeViews(camera)).top`), or `90` for no limit.
+3. **In passthrough, anything at infinite distance is left out for the
+   session** (the sky, stars), as is a `b3dGround` and any mesh with
+   `metadata.b3dBackdrop`. They are hidden by `visibility`, so they are still
+   pickable. Set `metadata.b3dBackdrop = false` on one to keep it drawn.
+
 ## 0.13.x → 0.14.0
 
 The peer ranges are unchanged. Seven things change under you:
@@ -31476,13 +31565,14 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-## 0.14.0
+## 0.14.1
 
-The latest release. People you can hear (conversation lines spoken by the browser, or recorded and heard from the speaker's mouth) and NPCs that go about their business; system-bar tools and actions, panels that open where they were left, and one layout and drawing order for a headset's panels. See [0.14.0](/v0.14.0/); seven things change under existing code, listed in [Migration](/Migration/).
+The latest release. Headset view: the view as a box you drag to where you see comfortably, kept for the whole site, with the system bar at its top and panels folding at its edges; the UI pages enter passthrough, and passthrough shows the room behind a scene with a sky. See [0.14.1](/v0.14.1/); three headset defaults move and one call changes, listed in [Migration](/Migration/).
 
 ## Every version
 
 <!-- toc -->
+- [0.14.1](/v0.14.1/)
 - [0.14.0](/v0.14.0/)
 - [0.13.4](/v0.13.4/)
 - [0.13.3](/v0.13.3/)
@@ -31560,6 +31650,39 @@ The latest release. People you can hear (conversation lines spoken by the browse
 <!-- /toc -->
 
 Source: https://3d.tosijs.net/CHANGELOG/
+
+---
+
+# 0.14.1
+
+Headset view: in a headset, the view is a box whose edges you drag to where you see comfortably, kept for the whole site. The system bar sits at the top of that view, and panels fold at its edges once more than half of them is out. The UI pages enter passthrough, and passthrough shows the room behind a scene with a sky.
+
+Size: barrel (min, packages external) 1917.9 KB raw / 669.5 KB gz, up 10.6 KB / 4.2 KB gz (+0.6%) on 0.14.0: the Headset view editor and the view setting.
+
+### ⚠️ Changes under existing code
+
+The peer ranges are unchanged, but three defaults move in a headset: panels fold once more than half of them is out (it was a tenth), the system bar sits at the top of the person's view (about 20° up on a Quest 3; it was 15°), and in passthrough anything at infinite distance is left out. `xrBarElevation` (`tosijs-3d/panel-orbit`) takes the lens top as a third argument. What to do about each: [Migration](/Migration/).
+
+### Added
+
+- In a headset, the settings panel's **Headset view** button (the corners icon) shows the view as a box whose edges you drag to where you see comfortably. A card in the middle sets the fold point: how much of a panel may be out of view before it folds to a tab. The setting is kept for the whole site, since it belongs to the person rather than the page.
+  - By default a panel folds when more than half of it is out. The view is 10° shorter at the bottom than the headset reports and 18° shorter at the top. That also sets where system panels are laid out.
+  - An edge moves in by at most 60% of the angle the headset reports, so see-through glasses with a small window keep a view.
+  - No edge goes past what either eye draws, so nothing (the bar, a tab, a panel) is placed where it cannot be seen.
+  - `viewComfort`, `setViewComfort`, `resetViewComfort` and `onViewComfort` read and set it from code (`tosijs-3d/view-comfort`).
+
+### Changed
+
+- In a headset the system bar sits at the top of the person's view, so on a Quest 3 it is about 20° up. Panels fold, and their tabs sit, just above it. Dragging the top edge in Headset view moves the bar, never past the top of the lens. `EDGE_TAB_OVERHANG` is 0.5 and `EDGE_TAB_TOP_INSET` is 0.
+- The UI pages' live examples enter passthrough in a headset that has it (`xrPassthrough: 'on'`). Those with a ground or a sky offer VR or passthrough (`'offer'`).
+
+### Fixed
+
+- In passthrough the room shows behind a scene with a sky. The sky used to turn its own dome back on and cover the room. The backdrop is now left out for the whole session, by `visibility`: anything at infinite distance, a `b3dGround`, and any mesh with `metadata.b3dBackdrop`. A ground is still there to stand on and point at.
+- In passthrough, where you are scaled to the scene, Headset view's box is drawn a metre away rather than a few centimetres.
+- A panel control whose click rebuilds its panel no longer leaves its tooltip stuck on over the new panel (the headset settings panel's header icons).
+
+Source: https://3d.tosijs.net/v0.14.1/
 
 ---
 
@@ -38297,8 +38420,9 @@ a line on what each one settled and a link to the page it shaped.
   headset is its header at the edge of the view ([edge-tab](/edge-tab/)).
 - _"Placing the system bar safely within the view frustum is table stakes
   though. And of course we probably want to keep it within natural peripheral
-  noticeability."_ The headset's bar sits 15° up, or lower when the view does
-  not reach that high ([system-bar](/system-bar/)).
+  noticeability."_ The headset's bar sits at the top of the view, which the
+  person sets and which by default is well under the top of the lens
+  ([system-bar](/system-bar/), [view-comfort](/view-comfort/)).
 - _"A person off in the distance in a comic book doesn't have tiny illegible
   speech balloons."_ Nameplates, speech balloons and rings keep one size in
   view at any distance ([frame-panel](/frame-panel/),

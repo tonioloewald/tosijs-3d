@@ -58,8 +58,9 @@ a line on what each one settled and a link to the page it shaped.
   headset is its header at the edge of the view ([edge-tab](/edge-tab/)).
 - _"Placing the system bar safely within the view frustum is table stakes
   though. And of course we probably want to keep it within natural peripheral
-  noticeability."_ The headset's bar sits 15° up, or lower when the view does
-  not reach that high ([system-bar](/system-bar/)).
+  noticeability."_ The headset's bar sits at the top of the view, which the
+  person sets and which by default is well under the top of the lens
+  ([system-bar](/system-bar/), [view-comfort](/view-comfort/)).
 - _"A person off in the distance in a comic book doesn't have tiny illegible
   speech balloons."_ Nameplates, speech balloons and rings keep one size in
   view at any distance ([frame-panel](/frame-panel/),

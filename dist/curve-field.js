@@ -121,6 +121,7 @@ const rebuild = () => {
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     // `flex:1` on the ELEMENT, not just its wrapper: a <tosi-b3d> in a flex row
     // has no flex-grow of its own, so it shrinks to content width — which is 0,
     // and renders a 0x296 canvas that looks exactly like a broken scene.

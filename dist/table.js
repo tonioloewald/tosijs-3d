@@ -86,7 +86,7 @@ svgEl.focus()
 // 3D side — the same surface on a plane; drag the body to scroll with the ray
 // path, exactly as a headset would.
 const { plane, sceneCreated } = panelScene({ svg: svgEl, target: s })
-const scene = b3d({ style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
+const scene = b3d({ xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated }, b3dLight({ intensity: 1 }), plane)
 
 preview.append(
   div({ style: 'display:flex;flex-direction:column;height:100%;background:#0c0e14' },

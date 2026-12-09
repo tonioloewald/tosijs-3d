@@ -1329,6 +1329,10 @@ stakes though. And of course we probably want to keep it within natural
 peripheral noticeability because the system bar is probably a bit too high on
 the quest to be noticeable."* It was 66° up: out of view even on a Quest.
 
+(Superseded 2026-12-09: the bar now sits at the top of the person's view, about
+20° up on a Quest 3, and never above the lens. See "A setting about the view is
+set ON the view" → "The system bar marks the top of the view".)
+
 It now sits 15° above the horizon (`XR_BAR_NOTICE_DEG` in panel-orbit). A
 natural gaze runs 10 to 15° below the horizon and we notice things readily
 within about 30° of where we look, so 15° up is at the top of that, just above

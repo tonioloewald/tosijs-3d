@@ -15,6 +15,7 @@ import { orbitCam } from 'tosijs-3d/demo-utils'
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     sceneCreated(el, BABYLON) {
       orbitCam(el, { alpha: -Math.PI / 2, beta: Math.PI / 3, radius: 5, target: [0, 0, 0] })
     },
@@ -137,6 +138,7 @@ setInterval(() => {
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     sceneCreated(el, BABYLON) {
       orbitCam(el, { alpha: -Math.PI / 2, beta: Math.PI / 3, radius: 5, target: [0, 0, 0] })
 
@@ -216,6 +218,7 @@ function inBtn(sx, sy) {
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     sceneCreated(el, BABYLON) {
       orbitCam(el, { alpha: -Math.PI / 2, beta: Math.PI / 3, radius: 5, target: [0, 0, 0] })
 

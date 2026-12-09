@@ -195,7 +195,7 @@ preview.append(panel)
 // camera-yield and capture semantics.
 const { plane, sceneCreated } = panelScene({ svg: panel, target: panel, resolution: 512, camera: { beta: Math.PI / 2.4, radius: 4 } })
 
-const sceneEl = b3d({ sceneCreated }, b3dLight(), plane)
+const sceneEl = b3d({ xrPassthrough: 'on', sceneCreated }, b3dLight(), plane)
 preview.append(sceneEl)
 // No manual Enter-VR button needed — b3d offers one automatically whenever an
 // immersive-vr session is supported (suppress it with the `no-xr` attribute).
@@ -228,6 +228,7 @@ const cube = b3dBox({ meshName: 'cube', size: 1, y: 1, color: '#39c5ff' })
 let spin = 0
 const sceneEl = b3d(
   {
+    xrPassthrough: 'on',
     panelTitle: 'Scene settings',
     scenePanel: () => [
       toggle3d({ label: 'spin', value: cfg.spin }),
@@ -3637,7 +3638,11 @@ function buildPanel3d(config, ...widgets) {
     // Whether a press began on the close glyph: it closes on RELEASE there,
     // as a button does, so a press that slides off is not a close.
     let closing = false;
+    // A 'leave' arrived while a widget handled its release (see below).
+    let leftDuringUp = false;
     const handlePointer = (kind, x, y) => {
+        if (kind === 'leave')
+            leftDuringUp = true;
         if (kind === 'leave' || kind === 'down')
             tips.hide();
         if (handleClose != null && bar != null) {
@@ -3786,7 +3791,18 @@ function buildPanel3d(config, ...widgets) {
                 const c = captured;
                 captured = null;
                 const capturedY = c.fromHeader ? localY : localY - headerH + scroll;
+                leftDuringUp = false;
                 c.w.handle?.('up', localX, capturedY - c.top);
+                /*
+                THE CLICK TOOK THE POINTER AWAY: its handler rebuilt or closed this
+                panel, which sent it a 'leave'. Hovering the row again would reopen
+                its tooltip on a panel nothing will send another event to, so the tip
+                stayed up for good (the headset settings panel's Headset view button).
+                */
+                if (leftDuringUp) {
+                    scrolling = false;
+                    return;
+                }
             }
             scrolling = false;
             setHover(row);

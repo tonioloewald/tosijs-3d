@@ -9,6 +9,23 @@ This file ships **inside the package**, because a migration table you can only
 read on GitHub does not exist for someone who has already installed the thing
 and is staring at an error.
 
+## 0.14.0 → 0.14.1
+
+The peer ranges are unchanged. Three defaults move in a headset, and one call changes:
+
+1. **A panel folds to its tab once more than half of it is out of view** (it
+   was a tenth): `EDGE_TAB_OVERHANG` is 0.5. A frame panel's `edgeTab`
+   `overhang` option still sets its own. The person can move it in Headset view.
+2. **The system bar sits at the top of the person's view** (about 20° up on a
+   Quest 3; it was 15°). `xrBarElevation(viewTopDeg, barHalfDeg, lensTopDeg)`
+   (`tosijs-3d/panel-orbit`) takes the top of the lens as a third argument and
+   never goes above it. Pass the lens top in degrees (the arctangent of
+   `tangentBounds(eyeViews(camera)).top`), or `90` for no limit.
+3. **In passthrough, anything at infinite distance is left out for the
+   session** (the sky, stars), as is a `b3dGround` and any mesh with
+   `metadata.b3dBackdrop`. They are hidden by `visibility`, so they are still
+   pickable. Set `metadata.b3dBackdrop = false` on one to keep it drawn.
+
 ## 0.13.x → 0.14.0
 
 The peer ranges are unchanged. Seven things change under you:

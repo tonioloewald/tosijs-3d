@@ -285,6 +285,7 @@ export { panelFitWidth, panelFit, panelHeight, rowColumns, alignOffset, stackLay
 // SVG material system
 export { SvgTexture, svgTextureCost, svgTextureCache } from './svg-texture.js';
 export { attachEdgeTab, } from './edge-tab-babylon.js';
+export { DEFAULT_VIEW_COMFORT, viewComfort, setViewComfort, resetViewComfort, onViewComfort, } from './view-comfort.js';
 export { B3dSvgPlane, b3dSvgPlane, panelScene } from './b3d-svg-plane.js';
 export { panelGesture, uvToViewBox, planeLocalToViewBox, } from './b3d-svg-plane.js';
 // Icon proxy (svgIcons.name() → SVG ElementCreator) over the generated icon set

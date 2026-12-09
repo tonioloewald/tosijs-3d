@@ -12,13 +12,14 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-## 0.14.0
+## 0.14.1
 
-The latest release. People you can hear (conversation lines spoken by the browser, or recorded and heard from the speaker's mouth) and NPCs that go about their business; system-bar tools and actions, panels that open where they were left, and one layout and drawing order for a headset's panels. See [0.14.0](/v0.14.0/); seven things change under existing code, listed in [Migration](/Migration/).
+The latest release. Headset view: the view as a box you drag to where you see comfortably, kept for the whole site, with the system bar at its top and panels folding at its edges; the UI pages enter passthrough, and passthrough shows the room behind a scene with a sky. See [0.14.1](/v0.14.1/); three headset defaults move and one call changes, listed in [Migration](/Migration/).
 
 ## Every version
 
 <!-- toc -->
+- [0.14.1](/v0.14.1/)
 - [0.14.0](/v0.14.0/)
 - [0.13.4](/v0.13.4/)
 - [0.13.3](/v0.13.3/)

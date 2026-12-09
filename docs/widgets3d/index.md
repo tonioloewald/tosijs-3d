@@ -194,7 +194,7 @@ preview.append(panel)
 // camera-yield and capture semantics.
 const { plane, sceneCreated } = panelScene({ svg: panel, target: panel, resolution: 512, camera: { beta: Math.PI / 2.4, radius: 4 } })
 
-const sceneEl = b3d({ sceneCreated }, b3dLight(), plane)
+const sceneEl = b3d({ xrPassthrough: 'on', sceneCreated }, b3dLight(), plane)
 preview.append(sceneEl)
 // No manual Enter-VR button needed — b3d offers one automatically whenever an
 // immersive-vr session is supported (suppress it with the `no-xr` attribute).
@@ -227,6 +227,7 @@ const cube = b3dBox({ meshName: 'cube', size: 1, y: 1, color: '#39c5ff' })
 let spin = 0
 const sceneEl = b3d(
   {
+    xrPassthrough: 'on',
     panelTitle: 'Scene settings',
     scenePanel: () => [
       toggle3d({ label: 'spin', value: cfg.spin }),

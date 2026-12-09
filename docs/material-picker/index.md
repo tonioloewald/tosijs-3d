@@ -32,6 +32,7 @@ const show = () => { if (ball) applyMaterial(ball.material, matDemo.look.value) 
 preview.append(
   b3d(
     {
+      xrPassthrough: 'on',
       sceneCreated(el, BABYLON) {
         const scene = el.scene
         studioEnvironment(scene)

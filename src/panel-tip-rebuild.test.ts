@@ -40,7 +40,10 @@ describe('a tip on a panel a click rebuilt', () => {
         },
       ],
     })
-    panel = w3d.panel3d({ width: 320, header: [bar] }, w3d.label3d({ text: 'a row' }))
+    panel = w3d.panel3d(
+      { width: 320, header: [bar] },
+      w3d.label3d({ text: 'a row' })
+    )
     // A presentation that shows tips on surfaces of their own (a headset).
     const host = Object.assign(
       () => {

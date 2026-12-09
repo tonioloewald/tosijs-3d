@@ -225,7 +225,7 @@ const { plane, sceneCreated } = panelScene({ svg: svgEl, target: s, width: 2.2, 
 // DOM: the camera yields during a panel press (a press on UI is a gesture, not
 // an orbit) and an off-plane release still ends the gesture.
 const scene = b3d(
-  { style: 'border-radius:8px;overflow:hidden', sceneCreated },
+  { xrPassthrough: 'on', style: 'border-radius:8px;overflow:hidden', sceneCreated },
   b3dLight({ intensity: 1 }),
   plane
 )

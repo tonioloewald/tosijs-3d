@@ -27,11 +27,7 @@ import {
   type PlacedTab,
   type TangentBounds,
 } from './edge-tab.js'
-import {
-  comfortViewOf,
-  viewComfort,
-  type ViewComfort,
-} from './view-comfort.js'
+import { comfortViewOf, viewComfort, type ViewComfort } from './view-comfort.js'
 
 export interface EdgeTabOptions {
   /** What the header says: the panel's title. */

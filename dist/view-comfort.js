@@ -1,0 +1,258 @@
+/*#
+# view-comfort
+
+In a headset, panels are laid out inside the view and fold to a tab at its
+edge (see edge-tab). How far out of view a panel may go before it folds, and
+where the edge of the view is, are the person's to set, because the view a
+headset reports is where it draws, which is not quite what a person sees
+comfortably: the bottom of the lens is hard to look at, and at the sides one
+eye still sees past where both eyes do.
+
+- **fold**: how much of a panel, as a percentage of it, may be out of view
+  before it folds (50 by default: a panel stays open until its middle leaves
+  the view, so glancing past it does not fold it).
+- **sides**: degrees added to the view on the left and the right (0 by
+  default).
+- **top**: degrees added at the top (-18 by default). The system bar sits at
+  the top of the view, so this is also where the bar is: about 20° up on a
+  Quest 3, whose lens reaches 44°.
+
+No edge goes past what either eye draws (the top and bottom of the lens, and
+at the sides each eye's outer edge), whatever the number says.
+- **bottom**: degrees added at the bottom (-10 by default: the layout keeps
+  panels higher, and one low in the view folds sooner).
+
+For the three edges, a positive number gives more room and a negative one
+less. In a headset, the settings panel's header has a **Headset view** button
+(the corners icon). It shows the view as a box ahead of you, the rest dimmed
+and the headset's own edges as thin lines, and you drag the box's edges to
+where you see comfortably (the left and right move together). A card in the
+middle sets the fold point and has Default and Done. A change applies at
+once, to the edge tabs, the system bar and where system panels are laid
+out. The box holds
+still where you were looking when it opened: turn your head to reach an edge
+at the side, then look at the card to judge it.
+
+The setting belongs to the person, not the page: it is kept in this browser
+for the whole site (localStorage), so it follows them from scene to scene.
+Only what they changed is kept, so the defaults still reach the rest.
+
+```javascript
+import { viewComfort, setViewComfort } from 'tosijs-3d/view-comfort'
+
+setViewComfort({ bottom: -15 })
+viewComfort() // { fold: 50, sides: 0, top: -18, bottom: -15 }
+```
+
+`comfortView(view, comfort)` applies the edges to a view given as tangents
+(an edge-tab `TangentBounds`); `onViewComfort(cb)` is told of each change and
+returns a function that stops it.
+*/
+/*{ "parent": "b3d-panel", "order": 45 }*/
+import { tangentBounds, unionBounds } from './edge-tab.js';
+export const DEFAULT_VIEW_COMFORT = Object.freeze({
+    fold: 50,
+    sides: 0,
+    top: -18,
+    bottom: -10,
+});
+/** How far each edge can move, degrees. */
+export const VIEW_COMFORT_RANGE = { min: -25, max: 15 };
+/** How far the fold point can go, percent of the panel. */
+export const VIEW_FOLD_RANGE = { min: 10, max: 90 };
+/*
+VERSIONED: what the key holds changed while it was unreleased (every field,
+defaults included, then only what the person changed), and values from then
+outranked new defaults on the one headset that ran it. A key whose meaning
+changes gets a new name; the old one is removed when it is read.
+*/
+const STORE_KEY = 'tosijs-3d:view-comfort/2';
+const OLD_KEYS = ['tosijs-3d:view-comfort'];
+const DEG = Math.PI / 180;
+const KEYS = ['fold', 'sides', 'top', 'bottom'];
+const rangeOf = (k) => k === 'fold' ? VIEW_FOLD_RANGE : VIEW_COMFORT_RANGE;
+const valid = (v) => typeof v === 'number' && Number.isFinite(v);
+const clampTo = (k, v) => Math.min(rangeOf(k).max, Math.max(rangeOf(k).min, v));
+/** Only the valid numbers of a stored or given value, clamped. */
+const chosenOf = (value) => {
+    const v = (value != null && typeof value === 'object' ? value : {});
+    const out = {};
+    for (const k of KEYS) {
+        const n = v[k];
+        if (valid(n))
+            out[k] = clampTo(k, n);
+    }
+    return out;
+};
+/** A stored or given value made valid: missing or wrong numbers take the default. */
+export function readViewComfort(value) {
+    return { ...DEFAULT_VIEW_COMFORT, ...chosenOf(value) };
+}
+const storage = () => {
+    try {
+        return globalThis.localStorage ?? null;
+    }
+    catch {
+        return null;
+    }
+};
+// What the person changed (kept), and that over the defaults (used).
+let chosen = null;
+let current = null;
+const listeners = new Set();
+const tell = (c) => {
+    for (const cb of [...listeners]) {
+        try {
+            cb({ ...c });
+        }
+        catch (err) {
+            console.warn('view-comfort listener failed', err);
+        }
+    }
+};
+/** This person's setting (the defaults until they change it). */
+export function viewComfort() {
+    if (current == null) {
+        let stored;
+        try {
+            for (const k of OLD_KEYS)
+                storage()?.removeItem(k);
+        }
+        catch {
+            // A storage that refuses removal still has the current key to read.
+        }
+        try {
+            stored = JSON.parse(storage()?.getItem(STORE_KEY) ?? 'null');
+        }
+        catch {
+            stored = null;
+        }
+        chosen = chosenOf(stored);
+        current = readViewComfort(chosen);
+    }
+    return { ...current };
+}
+/** Change some of it; kept for the site, applied at once. */
+export function setViewComfort(changes) {
+    viewComfort();
+    chosen = { ...chosen, ...chosenOf(changes) };
+    const next = readViewComfort(chosen);
+    current = next;
+    try {
+        storage()?.setItem(STORE_KEY, JSON.stringify(chosen));
+    }
+    catch {
+        // No storage (a private window): it still applies for this visit.
+    }
+    tell(next);
+    return { ...next };
+}
+/** Back to the defaults (nothing kept, so a change to them reaches this person). */
+export function resetViewComfort() {
+    try {
+        storage()?.removeItem(STORE_KEY);
+    }
+    catch {
+        // As above.
+    }
+    chosen = {};
+    current = { ...DEFAULT_VIEW_COMFORT };
+    tell(current);
+    return { ...current };
+}
+/** Told of every change; returns a function that stops it. */
+export function onViewComfort(cb) {
+    listeners.add(cb);
+    return () => listeners.delete(cb);
+}
+/**
+ * A view (tangents of its half-angles) with the setting's edges applied: each edge
+ * turned out by its number of degrees (in by a negative one). An edge moves in
+ * by at most 60% of its measured angle, so a small window (see-through glasses,
+ * ±15°) keeps a view on both sides of ahead; every edge stays within 85° of
+ * ahead and each axis keeps at least 10° across, so no setting can leave a view
+ * that nothing fits in.
+ */
+export function comfortView(view, comfort = viewComfort()) {
+    const LIMIT = 85;
+    const MIN_SPAN = 10;
+    const deg = (t) => Math.atan(t) / DEG;
+    const KEEP = 0.4;
+    const axis = (lo, hi, outLo, outHi) => {
+        let a = Math.max(-LIMIT, deg(lo) - outLo);
+        let b = Math.min(LIMIT, deg(hi) + outHi);
+        if (deg(lo) < 0)
+            a = Math.min(a, deg(lo) * KEEP);
+        if (deg(hi) > 0)
+            b = Math.max(b, deg(hi) * KEEP);
+        if (b - a < MIN_SPAN) {
+            const mid = Math.min(LIMIT - MIN_SPAN / 2, Math.max(-LIMIT + MIN_SPAN / 2, (a + b) / 2));
+            a = mid - MIN_SPAN / 2;
+            b = mid + MIN_SPAN / 2;
+        }
+        return [Math.tan(a * DEG), Math.tan(b * DEG)];
+    };
+    const [left, right] = axis(view.left, view.right, comfort.sides, comfort.sides);
+    const [bottom, top] = axis(view.bottom, view.top, comfort.bottom, comfort.top);
+    return { left, right, bottom, top };
+}
+/**
+ * The edge of `view` (tangents) that a point (tangents) is on, within
+ * `toleranceDeg`, or null. Nearest wins; a point must also be alongside the
+ * edge (between its ends, give or take the tolerance).
+ */
+export function viewEdgeAt(p, view, toleranceDeg = 4) {
+    const deg = (t) => Math.atan(t) / DEG;
+    const ax = deg(p.x);
+    const ay = deg(p.y);
+    const within = (a, lo, hi) => a >= deg(lo) - toleranceDeg && a <= deg(hi) + toleranceDeg;
+    let best = null;
+    let bestD = toleranceDeg;
+    const consider = (edge, d, alongside) => {
+        if (alongside && d <= bestD) {
+            best = edge;
+            bestD = d;
+        }
+    };
+    const besideY = within(ay, view.bottom, view.top);
+    const besideX = within(ax, view.left, view.right);
+    consider('left', Math.abs(ax - deg(view.left)), besideY);
+    consider('right', Math.abs(ax - deg(view.right)), besideY);
+    consider('top', Math.abs(ay - deg(view.top)), besideX);
+    consider('bottom', Math.abs(ay - deg(view.bottom)), besideX);
+    return best;
+}
+/**
+ * The setting that puts `edge` where the point is, against the view the
+ * headset measured: whole degrees of room past the measured edge (negative
+ * inside it), clamped. The left and right edges are one setting (`sides`).
+ */
+export function dragViewEdge(edge, p, measured) {
+    const deg = (t) => Math.atan(t) / DEG;
+    const room = edge === 'left'
+        ? deg(measured.left) - deg(p.x)
+        : edge === 'right'
+            ? deg(p.x) - deg(measured.right)
+            : edge === 'top'
+                ? deg(p.y) - deg(measured.top)
+                : deg(measured.bottom) - deg(p.y);
+    const key = edge === 'left' || edge === 'right' ? 'sides' : edge;
+    return { [key]: clampTo(key, Math.round(room)) };
+}
+/**
+ * The person's view from a headset's eyes (tangents, each eye's bounds): the
+ * view both eyes share with the setting applied (`comfortView`), and never
+ * past what either eye draws, so nothing is placed where it cannot be seen.
+ * The edge tabs, the system bar, the panel layout and the Headset view box
+ * all use it. `comfortView` alone does not cap.
+ */
+export function comfortViewOf(eyes, comfort = viewComfort(), into = { left: 0, right: 0, bottom: 0, top: 0 }) {
+    const v = comfortView(tangentBounds(eyes), comfort);
+    const u = unionBounds(eyes);
+    into.left = Math.max(v.left, u.left);
+    into.right = Math.min(v.right, u.right);
+    into.bottom = Math.max(v.bottom, u.bottom);
+    into.top = Math.min(v.top, u.top);
+    return into;
+}
+//# sourceMappingURL=view-comfort.js.map

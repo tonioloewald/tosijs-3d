@@ -10,7 +10,8 @@ import { w3dTheme } from './w3d-theme.js';
 import { panelRim } from './panel-rim.js';
 import { iconGlyph } from './svg-icons.js';
 import { claimPointer, excludeFromGlow } from './frame-panel.js';
-import { EDGE_TAB_HEIGHT, EDGE_TAB_MARGIN, EDGE_TAB_OVERHANG, EDGE_TAB_TOP_INSET, edgeCollapsed, edgeTabAvoid, edgeTabSpot, fitTab, panelExtent, tangentBounds, turnIntoView, } from './edge-tab.js';
+import { EDGE_TAB_HEIGHT, EDGE_TAB_MARGIN, EDGE_TAB_TOP_INSET, edgeCollapsed, edgeTabAvoid, edgeTabSpot, fitTab, panelExtent, tangentBounds, turnIntoView, } from './edge-tab.js';
+import { comfortViewOf, viewComfort } from './view-comfort.js';
 const H = 40; // the tab's height in viewBox units
 const FORWARD = new BABYLON.Vector3(0, 0, 1);
 const BACK = new BABYLON.Vector3(0, 0, -1);
@@ -98,11 +99,10 @@ function eyeBounds(eye, right, up, fwd, inv, a, b) {
     };
 }
 /**
- * What `cam` shows, both eyes' shared view in a headset, as tangents along its
- * own axes (so the same whichever way it looks). Null until a headset's eyes
- * have their projections (its first frame), or when it shows nothing.
+ * Each eye's view as `cam` reports it (one entry when it is not a headset),
+ * as tangents along the camera's own axes: what `headView` is made from.
  */
-export function headView(cam) {
+export function eyeViews(cam) {
     const scene = cam.getScene();
     const up = cam.getDirection(BABYLON.Axis.Y);
     const right = cam.getDirection(BABYLON.Axis.X);
@@ -111,7 +111,19 @@ export function headView(cam) {
     const inv = new BABYLON.Matrix();
     const a = new BABYLON.Vector3();
     const b = new BABYLON.Vector3();
-    const v = tangentBounds(eyes.map((e) => eyeBounds(e, right, up, fwd, inv, a, b)));
+    return eyes.map((e) => eyeBounds(e, right, up, fwd, inv, a, b));
+}
+/**
+ * What `cam` shows, both eyes' shared view in a headset, as tangents along its
+ * own axes (so the same whichever way it looks), with the person's
+ * view-comfort setting applied (`comfort`; null for the view as measured),
+ * never past what either eye draws (`comfortViewOf`).
+ * Null until a headset's eyes have their projections (its first frame), or
+ * when it shows nothing.
+ */
+export function headView(cam, comfort = viewComfort()) {
+    const eyes = eyeViews(cam);
+    const v = comfort == null ? tangentBounds(eyes) : comfortViewOf(eyes, comfort);
     const ok = [v.left, v.right, v.bottom, v.top].every(Number.isFinite);
     return ok && v.right > v.left && v.top > v.bottom && v.top > 0 ? v : null;
 }
@@ -123,7 +135,6 @@ export function attachEdgeTab(scene, options = {}) {
     const drawScene = options.drawScene ?? scene;
     let title = options.title ?? '';
     const icon = options.icon;
-    const overhang = options.overhang ?? EDGE_TAB_OVERHANG;
     let angle = 90;
     let lit = false;
     let el = tabSvg(title, icon, angle, lit);
@@ -215,7 +226,10 @@ export function attachEdgeTab(scene, options = {}) {
         cam.getDirectionToRef(BABYLON.Axis.X, right);
         cam.getDirectionToRef(scene.useRightHandedSystem ? BACK : FORWARD, fwd);
         const eyes = cam.rigCameras.length > 0 ? cam.rigCameras : [cam];
-        const view = tangentBounds(eyes.map((e) => eyeBounds(e, right, up, fwd, inv, ta, tb)));
+        // The view as the person sees it comfortably, and how far out of it a
+        // panel may go (view-comfort).
+        const comfort = viewComfort();
+        const view = comfortViewOf(eyes.map((e) => eyeBounds(e, right, up, fwd, inv, ta, tb)), comfort);
         // How far an eye is from the middle of the head, for the parallax below.
         let eyeOff = 0;
         for (const e of eyes)
@@ -239,7 +253,7 @@ export function attachEdgeTab(scene, options = {}) {
         mid.scaleInPlace(1 / 4);
         const ext = panelExtent(corners);
         last = { ext, view };
-        collapsed = edgeCollapsed(ext, view, collapsed, overhang);
+        collapsed = edgeCollapsed(ext, view, collapsed, options.overhang ?? comfort.fold / 100);
         if (!collapsed) {
             if (mesh.isEnabled())
                 mesh.setEnabled(false);
@@ -258,8 +272,8 @@ export function attachEdgeTab(scene, options = {}) {
         const halfW = wM / 2 / dist;
         // Each eye sees it from a little to the side: room for that too.
         const parallax = eyeOff / dist;
-        // The top of a headset's view is the hardest to see (the lens is softest
-        // there and the brow hides some of it): tabs stand further in from it.
+        // `EDGE_TAB_TOP_INSET` (none by default: the person's top is already
+        // well under the lens's).
         const inView = {
             left: view.left + parallax,
             right: view.right - parallax,

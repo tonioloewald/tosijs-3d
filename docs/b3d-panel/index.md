@@ -19,6 +19,7 @@ const { cfg } = tosi({ cfg: { height: 1 } })
 
 const scene = b3d(
   {
+    xrPassthrough: 'offer',
     // Start with the flat panel open so it's visible without hunting for the owl.
     scenePanelOpen: true,
     panelTitle: 'Settings',
@@ -81,7 +82,7 @@ const journal = b3dPanel({ icon: 'book', title: 'Journal' })
 
 preview.append(
   b3d(
-    {},
+    { xrPassthrough: 'offer' },
     b3dLight({ intensity: 1 }),
     b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
     b3dPanel(
@@ -131,7 +132,7 @@ import { b3d, b3dPanel, b3dLight, b3dSkybox, b3dGround } from 'tosijs-3d'
 
 preview.append(
   b3d(
-    {},
+    { xrPassthrough: 'offer' },
     b3dLight({ y: 1, intensity: 0.8 }),
     b3dSkybox({ timeOfDay: 12 }),
     b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
@@ -179,7 +180,7 @@ const chrome = (icon, title, screenAnchor, ...widgets) => {
 
 preview.append(
   b3d(
-    {},
+    { xrPassthrough: 'offer' },
     b3dLight({ y: 1, intensity: 0.8 }),
     b3dSkybox({ timeOfDay: 12 }),
     b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),

@@ -1711,6 +1711,9 @@ export declare class B3d extends Component {
     /** No pad over the spinner: hidden until the scene is revealed. */
     private _holdGamepadForLoading;
     private _xrToolbar;
+    /** The Headset view editor, while it is open (headset only). */
+    private _viewEditor;
+    private _openViewEditor;
     /** The VR toolbar's SVG while a session has one (for tests and tools). */
     private _xrBarSvg;
     /**

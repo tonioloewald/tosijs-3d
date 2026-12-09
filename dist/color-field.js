@@ -26,6 +26,7 @@ const panel = panel3d({ width: 300 }, label3d({ text: 'Colour' }), picker)
 
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     style: 'width:100%;height:100%',
     sceneCreated(el, BABYLON) {
       el.scene.clearColor = new BABYLON.Color4(0.02, 0.02, 0.03, 1)

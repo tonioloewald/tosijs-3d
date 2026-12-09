@@ -10338,7 +10338,8 @@ export class B3d extends Component {
       this._xrViewHalfWideDeg =
         (Math.min(-Math.atan(view.left), Math.atan(view.right)) * 180) / Math.PI
       // The top of the lens, measured even when the whole view is not.
-      const lensTop = (Math.atan(tangentBounds(eyeViews(cam)).top) * 180) / Math.PI
+      const lensTop =
+        (Math.atan(tangentBounds(eyeViews(cam)).top) * 180) / Math.PI
       this._xrBarElev = xrBarElevation(
         topDeg,
         this._xrBarHalfDeg,
