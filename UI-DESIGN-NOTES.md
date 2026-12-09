@@ -1501,10 +1501,13 @@ the rest dimmed and the headset's own edges as thin lines, and each edge is
 dragged where it should be. The setting is still degrees against the measured
 view, so it carries to a headset with a different lens.
 
-- **World-locked, not head-locked.** The box holds still where you were
-  looking when it opened, so the edge you are dragging does not move with
-  every small turn of your head. Turn to reach an edge, look back at the card
-  in the middle to judge it.
+- **World-locked, not head-locked, and level.** The box holds still where
+  you were facing when it opened, so the edge you are dragging does not move
+  with every small turn of your head. Turn to reach an edge, look back at the
+  card in the middle to judge it. It is upright even if your head was tilted:
+  it is opened while looking down at the settings panel, and tilted with the
+  head its top edge sat that far below the bar, whose height (like the panel
+  layout) is worked out for a level gaze.
 - **Handles inside their edges.** At its default an edge is AT the lens's edge,
   where half of anything drawn on it is cut off, so each edge's label sits
   just inside it, and a press within 7° of an edge takes it.

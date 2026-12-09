@@ -5,10 +5,12 @@ front of them, and they drag its edges to taste. Outside the box is dimmed;
 the dashed lines are where the headset draws. A card in the middle has the
 fold point, Default and Done.
 
-The box is world-locked where the head was looking when it opened, so it
-holds still while an edge is dragged; turn your head to reach an edge past the
-lens and look straight ahead again to judge it. Every change applies at once
-(the edge tabs and the panel layout follow) and is kept for the site.
+The box is world-locked where the head was facing when it opened, and level,
+so it holds still while an edge is dragged and its edges are where the view's
+are when you look level (as the bar and the panel layout assume); turn your
+head to reach an edge past the lens and look level again to judge it. Every
+change applies at once (the edge tabs, the bar and the panel layout follow)
+and is kept for the site.
 */
 
 import * as BABYLON from '@babylonjs/core'
@@ -269,14 +271,22 @@ export function openViewComfortEditor(
     top: 1,
   }
 
-  // World-locked where the head looks now: its x right, y up, z ahead.
+  /*
+  WORLD-LOCKED AND LEVEL: ahead the way the head faces now, but upright, as
+  if looking level. The bar's height and the panel layout are worked out for
+  a level gaze, and the box is opened while looking down at the settings
+  panel: tilted with the head, its top edge sat that far below the bar.
+  */
   cam.computeWorldMatrix()
-  const up = cam.getDirection(BABYLON.Axis.Y)
-  const fwd = cam.getDirection(
+  const look = cam.getDirection(
     cam.getScene().useRightHandedSystem
       ? new BABYLON.Vector3(0, 0, -1)
       : BABYLON.Axis.Z
   )
+  const fwd = new BABYLON.Vector3(look.x, 0, look.z)
+  if (fwd.lengthSquared() < 1e-6) fwd.set(0, 0, 1)
+  fwd.normalize()
+  const up = BABYLON.Axis.Y
   const xAxis = BABYLON.Vector3.Cross(up, fwd).normalize()
   const yAxis = BABYLON.Vector3.Cross(fwd, xAxis).normalize()
   const root = new BABYLON.TransformNode('view-comfort-editor', scene)
