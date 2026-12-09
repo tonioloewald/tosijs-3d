@@ -181,9 +181,29 @@ describe('barMenu', () => {
       options: opts,
       layout: 'list',
     })
-    // A toolbar is one row; a list is a row per option.
-    expect(Number(tool.svg.getAttribute('height'))).toBe(PAD * 2 + 44)
-    expect(Number(list.svg.getAttribute('height'))).toBe(PAD * 2 + 2 * ROW)
+    // A toolbar is one row; a list is a row per option (and the notch, 6).
+    expect(Number(tool.svg.getAttribute('height'))).toBe(PAD * 2 + 44 + 6)
+    expect(Number(list.svg.getAttribute('height'))).toBe(PAD * 2 + 2 * ROW + 6)
     expect(list.svg.textContent).toContain('front')
+  })
+
+  test('a notch on its top edge points at its button: the middle, or where the scene says', () => {
+    const menu: any = barMenu({
+      icon: 'camera',
+      title: 'View',
+      options: ['front', 'back'],
+      layout: 'list',
+    })
+    const tip = () => {
+      const rim = menu.svg.querySelector('path[data-w3d-rim]')
+      const m = /L ([\d.]+) -[\d.]+/.exec(rim?.getAttribute('d') ?? '')
+      return m == null ? null : Number(m[1])
+    }
+    const w = Number(menu.svg.getAttribute('width'))
+    expect(tip()).toBe(w / 2)
+    menu.pointFrom(40)
+    expect(tip()).toBe(40)
+    menu.pointFrom(null)
+    expect(tip()).toBe(w / 2)
   })
 })

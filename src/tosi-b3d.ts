@@ -727,8 +727,13 @@ const UNDER_BAR = 8 + BAR_HEIGHT + 8
 const XR_BAR_DISTANCE = 1.4
 /** The headset bar's metres per unit of its drawing. */
 const XR_BAR_UNIT = 0.0022
-/** How far under the bar a bar menu hangs, in the bar's units (CSS px flat). */
-const MENU_GAP = 4
+/*
+How far under the bar a bar menu's notch tip is, CSS px flat; in a headset it
+touches. The list's frame is a notch lower (bar-menu's NOTCH, 6 units), so it
+is closer to the bar than any panel may be: 7 px flat against a panel's 8;
+in a headset about 0.35° against the 0.5° a panel is kept clear of the bar.
+*/
+const MENU_GAP = 1
 /** A system panel's scale in a headset: metres per viewBox unit at 1.4 m. */
 const XR_PANEL_K = 0.0018
 
@@ -1689,8 +1694,14 @@ export class B3d extends Component {
     const w = vb?.width || this._sysPanels.get(key)?.shownBox().width || 0
     const W = (this.parts?.canvas as HTMLElement | undefined)?.clientWidth ?? 0
     const barW = bar.svg.viewBox?.baseVal?.width ?? 0
-    const left = this._flatBarLeft(barW) + x - w / 2
-    return Math.round(Math.max(8, Math.min(W - w - 8, left)))
+    const left = Math.round(
+      Math.max(8, Math.min(W - w - 8, this._flatBarLeft(barW) + x - w / 2))
+    )
+    // Its notch at the button, wherever the list had to go.
+    ;(key as { pointFrom?: (x: number | null) => void }).pointFrom?.(
+      this._flatBarLeft(barW) + x - left
+    )
+    return left
   }
   /** A bar menu's seat in a headset: under its button, its top just under the bar. */
   private _xrMenuSeat(
@@ -1709,9 +1720,13 @@ export class B3d extends Component {
       (vb.height || 200) * XR_PANEL_K * scale,
       XR_BAR_DISTANCE
     )
-    const top =
-      this._xrBarElev - this._xrBarHalfDeg - deg(MENU_GAP * XR_BAR_UNIT)
+    // The notch's tip just meets the bar's lower edge (the bar is drawn over
+    // it), so the list hangs from the bar; measured, its frame then sits
+    // nearer the bar than a panel may.
+    const top = this._xrBarElev - this._xrBarHalfDeg + 0.2
     const centre = hangUnder(top, tall / 2, this._xrViewBottomDeg, top)
+    // Centred under its button, so its notch is in the middle.
+    ;(key as { pointFrom?: (x: number | null) => void }).pointFrom?.(null)
     return {
       azimuthDeg: deg(XR_BAR_UNIT * (x - barW / 2)),
       // A frame panel's anchor is its middle (as xrLayoutSeat's is).

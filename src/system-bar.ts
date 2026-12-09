@@ -34,7 +34,7 @@ const bar = systemBar([gearButton, vrButton, fullscreenButton])
 
 import { svgElements } from 'tosijs'
 import type { PointerKind } from './box.js'
-import { panelRim, RIM_WIDTH } from './panel-rim.js'
+import { panelRim } from './panel-rim.js'
 import { iconExists, iconGlyph } from './svg-icons.js'
 
 /** Is `b` set to `display: none` by a style (its own, or the page's)? */
@@ -56,7 +56,9 @@ and the buttons". PAD starts inside the outline, which is drawn inset.
 */
 export const BAR_BUTTON = 40
 export const BAR_GAP = 3
-export const BAR_PAD = RIM_WIDTH + BAR_GAP
+// The room a 4-unit rim took, kept when the rim thinned, so the bar and every
+// layout under it keep their size.
+export const BAR_PAD = 4 + BAR_GAP
 /** The bar's height in its own units (a CSS pixel each, flat). */
 export const BAR_HEIGHT = BAR_PAD * 2 + BAR_BUTTON
 const SIZE = BAR_BUTTON

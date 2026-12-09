@@ -1602,9 +1602,17 @@ Passthrough) was further from the bar than a placed panel, so it was easy to
 miss, and it was not under the button that opened it. It opened where any
 panel without a spot opens: at the bar's left end flat, centred under the whole
 bar in a headset. A menu is not a panel: it belongs to its button. So it
-opens centred under that button (`systemBar`'s `buttonCentre`), 4 px under
-the bar flat and the same in the bar's units in a headset, at the bar's
-distance, kept on the screen.
+opens centred under that button (`systemBar`'s `buttonCentre`), at the bar's
+distance, kept on the screen, and a NOTCH on its top edge points at the
+button, as a speech balloon's tail points at its speaker (`pointFrom` moves
+it when the list is pushed in from an edge). The tip meets the bar, so the
+list's frame is nearer the bar than any panel may be. Measured: flat 7 px
+against a panel's 8; in a headset 0.36° against 0.52° for a panel dragged
+as close as `clearOfBar` allows.
+
+The outline every panel wears is half as wide (2 units): Tonio found it heavy.
+The bar keeps the padding the wider rim had, so nothing laid out under it
+moves.
 
 ## Pinned to the room: the room is the rig, scaled (2026-12-09)
 

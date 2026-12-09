@@ -2,7 +2,8 @@
 # bar-menu
 
 **A button on the system bar that is a menu.** Press it and a short list
-drops from that button, just under the bar; pick one and the list closes. It is the select you would
+drops from that button, just under the bar, a notch on its top edge pointing
+at the button; pick one and the list closes. It is the select you would
 put in a panel, one press shorter, and the same flat and in a headset. The
 camera mode of [inspect-view](/inspect-view/) uses one to pick its view:
 `viewMenu(inspect)`.
@@ -103,7 +104,7 @@ default a menu whose options all have icons is a toolbar of icons instead.
 import { svgElements } from 'tosijs'
 import type { PointerKind } from './box.js'
 import type { RadialItem } from './radial-menu.js'
-import { panelRim } from './panel-rim.js'
+import { panelRim, RIM_STROKE, RIM_WIDTH } from './panel-rim.js'
 import { iconGlyph } from './svg-icons.js'
 import { b3dPanel, type B3dPanel } from './b3d-panel.js'
 import {
@@ -160,6 +161,12 @@ export type BarMenu = B3dPanel & {
   value: string
   /** Its options as a ring's items (sub-rings for submenus). */
   radialItems: () => RadialItem[]
+  /**
+   * Point the notch at `x` (its own units from the list's left edge), where
+   * its button is; null is the middle of the list. The scene calls it when
+   * the list is not centred under its button (pushed in from an edge).
+   */
+  pointFrom: (x: number | null) => void
 }
 
 const ROW = 36
@@ -185,6 +192,54 @@ const normal = (list: Array<string | BarMenuOption>): Opt[] =>
   )
 const read = (o: BarMenuConfig['options'] | BarMenuOption['items']) =>
   normal((typeof o === 'function' ? o() : o) ?? [])
+
+/**
+ * A list's frame with a notch on its top edge, tip at `nx` and NOTCH above
+ * it (the drawing is shifted down to make room): the fill and the rim, one
+ * outline each, so the rim runs up the notch and the fill has no seam.
+ */
+function notched(w: number, h: number, nx: number): SVGElement[] {
+  const { path } = svgElements
+  const R = 14
+  const B = 7 // half the notch's base
+  const T = 6 // its height (the list's NOTCH)
+  const x = Math.max(R + B, Math.min(w - R - B, nx))
+  const outline = (i: number) => {
+    const r = R - i
+    const t = T - i * 1.6
+    return [
+      `M ${R} ${i}`,
+      `L ${x - B + i * 0.4} ${i}`,
+      `L ${x} ${-t}`,
+      `L ${x + B - i * 0.4} ${i}`,
+      `L ${w - R} ${i}`,
+      `A ${r} ${r} 0 0 1 ${w - i} ${R}`,
+      `L ${w - i} ${h - R}`,
+      `A ${r} ${r} 0 0 1 ${w - R} ${h - i}`,
+      `L ${R} ${h - i}`,
+      `A ${r} ${r} 0 0 1 ${i} ${h - R}`,
+      `L ${i} ${R}`,
+      `A ${r} ${r} 0 0 1 ${R} ${i}`,
+      'Z',
+    ].join(' ')
+  }
+  const rim = path({
+    'data-w3d-rim': '',
+    d: outline(RIM_WIDTH / 2),
+    fill: 'none',
+    stroke: RIM_STROKE,
+    'stroke-width': RIM_WIDTH,
+    'stroke-linejoin': 'round',
+  }) as unknown as SVGElement
+  rim.style.pointerEvents = 'none'
+  return [
+    path({
+      d: outline(0),
+      fill: 'rgba(20,24,32,0.88)',
+    }) as unknown as SVGElement,
+    rim,
+  ]
+}
 
 export function barMenu(config: BarMenuConfig): BarMenu {
   const { svg, g, rect, text, title, line } = svgElements
@@ -226,6 +281,15 @@ export function barMenu(config: BarMenuConfig): BarMenu {
   }
   /** A gap between a list and the submenu beside it. */
   const COL_GAP = 4
+  /*
+  A NOTCH POINTS AT THE BUTTON, as a speech balloon's tail points at its
+  speaker: a small triangle on the top edge of the list. Its tip is over the
+  middle of the first column unless the scene says otherwise (`pointFrom`:
+  a list pushed in from the edge of the screen is no longer centred under its
+  button). Everything else is drawn NOTCH lower.
+  */
+  const NOTCH = 6
+  let notchX: number | null = null
 
   const make = () => {
     const top = cols[0].options
@@ -286,37 +350,44 @@ export function barMenu(config: BarMenuConfig): BarMenu {
     const height = Math.max(...laid.map((c) => c.y + c.h))
     const root = svg({
       xmlns: 'http://www.w3.org/2000/svg',
-      viewBox: `0 0 ${WIDTH} ${height}`,
+      viewBox: `0 0 ${WIDTH} ${height + NOTCH}`,
       width: WIDTH,
-      height,
+      height: height + NOTCH,
       // Hover lights a row and goes: the texture keeps its pictures.
       'data-texture-cache': '',
     }) as unknown as SVGSVGElement
     const draw = () => {
       root.textContent = ''
       root.append(title(config.title))
-      for (const c of laid)
-        root.append(
+      const body = g({ transform: `translate(0 ${NOTCH})` })
+      root.append(body)
+      laid.forEach((c, k) =>
+        body.append(
           g(
             { transform: `translate(${c.x} ${c.y})` },
-            rect({
-              x: 0,
-              y: 0,
-              width: c.w,
-              height: c.h,
-              rx: 14,
-              fill: 'rgba(20,24,32,0.88)',
-            }),
-            panelRim(c.w, c.h, 14)
+            ...(k === 0
+              ? notched(c.w, c.h, notchX ?? c.w / 2)
+              : [
+                  rect({
+                    x: 0,
+                    y: 0,
+                    width: c.w,
+                    height: c.h,
+                    rx: 14,
+                    fill: 'rgba(20,24,32,0.88)',
+                  }),
+                  panelRim(c.w, c.h, 14),
+                ])
           )
         )
+      )
       if (toolbar) {
         top.forEach((o, i) => {
           const x = PAD + i * CELL
           const on = o.value === value
           const hot = same(pressed, [0, i]) || same(hover, [0, i])
           const bg = hot ? CELL_HOT : on ? CELL_ON : CELL_BG
-          root.append(
+          body.append(
             g(
               {},
               title(o.label),
@@ -427,10 +498,12 @@ export function barMenu(config: BarMenuConfig): BarMenu {
             )
           )
         })
-        root.append(g({ transform: `translate(${c.x} ${c.y})` }, ...parts))
+        body.append(g({ transform: `translate(${c.x} ${c.y})` }, ...parts))
       })
     }
-    const indexAt = (px: number, py: number): [number, number] | null => {
+    const indexAt = (px: number, sy: number): [number, number] | null => {
+      // Below the notch.
+      const py = sy - NOTCH
       if (toolbar) {
         const i = Math.floor((px - PAD) / CELL)
         return py >= 0 && py <= height && i >= 0 && i < top.length
@@ -501,6 +574,11 @@ export function barMenu(config: BarMenuConfig): BarMenu {
   // What a hold on its button brings home (see `panel`).
   ;(el as unknown as { homePanel?: Element }).homePanel = config.panel
   let drawNow: () => void = () => {}
+  el.pointFrom = (x) => {
+    if (x === notchX) return
+    notchX = x
+    drawNow()
+  }
   /*
   THE BUTTON SHOWS WHAT IS CHOSEN: a choice whose option has an icon puts
   that icon on the bar (storm on a weather menu), so the state is visible
