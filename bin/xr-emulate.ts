@@ -15,6 +15,9 @@ two controllers can be posed and their triggers pulled from script.
              loads); its value is printed as JSON, and if it throws the
              run exits non-zero
   --flat     do not enter VR at all (a flat capture with the same plumbing)
+  --phone    with --flat: an iPhone's screen (390×844 at 3×, touch, its user
+             agent), and `window.__taps = [[x, y], …]` from the script are
+             real touches, `window.__afterTap(i)` read after each
   --cpu N    slow the page's CPU N times while the scripts run (a headset is
              several times slower than a laptop: timing bugs show here)
   --counters print documents / DOM nodes / listeners / JS heap before and after
@@ -205,6 +208,22 @@ try {
   await send('Page.addScriptToEvaluateOnNewDocument', {
     source: `${iwer};${HELPERS}`,
   })
+  if (has('phone')) {
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 3,
+      mobile: true,
+    })
+    await send('Emulation.setTouchEmulationEnabled', {
+      enabled: true,
+      maxTouchPoints: 5,
+    })
+    await send('Emulation.setUserAgentOverride', {
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    })
+  }
   await send('Page.navigate', { url })
   // A live example takes a while to mount; there is no event for it.
   await Bun.sleep(waitMs)
@@ -277,6 +296,24 @@ try {
         )
       )
       await shot(`click${i}`)
+    }
+    // REAL touches (with --phone): `window.__taps = [[x, y], …]`, each a
+    // finger down and up, `window.__afterTap(i)` read after each.
+    const taps = (await evaluate('JSON.stringify(window.__taps || [])')) as string
+    for (const [i, [x, y]] of (JSON.parse(taps) as number[][]).entries()) {
+      const touch = (type: string, points: { x: number; y: number }[]) =>
+        send('Input.dispatchTouchEvent', { type, touchPoints: points })
+      await touch('touchStart', [{ x, y }])
+      await Bun.sleep(120)
+      await touch('touchEnd', [])
+      await Bun.sleep(800)
+      console.log(
+        `tap ${i} (${x}, ${y}):`,
+        JSON.stringify(
+          await evaluate(`window.__afterTap ? window.__afterTap(${i}) : null`)
+        )
+      )
+      await shot(`tap${i}`)
     }
     await Bun.sleep(500)
     await shot('after')

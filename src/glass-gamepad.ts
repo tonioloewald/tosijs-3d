@@ -817,7 +817,7 @@ export class B3dGamepad extends Component implements GamepadSource {
   from the entity being driven (`inputLabels`), handed over by the input
   focus when that changes; nothing is read per frame.
   */
-  private _labels: Record<string, string> = {}
+  private _labels: Record<string, string> | null = null
   /** What each control does now, by `VirtualGamepad` field (`buttonA`: 'jump'). */
   setControlLabels(labels: Record<string, string>): void {
     this._labels = { ...labels }
@@ -839,15 +839,19 @@ export class B3dGamepad extends Component implements GamepadSource {
           el.setAttribute('aria-hidden', 'true')
           continue
         }
-        const does = [
-          ...new Set(
-            info.fields.map((f) => this._labels[f]).filter((s) => !!s)
-          ),
-        ].join(', ')
+        // Until it is told (labels are handed over once a screen reader is
+        // in use), a control says what and where it is, not that it is unused.
+        const labels = this._labels
+        const does =
+          labels == null
+            ? ''
+            : [
+                ...new Set(info.fields.map((f) => labels[f]).filter((s) => !!s)),
+              ].join(', ') || 'not used here'
         el.setAttribute('role', info.stick ? 'img' : 'button')
         el.setAttribute(
           'aria-label',
-          `${info.name}, ${anchor}: ${does || 'not used here'}`
+          does ? `${info.name}, ${anchor}: ${does}` : `${info.name}, ${anchor}`
         )
       }
     }

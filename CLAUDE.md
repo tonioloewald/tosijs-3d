@@ -314,6 +314,12 @@ its ray to the exact hit distance (so re-casting it misses), and that its
 synthetic moves carry `button: 0` (so `PointerDragBehavior` cancels the drag).
 Neither exists on a mouse.
 
+`--flat --phone` is an iPhone's screen instead (390×844 at 3×, touch, its
+user agent), and a script's `window.__taps = [[x, y], …]` are real touches:
+how a phone report gets reproduced before asking for another try. It is
+Chrome, not WebKit, so what it clears still needs the phone; the debug sink's
+`input` trace says what a real phone's touches landed on.
+
 It is an emulator: nothing about frame rate, multiview or a real browser's
 quirks. The file's header lists four traps, of which the one to remember is
 that OUR rAF pump deadlocks it — the harness stubs `_installXrRafPump`, and
