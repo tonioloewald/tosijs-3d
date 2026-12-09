@@ -19,7 +19,9 @@ bar's tab opens the bar as a ring where you are looking.
 ## When a panel becomes a tab
 
 Measured in the headset's own view, the narrower of the two eyes on each side,
-so a tab is never in one eye only.
+so a tab is never in one eye only, then adjusted by the person's own setting
+(see view-comfort): by default 5° more room at the sides and 10° less at the
+bottom, where the lens is hard to look at.
 
 - A panel that fits in view becomes a tab when more than a tenth of it would
   be past an edge (`EDGE_TAB_OVERHANG`), and opens again when all of it fits

@@ -1352,6 +1352,14 @@ export {
   type EdgeTab,
   type EdgeTabOptions,
 } from './edge-tab-babylon.js'
+export {
+  DEFAULT_VIEW_COMFORT,
+  viewComfort,
+  setViewComfort,
+  resetViewComfort,
+  onViewComfort,
+  type ViewComfort,
+} from './view-comfort.js'
 export type { SvgTextureOptions } from './svg-texture.js'
 export { B3dSvgPlane, b3dSvgPlane, panelScene } from './b3d-svg-plane.js'
 export type {

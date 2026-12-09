@@ -1450,6 +1450,28 @@ is walking, not a click on the world.
   again, a layer whose plane is gone removes itself, and the first copy to
   close closes the rest.
 
+## The view a headset reports is not the view a person uses (2026-12-09)
+
+On a Quest 3, Tonio found the edge tabs' view too narrow at the sides and too
+generous at the bottom: a panel had to go a long way down before it folded,
+and could have gone about 5° further left and right. Two different causes, so
+one number would not fix both:
+
+- **At the sides** the view is where BOTH eyes see (the narrower eye on each
+  side), so a tab is never in one eye only. A panel at the edge is still seen,
+  by the outer eye, a little past that.
+- **At the bottom** the projection covers pixels the lens draws but a person
+  does not comfortably look at.
+
+So the measured view is adjusted per side in degrees (view-comfort): 5° more
+at the sides, 10° less at the bottom, the top as measured. Those are guesses
+from one person and one headset; how much a lens's edge is usable depends on
+the face, the fit and the eyes. So it is the person's setting, on the headset
+settings panel (Headset view), kept for the whole site rather than per page,
+and applied at once to the tabs and the panel layout. The headset's own
+per-eye view goes to the debug sink at each session (`xr-view`), so defaults
+can be set from measurements rather than from this note.
+
 ## An app's panels in a headset: one layout, one order (2026-12-04)
 
 From the ensemble editor's first real-headset pass (board #4671, #4712,

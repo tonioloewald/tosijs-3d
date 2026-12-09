@@ -12,6 +12,8 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
+- Added: in a headset, the settings panel's **Headset view** button (the corners icon) shows three sliders for the room panels get at the sides, top and bottom of the view, in degrees. They set when a panel folds to a tab at the edge and where system panels are laid out, and are kept for the whole site, since they belong to the person rather than the page. By default panels get 5° more at the sides and 10° less at the bottom than the headset reports. `viewComfort`, `setViewComfort`, `resetViewComfort` and `onViewComfort` read and set it from code (`tosijs-3d/view-comfort`).
+
 ## 0.14.0
 
 The latest release. People you can hear (conversation lines spoken by the browser, or recorded and heard from the speaker's mouth) and NPCs that go about their business; system-bar tools and actions, panels that open where they were left, and one layout and drawing order for a headset's panels. See [0.14.0](/v0.14.0/); seven things change under existing code, listed in [Migration](/Migration/).

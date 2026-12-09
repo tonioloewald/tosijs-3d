@@ -393,6 +393,7 @@ import {
   button3d,
   iconBar3d,
   label3d,
+  slider3d,
   textBlock3d,
   foldSections,
   type Widget3d,
@@ -504,7 +505,16 @@ import {
   type ScreenLength,
   xrPointerOptions,
 } from './frame-panel.js'
-import { attachEdgeTab, headView } from './edge-tab-babylon.js'
+import { attachEdgeTab, eyeViews, headView } from './edge-tab-babylon.js'
+import type { TangentBounds } from './edge-tab.js'
+import {
+  DEFAULT_VIEW_COMFORT,
+  VIEW_COMFORT_RANGE,
+  onViewComfort,
+  resetViewComfort,
+  setViewComfort,
+  viewComfort,
+} from './view-comfort.js'
 import { runProbe, hydrateProfileFromCache } from './b3d-probe.js'
 import {
   compositeFog,
@@ -10292,10 +10302,28 @@ export class B3d extends Component {
     this._xrBarHalfWideDeg =
       (Math.atan2(width / 2, XR_BAR_DISTANCE) * 180) / Math.PI
     let measured = false
+    let logged = false
+    const deg = (t: number) => Math.round((Math.atan(t) * 1800) / Math.PI) / 10
+    const degs = (v: TangentBounds) => ({
+      left: deg(v.left),
+      right: deg(v.right),
+      bottom: deg(v.bottom),
+      top: deg(v.top),
+    })
     const measure = () => {
       const view = headView(cam)
       if (view == null) return
       measured = true
+      if (!logged) {
+        // The headset's own view, each eye, for tuning view-comfort's
+        // defaults from a real device (the debug sink).
+        logged = true
+        sendDebug('xr-view', {
+          eyes: eyeViews(cam).map(degs),
+          used: degs(view),
+          comfort: viewComfort(),
+        })
+      }
       const topDeg = (Math.atan(view.top) * 180) / Math.PI
       this._xrViewBottomDeg = (Math.atan(view.bottom) * 180) / Math.PI
       this._xrViewHalfWideDeg =
@@ -10333,6 +10361,10 @@ export class B3d extends Component {
         },
       },
     })
+    // A change to the person's view setting lays the panels out again.
+    const comfortOff = onViewComfort(() => {
+      measured = false
+    })
     let checkIn = 30
     return {
       update: () => {
@@ -10355,12 +10387,51 @@ export class B3d extends Component {
         panel.update()
       },
       dispose: () => {
+        comfortOff()
         if (this._xrBarSvg === bar.svg) this._xrBarSvg = null
         this._xrBarButtons = null
         panel.dispose()
         bar.dispose()
       },
     }
+  }
+  /** The Headset view rows are showing on the headset's settings panel. */
+  private _xrViewOpen = false
+  /*
+  THE PERSON'S VIEW, on the headset's settings panel (view-comfort): how much
+  room panels get at the sides, top and bottom before they fold to a tab, and
+  where system panels are laid out. A setting of the person's, so it is kept
+  for the site, and it exists only in a headset (flat has no view to adjust).
+  */
+  private _viewComfortRows(): Widget3d[] {
+    const c = viewComfort()
+    const { min, max } = VIEW_COMFORT_RANGE
+    const fmt = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}°`
+    const row = (label: string, key: 'sides' | 'top' | 'bottom') =>
+      slider3d({
+        label,
+        value: c[key],
+        min,
+        max,
+        step: 1,
+        showValue: 'always',
+        format: fmt,
+        notches: [DEFAULT_VIEW_COMFORT[key]],
+        handleChange: (v: number) => setViewComfort({ [key]: v }),
+      })
+    return [
+      label3d({ text: 'Headset view: more room is +', muted: true }),
+      row('sides', 'sides'),
+      row('top', 'top'),
+      row('bottom', 'bottom'),
+      button3d({
+        label: 'Default view',
+        handleClick: () => {
+          resetViewComfort()
+          this._repaintPanels()
+        },
+      }),
+    ]
   }
   /** The VR toolbar's SVG while a session has one (for tests and tools). */
   private _xrBarSvg: SVGSVGElement | null = null
@@ -10499,10 +10570,22 @@ export class B3d extends Component {
             active: false,
             handleClick: () => this.recenterXr(),
           },
+          {
+            icon: 'maximize',
+            title: 'Headset view',
+            active: this._xrViewOpen,
+            handleClick: () => {
+              this._xrViewOpen = !this._xrViewOpen
+              this._repaintPanels()
+            },
+          },
           ...this._barItems(),
         ],
       })
-      const rows: Widget3d[] = [...this._panelWidgets(true)]
+      const rows: Widget3d[] = [
+        ...(this._xrViewOpen ? this._viewComfortRows() : []),
+        ...this._panelWidgets(true),
+      ]
       // A ×, as the flat panel has: one UI (it closes to the system bar).
       return this._makePanel(rows, [barRow], true, 620, () =>
         this._closeXrSettings()

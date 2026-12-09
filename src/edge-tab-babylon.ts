@@ -28,6 +28,7 @@ import {
   type PlacedTab,
   type TangentBounds,
 } from './edge-tab.js'
+import { comfortView, viewComfort, type ViewComfort } from './view-comfort.js'
 
 export interface EdgeTabOptions {
   /** What the header says: the panel's title. */
@@ -183,11 +184,10 @@ function eyeBounds(
 }
 
 /**
- * What `cam` shows, both eyes' shared view in a headset, as tangents along its
- * own axes (so the same whichever way it looks). Null until a headset's eyes
- * have their projections (its first frame), or when it shows nothing.
+ * Each eye's view as `cam` reports it (one entry when it is not a headset),
+ * as tangents along the camera's own axes: what `headView` is made from.
  */
-export function headView(cam: BABYLON.Camera): TangentBounds | null {
+export function eyeViews(cam: BABYLON.Camera): TangentBounds[] {
   const scene = cam.getScene()
   const up = cam.getDirection(BABYLON.Axis.Y)
   const right = cam.getDirection(BABYLON.Axis.X)
@@ -196,9 +196,22 @@ export function headView(cam: BABYLON.Camera): TangentBounds | null {
   const inv = new BABYLON.Matrix()
   const a = new BABYLON.Vector3()
   const b = new BABYLON.Vector3()
-  const v = tangentBounds(
-    eyes.map((e) => eyeBounds(e, right, up, fwd, inv, a, b))
-  )
+  return eyes.map((e) => eyeBounds(e, right, up, fwd, inv, a, b))
+}
+
+/**
+ * What `cam` shows, both eyes' shared view in a headset, as tangents along its
+ * own axes (so the same whichever way it looks), with the person's
+ * view-comfort setting applied (`comfort`; null for the view as measured).
+ * Null until a headset's eyes have their projections (its first frame), or
+ * when it shows nothing.
+ */
+export function headView(
+  cam: BABYLON.Camera,
+  comfort: ViewComfort | null = viewComfort()
+): TangentBounds | null {
+  const measured = tangentBounds(eyeViews(cam))
+  const v = comfort == null ? measured : comfortView(measured, comfort)
   const ok = [v.left, v.right, v.bottom, v.top].every(Number.isFinite)
   return ok && v.right > v.left && v.top > v.bottom && v.top > 0 ? v : null
 }
@@ -310,8 +323,9 @@ export function attachEdgeTab(
     cam.getDirectionToRef(BABYLON.Axis.X, right)
     cam.getDirectionToRef(scene.useRightHandedSystem ? BACK : FORWARD, fwd)
     const eyes = cam.rigCameras.length > 0 ? cam.rigCameras : [cam]
-    const view = tangentBounds(
-      eyes.map((e) => eyeBounds(e, right, up, fwd, inv, ta, tb))
+    // The view as the person sees it comfortably (view-comfort).
+    const view = comfortView(
+      tangentBounds(eyes.map((e) => eyeBounds(e, right, up, fwd, inv, ta, tb)))
     )
     // How far an eye is from the middle of the head, for the parallax below.
     let eyeOff = 0
