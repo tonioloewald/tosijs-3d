@@ -11,11 +11,11 @@ that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB
 for models and the usual bitmap formats for textures — but it also leans on
 **SVG**, for textures and for the entire user interface.
 
-<img data-scene="home" alt="A beach with a smoking volcano across the bay and two people on the sand" src="https://3d.tosijs.net/home-beach.jpg">
+<div data-scene="home"></div>
 
-On [3d.tosijs.net](https://3d.tosijs.net) this beach is a live scene you can
-walk along (WASD or the left stick). Walk up to the guide, or press E or click
-someone, to talk.
+On [3d.tosijs.net](https://3d.tosijs.net) there is a live scene here: a beach
+you can walk along (WASD or the left stick) and two people on it. Walk up to
+the guide, or press E or click someone, to talk.
 
 Free and open source, and light for what it is (Babylon is not small; this
 adds little to it). Scenes are composed from **web components**, so a world is

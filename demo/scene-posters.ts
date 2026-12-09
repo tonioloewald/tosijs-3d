@@ -1,22 +1,23 @@
 /*
-POSTERS: a picture in markdown that comes alive on this site.
+LIVE PLACES IN MARKDOWN: things in a page's markdown that come alive on this
+site.
 
-A SCENE POSTER is an image with `data-scene="<name>"`, a still of the scene:
+A SCENE is an element with `data-scene="<name>"`:
 
-    <img data-scene="home" alt="…" src="https://3d.tosijs.net/home-beach.jpg">
+    <div data-scene="home"></div>
 
-GitHub, npm, a crawler and a page without JavaScript show the image. Here,
-once the image is near the screen, the scene registered under that name is
-built in a frame where the image was, and the image covers it until the scene
-is first shown (its `shown` event), then fades. A scene that never shows (a
-hidden tab, whose frames the browser does not draw) leaves the image where it
-was. Leaving the page removes the frame, and the scene with it.
+GitHub, npm and a page without JavaScript show nothing there. Here, once it
+is near the screen, the scene registered under that name is built in a frame
+in its place, and fades itself in when it is ready (a scene's canvas does).
+Leaving the page removes the frame, and the scene with it.
 
-An ANIMATED POSTER is an image with `data-lottie="<animation.json>"`: the
-Lottie animation plays where it is, once, from its first frame to
-`data-lottie-rest` (the frame that looks like the image), and stays there. A
-tap plays it on from there to its end and round again to the rest frame, so
-the animation should loop. With reduced motion asked for, the image stays.
+An ANIMATED LOGO is an image with `data-lottie="<animation.json>"`: the Lottie
+animation plays where it is, from its first frame to `data-lottie-rest` (the
+frame that looks like the image), and stops there. While a scene on the page
+is still loading it goes on round (from the rest frame to its end and from
+its start to the rest frame again), so it is the page's loading animation,
+and it comes to rest once every scene is shown. A tap plays it round once.
+With reduced motion asked for, the image stays.
 
 On another host (the dev server), a picture addressed to 3d.tosijs.net is
 loaded from this host, so a new one shows before it is published.
@@ -25,7 +26,7 @@ loaded from this host, so a new one shows before it is published.
 import { StyleSheet } from 'tosijs'
 import { scriptTag } from 'tosijs-ui'
 
-/** Builds a scene element for a poster (sized by the frame it goes in). */
+/** Builds a scene element (sized by the frame it goes in). */
 export type SceneBuilder = () => HTMLElement
 
 const SITE = 'https://3d.tosijs.net'
@@ -43,27 +44,12 @@ StyleSheet('scene-posters', {
     overflow: 'hidden',
     borderRadius: '8px',
   },
-  '.scene-poster > .scene-poster-scene': {
+  '.scene-poster > *': {
     position: 'absolute',
     inset: '0',
     width: '100%',
     height: '100%',
-    opacity: '0',
-    transition: 'opacity 1s',
   },
-  // The still covers the frame, as the scene will.
-  '.scene-poster > img': {
-    position: 'absolute',
-    inset: '0',
-    width: '100%',
-    height: '100%',
-    objectFit: 'cover',
-    zIndex: '1',
-    pointerEvents: 'none',
-    transition: 'opacity 1s',
-  },
-  '.scene-poster.shown > .scene-poster-scene': { opacity: '1' },
-  '.scene-poster.shown > img': { opacity: '0' },
   '.lottie-poster': {
     position: 'relative',
     display: 'inline-block',
@@ -81,6 +67,11 @@ StyleSheet('scene-posters', {
   '.lottie-poster.playing > img': { opacity: '0' },
 })
 
+/** Whether a scene on the page has yet to show itself. */
+function sceneLoading(): boolean {
+  return document.querySelector('.scene-poster:not(.shown)') != null
+}
+
 /** A picture addressed to the published site, loaded from this host. */
 function fromHere(img: HTMLImageElement): void {
   const src = img.getAttribute('src') ?? ''
@@ -88,7 +79,7 @@ function fromHere(img: HTMLImageElement): void {
   img.src = location.origin + src.slice(SITE.length)
 }
 
-/** Put a Lottie animation over its poster image (see the top of the file). */
+/** Put a Lottie animation over its image (see the top of the file). */
 async function animate(img: HTMLImageElement): Promise<void> {
   const rest = Number(img.dataset.lottieRest ?? 0)
   const { bodymovin } = await scriptTag(LOTTIE, 'bodymovin')
@@ -111,12 +102,22 @@ async function animate(img: HTMLImageElement): Promise<void> {
   })
   // As <tosi-lottie> does: the player, for a script or a test.
   ;(frame as any).animation = anim
-  let busy = true
   // The whole length, read before playing: once a segment plays,
   // `totalFrames` is that segment's.
   let end = 0
+  let busy = true
+  const round = () =>
+    anim.playSegments(
+      [
+        [rest, end],
+        [0, rest],
+      ],
+      true
+    )
+  // At the rest frame: round again while a scene is loading, else stop.
   anim.addEventListener('complete', () => {
-    busy = false
+    if (sceneLoading()) round()
+    else busy = false
   })
   anim.addEventListener('DOMLoaded', () => {
     end = anim.totalFrames
@@ -126,18 +127,12 @@ async function animate(img: HTMLImageElement): Promise<void> {
   frame.addEventListener('click', () => {
     if (busy) return
     busy = true
-    anim.playSegments(
-      [
-        [rest, end],
-        [0, rest],
-      ],
-      true
-    )
+    round()
   })
 }
 
 /**
- * Watch the page for poster images and bring each one to life.
+ * Watch the page for scenes and animated logos and bring each one to life.
  * Returns a function that stops watching.
  */
 export function scenePosters(scenes: Record<string, SceneBuilder>): () => void {
@@ -149,37 +144,38 @@ export function scenePosters(scenes: Record<string, SceneBuilder>): () => void {
       for (const e of entries) {
         if (!e.isIntersecting) continue
         nearScreen.unobserve(e.target)
-        mount(e.target as HTMLImageElement)
+        mount(e.target as HTMLElement)
       }
     },
     { rootMargin: '50% 0px' }
   )
-  const mount = (img: HTMLImageElement) => {
-    const build = scenes[img.dataset.scene ?? '']
-    if (build == null || !img.isConnected) return
+  const mount = (place: HTMLElement) => {
+    const build = scenes[place.dataset.scene ?? '']
+    if (build == null || !place.isConnected) return
     const frame = document.createElement('div')
     frame.className = 'scene-poster'
-    img.replaceWith(frame)
+    place.replaceWith(frame)
     const scene = build()
-    scene.classList.add('scene-poster-scene')
     scene.addEventListener('shown', () => frame.classList.add('shown'), {
       once: true,
     })
-    frame.append(scene, img)
+    frame.append(scene)
   }
   const scan = () => {
     for (const el of Array.from(
-      document.querySelectorAll('img[data-scene], img[data-lottie]')
+      document.querySelectorAll('[data-scene], img[data-lottie]')
     )) {
       if (watched.has(el)) continue
       watched.add(el)
-      const img = el as HTMLImageElement
-      fromHere(img)
-      if (img.dataset.lottie != null) {
+      const place = el as HTMLElement
+      if (place instanceof HTMLImageElement) fromHere(place)
+      if (place.dataset.lottie != null) {
         if (!still.matches)
-          animate(img).catch((e) => console.error('lottie poster', e))
-      } else if (scenes[img.dataset.scene ?? ''] != null) {
-        nearScreen.observe(img)
+          animate(place as HTMLImageElement).catch((e) =>
+            console.error('animated logo', e)
+          )
+      } else if (scenes[place.dataset.scene ?? ''] != null) {
+        nearScreen.observe(place)
       }
     }
   }

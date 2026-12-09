@@ -4,7 +4,7 @@ You are one of three people on the beach: one wanders about, and the guide
 explains what tosijs-3d is (and shows some of it: the volcano, a storm, the
 night). The sky stays fair until you ask him for the storm.
 
-It is the README's beach picture, brought to life (see scene-posters). On a headset or a
+It goes under the README's intro (see scene-posters). On a headset or a
 low-powered device the world is lighter: a shorter view, fewer trees, no
 cloud deck.
 */
