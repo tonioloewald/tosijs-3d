@@ -106,9 +106,10 @@ export const EDGE_TAB_MARGIN = 0.04
 /**
  * How much further in from the TOP edge a tab stands, as a fraction of the
  * view: the top of a headset's view is the hardest to see (the lens is softest
- * there and the brow hides some of it).
+ * there and the brow hides some of it), and a tab at the top is looked for
+ * nearer the bar than the edge.
  */
-export const EDGE_TAB_TOP_INSET = 0.08
+export const EDGE_TAB_TOP_INSET = 0.16
 /** A tab's height, in radians of view (about 2.6°). */
 export const EDGE_TAB_HEIGHT = 0.045
 

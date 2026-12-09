@@ -4901,7 +4901,10 @@ function buildPanel3d(
   // Whether a press began on the close glyph: it closes on RELEASE there,
   // as a button does, so a press that slides off is not a close.
   let closing = false
+  // A 'leave' arrived while a widget handled its release (see below).
+  let leftDuringUp = false
   const handlePointer = (kind: PointerKind, x: number, y: number) => {
+    if (kind === 'leave') leftDuringUp = true
     if (kind === 'leave' || kind === 'down') tips.hide()
     if (handleClose != null && bar != null) {
       const onClose = y <= bar.barHeight && x >= bar.closeHitX
@@ -5042,7 +5045,18 @@ function buildPanel3d(
         const c = captured
         captured = null
         const capturedY = c.fromHeader ? localY : localY - headerH + scroll
+        leftDuringUp = false
         c.w.handle?.('up', localX, capturedY - c.top)
+        /*
+        THE CLICK TOOK THE POINTER AWAY: its handler rebuilt or closed this
+        panel, which sent it a 'leave'. Hovering the row again would reopen
+        its tooltip on a panel nothing will send another event to, so the tip
+        stayed up for good (the headset settings panel's Headset view button).
+        */
+        if (leftDuringUp) {
+          scrolling = false
+          return
+        }
       }
       scrolling = false
       setHover(row)

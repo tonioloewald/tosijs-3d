@@ -150,3 +150,46 @@ describe('view-comfort', () => {
     }
   })
 })
+
+describe('dragging an edge of the view', () => {
+  test('a point near an edge, alongside it, picks that edge', async () => {
+    const { m, restore } = await load()
+    try {
+      const v = view(-40, 40, -30, 35)
+      const at = (x: number, y: number) =>
+        m.viewEdgeAt({ x: Math.tan(x * DEG), y: Math.tan(y * DEG) }, v)
+      expect(at(-38, 0)).toBe('left')
+      expect(at(42, 10)).toBe('right')
+      expect(at(0, 33)).toBe('top')
+      expect(at(5, -31)).toBe('bottom')
+      // The middle, and far past the end of an edge, are nothing.
+      expect(at(0, 0)).toBe(null)
+      expect(at(-38, 60)).toBe(null)
+    } finally {
+      restore()
+    }
+  })
+
+  test('puts the edge where it is dropped, in whole degrees past the measured view', async () => {
+    const { m, restore } = await load()
+    try {
+      const measured = view(-44, 44, -45, 45)
+      const p = (x: number, y: number) => ({
+        x: Math.tan(x * DEG),
+        y: Math.tan(y * DEG),
+      })
+      expect(m.dragViewEdge('left', p(-50.2, 0), measured)).toEqual({ sides: 6 })
+      expect(m.dragViewEdge('right', p(40, 0), measured)).toEqual({ sides: -4 })
+      expect(m.dragViewEdge('top', p(0, 47), measured)).toEqual({ top: 2 })
+      expect(m.dragViewEdge('bottom', p(0, -33), measured)).toEqual({
+        bottom: -12,
+      })
+      // Clamped to the setting's range.
+      expect(m.dragViewEdge('bottom', p(0, 10), measured)).toEqual({
+        bottom: -25,
+      })
+    } finally {
+      restore()
+    }
+  })
+})

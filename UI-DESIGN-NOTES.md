@@ -1489,6 +1489,40 @@ a third smaller. If the bottom should fold sooner, that is the bottom slider.
 Only what a person changes is kept, so a change to these defaults still
 reaches everything they left alone.
 
+## A setting about the view is set ON the view (2026-12-09)
+
+The first Headset view was four sliders on the settings panel, in degrees.
+Tonio found it very frustrating, and suggested showing the box and dragging
+its edges. Part of that was a bug (below), but the sliders were the wrong
+control anyway: "10° less at the bottom" is a number you cannot judge, while
+the edge of a box in front of you is a thing you can see is where you want it.
+So Headset view now closes the settings panel and shows the view as a box,
+the rest dimmed and the headset's own edges as thin lines, and each edge is
+dragged where it should be. The setting is still degrees against the measured
+view, so it carries to a headset with a different lens.
+
+- **World-locked, not head-locked.** The box holds still where you were
+  looking when it opened, so the edge you are dragging does not move with
+  every small turn of your head. Turn to reach an edge, look back at the card
+  in the middle to judge it.
+- **Handles inside their edges.** At its default an edge is AT the lens's edge,
+  where half of anything drawn on it is cut off, so each edge's label sits
+  just inside it, and a press within 7° of an edge takes it.
+- **The left and right move together**, as one setting: a person whose two
+  eyes see differently is rarer than a lens that is the same both sides.
+
+The bug: pressing a header icon that rebuilds the panel left the icon's
+tooltip on, over the middle of the new panel. The rebuild sent the old panel a
+'leave', which closed the tip, and then the old panel finished handling the
+release by hovering the icon again, which reopened it on a panel nothing would
+ever send another event to. A tooltip is a surface of its own in a headset, so
+it outlives the panel that opened it. A panel now does nothing more with a
+release once its click has taken the pointer away.
+
+Also from the same pass: the system bar is 20° up (at 15° it sat on the
+panels' heads), and a tab at the top of the view stands about twice as far in
+from the edge, where it is looked for.
+
 ## An app's panels in a headset: one layout, one order (2026-12-04)
 
 From the ensemble editor's first real-headset pass (board #4671, #4712,

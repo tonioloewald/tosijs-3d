@@ -134,12 +134,12 @@ export const ORBIT_RUBBER_BAND = 18
  * How high the system bar sits in a headset when the view allows it, in
  * degrees above the horizon.
  *
- * Inside the view, and low enough to be noticed without looking for it. A
- * natural gaze runs 10 to 15° below the horizon, and we notice things readily
- * within about 30° of where we look, so 15° up is at the top of that, just
- * above where content sits.
+ * Inside the view, and low enough to be noticed without looking for it, but
+ * clear of the panels hung under it. We notice things readily within about
+ * 30° of where we look, and a natural gaze runs 10 to 15° below the horizon;
+ * at 15° up the bar sat on the panels' heads on a Quest 3, so it is 20°.
  */
-export const XR_BAR_NOTICE_DEG = 15
+export const XR_BAR_NOTICE_DEG = 20
 /** Room kept between a placed thing and the edge of the view, degrees. */
 export const XR_VIEW_MARGIN_DEG = 3
 

@@ -19,8 +19,13 @@ eye still sees past where both eyes do.
 
 For the three edges, a positive number gives more room and a negative one
 less. In a headset, the settings panel's header has a **Headset view** button
-(the corners icon) that shows the four as sliders; a change applies at once,
-to the edge tabs and to where system panels are laid out.
+(the corners icon). It shows the view as a box ahead of you, the rest dimmed
+and the headset's own edges as thin lines, and you drag the box's edges to
+where you see comfortably (the left and right move together). A card in the
+middle sets the fold point and has Default and Done. A change applies at
+once, to the edge tabs and to where system panels are laid out. The box holds
+still where you were looking when it opened: turn your head to reach an edge
+past the lens, then look at the card to judge it.
 
 The setting belongs to the person, not the page: it is kept in this browser
 for the whole site (localStorage), so it follows them from scene to scene.
@@ -199,4 +204,62 @@ export function comfortView(
   )
   const [bottom, top] = axis(view.bottom, view.top, comfort.bottom, comfort.top)
   return { left, right, bottom, top }
+}
+
+/** An edge of the view, as the Headset view editor drags it. */
+export type ViewEdge = 'left' | 'right' | 'top' | 'bottom'
+
+/**
+ * The edge of `view` (tangents) that a point (tangents) is on, within
+ * `toleranceDeg`, or null. Nearest wins; a point must also be alongside the
+ * edge (between its ends, give or take the tolerance).
+ */
+export function viewEdgeAt(
+  p: { x: number; y: number },
+  view: TangentBounds,
+  toleranceDeg = 4
+): ViewEdge | null {
+  const deg = (t: number) => Math.atan(t) / DEG
+  const ax = deg(p.x)
+  const ay = deg(p.y)
+  const within = (a: number, lo: number, hi: number) =>
+    a >= deg(lo) - toleranceDeg && a <= deg(hi) + toleranceDeg
+  let best: ViewEdge | null = null
+  let bestD = toleranceDeg
+  const consider = (edge: ViewEdge, d: number, alongside: boolean) => {
+    if (alongside && d <= bestD) {
+      best = edge
+      bestD = d
+    }
+  }
+  const besideY = within(ay, view.bottom, view.top)
+  const besideX = within(ax, view.left, view.right)
+  consider('left', Math.abs(ax - deg(view.left)), besideY)
+  consider('right', Math.abs(ax - deg(view.right)), besideY)
+  consider('top', Math.abs(ay - deg(view.top)), besideX)
+  consider('bottom', Math.abs(ay - deg(view.bottom)), besideX)
+  return best
+}
+
+/**
+ * The setting that puts `edge` where the point is, against the view the
+ * headset measured: whole degrees of room past the measured edge (negative
+ * inside it), clamped. The left and right edges are one setting (`sides`).
+ */
+export function dragViewEdge(
+  edge: ViewEdge,
+  p: { x: number; y: number },
+  measured: TangentBounds
+): Partial<ViewComfort> {
+  const deg = (t: number) => Math.atan(t) / DEG
+  const room =
+    edge === 'left'
+      ? deg(measured.left) - deg(p.x)
+      : edge === 'right'
+        ? deg(p.x) - deg(measured.right)
+        : edge === 'top'
+          ? deg(p.y) - deg(measured.top)
+          : deg(measured.bottom) - deg(p.y)
+  const key = edge === 'left' || edge === 'right' ? 'sides' : edge
+  return { [key]: clampTo(key, Math.round(room)) }
 }

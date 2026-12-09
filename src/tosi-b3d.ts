@@ -393,7 +393,6 @@ import {
   button3d,
   iconBar3d,
   label3d,
-  slider3d,
   textBlock3d,
   foldSections,
   type Widget3d,
@@ -507,15 +506,11 @@ import {
 } from './frame-panel.js'
 import { attachEdgeTab, eyeViews, headView } from './edge-tab-babylon.js'
 import type { TangentBounds } from './edge-tab.js'
+import { onViewComfort, viewComfort } from './view-comfort.js'
 import {
-  DEFAULT_VIEW_COMFORT,
-  VIEW_COMFORT_RANGE,
-  VIEW_FOLD_RANGE,
-  onViewComfort,
-  resetViewComfort,
-  setViewComfort,
-  viewComfort,
-} from './view-comfort.js'
+  openViewComfortEditor,
+  type ViewComfortEditor,
+} from './view-comfort-editor.js'
 import { runProbe, hydrateProfileFromCache } from './b3d-probe.js'
 import {
   compositeFog,
@@ -9093,6 +9088,8 @@ export class B3d extends Component {
         this._refreshXrPanel = noopRefresh
         this._xrPanelEl = null
         panel?.dispose()
+        this._viewEditor?.dispose()
+        this._viewEditor = null
         this._closeXrSettings = noop
         this._toggleXrSettings = noop
         this._carrySystemPanels(false)
@@ -10291,7 +10288,7 @@ export class B3d extends Component {
     const vb = bar.svg.viewBox.baseVal
     const width = 0.0022 * (vb.width || 100)
     /*
-    IN VIEW, WHERE IT IS NOTICED (panel-orbit's `xrBarElevation`): 15° up, or
+    IN VIEW, WHERE IT IS NOTICED (panel-orbit's `xrBarElevation`): 20° up, or
     lower when the headset's view does not reach that high with a margin, as
     on see-through glasses with a small window. The view is known once the
     eyes have their projections, on the first frame or so, and the bar moves
@@ -10396,54 +10393,29 @@ export class B3d extends Component {
       },
     }
   }
-  /** The Headset view rows are showing on the headset's settings panel. */
-  private _xrViewOpen = false
+  /** The Headset view editor, while it is open (headset only). */
+  private _viewEditor: ViewComfortEditor | null = null
   /*
-  THE PERSON'S VIEW, on the headset's settings panel (view-comfort): how much
-  of a panel may be out of view before it folds to a tab, how much room panels
-  get at the sides, top and bottom, and where system panels are laid out. A setting of the person's, so it is kept
-  for the site, and it exists only in a headset (flat has no view to adjust).
+  THE PERSON'S VIEW (view-comfort): the Headset view button on the headset's
+  settings panel closes it and shows the view as a box whose edges are
+  dragged to taste, with the fold point, Default and Done; Done brings the
+  settings panel back. A setting of the person's, kept for the site, and only
+  in a headset (flat has no view to adjust).
   */
-  private _viewComfortRows(): Widget3d[] {
-    const c = viewComfort()
-    const { min, max } = VIEW_COMFORT_RANGE
-    const fmt = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}°`
-    const row = (label: string, key: 'sides' | 'top' | 'bottom') =>
-      slider3d({
-        label,
-        value: c[key],
-        min,
-        max,
-        step: 1,
-        showValue: 'always',
-        format: fmt,
-        notches: [DEFAULT_VIEW_COMFORT[key]],
-        handleChange: (v: number) => setViewComfort({ [key]: v }),
-      })
-    return [
-      slider3d({
-        label: 'fold at',
-        value: c.fold,
-        min: VIEW_FOLD_RANGE.min,
-        max: VIEW_FOLD_RANGE.max,
-        step: 5,
-        showValue: 'always',
-        format: (v: number) => `${Math.round(v)}% out`,
-        notches: [DEFAULT_VIEW_COMFORT.fold],
-        handleChange: (v: number) => setViewComfort({ fold: v }),
-      }),
-      label3d({ text: 'Edges of the view: more room is +', muted: true }),
-      row('sides', 'sides'),
-      row('top', 'top'),
-      row('bottom', 'bottom'),
-      button3d({
-        label: 'Default view',
-        handleClick: () => {
-          resetViewComfort()
-          this._repaintPanels()
-        },
-      }),
-    ]
+  private _openViewEditor(): void {
+    const scene = this.scene
+    const cam = this.xrHelper?.baseExperience?.camera
+    if (scene == null || cam == null) return
+    this._viewEditor?.dispose()
+    this._closeXrSettings()
+    this._viewEditor = openViewComfortEditor({
+      camera: cam,
+      drawScene: panelLayerScene(scene, 'ui'),
+      handleDone: () => {
+        this._viewEditor = null
+        this._toggleXrSettings()
+      },
+    })
   }
   /** The VR toolbar's SVG while a session has one (for tests and tools). */
   private _xrBarSvg: SVGSVGElement | null = null
@@ -10585,19 +10557,13 @@ export class B3d extends Component {
           {
             icon: 'maximize',
             title: 'Headset view',
-            active: this._xrViewOpen,
-            handleClick: () => {
-              this._xrViewOpen = !this._xrViewOpen
-              this._repaintPanels()
-            },
+            active: false,
+            handleClick: () => this._openViewEditor(),
           },
           ...this._barItems(),
         ],
       })
-      const rows: Widget3d[] = [
-        ...(this._xrViewOpen ? this._viewComfortRows() : []),
-        ...this._panelWidgets(true),
-      ]
+      const rows: Widget3d[] = this._panelWidgets(true)
       // A ×, as the flat panel has: one UI (it closes to the system bar).
       return this._makePanel(rows, [barRow], true, 620, () =>
         this._closeXrSettings()
