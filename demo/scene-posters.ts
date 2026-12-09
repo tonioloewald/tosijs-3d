@@ -54,6 +54,14 @@ StyleSheet('scene-posters', {
     // No black box while it loads: the spinner on the page, then the scene.
     background: 'transparent',
   },
+  // A backdrop for the logo: rounded, the owl's teal, very nearly clear. On
+  // the image too, so it is there before the animation takes over.
+  'img[data-lottie], .lottie-poster': {
+    background: 'rgba(0, 167, 158, 0.08)',
+    borderRadius: '48px',
+    padding: '24px',
+    boxSizing: 'content-box',
+  },
   '.lottie-poster': {
     position: 'relative',
     display: 'inline-block',
@@ -61,12 +69,14 @@ StyleSheet('scene-posters', {
   },
   '.lottie-poster > .lottie-poster-player': {
     position: 'absolute',
-    inset: '0',
+    inset: '24px',
   },
   '.lottie-poster > img': {
     position: 'relative',
     display: 'block',
     transition: 'opacity 0.3s',
+    background: 'none',
+    padding: '0',
   },
   '.lottie-poster.playing > img': { opacity: '0' },
 })
