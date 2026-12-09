@@ -1029,7 +1029,7 @@ defaults are human numbers:
 
 | constant                               | against 0.88 m                   | against 1.83 m            |
 | -------------------------------------- | -------------------------------- | ------------------------- |
-| `runSpeed` 5 m/s                       | 5.7 body-lengths/s               | ≈ a human sprint          |
+| `runSpeed` 7 m/s (was 5)               | 8 body-lengths/s                 | a sprint (UAL's covers 8.25 m/s) |
 | `STEP_UP` 0.5 m                        | 57% of body height               | a tall step (~27%)        |
 | jump ≈ 1.13 m                          | 1.3× his own height              | 62% — athletic, plausible |
 | collision ellipsoid 0.75 + 0.75 offset | a 1.5 m body around a 0.88 m rig | about right               |

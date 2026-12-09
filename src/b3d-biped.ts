@@ -191,7 +191,7 @@ animation is doing with that hand.
 | `cameraType` | `'none'` | `'follow'`, `'xr'`, or `'none'` |
 | `turnSpeed` | `180` | Degrees per second |
 | `forwardSpeed` | `1.3` | Walking speed, metres per second at full stick: about the pace people walk at, so the walk's steps play at a natural rate |
-| `runSpeed` | `5` | Sprint speed |
+| `runSpeed` | `7` | Top speed, metres per second (the sprint at full stick); the jog runs between it and `forwardSpeed`, each clip played at the speed the body moves |
 | `backwardSpeed` | `1` | Walking backwards, metres per second at full stick (times `sneakSpeed` while sneaking) |
 | `cameraHeightOffset` | `2` | Camera height above target |
 | `cameraTargetHeight` | `1.4` | Height of the point the camera looks at |
@@ -520,9 +520,9 @@ export const AIM_CLIPS: Record<'pistol' | 'bow', AimClips> = {
  *
  * Two things it buys beyond names. Walking backwards is UAL's own backward
  * walk (`Walk_Bwd_Loop`; the walk played in reverse where the file lacks it)
- * and sneaking backwards its backward crouch; the walks and crouches play at
- * the speed you move, so the feet stay planted; and `sneak` gets a crouch that
- * holds at rest.
+ * and sneaking backwards its backward crouch; every gait (walk, jog, sprint,
+ * crouch) plays at the speed you move, so the feet stay planted; and `sneak`
+ * gets a crouch that holds at rest.
  *
  * Pass `extra` to add or override entries; a later entry with the same `name`
  * wins, so a project can retarget one state without restating the rest.
@@ -547,8 +547,18 @@ export function ualAnimationStates(extra: AnimStateSpec[] = []): AnimState[] {
   const base: AnimStateSpec[] = [
     { name: 'idle', animation: 'Idle_Loop', loop: true },
     { name: 'walk', animation: 'Walk_Loop', loop: true, metresPerSecond: 0.97 },
-    { name: 'run', animation: 'Jog_Fwd_Loop', loop: true },
-    { name: 'sprint', animation: 'Sprint_Loop', loop: true },
+    {
+      name: 'run',
+      animation: 'Jog_Fwd_Loop',
+      loop: true,
+      metresPerSecond: 5.36,
+    },
+    {
+      name: 'sprint',
+      animation: 'Sprint_Loop',
+      loop: true,
+      metresPerSecond: 8.25,
+    },
     // Ground covered, from UAL's root-motion files: a clip plays at the
     // speed the body moves (a backward JOG at walking speed slid the feet).
     {
@@ -752,7 +762,7 @@ export class B3dBiped extends B3dControllable {
     initialState: 'idle',
     turnSpeed: 180,
     forwardSpeed: 1.3,
-    runSpeed: 5,
+    runSpeed: 7,
     backwardSpeed: 1,
     /*
     CAMERA FRAMING IS IN METRES, so it is scale-bound — and these were tuned

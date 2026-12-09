@@ -708,8 +708,8 @@
       },
       {
         "name": "runSpeed",
-        "default": "5",
-        "description": "Sprint speed"
+        "default": "7",
+        "description": "Top speed, metres per second (the sprint at full stick); the jog runs between it and `forwardSpeed`, each clip played at the speed the body moves"
       },
       {
         "name": "backwardSpeed",
