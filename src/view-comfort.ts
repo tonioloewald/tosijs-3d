@@ -16,6 +16,9 @@ eye still sees past where both eyes do.
 - **top**: degrees added at the top (-18 by default). The system bar sits at
   the top of the view, so this is also where the bar is: about 20° up on a
   Quest 3, whose lens reaches 44°.
+
+No edge goes past what either eye draws (the top and bottom of the lens, and
+at the sides each eye's outer edge), whatever the number says.
 - **bottom**: degrees added at the bottom (-10 by default: the layout keeps
   panels higher, and one low in the view folds sooner).
 
@@ -28,7 +31,7 @@ middle sets the fold point and has Default and Done. A change applies at
 once, to the edge tabs, the system bar and where system panels are laid
 out. The box holds
 still where you were looking when it opened: turn your head to reach an edge
-past the lens, then look at the card to judge it.
+at the side, then look at the card to judge it.
 
 The setting belongs to the person, not the page: it is kept in this browser
 for the whole site (localStorage), so it follows them from scene to scene.
@@ -46,7 +49,11 @@ viewComfort() // { fold: 50, sides: 0, top: -18, bottom: -15 }
 returns a function that stops it.
 *//*{ "parent": "b3d-panel", "order": 45 }*/
 
-import type { TangentBounds } from './edge-tab.js'
+import {
+  tangentBounds,
+  unionBounds,
+  type TangentBounds,
+} from './edge-tab.js'
 
 /**
  * How much of a panel may leave the view before it folds, and degrees added
@@ -137,6 +144,10 @@ export function viewComfort(): ViewComfort {
     let stored: unknown
     try {
       for (const k of OLD_KEYS) storage()?.removeItem(k)
+    } catch {
+      // A storage that refuses removal still has the current key to read.
+    }
+    try {
       stored = JSON.parse(storage()?.getItem(STORE_KEY) ?? 'null')
     } catch {
       stored = null
@@ -278,4 +289,25 @@ export function dragViewEdge(
           : deg(measured.bottom) - deg(p.y)
   const key = edge === 'left' || edge === 'right' ? 'sides' : edge
   return { [key]: clampTo(key, Math.round(room)) }
+}
+
+/**
+ * The person's view from a headset's eyes (tangents, each eye's bounds): the
+ * view both eyes share with the setting applied (`comfortView`), and never
+ * past what either eye draws, so nothing is placed where it cannot be seen.
+ * The edge tabs, the system bar, the panel layout and the Headset view box
+ * all use it. `comfortView` alone does not cap.
+ */
+export function comfortViewOf(
+  eyes: TangentBounds[],
+  comfort: ViewComfort = viewComfort(),
+  into: TangentBounds = { left: 0, right: 0, bottom: 0, top: 0 }
+): TangentBounds {
+  const v = comfortView(tangentBounds(eyes), comfort)
+  const u = unionBounds(eyes)
+  into.left = Math.max(v.left, u.left)
+  into.right = Math.min(v.right, u.right)
+  into.bottom = Math.max(v.bottom, u.bottom)
+  into.top = Math.min(v.top, u.top)
+  return into
 }

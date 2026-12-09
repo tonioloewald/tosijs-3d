@@ -150,7 +150,7 @@ export const XR_VIEW_MARGIN_DEG = 3
 export function xrBarElevation(
   viewTopDeg: number,
   barHalfDeg: number,
-  lensTopDeg = viewTopDeg
+  lensTopDeg: number
 ): number {
   return Math.max(
     0,

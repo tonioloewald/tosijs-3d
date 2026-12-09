@@ -27,7 +27,11 @@ import {
   type PlacedTab,
   type TangentBounds,
 } from './edge-tab.js'
-import { comfortView, viewComfort, type ViewComfort } from './view-comfort.js'
+import {
+  comfortViewOf,
+  viewComfort,
+  type ViewComfort,
+} from './view-comfort.js'
 
 export interface EdgeTabOptions {
   /** What the header says: the panel's title. */
@@ -204,7 +208,8 @@ export function eyeViews(cam: BABYLON.Camera): TangentBounds[] {
 /**
  * What `cam` shows, both eyes' shared view in a headset, as tangents along its
  * own axes (so the same whichever way it looks), with the person's
- * view-comfort setting applied (`comfort`; null for the view as measured).
+ * view-comfort setting applied (`comfort`; null for the view as measured),
+ * never past what either eye draws (`comfortViewOf`).
  * Null until a headset's eyes have their projections (its first frame), or
  * when it shows nothing.
  */
@@ -212,8 +217,8 @@ export function headView(
   cam: BABYLON.Camera,
   comfort: ViewComfort | null = viewComfort()
 ): TangentBounds | null {
-  const measured = tangentBounds(eyeViews(cam))
-  const v = comfort == null ? measured : comfortView(measured, comfort)
+  const eyes = eyeViews(cam)
+  const v = comfort == null ? tangentBounds(eyes) : comfortViewOf(eyes, comfort)
   const ok = [v.left, v.right, v.bottom, v.top].every(Number.isFinite)
   return ok && v.right > v.left && v.top > v.bottom && v.top > 0 ? v : null
 }
@@ -327,8 +332,8 @@ export function attachEdgeTab(
     // The view as the person sees it comfortably, and how far out of it a
     // panel may go (view-comfort).
     const comfort = viewComfort()
-    const view = comfortView(
-      tangentBounds(eyes.map((e) => eyeBounds(e, right, up, fwd, inv, ta, tb))),
+    const view = comfortViewOf(
+      eyes.map((e) => eyeBounds(e, right, up, fwd, inv, ta, tb)),
       comfort
     )
     // How far an eye is from the middle of the head, for the parallax below.

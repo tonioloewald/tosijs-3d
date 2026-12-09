@@ -123,6 +123,17 @@ export function tangentBounds(eyes: TangentBounds[]): TangentBounds {
   }
 }
 
+/** What either eye draws: the wider bound on each side. */
+export function unionBounds(eyes: TangentBounds[]): TangentBounds {
+  if (eyes.length === 0) return { left: -1, right: 1, bottom: -1, top: 1 }
+  return {
+    left: Math.min(...eyes.map((e) => e.left)),
+    right: Math.max(...eyes.map((e) => e.right)),
+    bottom: Math.min(...eyes.map((e) => e.bottom)),
+    top: Math.max(...eyes.map((e) => e.top)),
+  }
+}
+
 /**
  * A panel's corners (head frame) as an extent in the view. A corner less
  * than 3° ahead of the side of your head makes it `behind`: its tangent is

@@ -330,19 +330,19 @@ describe('angularHeight bridges metres to degrees', () => {
 describe('the system bar sits in view, where it is noticed', () => {
   test('at the top of the view, which is where it is noticed', () => {
     // A Quest 3's view, by default 18° under the 44° it reports.
-    expect(xrBarElevation(26, 2.5)).toBeCloseTo(20.5, 6)
-    expect(Math.abs(xrBarElevation(26, 2.5) - XR_BAR_NOTICE_DEG)).toBeLessThan(2)
+    expect(xrBarElevation(26, 2.5, 44)).toBeCloseTo(20.5, 6)
+    expect(Math.abs(xrBarElevation(26, 2.5, 44) - XR_BAR_NOTICE_DEG)).toBeLessThan(2)
   })
 
   test('on narrow glasses, under the top of the view by the margin', () => {
     // About 17° up on see-through glasses with a small window.
-    const e = xrBarElevation(17, 2)
+    const e = xrBarElevation(17, 2, 17)
     expect(e + 2).toBeLessThanOrEqual(17 - XR_VIEW_MARGIN_DEG + 1e-9)
     expect(e).toBeGreaterThan(0)
   })
 
   test('never below the horizon', () => {
-    expect(xrBarElevation(4, 2)).toBe(0)
+    expect(xrBarElevation(4, 2, 4)).toBe(0)
   })
 })
 

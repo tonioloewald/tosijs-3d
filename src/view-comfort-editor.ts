@@ -8,7 +8,8 @@ fold point, Default and Done.
 The box is world-locked where the head was facing when it opened, and level,
 so it holds still while an edge is dragged and its edges are where the view's
 are when you look level (as the bar and the panel layout assume); turn your
-head to reach an edge past the lens and look level again to judge it. Every
+head to reach an edge at the side and look level again to judge it. An edge
+goes no further than either eye draws. Every
 change applies at once (the edge tabs, the bar and the panel layout follow)
 and is kept for the site.
 */
@@ -20,11 +21,11 @@ import { markUiMesh } from './b3d-utils.js'
 import { w3dTheme } from './w3d-theme.js'
 import { panelRim } from './panel-rim.js'
 import { claimPointer, excludeFromGlow } from './frame-panel.js'
-import { headView } from './edge-tab-babylon.js'
-import type { TangentBounds } from './edge-tab.js'
+import { eyeViews, headView } from './edge-tab-babylon.js'
+import { unionBounds, type TangentBounds } from './edge-tab.js'
 import {
   VIEW_FOLD_RANGE,
-  comfortView,
+  comfortViewOf,
   dragViewEdge,
   onViewComfort,
   resetViewComfort,
@@ -277,6 +278,12 @@ export function openViewComfortEditor(
     bottom: -1,
     top: 1,
   }
+  // Each eye's view, and what either draws: an edge is never shown or set
+  // past it, since nothing would be placed there.
+  const eyes = eyeViews(cam)
+  const reach = unionBounds(eyes.length > 0 ? eyes : [measured])
+  const personView = (c: ViewComfort) =>
+    comfortViewOf(eyes.length > 0 ? eyes : [measured], c)
 
   /*
   WORLD-LOCKED AND LEVEL: ahead the way the head faces now, but upright, as
@@ -370,7 +377,7 @@ export function openViewComfortEditor(
   const LINE = 0.006 // tangents, about a third of a degree
   const layout = () => {
     const c = viewComfort()
-    const v = comfortView(measured, c)
+    const v = personView(c)
     const midX = (v.left + v.right) / 2
     const midY = (v.bottom + v.top) / 2
     for (const { edge, mesh } of veil) {
@@ -485,7 +492,11 @@ export function openViewComfortEditor(
     if (info.type === POINTERMOVE) {
       if (dragEdge != null) {
         if (id !== dragPointer || p == null) return
-        const next = dragViewEdge(dragEdge, p, measured)
+        const inReach = {
+          x: Math.min(reach.right, Math.max(reach.left, p.x)),
+          y: Math.min(reach.top, Math.max(reach.bottom, p.y)),
+        }
+        const next = dragViewEdge(dragEdge, inReach, measured)
         const c = viewComfort() as unknown as Record<string, number>
         const [k, val] = Object.entries(next)[0]
         if (c[k] !== val) setViewComfort(next)
@@ -494,7 +505,7 @@ export function openViewComfortEditor(
       const nextButton = p != null && onCard(p) ? buttonAt(p) : null
       const nextEdge =
         p != null && !onCard(p)
-          ? viewEdgeAt(p, comfortView(measured, viewComfort()), GRAB_DEG)
+          ? viewEdgeAt(p, personView(viewComfort()), GRAB_DEG)
           : null
       if (nextButton !== hoverButton || nextEdge !== hoverEdge) {
         hoverButton = nextButton
@@ -508,7 +519,7 @@ export function openViewComfortEditor(
         pressedButton = buttonAt(p)
         return
       }
-      const edge = viewEdgeAt(p, comfortView(measured, viewComfort()), GRAB_DEG)
+      const edge = viewEdgeAt(p, personView(viewComfort()), GRAB_DEG)
       if (edge != null) {
         dragEdge = edge
         dragPointer = id

@@ -1550,7 +1550,18 @@ was first kept whole, defaults and all, then as only what the person had
 changed; the old blobs read as choices, so the −18° default never reached the
 one headset that had run the first build, and every look at the bar that
 afternoon was at someone else's numbers (0.14.1 gate, M1). It is
-`tosijs-3d:view-comfort/2` now, and the old key is removed when read.
+`tosijs-3d:view-comfort/2` now, and the old key is removed when read. This is
+the shared practice "Version every format that outlives the process"
+(tosijs-coding-practices `practices/state-and-schema.md`, "Persisted and wire
+formats"), seen here.
+
+**The person's view decides; what an eye draws bounds it.** The first cap on
+the bar (it followed a top edge set past the lens to 53.6°) went into the bar
+alone, and the edge tabs and layout kept using the uncapped view, so the bar
+hid with no tab you could see (0.14.1 re-review, R1). Now one function
+(`comfortViewOf`) gives everything that places things the person's view
+clamped to what either eye draws, and the Headset view box draws and sets its
+edges with it.
 
 **A Quest 3's view, measured** (the `xr-view` debug-sink line, one session):
 each eye sees 54° outward and 40° inward, 55° down and 44° up, so the view

@@ -241,3 +241,43 @@ describe('dragging an edge of the view', () => {
     }
   })
 })
+
+describe('the view things are placed in', () => {
+  /*
+  0.14.1 re-review R1: the lens cap reached the system bar but not the edge
+  tabs or the layout, so a top set past the lens hid the bar and put its tab
+  where no eye sees. Every setting, on a Quest 3's two measured eyes: the view
+  stays inside what either eye draws, and a tab placed at its top edge too.
+  */
+  const quest = () => {
+    const eye = (l: number, r: number) => view(l, r, -55, 44)
+    return [eye(-54, 40), eye(-40, 54)]
+  }
+
+  test('for every edge setting, never past what either eye draws', async () => {
+    const { m, restore } = await load()
+    const { unionBounds, edgeTabSpot, fitTab } = await import('./edge-tab.ts')
+    try {
+      const eyes = quest()
+      const u = unionBounds(eyes)
+      const R = m.VIEW_COMFORT_RANGE
+      for (let d = R.min; d <= R.max; d++)
+        for (const key of ['sides', 'top', 'bottom'] as const) {
+          const v = m.comfortViewOf(eyes, { ...m.DEFAULT_VIEW_COMFORT, [key]: d })
+          expect(v.left).toBeGreaterThanOrEqual(u.left - 1e-12)
+          expect(v.right).toBeLessThanOrEqual(u.right + 1e-12)
+          expect(v.bottom).toBeGreaterThanOrEqual(u.bottom - 1e-12)
+          expect(v.top).toBeLessThanOrEqual(u.top + 1e-12)
+          // A panel straight up, out of view: its tab is inside the lens.
+          const above = { left: -0.2, right: 0.2, bottom: 3, top: 3.5, cx: 0, cy: 3.2, behind: false }
+          const hw = 0.06
+          const hh = 0.0225
+          const spot = edgeTabSpot(above, v, hw, hh)
+          const at = fitTab(spot.x, spot.y, hw, hh, v)
+          expect(at.y + hh).toBeLessThanOrEqual(u.top + 1e-9)
+        }
+    } finally {
+      restore()
+    }
+  })
+})

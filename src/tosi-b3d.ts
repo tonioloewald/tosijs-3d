@@ -505,7 +505,7 @@ import {
   xrPointerOptions,
 } from './frame-panel.js'
 import { attachEdgeTab, eyeViews, headView } from './edge-tab-babylon.js'
-import type { TangentBounds } from './edge-tab.js'
+import { tangentBounds, type TangentBounds } from './edge-tab.js'
 import { onViewComfort, viewComfort } from './view-comfort.js'
 import {
   openViewComfortEditor,
@@ -10321,6 +10321,7 @@ export class B3d extends Component {
       (Math.atan2(width / 2, XR_BAR_DISTANCE) * 180) / Math.PI
     let measured = false
     let logged = false
+    let logLater: ReturnType<typeof setTimeout> | undefined
     const deg = (t: number) => Math.round((Math.atan(t) * 1800) / Math.PI) / 10
     const degs = (v: TangentBounds) => ({
       left: deg(v.left),
@@ -10332,28 +10333,42 @@ export class B3d extends Component {
       const view = headView(cam)
       if (view == null) return
       measured = true
-      if (!logged) {
-        // The headset's own view, each eye, for tuning view-comfort's
-        // defaults from a real device (the debug sink).
-        logged = true
-        sendDebug('xr-view', {
-          // Which device: an emulator's rows otherwise read like a headset's.
-          ua: typeof navigator === 'undefined' ? '' : navigator.userAgent,
-          eyes: eyeViews(cam).map(degs),
-          used: degs(view),
-          comfort: viewComfort(),
-        })
-      }
       const topDeg = (Math.atan(view.top) * 180) / Math.PI
       this._xrViewBottomDeg = (Math.atan(view.bottom) * 180) / Math.PI
       this._xrViewHalfWideDeg =
         (Math.min(-Math.atan(view.left), Math.atan(view.right)) * 180) / Math.PI
-      const lens = headView(cam, null)
+      // The top of the lens, measured even when the whole view is not.
+      const lensTop = (Math.atan(tangentBounds(eyeViews(cam)).top) * 180) / Math.PI
       this._xrBarElev = xrBarElevation(
         topDeg,
         this._xrBarHalfDeg,
-        lens == null ? topDeg : (Math.atan(lens.top) * 180) / Math.PI
+        Number.isFinite(lensTop) ? lensTop : topDeg
       )
+      /*
+      THE HEADSET'S OWN VIEW, each eye, the view used and where the bar went,
+      for tuning view-comfort from a real device (the debug sink). Again a
+      second after the setting last changed, so a drag's result arrives. The
+      emulated headset says so: its user agent is a Quest's.
+      */
+      const logView = () =>
+        sendDebug('xr-view', {
+          emulated:
+            typeof (globalThis as { __xrTest?: unknown }).__xrTest !==
+            'undefined',
+          ua: typeof navigator === 'undefined' ? '' : navigator.userAgent,
+          eyes: eyeViews(cam).map(degs),
+          used: degs(view),
+          comfort: viewComfort(),
+          bar: Math.round(this._xrBarElev * 10) / 10,
+          lensTop: Math.round(lensTop * 10) / 10,
+        })
+      if (!logged) {
+        logged = true
+        logView()
+      } else {
+        clearTimeout(logLater)
+        logLater = setTimeout(logView, 1000)
+      }
       panel.setAnchor({ elevationDeg: this._xrBarElev })
       // Panels laid out before the view was measured, laid out in it.
       this._reseatXrSystemPanels()
@@ -10413,6 +10428,7 @@ export class B3d extends Component {
       },
       dispose: () => {
         comfortOff()
+        clearTimeout(logLater)
         if (this._xrBarSvg === bar.svg) this._xrBarSvg = null
         this._xrBarButtons = null
         panel.dispose()
