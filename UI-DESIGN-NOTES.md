@@ -1533,6 +1533,18 @@ up, where Tonio wanted it, and puts top tabs and top folding just above it
 (they were 15° higher, which he had found too high). The extra inset top tabs
 had for the hard-to-see top of the lens is gone: the person's top does that.
 
+**Passthrough leaves out the backdrop, and keeps leaving it out.** It hid
+the sky once, on entry, and the sky turned its own dome back on with its
+next update, so the panel page's passthrough showed sky (Tonio: "isn't
+working at all in that scene", while the Solar System, with no such sky,
+worked). Now anything at infinite distance, a `b3dGround` (a stand-in for the
+floor the room already has) and any mesh marked `metadata.b3dBackdrop` is
+held at `visibility` 0 for the whole session. Visibility, not enabled: the
+draw list skips it, picking does not, so a ground is still there to stand on.
+And anything drawn at a fixed distance in a headset is in ROOM metres: the
+Headset view box was one world unit away, and passthrough scales you to the
+scene (6.67 on the panel page), which put it 15 cm from his nose.
+
 **A Quest 3's view, measured** (the `xr-view` debug-sink line, one session):
 each eye sees 54° outward and 40° inward, 55° down and 44° up, so the view
 both eyes share is ±40°, -55° to 44°. The emulator's ±44.5°, ±45° is not

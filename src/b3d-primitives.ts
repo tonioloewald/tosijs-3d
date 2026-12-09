@@ -483,6 +483,9 @@ export class B3dGround extends AbstractMesh {
       scene
     )
     if (holes.length) cutHoles(this.mesh, holes)
+    // A stand-in for the floor: in passthrough the room's own floor is shown
+    // instead (still there to stand on).
+    this.mesh.metadata = { ...this.mesh.metadata, b3dBackdrop: true }
     const material = new BABYLON.StandardMaterial(meshName + '-mat', scene)
     material.diffuseColor = BABYLON.Color3.FromHexString(attrs.color)
     const texture = fetchedUrl(attrs.texture, 'b3d-ground texture')

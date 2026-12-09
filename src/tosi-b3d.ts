@@ -280,7 +280,7 @@ document.body.append(
 | `enterXrOnResume` | `'off'` | `'on'`: resuming enters immersive VR where the device supports it. The Continue tap is the user gesture `enterXRAsync` requires |
 | `reseatFreeze` | `'on'` | Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input |
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
-| `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid, transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
+| `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |
@@ -947,8 +947,9 @@ export class B3d extends Component {
     /*
     PASSTHROUGH. 'on' makes Enter VR start an immersive-ar session where the
     device offers one (a Quest's passthrough): the room shows behind the
-    scene, the sky and the floor grid are left out and the clear colour is
-    transparent. Elsewhere it enters VR as before. 'offer' lets the person
+    scene, the sky, the floor grid and a b3dGround are left out (a mesh with
+    `metadata.b3dBackdrop` is too; a ground is still there to stand on) and
+    the clear colour is transparent. Elsewhere it enters VR as before. 'offer' lets the person
     choose: where the device has both, the bar's VR button is a menu (VR,
     Passthrough); where it has one, the button enters it. Read on entering.
     */
@@ -7457,22 +7458,41 @@ export class B3d extends Component {
    * and every sky mesh (they are `infiniteDistance`) is hidden for the session;
    * the skybox stops writing the clear colour while `passthrough` is set.
    */
+  /*
+  IN PASSTHROUGH THE ROOM IS THE BACKDROP: the clear colour is transparent,
+  and the scene's own backdrop is left out: anything at infinite distance (the
+  sky, the stars) and anything marked `metadata.b3dBackdrop` (a b3dGround).
+  Left out by `visibility` 0, which the draw list skips and picking does not,
+  so a ground is still there to stand on and point at. Held every frame, not
+  set once: the sky turns its own dome back on as it updates (it did, and
+  the sky covered the room), and a backdrop made during the session is caught
+  within a quarter of a second.
+  */
   private _enterPassthrough(): () => void {
     const scene = this.scene
     this.passthrough = true
     const clear = scene.clearColor.clone()
-    const hidden = scene.meshes.filter(
-      (m) => m.infiniteDistance && m.isEnabled()
-    )
-    for (const m of hidden) m.setEnabled(false)
-    const keepClear = scene.onBeforeRenderObservable.add(() => {
+    const hidden = new Map<BABYLON.AbstractMesh, number>()
+    const isBackdrop = (m: BABYLON.AbstractMesh) =>
+      m.infiniteDistance ||
+      (m.metadata as { b3dBackdrop?: boolean } | null)?.b3dBackdrop === true
+    const sweep = () => {
+      for (const m of scene.meshes)
+        if (!hidden.has(m) && isBackdrop(m)) hidden.set(m, m.visibility)
+    }
+    sweep()
+    let frame = 0
+    const keep = scene.onBeforeRenderObservable.add(() => {
       scene.clearColor.set(0, 0, 0, 0)
+      if (++frame % 15 === 0) sweep()
+      for (const m of hidden.keys()) if (m.visibility !== 0) m.visibility = 0
     })
+    for (const m of hidden.keys()) m.visibility = 0
     return () => {
       this.passthrough = false
-      scene.onBeforeRenderObservable.remove(keepClear)
+      scene.onBeforeRenderObservable.remove(keep)
       scene.clearColor.copyFrom(clear)
-      for (const m of hidden) if (!m.isDisposed()) m.setEnabled(true)
+      for (const [m, v] of hidden) if (!m.isDisposed()) m.visibility = v
     }
   }
 
@@ -10411,6 +10431,7 @@ export class B3d extends Component {
     this._viewEditor = openViewComfortEditor({
       camera: cam,
       drawScene: panelLayerScene(scene, 'ui'),
+      scale: this.xrHelper?.baseExperience?.sessionManager.worldScalingFactor,
       handleDone: () => {
         this._viewEditor = null
         this._toggleXrSettings()

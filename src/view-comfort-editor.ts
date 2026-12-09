@@ -40,6 +40,12 @@ export interface ViewComfortEditorOptions {
   camera: BABYLON.Camera
   /** The scene the editor is drawn and pressed in (the UI panel layer). */
   drawScene: BABYLON.Scene
+  /**
+   * World units to a metre of the room: the session's `worldScalingFactor`.
+   * In passthrough you are scaled to the scene, and a box one unit away was
+   * drawn a few centimetres from the eyes.
+   */
+  scale?: number
   /** Done was pressed (the editor has closed itself). */
   handleDone?: () => void
 }
@@ -49,7 +55,7 @@ export interface ViewComfortEditor {
 }
 
 /** How far ahead the box is drawn, metres of the room. */
-const DIST = 1
+const DIST_M = 1
 /** How far the dimmed field reaches from ahead, as a tangent (about 67°). */
 const FIELD = 2.4
 /** Drawn over the app's panels, under tips. */
@@ -263,6 +269,7 @@ export function openViewComfortEditor(
   options: ViewComfortEditorOptions
 ): ViewComfortEditor {
   const { camera: cam, drawScene: scene } = options
+  const DIST = DIST_M * (options.scale ?? 1)
   // The headset's own view, measured once: the box's edges are set against it.
   const measured: TangentBounds = headView(cam, null) ?? {
     left: -1,
