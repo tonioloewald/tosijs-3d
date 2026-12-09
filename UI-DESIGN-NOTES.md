@@ -1588,6 +1588,26 @@ so after turning to reach a side edge it is no longer ahead. Face this way
 is the settings panel's re-seat (your facing becomes forward) plus the system
 panels laid out again, and the box turns there with them.
 
+## Pinned to the room: the room is the rig, scaled (2026-12-09)
+
+Tonio wants a panel pinned to a place in the real room in passthrough (#5080).
+WebXR anchors do that, and Babylon wraps them, but its anchor system takes a
+scene point as room metres and reads the pose back the same way. That holds
+only while the camera's parent is where the scene began and the world scale
+is 1, and a tosijs-3d session has neither: passthrough scales you to the
+scene, and the arrival framing and xr-grab move the rig. In the emulated
+headset an anchor asked for a metre ahead was 0.85 m away in the runtime,
+while Babylon drew it at a metre, so a panel pinned to a wall would sit off
+it, and somewhere else again after a restore.
+
+The fix is a frame, not a correction: `room`, a child of the rig scaled by the
+world scale, is the session's reference space as the scene draws it. Scene
+points go into it on the way in, and an anchor's pose is a child of it on the
+way out (`room-anchor`). Checked by moving the viewer 3 units, turning it 34°
+and scaling it from 2.67 to 4: the pin stayed a metre from the head, drawn
+and in the runtime. Babylon's hit-test scales its positions but leaves out
+the rig, so pin-by-pointing (the next step) reads its hits in this frame too.
+
 ## An app's panels in a headset: one layout, one order (2026-12-04)
 
 From the ensemble editor's first real-headset pass (board #4671, #4712,

@@ -281,6 +281,7 @@ document.body.append(
 | `reseatFreeze` | `'on'` | Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input |
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
 | `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
+| `xrAnchors` | `'off'` | `'on'` asks the session for WebXR anchors (optional, so a browser without them still enters), for `pinInRoom(point)`: a node pinned to that place in the real room, which stays there however you are moved or scaled. Read on entering a session |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |
@@ -511,6 +512,7 @@ import {
   openViewComfortEditor,
   type ViewComfortEditor,
 } from './view-comfort-editor.js'
+import { roomAnchors, type RoomAnchors, type RoomPin } from './room-anchor.js'
 import { runProbe, hydrateProfileFromCache } from './b3d-probe.js'
 import {
   compositeFog,
@@ -944,6 +946,12 @@ export class B3d extends Component {
     Read on entering a session.
     */
     xrMultiview: 'off' as 'on' | 'off',
+    /*
+    ROOM ANCHORS. 'on' asks the session for WebXR anchors (optional), so
+    `pinInRoom(point)` can pin a node to that place in the real room. Read on
+    entering a session.
+    */
+    xrAnchors: 'off' as 'on' | 'off',
     /*
     PASSTHROUGH. 'on' makes Enter VR start an immersive-ar session where the
     device offers one (a Quest's passthrough): the room shows behind the
@@ -1756,6 +1764,7 @@ export class B3d extends Component {
   declare maxDistance: number
   declare noXr: boolean
   declare xrMultiview: 'on' | 'off'
+  declare xrAnchors: 'on' | 'off'
   declare xrPassthrough: 'on' | 'off' | 'offer'
   declare xrGrid: 'on' | 'off' | 'auto'
   declare xrReticle: 'on' | 'off'
@@ -1992,6 +2001,7 @@ export class B3d extends Component {
         // Flush rAF-batched work BEFORE handing the frame clock to the
         // compositor — a render queued at the moment of entry is stranded for
         // the whole session (see _installXrRafPump).
+        this._applyXrAnchors()
         void updates()
           .then(() => base.enterXRAsync(this._xrSessionMode(), 'local-floor'))
           .catch(() => {
@@ -7273,6 +7283,51 @@ export class B3d extends Component {
     } else if (isOff(this.xrMultiview) && has) fm.disableFeature(name)
   }
 
+  /** Request (or stop requesting) WebXR anchors, for the next session. */
+  private _applyXrAnchors(): void {
+    const fm = this.xrHelper?.baseExperience?.featuresManager
+    if (fm == null) return
+    const name = BABYLON.WebXRFeatureName.ANCHOR_SYSTEM
+    const has = fm.getEnabledFeature(name) != null
+    if (this.xrAnchors === 'on' && !has) {
+      try {
+        // Optional: a browser without anchors still enters.
+        fm.enableFeature(name, 'latest', {}, true, false)
+      } catch (err) {
+        sendDebug('xr', { anchors: 'enable failed', error: String(err) })
+      }
+    } else if (this.xrAnchors !== 'on' && has) fm.disableFeature(name)
+  }
+
+  private _roomAnchors: RoomAnchors | null = null
+  /**
+   * Pin a node to a place in the real room: `point` (and `rotation`, a world
+   * turn) as the scene shows it now. The node stays on that place however
+   * you are moved or scaled; parent a panel or a mesh to it. Needs a session
+   * with anchors (`xr-anchors="on"`, and a browser that has them); resolves
+   * null otherwise. Pins go with the session.
+   */
+  async pinInRoom(
+    point: BABYLON.Vector3,
+    rotation?: BABYLON.Quaternion
+  ): Promise<RoomPin | null> {
+    if (!this.xrActive || this.xrFrames == null) return null
+    if (this._roomAnchors == null) {
+      const fm = this.xrHelper?.baseExperience?.featuresManager
+      const system = fm?.getEnabledFeature(
+        BABYLON.WebXRFeatureName.ANCHOR_SYSTEM
+      ) as BABYLON.WebXRAnchorSystem | undefined
+      if (system == null || !system.attached) return null
+      this._roomAnchors = roomAnchors(system, this.xrFrames.room)
+    }
+    try {
+      return await this._roomAnchors.pin(point, rotation)
+    } catch (err) {
+      sendDebug('xr', { anchors: 'pin failed', error: String(err) })
+      return null
+    }
+  }
+
   /** What multiview is doing: off, asked for, or drawing. */
   private _multiviewState(inSession = this.xrActive): string {
     const f = this.xrHelper?.baseExperience?.featuresManager?.getEnabledFeature(
@@ -7405,6 +7460,7 @@ export class B3d extends Component {
         // another render in-session and its reactive bindings freeze — the
         // "time-of-day slider dead on first XR entry" bug.
         await updates()
+        this._applyXrAnchors()
         await base.enterXRAsync(mode ?? this._xrSessionMode(), 'local-floor')
       }
     } catch (err) {
@@ -9115,6 +9171,8 @@ export class B3d extends Component {
         this._carrySystemPanels(false)
         xrBar.dispose()
         for (const p of bodyPanels) p.dispose()
+        this._roomAnchors?.dispose()
+        this._roomAnchors = null
         frames.dispose()
         this.xrFrames = null
         cam.parent = null

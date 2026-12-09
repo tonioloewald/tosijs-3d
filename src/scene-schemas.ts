@@ -1434,6 +1434,11 @@ export function b3dSchema(extra: Record<string, unknown> = {}) {
         description:
           'Experimental, not working: both eyes in one pass in a headset. On a Quest 3 it gave a blank view.',
       },
+      xrAnchors: {
+        ...choice('off', ['on', 'off']),
+        description:
+          'In a headset: ask for WebXR anchors, so pinInRoom can pin a node to a place in the real room.',
+      },
       xrPassthrough: {
         ...choice('off', ['on', 'off']),
         description:
@@ -1492,6 +1497,7 @@ export function b3dSchema(extra: Record<string, unknown> = {}) {
             'xrFoveation',
             'xrMultiview',
             'xrPassthrough',
+            'xrAnchors',
           ],
         },
         { title: 'Ground', keys: ['groundDetail'] },
