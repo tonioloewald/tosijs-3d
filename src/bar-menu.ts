@@ -24,7 +24,7 @@ const weather = barMenu({
 })
 preview.append(
   b3d(
-    {},
+    { xrPassthrough: 'offer' },
     b3dLight({ intensity: 1 }),
     b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
     weather

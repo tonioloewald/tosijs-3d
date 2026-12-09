@@ -26,6 +26,7 @@ const card = (title, lines, w = 220, h = 130) =>
 let opened = []
 const scene = b3d(
   {
+    xrPassthrough: 'on',
     sceneCreated(el) {
       orbitCam(el, { radius: 4.2, beta: Math.PI / 2.6, target: [0, 1.2, 0] })
 

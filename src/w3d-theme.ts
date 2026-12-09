@@ -112,7 +112,7 @@ const build = () => {
     width: 2.4,
     camera: { beta: Math.PI / 2.4, radius: 3.4 },
   })
-  const next = b3d({ sceneCreated }, b3dLight({ y: 1, intensity: 0.9 }), plane)
+  const next = b3d({ xrPassthrough: 'on', sceneCreated }, b3dLight({ y: 1, intensity: 0.9 }), plane)
   scene ? scene.replaceWith(next) : stage.append(next)
   scene = next
 
