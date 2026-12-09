@@ -2,7 +2,7 @@
 # bar-menu
 
 **A button on the system bar that is a menu.** Press it and a short list
-opens under the bar; pick one and the list closes. It is the select you would
+drops from that button, just under the bar; pick one and the list closes. It is the select you would
 put in a panel, one press shorter, and the same flat and in a headset. The
 camera mode of [inspect-view](/inspect-view/) uses one to pick its view:
 `viewMenu(inspect)`.

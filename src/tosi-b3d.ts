@@ -725,6 +725,10 @@ const PAD_UI_HOLD_MS = 600
 /** Flat, where a panel opened from the system bar starts: under the bar. */
 const UNDER_BAR = 8 + BAR_HEIGHT + 8
 const XR_BAR_DISTANCE = 1.4
+/** The headset bar's metres per unit of its drawing. */
+const XR_BAR_UNIT = 0.0022
+/** How far under the bar a bar menu hangs, in the bar's units (CSS px flat). */
+const MENU_GAP = 4
 /** A system panel's scale in a headset: metres per viewBox unit at 1.4 m. */
 const XR_PANEL_K = 0.0018
 
@@ -1149,15 +1153,15 @@ export class B3d extends Component {
     ':host .babylonVRicon:hover': {
       transform: 'scale(1.1)',
     },
-    // Top-LEFT lozenge: one rounded pill holding the two icon buttons (scene
-    // settings + Enter VR) side by side. Demos pin text overlays top-right, so the
-    // left keeps this clear of them. Hidden until at least one button is relevant
+    // The lozenge, centred at the top: one rounded pill holding the bar's icon
+    // buttons side by side, where the drawn bar is. Hidden until at least one button is relevant
     // (`:has`) so it never flashes as an empty pill while the scene loads. Icon
     // size is themed via the shared --tosi-icon-size var.
     ':host .scene-lozenge': {
       position: 'absolute',
       top: '12px',
-      left: '12px',
+      left: '50%',
+      transform: 'translateX(-50%)',
       zIndex: '20',
       // Visible by default so the toolbar works everywhere (a browser without
       // :has() — e.g. older Firefox — must NOT lose it).
@@ -1261,7 +1265,7 @@ export class B3d extends Component {
     */
     ':host .scene-lozenge[data-mirror]': {
       top: '8px',
-      left: '8px',
+      left: '50%',
       padding: `${BAR_PAD}px`,
       gap: `${BAR_GAP}px`,
       border: '0',
@@ -1639,7 +1643,7 @@ export class B3d extends Component {
   }
   /**
    * Flat, where the system bar is drawn over the view, in CSS pixels from the
-   * canvas's top left (null with no bar, and in a headset). Something kept in
+   * canvas's top left: centred at the top (null with no bar, and in a headset). Something kept in
    * view on screen keeps out from under it, as a conversation's balloon does.
    */
   get barRect(): {
@@ -1651,7 +1655,73 @@ export class B3d extends Component {
     const bar = this._sceneBar
     if (this.xrActive || bar == null || bar.count === 0) return null
     const w = bar.svg.viewBox?.baseVal?.width ?? 0
-    return { left: 8, top: 8, right: 8 + w, bottom: 8 + BAR_HEIGHT }
+    const left = this._flatBarLeft(w)
+    return { left, top: 8, right: left + w, bottom: 8 + BAR_HEIGHT }
+  }
+  /*
+  WHERE A SYSTEM PANEL OPENS when it names no spot: centred under the bar, as
+  in a headset (panel-orbit's xrLayoutSeat). A BAR MENU drops from its own
+  button instead, close under the bar: a list that opened at the other end of
+  the bar, or further from it than a panel, was easy to miss (Tonio).
+  */
+  private _isBarMenu(key: Element): boolean {
+    return typeof (key as { radialItems?: unknown }).radialItems === 'function'
+  }
+  private _flatDefaultSpot(
+    key: Element,
+    vb?: { width: number; height: number }
+  ): ScreenAnchor & { distance: number } {
+    const left = this._flatMenuLeft(key, vb)
+    if (left != null)
+      return { left, top: 8 + BAR_HEIGHT + MENU_GAP, distance: 0.9 }
+    return { left: '50%', anchorX: 0.5, top: UNDER_BAR, distance: 0.9 }
+  }
+  /** A bar menu's left edge flat (CSS px): centred under its button, on the canvas. */
+  private _flatMenuLeft(
+    key: Element,
+    vb?: { width: number; height: number }
+  ): number | null {
+    if (!this._isBarMenu(key)) return null
+    const bar = this._sceneBar
+    const button = this._systemButtonOf.get(key)
+    const x = bar != null && button != null ? bar.buttonCentre(button) : null
+    if (bar == null || x == null) return null
+    const w = vb?.width || this._sysPanels.get(key)?.shownBox().width || 0
+    const W = (this.parts?.canvas as HTMLElement | undefined)?.clientWidth ?? 0
+    const barW = bar.svg.viewBox?.baseVal?.width ?? 0
+    const left = this._flatBarLeft(barW) + x - w / 2
+    return Math.round(Math.max(8, Math.min(W - w - 8, left)))
+  }
+  /** A bar menu's seat in a headset: under its button, its top just under the bar. */
+  private _xrMenuSeat(
+    key: Element,
+    vb: { width: number; height: number },
+    scale: number
+  ): { azimuthDeg: number; elevationDeg: number } | null {
+    if (!this._isBarMenu(key)) return null
+    const bar = this._xrBar
+    const button = this._systemButtonOf.get(key)
+    const x = bar != null && button != null ? bar.buttonCentre(button) : null
+    if (bar == null || x == null) return null
+    const barW = bar.svg.viewBox?.baseVal?.width ?? 0
+    const deg = (m: number) => (Math.atan2(m, XR_BAR_DISTANCE) * 180) / Math.PI
+    const tall = angularHeight(
+      (vb.height || 200) * XR_PANEL_K * scale,
+      XR_BAR_DISTANCE
+    )
+    const top =
+      this._xrBarElev - this._xrBarHalfDeg - deg(MENU_GAP * XR_BAR_UNIT)
+    const centre = hangUnder(top, tall / 2, this._xrViewBottomDeg, top)
+    return {
+      azimuthDeg: deg(XR_BAR_UNIT * (x - barW / 2)),
+      // A frame panel's anchor is its middle (as xrLayoutSeat's is).
+      elevationDeg: centre,
+    }
+  }
+  /** The flat bar's left edge, CSS pixels: centred on the canvas. */
+  private _flatBarLeft(width: number): number {
+    const W = (this.parts?.canvas as HTMLElement | undefined)?.clientWidth ?? 0
+    return Math.round((W - width) / 2)
   }
   /** True only once the pointer has entered or pressed this scene (and no
    * other since). Keys it uses are kept from the page only then: before that,
@@ -3778,7 +3848,7 @@ export class B3d extends Component {
       spot,
       next
         ? { distance: 0.9, ...next }
-        : { left: 8, top: UNDER_BAR, distance: 0.9 }
+        : (this._flatDefaultSpot(el) as ScreenAnchor & { distance: number })
     )
     open.reanchored?.(next?.height != null)
   }
@@ -3885,6 +3955,11 @@ export class B3d extends Component {
       const K = XR_PANEL_K
       const laid = this._xrLayoutSeat(spec?.screenAnchor, vb)
       xrScale = laid.scale
+      // A bar menu drops from its button.
+      const at =
+        (spec?.screenAnchor == null
+          ? this._xrMenuSeat(key, vb, laid.scale)
+          : null) ?? laid
       // Where a person put it, if they did: a drag by its title bar is kept,
       // so it reopens there (holding its button puts it back).
       const kept = this._storedSpots()[key.id]?.xr
@@ -3893,8 +3968,8 @@ export class B3d extends Component {
         (kept != null
           ? { ...kept, distance: XR_BAR_DISTANCE }
           : {
-              azimuthDeg: laid.azimuthDeg,
-              elevationDeg: laid.elevationDeg,
+              azimuthDeg: at.azimuthDeg,
+              elevationDeg: at.elevationDeg,
               distance: XR_BAR_DISTANCE,
             })
       if (kept != null) this._systemXrSpots.set(key, seat)
@@ -3946,7 +4021,7 @@ export class B3d extends Component {
       if (cam == null) return
       const f = XrFrames.flat(scene, cam)
       frames = f
-      // Under the corner bar, one viewBox unit per CSS pixel, and no taller
+      // Under the bar, one viewBox unit per CSS pixel, and no taller
       // than the screen (the content grows and shrinks, so every frame).
       // Where you dragged it last time, as the settings panel does (holding
       // its button on the bar puts it back).
@@ -3973,7 +4048,7 @@ export class B3d extends Component {
       if (spot == null) {
         spot = spec?.screenAnchor
           ? { distance: 0.9, ...spec.screenAnchor }
-          : { left: 8, top: UNDER_BAR, distance: 0.9 }
+          : this._flatDefaultSpot(key, vb)
         this._systemSpots.set(key, spot)
       }
       let fixedHeight = spec?.screenAnchor?.height != null
@@ -4320,7 +4395,8 @@ export class B3d extends Component {
       svg: bar.svg,
       width: 0.1,
       resolution: 512,
-      screenAnchor: { left: 8, top: 8, height: BAR_HEIGHT },
+      // Centred at the top, as it is ahead of you in a headset.
+      screenAnchor: { left: '50%', anchorX: 0.5, top: 8, height: BAR_HEIGHT },
       // Over every panel, and pressed first where one is dragged over it.
       stack: 'top',
     }
@@ -9692,7 +9768,8 @@ export class B3d extends Component {
     // ONE anchor object, kept: a drag by the title bar writes its spot into
     // it, so a rebuild (any icon press) leaves the panel where you put it.
     const spot = (this._flatPanelSpot ??= {
-      left: 8,
+      left: '50%',
+      anchorX: 0.5,
       top: UNDER_BAR,
       distance: 0.9,
     })
@@ -10360,11 +10437,12 @@ export class B3d extends Component {
         handle(k, x, y)
       }
       this._xrBarSvg = bar.svg
+      this._xrBar = bar
       return bar
     }
     let bar = makeBar()
     const vb = bar.svg.viewBox.baseVal
-    const width = 0.0022 * (vb.width || 100)
+    const width = XR_BAR_UNIT * (vb.width || 100)
     /*
     AT THE TOP OF THE VIEW (panel-orbit's `xrBarElevation`): the person's
     view (view-comfort), whose top is by default well under the lens's, about
@@ -10373,7 +10451,8 @@ export class B3d extends Component {
     moves again when the person changes the top of their view.
     */
     this._xrBarHalfDeg =
-      (Math.atan2((0.0022 * (vb.height || 40)) / 2, XR_BAR_DISTANCE) * 180) /
+      (Math.atan2((XR_BAR_UNIT * (vb.height || 40)) / 2, XR_BAR_DISTANCE) *
+        180) /
       Math.PI
     this._xrBarHalfWideDeg =
       (Math.atan2(width / 2, XR_BAR_DISTANCE) * 180) / Math.PI
@@ -10489,6 +10568,7 @@ export class B3d extends Component {
         comfortOff()
         clearTimeout(logLater)
         if (this._xrBarSvg === bar.svg) this._xrBarSvg = null
+        if (this._xrBar === bar) this._xrBar = null
         this._xrBarButtons = null
         panel.dispose()
         bar.dispose()
@@ -10529,6 +10609,8 @@ export class B3d extends Component {
   }
   /** The VR toolbar's SVG while a session has one (for tests and tools). */
   private _xrBarSvg: SVGSVGElement | null = null
+  /** The headset's system bar while a session has one. */
+  private _xrBar: SystemBar | null = null
   /**
    * In a headset, close the settings panel and the one-at-a-time system
    * panels (a press on nothing while they show). True if any closed. A
@@ -10615,9 +10697,13 @@ export class B3d extends Component {
       const spec = this._systemEntries().find((x) => x.el === key)?.spec
       const vb = open.shownBox()
       const laid = this._xrLayoutSeat(spec?.screenAnchor, vb)
+      const at =
+        (spec?.screenAnchor == null
+          ? this._xrMenuSeat(key, vb, laid.scale)
+          : null) ?? laid
       // In place, the same plane: a new one is blank until drawn.
       open.panel.setAnchor?.(
-        { azimuthDeg: laid.azimuthDeg, elevationDeg: laid.elevationDeg },
+        { azimuthDeg: at.azimuthDeg, elevationDeg: at.elevationDeg },
         laid.scale / open.xrScale
       )
     }

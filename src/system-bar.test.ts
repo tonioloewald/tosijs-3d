@@ -45,6 +45,19 @@ describe('systemBar mirrors HTML buttons', () => {
     expect(a.clicks()).toBe(0)
     bar.dispose()
   })
+  test('says where each shown button is drawn, so a menu can open under it', () => {
+    const a = button(),
+      hidden = button({ hidden: true }),
+      c = button()
+    const bar = systemBar([a.b, hidden.b, c.b])
+    // The second SHOWN button: the hidden one takes no place.
+    expect(bar.buttonCentre(a.b)).toBe(at(0)[0])
+    expect(bar.buttonCentre(c.b)).toBe(at(1)[0])
+    expect(bar.buttonCentre(hidden.b)).toBeNull()
+    expect(bar.buttonCentre(button().b)).toBeNull()
+    bar.dispose()
+  })
+
   test('an icon is never nameless: the button title rides along as <title>', async () => {
     const a = button(),
       b = button()

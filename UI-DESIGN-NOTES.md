@@ -1588,6 +1588,24 @@ so after turning to reach a side edge it is no longer ahead. Face this way
 is the settings panel's re-seat (your facing becomes forward) plus the system
 panels laid out again, and the box turns there with them.
 
+## The bar at the top middle; a menu drops from its button (2026-12-09)
+
+The flat bar sat in the top-left corner while the headset's sat ahead of you,
+centred. Flat it is now centred at the top too (#4337, planned since
+2026-11-27), so it is one bar in one place. A panel that names no spot opens
+centred under it, as the headset layout already did (`xrLayoutSeat`'s
+default). The animated hand-over from the flat seat to the headset seat on
+Enter VR is the rest of #4337.
+
+A BAR MENU DROPS FROM ITS BUTTON. Tonio: a menu from the bar (VR or
+Passthrough) was further from the bar than a placed panel, so it was easy to
+miss, and it was not under the button that opened it. It opened where any
+panel without a spot opens: at the bar's left end flat, centred under the whole
+bar in a headset. A menu is not a panel: it belongs to its button. So it
+opens centred under that button (`systemBar`'s `buttonCentre`), 4 px under
+the bar flat and the same in the bar's units in a headset, at the bar's
+distance, kept on the screen.
+
 ## Pinned to the room: the room is the rig, scaled (2026-12-09)
 
 Tonio wants a panel pinned to a place in the real room in passthrough (#5080).
