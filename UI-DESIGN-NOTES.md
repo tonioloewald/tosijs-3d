@@ -1864,3 +1864,15 @@ themselves, and z-chased each other and the bar.
 - **A release acts where its press began.** A pad's B acted on the press on
   the keyboard, then on the release on the field the focus fell back to: one
   press closed the keyboard and opened it again.
+
+## While a scene loads: a CSS spinner, and nothing that needs the main thread (2026-12-09)
+
+Loading a scene keeps the page's main thread busy (models parsed, shaders
+compiled), so anything drawn by script stutters exactly then. A spinner made
+of a CSS animation on `transform` is turned by the compositor and keeps going
+however busy the page is, which is why `<tosi-b3d>`'s spinner is one. The
+home page's owl (a Lottie, drawn by script) stuttered while the beach loaded,
+so it now waits, as the still logo, until the page's scenes are up, then
+plays. Tonio: a simple spinner is more elegant than a still of the scene, and
+there is no box either: until the scene fades itself in, the space it keeps
+shows only the spinner.
