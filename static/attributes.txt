@@ -175,7 +175,7 @@ b3d-biped
   blendSeconds  = 0.25  — Seconds each animation change eases over (walk to run, crouching, the gun coming up). `0` cuts
   initialState  = 'idle'  — Animation state at load
   turnSpeed  = 180  — Degrees per second
-  forwardSpeed  = 2  — Walk speed
+  forwardSpeed  = 1.3  — Walking speed, metres per second at full stick: about the pace people walk at, so the walk's steps play at a natural rate
   runSpeed  = 5  — Sprint speed
   backwardSpeed  = 1  — Walking backwards, metres per second at full stick (times `sneakSpeed` while sneaking)
   cameraHeightOffset  = 2  — Camera height above target
@@ -1730,7 +1730,7 @@ b3d
   groundDetail  = 'auto'  — The ground shader's form: `full`, `lite` (three noise samples a pixel for eight, for a GPU that cannot afford the full one), or `auto` (from the device tier: lite on the low tier, and in a headset on the medium one)
   pixelRatio  = 0  — Device pixels per CSS pixel, flat. `0` is auto: the display's own ratio, capped by the device tier (high 2, medium 1.5, low 1). A positive value is an explicit cap and wins: `1` renders at CSS resolution, `2` full Retina, `0.75` below CSS for speed. Ignored in a headset
   stats  = false  — Add a Perf Stats section to the settings panel, flat and in a headset. `#perf` or `#debug` (or `?perf`, `?debug`) in the page URL, or calling `showB3dStats()`, shows it on every scene
-  pauseWhenHidden  = 'on'  — Pause when the tab or window goes to the background. ⚠️ Experimental: the VR path is unvalidated
+  pauseWhenHidden  = 'off'  — `'on'`: pause when the tab or window goes to the background. Off, a scene carries on when you come back (a hidden tab draws nothing meanwhile, and the first frame back steps at most 0.1 s), so a page of scenes does not come back to a pause panel on each
   startPaused  = false  — Come up paused, showing the pause panel (the "press Start" shape)
   reseatFreeze  = 'on'  — Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input
   timeScale  = 1  — How fast simulation time runs against wall time: `1` is real time, `0.25` slow motion, `0` stops the simulation while the scene keeps rendering. Everything integrating with `sceneDelta` scales, and so do Babylon's animation groups and particles (times any `animationTimeScale` or `updateSpeed` the app set); anything that must not slow (UI animation, a countdown in wall seconds) reads `realDt` from the frame package

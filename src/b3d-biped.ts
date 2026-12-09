@@ -190,7 +190,7 @@ animation is doing with that hand.
 | `player` | `false` | Whether this biped receives input |
 | `cameraType` | `'none'` | `'follow'`, `'xr'`, or `'none'` |
 | `turnSpeed` | `180` | Degrees per second |
-| `forwardSpeed` | `2` | Walk speed |
+| `forwardSpeed` | `1.3` | Walking speed, metres per second at full stick: about the pace people walk at, so the walk's steps play at a natural rate |
 | `runSpeed` | `5` | Sprint speed |
 | `backwardSpeed` | `1` | Walking backwards, metres per second at full stick (times `sneakSpeed` while sneaking) |
 | `cameraHeightOffset` | `2` | Camera height above target |
@@ -751,7 +751,7 @@ export class B3dBiped extends B3dControllable {
     blendSeconds: 0.25,
     initialState: 'idle',
     turnSpeed: 180,
-    forwardSpeed: 2,
+    forwardSpeed: 1.3,
     runSpeed: 5,
     backwardSpeed: 1,
     /*

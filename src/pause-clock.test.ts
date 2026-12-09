@@ -80,8 +80,8 @@ comment above it claimed "only if we were the ones who detached it". Every
 gameplay camera in this library is installed unattached (`{attach: false}` in
 b3d-biped, b3d-input-focus, and the death rig), and Babylon's FollowCamera wires
 arrows/wheel/drag by default — the same arrows KeyboardGamepad uses for the
-right stick. So tabbing away and back (pauseWhenHidden defaults ON) then hitting
-Continue gave the player's look keys a second owner.
+right stick. So pausing then hitting Continue gave the player's look keys a
+second owner.
 
 The asymmetry is why this reads real state instead of remembering: a wrong
 "attached" silently steals control, a wrong "not attached" costs one click.

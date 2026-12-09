@@ -141,7 +141,9 @@ const moon = b3dSphere({ meshName: 'moon', diameter: 0.5, y: 1.6, color: '#f2d98
 const scene = b3d(
   {
     startPaused: true,
-    // pauseWhenHidden is ON by default — switch to another tab and come back.
+    // Pause when the tab goes to the background (off by default): switch to
+    // another tab and come back.
+    pauseWhenHidden: 'on',
     frameRate: 60,
     glowLayerIntensity: 0.5,
     // Replace the built-in rows. `resume` is handed in: whatever you build has
@@ -276,7 +278,7 @@ document.body.append(
 | `windBearingDeg` | `0` | Where the wind is going, north-up and clockwise. `0` blows toward +Z |
 | `windGust` | `0` | Gust size as a fraction of `windSpeed`. `0` is dead steady |
 | `startPaused` | `false` | Come up paused, showing the pause panel (the "press Start" shape) |
-| `pauseWhenHidden` | `'on'` | Pause when the tab or window goes to the background. ⚠️ Experimental: the VR path is unvalidated |
+| `pauseWhenHidden` | `'off'` | `'on'`: pause when the tab or window goes to the background. Off, a scene carries on when you come back (a hidden tab draws nothing meanwhile, and the first frame back steps at most 0.1 s), so a page of scenes does not come back to a pause panel on each |
 | `enterXrOnResume` | `'off'` | `'on'`: resuming enters immersive VR where the device supports it. The Continue tap is the user gesture `enterXRAsync` requires |
 | `reseatFreeze` | `'on'` | Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input |
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
@@ -994,14 +996,14 @@ export class B3d extends Component {
     /*
     PAUSE.
 
-    `pauseWhenHidden` is a string enum, not a boolean, because an HTML boolean
-    attribute cannot default to true — an absent attribute is false, which is
-    correct HTML and would silently disable the default (tosijs now throws on a
-    true-default boolean). Same reason as `gamepadFade` and friends.
+    Pausing is something you ask for: `pause()`, the panel's button, a pause
+    key, or `startPaused`. `pauseWhenHidden` (a string enum, like the other
+    toggles) is off by default: a page with five scenes came back from another
+    tab with five pause panels to dismiss one by one (Tonio: the automatic
+    pause is a pain point).
     */
-    /** Pause automatically when the tab/window goes to the background.
-     * ⚠️ EXPERIMENTAL — see the pause demo; the VR path is unvalidated. */
-    pauseWhenHidden: 'on' as 'on' | 'off',
+    /** `'on'`: pause automatically when the tab/window goes to the background. */
+    pauseWhenHidden: 'off' as 'on' | 'off',
     /** Come up paused, showing the pause panel — the "press Start" shape. */
     startPaused: false,
     /**
@@ -2151,8 +2153,8 @@ export class B3d extends Component {
     resuming HANDED THE CANVAS to a follow camera that was deliberately never
     given it: Babylon's FollowCamera wires arrows/wheel/drag by default, and the
     arrows are also KeyboardGamepad's right stick, so the player's own look keys
-    would drive Babylon's rig at the same time. Reachable with no opt-in —
-    `pauseWhenHidden` defaults on, so tab away, tab back, Continue, drag.
+    would drive Babylon's rig at the same time. Reachable by pausing and
+    pressing Continue, then dragging.
 
     Asking Babylon is better than remembering what we did, because several
     components attach or detach the camera directly without going through
