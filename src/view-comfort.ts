@@ -13,7 +13,9 @@ eye still sees past where both eyes do.
   the view, so glancing past it does not fold it).
 - **sides**: degrees added to the view on the left and the right (0 by
   default).
-- **top**: degrees added at the top (0 by default).
+- **top**: degrees added at the top (-18 by default). The system bar sits at
+  the top of the view, so this is also where the bar is: about 20° up on a
+  Quest 3, whose lens reaches 44°.
 - **bottom**: degrees added at the bottom (-10 by default: the layout keeps
   panels higher, and one low in the view folds sooner).
 
@@ -23,7 +25,8 @@ less. In a headset, the settings panel's header has a **Headset view** button
 and the headset's own edges as thin lines, and you drag the box's edges to
 where you see comfortably (the left and right move together). A card in the
 middle sets the fold point and has Default and Done. A change applies at
-once, to the edge tabs and to where system panels are laid out. The box holds
+once, to the edge tabs, the system bar and where system panels are laid
+out. The box holds
 still where you were looking when it opened: turn your head to reach an edge
 past the lens, then look at the card to judge it.
 
@@ -35,7 +38,7 @@ Only what they changed is kept, so the defaults still reach the rest.
 import { viewComfort, setViewComfort } from 'tosijs-3d/view-comfort'
 
 setViewComfort({ bottom: -15 })
-viewComfort() // { fold: 50, sides: 0, top: 0, bottom: -15 }
+viewComfort() // { fold: 50, sides: 0, top: -18, bottom: -15 }
 ```
 
 `comfortView(view, comfort)` applies the edges to a view given as tangents
@@ -60,7 +63,7 @@ export interface ViewComfort {
 export const DEFAULT_VIEW_COMFORT: Readonly<ViewComfort> = Object.freeze({
   fold: 50,
   sides: 0,
-  top: 0,
+  top: -18,
   bottom: -10,
 })
 

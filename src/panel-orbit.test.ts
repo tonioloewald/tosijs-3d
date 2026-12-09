@@ -328,10 +328,10 @@ describe('angularHeight bridges metres to degrees', () => {
 })
 
 describe('the system bar sits in view, where it is noticed', () => {
-  test('on a wide headset at the noticed height', () => {
-    // A Quest's view reaches about 40° up.
-    expect(xrBarElevation(40, 2)).toBe(XR_BAR_NOTICE_DEG)
-    expect(XR_BAR_NOTICE_DEG).toBeLessThan(30)
+  test('at the top of the view, which is where it is noticed', () => {
+    // A Quest 3's view, by default 18° under the 44° it reports.
+    expect(xrBarElevation(26, 2.5)).toBeCloseTo(20.5, 6)
+    expect(Math.abs(xrBarElevation(26, 2.5) - XR_BAR_NOTICE_DEG)).toBeLessThan(2)
   })
 
   test('on narrow glasses, under the top of the view by the margin', () => {

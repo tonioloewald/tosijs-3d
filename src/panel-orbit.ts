@@ -131,29 +131,22 @@ export const ORBIT_MAX_AZIMUTH = 110
 export const ORBIT_RUBBER_BAND = 18
 
 /**
- * How high the system bar sits in a headset when the view allows it, in
- * degrees above the horizon.
- *
- * Inside the view, and low enough to be noticed without looking for it, but
- * clear of the panels hung under it. We notice things readily within about
- * 30° of where we look, and a natural gaze runs 10 to 15° below the horizon;
- * at 15° up the bar sat on the panels' heads on a Quest 3, so it is 20°.
+ * Where the system bar sits in a headset before the view is measured, in
+ * degrees above the horizon. Once it is, the bar sits at the top of the view
+ * (`xrBarElevation`), which by default is about here on a Quest 3.
  */
 export const XR_BAR_NOTICE_DEG = 20
 /** Room kept between a placed thing and the edge of the view, degrees. */
 export const XR_VIEW_MARGIN_DEG = 3
 
 /**
- * Where the system bar goes: `XR_BAR_NOTICE_DEG`, or lower when the view's
- * top (degrees above straight ahead, looking level) would not hold it with a
- * margin, as on see-through glasses with a small window. Never below the
- * horizon.
+ * Where the system bar goes: at the top of the view (degrees above straight
+ * ahead, looking level), under it by `XR_VIEW_MARGIN_DEG`. The view is the
+ * person's (view-comfort), so the top edge they set in Headset view is where
+ * the bar is, and the bar marks where the view ends. Never below the horizon.
  */
 export function xrBarElevation(viewTopDeg: number, barHalfDeg: number): number {
-  return Math.max(
-    0,
-    Math.min(XR_BAR_NOTICE_DEG, viewTopDeg - barHalfDeg - XR_VIEW_MARGIN_DEG)
-  )
+  return Math.max(0, viewTopDeg - barHalfDeg - XR_VIEW_MARGIN_DEG)
 }
 
 /**

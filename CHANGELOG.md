@@ -13,7 +13,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 ## Unreleased
 
 - Added: in a headset, the settings panel's **Headset view** button (the corners icon) shows the view as a box whose edges you drag to where you see comfortably, with the fold point (how much of a panel may be out of view before it folds to a tab) on a card in the middle. The setting is kept for the whole site, since it belongs to the person rather than the page. By default a panel folds when more than half of it is out (it was a tenth), and the view is 10° shorter at the bottom than the headset reports, which also sets where system panels are laid out. `viewComfort`, `setViewComfort`, `resetViewComfort` and `onViewComfort` read and set it from code (`tosijs-3d/view-comfort`); `EDGE_TAB_OVERHANG` is now 0.5.
-- Changed: in a headset the system bar sits 20° up (it was 15°), and a tab at the top of the view stands further in from the edge (`EDGE_TAB_TOP_INSET` is 0.16).
+- Changed: in a headset the system bar sits at the top of the view (it was fixed at 15° up), and the top of the view is by default 18° under the top of the lens, so on a Quest 3 the bar is about 20° up, and panels fold and tabs sit just above it at the top. Dragging the top edge in Headset view moves the bar. `EDGE_TAB_TOP_INSET` is 0.
 - Changed: the UI pages' live examples enter passthrough in a headset that has it (`xrPassthrough: 'on'`); those with a ground or a sky offer VR or passthrough (`'offer'`).
 - Fixed: a panel control whose click rebuilds its panel no longer leaves its tooltip stuck on over the new panel (the headset settings panel's header icons).
 

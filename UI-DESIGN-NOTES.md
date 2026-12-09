@@ -1519,9 +1519,21 @@ ever send another event to. A tooltip is a surface of its own in a headset, so
 it outlives the panel that opened it. A panel now does nothing more with a
 release once its click has taken the pointer away.
 
-Also from the same pass: the system bar is 20° up (at 15° it sat on the
-panels' heads), and a tab at the top of the view stands about twice as far in
-from the edge, where it is looked for.
+**The system bar marks the top of the view.** Tonio, same day: the bar sat
+far below the top of the view (20° against 44° on his Quest 3), and earlier
+he had called the bar and the view top one thing ("the system bar and view
+top is too low"). They were two: the bar at a fixed height, the view's top
+at the lens's. Now the bar sits at the top of the person's view, so there is
+one line, and dragging the top edge in Headset view moves the bar. The top
+defaults to 18° under the lens's, which on a Quest 3 puts the bar about 20°
+up, where Tonio wanted it, and puts top tabs and top folding just above it
+(they were 15° higher, which he had found too high). The extra inset top tabs
+had for the hard-to-see top of the lens is gone: the person's top does that.
+
+**A Quest 3's view, measured** (the `xr-view` debug-sink line, one session):
+each eye sees 54° outward and 40° inward, 55° down and 44° up, so the view
+both eyes share is ±40°, -55° to 44°. The emulator's ±44.5°, ±45° is not
+it, notably at the bottom.
 
 ## An app's panels in a headset: one layout, one order (2026-12-04)
 

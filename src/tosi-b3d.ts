@@ -10288,11 +10288,11 @@ export class B3d extends Component {
     const vb = bar.svg.viewBox.baseVal
     const width = 0.0022 * (vb.width || 100)
     /*
-    IN VIEW, WHERE IT IS NOTICED (panel-orbit's `xrBarElevation`): 20° up, or
-    lower when the headset's view does not reach that high with a margin, as
-    on see-through glasses with a small window. The view is known once the
-    eyes have their projections, on the first frame or so, and the bar moves
-    there then.
+    AT THE TOP OF THE VIEW (panel-orbit's `xrBarElevation`): the person's
+    view (view-comfort), whose top is by default well under the lens's, about
+    20° up on a Quest 3. The view is known once the eyes have their
+    projections, on the first frame or so, and the bar moves there then; it
+    moves again when the person changes the top of their view.
     */
     this._xrBarHalfDeg =
       (Math.atan2((0.0022 * (vb.height || 40)) / 2, XR_BAR_DISTANCE) * 180) /

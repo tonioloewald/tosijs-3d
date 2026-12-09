@@ -21,7 +21,8 @@ bar's tab opens the bar as a ring where you are looking.
 Measured in the headset's own view, the narrower of the two eyes on each side,
 so a tab is never in one eye only, then adjusted by the person's own setting
 (see view-comfort): by default 10° less at the bottom, where the lens is hard
-to look at.
+to look at, and 18° less at the top, where the system bar marks the end of
+the view.
 
 - A panel that fits in view becomes a tab when more than half of it would be
   past an edge (the person's `fold` setting, see view-comfort;
@@ -44,8 +45,7 @@ to where you are looking.
 The tab is at the panel's distance, so it sits about as deep as the panel, and
 the same angular size wherever it is (about 2.6° tall). It points toward the
 middle of the panel, along the line from the middle of the view. Two tabs on
-one edge stand side by side. A tab at the top stands further in
-(`EDGE_TAB_TOP_INSET`): the top of a headset's view is the hardest to see.
+one edge stand side by side.
 
 ## Using it
 
@@ -105,11 +105,10 @@ export const EDGE_TAB_OVERHANG = 0.5
 export const EDGE_TAB_MARGIN = 0.04
 /**
  * How much further in from the TOP edge a tab stands, as a fraction of the
- * view: the top of a headset's view is the hardest to see (the lens is softest
- * there and the brow hides some of it), and a tab at the top is looked for
- * nearer the bar than the edge.
+ * view. None: the top of the view is the person's (view-comfort), set well
+ * under the top of the lens, where the system bar is.
  */
-export const EDGE_TAB_TOP_INSET = 0.16
+export const EDGE_TAB_TOP_INSET = 0
 /** A tab's height, in radians of view (about 2.6°). */
 export const EDGE_TAB_HEIGHT = 0.045
 

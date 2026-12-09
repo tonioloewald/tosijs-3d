@@ -35,15 +35,15 @@ const view = (l: number, r: number, b: number, t: number) => ({
 describe('view-comfort', () => {
   beforeEach(() => store.clear())
 
-  test('defaults: folds half out, 10° less at the bottom, the rest as measured', async () => {
+  test('defaults: folds half out, 18° less at the top, 10° less at the bottom', async () => {
     const { m, restore } = await load()
     try {
-      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: 0, bottom: -10 })
+      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: -18, bottom: -10 })
       const v = m.comfortView(view(-40, 42, -48, 46))
       expect(deg(v.left)).toBeCloseTo(-40, 6)
       expect(deg(v.right)).toBeCloseTo(42, 6)
       expect(deg(v.bottom)).toBeCloseTo(-38, 6)
-      expect(deg(v.top)).toBeCloseTo(46, 6)
+      expect(deg(v.top)).toBeCloseTo(28, 6)
     } finally {
       restore()
     }
@@ -57,7 +57,7 @@ describe('view-comfort', () => {
       m.setViewComfort({ bottom: -15 })
       off()
       m.setViewComfort({ sides: 8 })
-      expect(heard).toEqual([{ fold: 50, sides: 0, top: 0, bottom: -15 }])
+      expect(heard).toEqual([{ fold: 50, sides: 0, top: -18, bottom: -15 }])
       // Only what the person changed is kept, so new defaults reach the rest.
       expect(JSON.parse(store.get('tosijs-3d:view-comfort')!)).toEqual({
         sides: 8,
@@ -71,14 +71,14 @@ describe('view-comfort', () => {
       expect(again.m.viewComfort()).toEqual({
         fold: 50,
         sides: 8,
-        top: 0,
+        top: -18,
         bottom: -15,
       })
       again.m.resetViewComfort()
       expect(again.m.viewComfort()).toEqual({
         fold: 50,
         sides: 0,
-        top: 0,
+        top: -18,
         bottom: -10,
       })
       expect(store.has('tosijs-3d:view-comfort')).toBe(false)
@@ -94,7 +94,7 @@ describe('view-comfort', () => {
     )
     const { m, restore } = await load()
     try {
-      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: 0, bottom: -10 })
+      expect(m.viewComfort()).toEqual({ fold: 50, sides: 0, top: -18, bottom: -10 })
       expect(
         m.readViewComfort({ fold: 2, sides: 'wide', top: 99, bottom: -1e9 })
       ).toEqual({
