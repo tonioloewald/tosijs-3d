@@ -2,8 +2,8 @@
 
 [github](https://github.com/tonioloewald/tosijs-3d/) | [live demo](https://3d.tosijs.net) | [npm](https://www.npmjs.com/package/tosijs-3d)
 
-<div style="text-align: center; margin: 20px">
-  <img data-scene="home" style="width: 280px; height: 280px;" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
+<div align="center" style="margin: 20px">
+  <img data-lottie="/tosi-owl-vr.json" data-lottie-rest="392" width="280" height="280" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
 </div>
 
 **tosijs-3d is a library for building 3D web apps** — and standalone apps, if
@@ -11,9 +11,11 @@ that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB
 for models and the usual bitmap formats for textures — but it also leans on
 **SVG**, for textures and for the entire user interface.
 
-On [3d.tosijs.net](https://3d.tosijs.net) the logo is a live scene: a beach
-you can walk along (WASD or the left stick) and two people on it. Walk up to
-the guide, or press E or click someone, to talk.
+<img data-scene="home" alt="A beach with a smoking volcano across the bay and two people on the sand" src="https://3d.tosijs.net/home-beach.jpg">
+
+On [3d.tosijs.net](https://3d.tosijs.net) this beach is a live scene you can
+walk along (WASD or the left stick). Walk up to the guide, or press E or click
+someone, to talk.
 
 Free and open source, and light for what it is (Babylon is not small; this
 adds little to it). Scenes are composed from **web components**, so a world is
@@ -183,7 +185,7 @@ floating panel in a headset, from the same declaration. Includes a
 [flowing box model](https://3d.tosijs.net/box/), [menus and panels](https://3d.tosijs.net/surface/),
 a data table, and an on-screen keyboard — because a headset has nowhere to type.
 A [system bar](https://3d.tosijs.net/system-bar/) of buttons, tool groups and
-[cascading menus](https://3d.tosijs.net/bar-menu/) sits in the corner flat and
+[cascading menus](https://3d.tosijs.net/bar-menu/) sits at the top flat and
 up ahead in VR, and the panels it opens come back where you left them.
 
 **SVG textures** — [draw with SVG](https://3d.tosijs.net/svg-texture/), use it as

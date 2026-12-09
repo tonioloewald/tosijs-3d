@@ -54,6 +54,6 @@ for (const el of document.querySelectorAll('tosi-doc-system')) {
   }
 }
 
-// Pictures in markdown that are live scenes here (the README's logo is the
-// home page's beach): see scene-posters.
+// Pictures in markdown that come alive here (the README's logo animates and
+// its beach is a live scene): see scene-posters.
 scenePosters({ home: homeScene })
