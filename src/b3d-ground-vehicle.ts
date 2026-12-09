@@ -735,9 +735,10 @@ export abstract class B3dGroundVehicle extends B3dControllable {
       this._halted ||
       simHalted(this.owner as SimGateOwner | null)
     ) {
-      // Stopped, but the camera is still posed: leaving VR pauses the scene,
-      // and Babylon has just put the headset's pose on this camera (it sat at
-      // head height at the origin, inside the ground, until Continue).
+      // Stopped, but the camera is still posed: leaving VR can come back to
+      // a paused scene, and Babylon has just put the headset's pose on this
+      // camera (it sat at head height at the origin, inside the ground, until
+      // Continue).
       if (chasing) this.aimCamera(0)
       return
     }

@@ -1055,8 +1055,7 @@ export class B3d extends Component {
      * Continue tap is one. A scene that tried to enter XR on load would be
      * refused by the browser.
      *
-     * The other direction — leaving VR pauses — is no longer gated on this; it
-     * happens for every scene, because the pair is the point.
+     * Leaving VR puts back only a pause the scene had when you entered.
      */
     enterXrOnResume: 'off' as 'on' | 'off',
   }
@@ -1990,6 +1989,8 @@ export class B3d extends Component {
    * it back something it never had. Only transitions write, so an app that
    * disables animations mid-pause keeps its own choice on resume.
    */
+  /** Was the scene paused when the session began (leaving puts it back)? */
+  private _pausedBeforeXr = false
   private _engineTimeStopped = false
   private _animationsWere = true
   private _physicsWere = true
@@ -7853,7 +7854,9 @@ export class B3d extends Component {
         Safe against re-entry: `xrActive` is set above, so `resume()`'s
         `enterXrOnResume && !xrActive` guard cannot fire a second entry. And you
         can still pause in VR — the panel's transport toggle does it.
+        Leaving puts the pause back (see the exit).
         */
+        this._pausedBeforeXr = this.paused
         if (this.paused) this.resume()
         // Snapshot the flat orbit camera so exit can restore it (see the field
         // note). Babylon only mutates the non-XR camera on the way OUT, so the
@@ -7936,26 +7939,17 @@ export class B3d extends Component {
         restoreRaf?.()
         restoreRaf = undefined
         /*
-        LEAVING VR PAUSES — for every scene, not just the ones that opted in.
-
-        Taking the headset off is a departure, not a view change: the world
-        should not run on without you while it sits on your desk.
-
-        This used to require `enterXrOnResume`, on the reasoning that a flat
-        scene which merely VISITED XR should not suddenly acquire a pause panel
-        on the way out. Superseded by the symmetry, which is the stronger
-        argument (Tonio: "just as entering VR should unpause, exiting VR should
-        probably pause"): one gesture means resume, its inverse means stop, and
-        a rule you have to opt into is not a pair. `enterXrOnResume` still owns
-        the other direction — resume → enter — so the loop it describes is
-        unchanged; it just no longer gates this half.
-
-        Guarded on `paused` so exiting a scene you paused from INSIDE the headset
-        does not re-enter the pause it is already in.
+        LEAVING VR PUTS BACK THE PAUSE YOU ENTERED WITH, and pauses nothing
+        else. Entering unpauses (putting the headset on is the resume), so a
+        scene that was paused comes back out paused; one that was running
+        carries on in the flat view (Tonio: the automatic pause was a pain
+        point, and leaving VR pausing every scene was one of them). A pause
+        made in the headset stays.
         */
         // …and one open in the headset comes back out to the monitor.
         this._representModals()
-        if (!this.paused) this.pause('xr')
+        if (this._pausedBeforeXr && !this.paused) this.pause('xr')
+        this._pausedBeforeXr = false
       }
     })
     // XR is available — reveal the Enter VR button (grouped next to the gear in the
