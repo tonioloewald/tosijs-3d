@@ -10442,9 +10442,10 @@ export class B3d extends Component {
   /*
   THE PERSON'S VIEW (view-comfort): the Headset view button on the headset's
   settings panel closes it and shows the view as a box whose edges are
-  dragged to taste, with the fold point, Default and Done; Done brings the
-  settings panel back. A setting of the person's, kept for the site, and only
-  in a headset (flat has no view to adjust).
+  dragged to taste, with the fold point, Restore defaults, Face this way
+  (the re-seat, and the system panels laid out again), Cancel and Save; Save
+  and Cancel bring the settings panel back. A setting of the person's, kept
+  for the site on Save, and only in a headset (flat has no view to adjust).
   */
   private _openViewEditor(): void {
     const scene = this.scene
@@ -10459,6 +10460,12 @@ export class B3d extends Component {
       handleDone: () => {
         this._viewEditor = null
         this._toggleXrSettings()
+      },
+      // Face this way: the settings panel's re-seat, and the open system
+      // panels laid out again in the view as it now is.
+      handleRecentre: () => {
+        this.recenterXr()
+        this._reseatXrSystemPanels()
       },
     })
   }

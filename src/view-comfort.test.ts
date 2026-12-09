@@ -183,6 +183,98 @@ describe('view-comfort', () => {
   })
 })
 
+describe('an edit (Headset view): shown at once, kept only when saved', () => {
+  beforeEach(() => store.clear())
+  const KEY = 'tosijs-3d:view-comfort/2'
+
+  test('changes are shown and told at once but not kept; save keeps them', async () => {
+    const { m, restore } = await load()
+    try {
+      m.setViewComfort({ sides: 4 })
+      const heard: number[] = []
+      m.onViewComfort((c: { top: number }) => heard.push(c.top))
+      const edit = m.editViewComfort()
+      edit.set({ top: -5 })
+      expect(m.viewComfort()).toEqual({
+        fold: 50,
+        sides: 4,
+        top: -5,
+        bottom: -10,
+      })
+      expect(heard).toEqual([-5])
+      expect(JSON.parse(store.get(KEY)!)).toEqual({ sides: 4 })
+      edit.save()
+      expect(JSON.parse(store.get(KEY)!)).toEqual({ sides: 4, top: -5 })
+      // A fresh page reads what was saved.
+      const again = await load()
+      try {
+        expect(again.m.viewComfort().top).toBe(-5)
+      } finally {
+        again.restore()
+      }
+    } finally {
+      restore()
+    }
+  })
+
+  test('cancel puts back what was kept, and tells listeners', async () => {
+    const { m, restore } = await load()
+    try {
+      m.setViewComfort({ top: -12 })
+      const edit = m.editViewComfort()
+      edit.set({ top: 4, fold: 70 })
+      const heard: number[] = []
+      m.onViewComfort((c: { top: number }) => heard.push(c.top))
+      edit.cancel()
+      expect(m.viewComfort()).toEqual({
+        fold: 50,
+        sides: 0,
+        top: -12,
+        bottom: -10,
+      })
+      expect(heard).toEqual([-12])
+      expect(JSON.parse(store.get(KEY)!)).toEqual({ top: -12 })
+    } finally {
+      restore()
+    }
+  })
+
+  test('restore defaults is shown at once; saved, nothing is kept', async () => {
+    const { m, restore } = await load()
+    try {
+      m.setViewComfort({ top: -2, sides: 6 })
+      const edit = m.editViewComfort()
+      edit.restoreDefaults()
+      expect(m.viewComfort()).toEqual(m.DEFAULT_VIEW_COMFORT)
+      expect(store.has(KEY)).toBe(true)
+      edit.save()
+      expect(store.has(KEY)).toBe(false)
+      expect(m.viewComfort()).toEqual(m.DEFAULT_VIEW_COMFORT)
+    } finally {
+      restore()
+    }
+  })
+
+  test('an ended edit does nothing, and a new edit cancels the old one', async () => {
+    const { m, restore } = await load()
+    try {
+      const first = m.editViewComfort()
+      first.set({ top: 8 })
+      const second = m.editViewComfort()
+      expect(m.viewComfort().top).toBe(-18)
+      first.save()
+      expect(store.has(KEY)).toBe(false)
+      second.set({ bottom: -4 })
+      second.save()
+      second.cancel()
+      expect(m.viewComfort().bottom).toBe(-4)
+      expect(JSON.parse(store.get(KEY)!)).toEqual({ bottom: -4 })
+    } finally {
+      restore()
+    }
+  })
+})
+
 describe('a setting kept by an earlier build', () => {
   beforeEach(() => store.clear())
 

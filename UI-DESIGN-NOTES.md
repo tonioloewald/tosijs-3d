@@ -1572,6 +1572,22 @@ each eye sees 54° outward and 40° inward, 55° down and 44° up, so the view
 both eyes share is ±40°, -55° to 44°. The emulator's ±44.5°, ±45° is not
 it, notably at the bottom.
 
+**A button says what it does, and Save means save.** Tonio, after 0.14.1's
+checklist: Default read as ambiguous ("I think default is restore default?"),
+and Done might be Save. The card now says Restore defaults, and Save is only
+honest if nothing is kept before it, so an edit is a draft (`editViewComfort`):
+every change still shows at once on the bar, the tabs and the layout, since
+judging the view by its effect is the point, but it is stored only on Save.
+Cancel, and leaving the session mid-edit, put back what was kept. Restore
+defaults is a draft too; saved, nothing is stored, so a later change to the
+defaults reaches this person.
+
+**Face this way.** Tonio wanted the editor to "update everything based on
+where you're facing". The box is world-locked where you faced when it opened,
+so after turning to reach a side edge it is no longer ahead. Face this way
+is the settings panel's re-seat (your facing becomes forward) plus the system
+panels laid out again, and the box turns there with them.
+
 ## An app's panels in a headset: one layout, one order (2026-12-04)
 
 From the ensemble editor's first real-headset pass (board #4671, #4712,

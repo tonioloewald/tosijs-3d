@@ -12,6 +12,9 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
+- Changed: Headset view's card says Restore defaults (it said Default), and has Save and Cancel where Done was. Changes still show at once but are kept only on Save; Cancel, or leaving the session, puts back what you had. `editViewComfort()` (`tosijs-3d/view-comfort`) is that edit: `set`, `restoreDefaults`, `save`, `cancel`.
+- Added: Headset view's **Face this way** turns the box, and the scene's headset UI (the settings panel's re-seat, and the system panels laid out again), to where you are facing now.
+
 ## 0.14.1
 
 The latest release. Headset view: the view as a box you drag to where you see comfortably, kept for the whole site, with the system bar at its top and panels folding at its edges; the UI pages enter passthrough, and passthrough shows the room behind a scene with a sky. See [0.14.1](/v0.14.1/); three headset defaults move and one call changes, listed in [Migration](/Migration/).

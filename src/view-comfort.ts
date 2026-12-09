@@ -27,11 +27,14 @@ less. In a headset, the settings panel's header has a **Headset view** button
 (the corners icon). It shows the view as a box ahead of you, the rest dimmed
 and the headset's own edges as thin lines, and you drag the box's edges to
 where you see comfortably (the left and right move together). A card in the
-middle sets the fold point and has Default and Done. A change applies at
-once, to the edge tabs, the system bar and where system panels are laid
-out. The box holds
-still where you were looking when it opened: turn your head to reach an edge
-at the side, then look at the card to judge it.
+middle sets the fold point. A change shows at once, on the edge tabs, the
+system bar and where system panels are laid out, and is kept only when you
+press **Save**. **Cancel** (or leaving the session) puts back what you had,
+and **Restore defaults** shows the defaults, kept on Save. The box holds still
+where you were looking when it opened: turn your head to reach an edge at the
+side, then look at the card to judge it. **Face this way** turns the box, and
+the scene's headset UI, to where you are facing now (the settings panel's
+re-seat).
 
 The setting belongs to the person, not the page: it is kept in this browser
 for the whole site (localStorage), so it follows them from scene to scene.
@@ -43,6 +46,10 @@ import { viewComfort, setViewComfort } from 'tosijs-3d/view-comfort'
 setViewComfort({ bottom: -15 })
 viewComfort() // { fold: 50, sides: 0, top: -18, bottom: -15 }
 ```
+
+`editViewComfort()` is the editor's way in: an edit whose `set` and
+`restoreDefaults` show at once (in `viewComfort()` and to every listener),
+`save` keeps and `cancel` puts back. Nothing is stored until `save`.
 
 `comfortView(view, comfort)` applies the edges to a view given as tangents
 (an edge-tab `TangentBounds`); `onViewComfort(cb)` is told of each change and
@@ -155,32 +162,99 @@ export function viewComfort(): ViewComfort {
   return { ...current }
 }
 
+// An edit in progress (Headset view): shown at once, kept only when saved.
+let draft: Partial<ViewComfort> | null = null
+let editing = 0
+
+const keep = (value: Partial<ViewComfort>) => {
+  try {
+    if (Object.keys(value).length === 0) storage()?.removeItem(STORE_KEY)
+    else storage()?.setItem(STORE_KEY, JSON.stringify(value))
+  } catch {
+    // No storage (a private window): it still applies for this visit.
+  }
+}
+
 /** Change some of it; kept for the site, applied at once. */
 export function setViewComfort(changes: Partial<ViewComfort>): ViewComfort {
   viewComfort()
   chosen = { ...chosen, ...chosenOf(changes) }
-  const next = readViewComfort(chosen)
+  keep(chosen)
+  if (draft != null) draft = { ...draft, ...chosenOf(changes) }
+  const next = readViewComfort(draft ?? chosen)
   current = next
-  try {
-    storage()?.setItem(STORE_KEY, JSON.stringify(chosen))
-  } catch {
-    // No storage (a private window): it still applies for this visit.
-  }
   tell(next)
   return { ...next }
 }
 
 /** Back to the defaults (nothing kept, so a change to them reaches this person). */
 export function resetViewComfort(): ViewComfort {
-  try {
-    storage()?.removeItem(STORE_KEY)
-  } catch {
-    // As above.
-  }
+  viewComfort()
   chosen = {}
+  keep(chosen)
+  draft = null
+  editing++
   current = { ...DEFAULT_VIEW_COMFORT }
   tell(current)
   return { ...current }
+}
+
+/** An edit of the setting that is shown at once and kept only when saved. */
+export interface ViewComfortEdit {
+  /** Change some of it: applied at once, kept on `save`. */
+  set(changes: Partial<ViewComfort>): ViewComfort
+  /** Show the defaults; kept on `save` (as nothing stored). */
+  restoreDefaults(): ViewComfort
+  /** Keep what is shown, and end the edit. */
+  save(): ViewComfort
+  /** Put back what was kept, and end the edit. */
+  cancel(): ViewComfort
+}
+
+/**
+ * Start an edit: `viewComfort()` (and every listener) shows its changes at
+ * once, and nothing is kept until `save`. Starting another edit cancels this
+ * one; an ended edit does nothing.
+ */
+export function editViewComfort(): ViewComfortEdit {
+  viewComfort()
+  if (draft != null) {
+    draft = null
+    current = readViewComfort(chosen)
+    tell(current)
+  }
+  const id = ++editing
+  draft = { ...chosen }
+  const open = () => id === editing && draft != null
+  const show = () => {
+    current = readViewComfort(draft ?? chosen)
+    tell(current)
+    return { ...current }
+  }
+  return {
+    set(changes) {
+      if (!open()) return viewComfort()
+      draft = { ...draft, ...chosenOf(changes) }
+      return show()
+    },
+    restoreDefaults() {
+      if (!open()) return viewComfort()
+      draft = {}
+      return show()
+    },
+    save() {
+      if (!open()) return viewComfort()
+      chosen = draft ?? {}
+      keep(chosen)
+      draft = null
+      return show()
+    },
+    cancel() {
+      if (!open()) return viewComfort()
+      draft = null
+      return show()
+    },
+  }
 }
 
 /** Told of every change; returns a function that stops it. */
