@@ -18,7 +18,8 @@ ground.
   room, where a fix put it) and gives the turn and offset between the room and
   the ground, with how sure it is. `keepPair` decides which fixes become pairs:
   one GPS error lasts for many fixes, so a fix only counts once you have moved
-  or waited.
+  or waited. A location service that also says which way the device faces
+  (`headings`) gives the turn at once, from a single fix.
 - **Surveys.** A survey is the markers made in one session, in their exact
   relative positions, plus where that set sits on the globe. `surveyInRoom`
   places a stored survey in this session's room from the two fits (metres
@@ -85,6 +86,19 @@ export interface GeoPair {
   /** Where a fix put it, metres from the reference. */
   enu: Ground
   /** How far off the fix may be, metres (one sigma). */
+  sigma: number
+}
+
+/**
+ * A heading a fix carried: which way the device faced, by the location
+ * service and by its own tracking, at the same moment.
+ */
+export interface GeoHeading {
+  /** The device's yaw in its room, degrees clockwise from the room's +z. */
+  room: number
+  /** Its compass bearing, degrees clockwise from north. */
+  heading: number
+  /** How far off `heading` may be, degrees. */
   sigma: number
 }
 
@@ -268,7 +282,9 @@ interface Weighted {
 function procrustes(points: Weighted[]): {
   yaw: number
   shift: [number, number]
+  /** The weighted middles of the `a`s and of the `b`s. */
   ca: [number, number]
+  cb: [number, number]
   sw: number
   lever: number
 } {
@@ -303,15 +319,16 @@ function procrustes(points: Weighted[]): {
   // atan2 gives the counter-clockwise turn; a yaw is clockwise.
   const yaw = wrapYaw(-Math.atan2(cross, dot) * DEG)
   const [rx, rz] = turn(yaw, ax, az)
-  return { yaw, shift: [bx - rx, bz - rz], ca: [ax, az], sw, lever }
+  return { yaw, shift: [bx - rx, bz - rz], ca: [ax, az], cb: [bx, bz], sw, lever }
 }
 
 /**
  * The turn and offset between a room and the ground, from pairs of (where the
- * headset was, where a fix put it). Null with fewer than two pairs. Until the
- * pairs are spread out, the yaw is a guess and `yawSigma` says so; when the
- * pairs miss each other by more than their sigmas claim, both sigmas grow to
- * match.
+ * headset was, where a fix put it), and headings where the fixes had them.
+ * Null with fewer than two pairs, or with no pair, if there are headings.
+ * Until the pairs are spread out, the yaw is a guess and `yawSigma` says so;
+ * when the pairs miss each other by more than their sigmas claim, both sigmas
+ * grow to match.
  */
 export function fitFrame(
   pairs: readonly GeoPair[],
@@ -323,28 +340,73 @@ export function fitFrame(
      * metres of the walk, not one per pair.
      */
     correlated?: number
+    /**
+     * Headings the fixes carried. One heading's error is shared by every
+     * reading of it, so many readings count as the best one, not as many.
+     */
+    headings?: readonly GeoHeading[]
   } = {}
 ): GeoFit | null {
-  if (pairs.length < 2) return null
+  const headings = options.headings ?? []
+  if (pairs.length < (headings.length > 0 ? 1 : 2)) return null
   const points: Weighted[] = pairs.map((p) => ({
     a: [p.room.x, p.room.z],
     b: [p.enu.east, p.enu.north],
     w: 1 / Math.max(p.sigma, 0.01) ** 2,
   }))
-  const { yaw, shift, ca, sw, lever } = procrustes(points)
-  let chi = 0
-  let sq = 0
-  let cy = 0
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i]
-    const [x, z] = turn(yaw, p.a[0], p.a[1])
-    const d2 = (x + shift[0] - p.b[0]) ** 2 + (z + shift[1] - p.b[1]) ** 2
-    chi += p.w * d2
-    sq += d2
-    cy += p.w * pairs[i].room.y
+  const walk = procrustes(points)
+  const { ca, cb, sw, lever } = walk
+  const residuals = (yaw: number, shift: [number, number]) => {
+    let chi = 0
+    let sq = 0
+    for (const p of points) {
+      const [x, z] = turn(yaw, p.a[0], p.a[1])
+      const d2 = (x + shift[0] - p.b[0]) ** 2 + (z + shift[1] - p.b[1]) ** 2
+      chi += p.w * d2
+      sq += d2
+    }
+    return { chi, sq }
   }
+  let cy = 0
+  for (let i = 0; i < points.length; i++) cy += points[i].w * pairs[i].room.y
   const dof = 2 * points.length - 3
-  let scale = dof > 0 ? Math.max(1, Math.sqrt(chi / dof)) : 1
+  const walkScale =
+    dof > 0
+      ? Math.max(1, Math.sqrt(residuals(walk.yaw, walk.shift).chi / dof))
+      : 1
+  // The turn: the walk's and the headings', each by how sure it is.
+  const walkSigma =
+    lever > 0 ? Math.min(180, (walkScale / Math.sqrt(lever)) * DEG) : 180
+  let hs = 0
+  let hc = 0
+  let headingSigma = 180
+  for (const h of headings) {
+    const w = 1 / Math.max(h.sigma, 0.1) ** 2
+    hs += w * Math.sin((h.heading - h.room) * RAD)
+    hc += w * Math.cos((h.heading - h.room) * RAD)
+    headingSigma = Math.min(headingSigma, Math.max(h.sigma, 0.1))
+  }
+  // A walk with no spread (a millimetre, give or take rounding) says nothing about the turn.
+  const spread = lever / sw > 1e-6
+  const ww = spread ? 1 / walkSigma ** 2 : 0
+  const wh = headings.length > 0 ? 1 / headingSigma ** 2 : 0
+  const headingYaw = Math.atan2(hs, hc) * DEG
+  const yaw =
+    wh > 0
+      ? wrapYaw(
+          Math.atan2(
+            ww * Math.sin(walk.yaw * RAD) + wh * Math.sin(headingYaw * RAD),
+            ww * Math.cos(walk.yaw * RAD) + wh * Math.cos(headingYaw * RAD)
+          ) * DEG
+        )
+      : walk.yaw
+  // The middles line up whatever the turn, so the shift follows from it.
+  const [rx, rz] = turn(yaw, ca[0], ca[1])
+  const shift: [number, number] = [cb[0] - rx, cb[1] - rz]
+  const { chi, sq } = residuals(yaw, shift)
+  // A heading stands in for the turn the walk would have had to find.
+  const freedom = dof + (wh > 0 ? 1 : 0)
+  let scale = freedom > 0 ? Math.max(1, Math.sqrt(chi / freedom)) : 1
   const metres = options.correlated ?? 0
   if (metres > 0) {
     let path = 0
@@ -357,8 +419,12 @@ export function fitFrame(
     const independent = Math.min(points.length, 1 + path / metres)
     scale *= Math.sqrt(points.length / Math.max(independent, 1))
   }
-  const yawSigma =
+  const walkOnly =
     lever > 0 ? Math.min(180, (scale / Math.sqrt(lever)) * DEG) : 180
+  const yawSigma =
+    wh > 0
+      ? Math.min(180, 1 / Math.sqrt((spread ? 1 / walkOnly ** 2 : 0) + wh))
+      : walkOnly
   return {
     yaw,
     east: shift[0],

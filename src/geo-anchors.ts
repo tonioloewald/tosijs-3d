@@ -152,49 +152,108 @@ too. The corrected placement is kept and averaged with what was known, so the
 survey lands closer on each visit. Markers you add once a survey is snapped
 and turned join that survey.
 
-**GPS is optional.** No headset has GPS a web page can read: a Quest and a
-Vision Pro find themselves by Wi-Fi, which outdoors is tens of metres or
-nothing. So markers are kept with whatever location there was, and a survey
-is found again by hand: every marker has a number, and the panel lists the
-surveys near you (all of them, with no location) with their markers. Pick one
-and touch its thing: the survey moves there. Pick a second a few metres away
-and touch its thing: the survey turns, and the rest appear where they belong.
-Location only says which surveys are near, and how close the first guesses
-land.
+**Built for a better location service than browsers have.** No headset has
+GPS a web page can read: a Quest and a Vision Pro find themselves by Wi-Fi,
+which outdoors is tens of metres or nothing. A good location service (a
+phone's visual positioning does this) knows where you are to centimetres and
+which way you face; given one, north is known at once and markers come back
+within centimetres. Until a browser has one, [`fauxGeo`](?geo-source.ts)
+stands in for it: you tell it where you are and which way you face, by hand
+or from a kept place, and it reports that plus the headset's own tracking.
+
+**No location at all works too.** Markers are kept with whatever location
+there was, and a survey is found again by hand: every marker has a number,
+and the panel lists the surveys near you (all of them, with no location)
+with their markers. Pick one and touch its thing: the survey moves there.
+Pick a second a few metres away and touch its thing: the survey turns, and
+the rest appear where they belong.
 
 ## In a headset
 
 ```js
-import { b3d, b3dLight, geoAnchors, deviceGeo, geoStatusLines, label3d, button3d, row3d } from 'tosijs-3d'
+import { b3d, b3dLight, geoAnchors, geoPlaces, fauxGeo, trackedPose, geoStatusLines, label3d, button3d, row3d, ui } from 'tosijs-3d'
 
 let geo = null
+let standIn = null // the location service, a stand-in set by hand
 let babylon = null
-let armed = null // a marker picked from the list, put back by the next press
-let lines = ['Allow location (or not), then enter passthrough outdoors.']
+let armed = null // what the next trigger press does: put a marker back, or set a place
+let lines = ['Enter passthrough, then set where you are from this panel.']
+const kept = geoPlaces()
+let places = []
+kept.all().then((all) => { places = all; show() })
+const typed = { lat: '', lon: '', bearing: '0' }
 const show = () => {
   if (geo != null) lines = geoStatusLines(geo.status)
   scene.refreshScenePanel()
 }
 const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+const field = (label, key) =>
+  row3d({ weights: [1, 2] },
+    label3d({ text: label }),
+    ui.inputField({ value: typed[key], type: 'number', handleChange: (v) => { typed[key] = v } })
+  )
+const newPlace = () => {
+  const lat = Number(typed.lat)
+  const lon = Number(typed.lon)
+  if (typed.lat === '' || typed.lon === '' || !Number.isFinite(lat + lon)) return null
+  const n = places.length + 1
+  return { id: `place-${n}-${Math.round(lat * 1e5)}-${Math.round(lon * 1e5)}`, label: `place ${n}`, lat, lon, heading: Number(typed.bearing) || 0, made: Date.now() }
+}
+const locationRows = () => {
+  if (armed?.place != null)
+    return [
+      label3d({ text: armed.fresh
+        ? 'Stand on a spot you can find again, point at something far away, pull the trigger'
+        : `Stand on ${armed.place.label}'s spot, point where you pointed, pull the trigger` }),
+      button3d({ label: 'cancel', handleClick: () => { armed = null; show() } }),
+    ]
+  return [
+    label3d({ text: standIn?.feed != null ? 'Location: set by hand' : 'Location: not set' }),
+    ...(places.length > 0
+      ? [row3d({}, ...places.slice(0, 4).map((place) =>
+          button3d({ label: place.label, title: `I'm at ${place.label}`, handleClick: () => { armed = { place }; show() } })
+        ))]
+      : []),
+    field('latitude', 'lat'),
+    field('longitude', 'lon'),
+    field('bearing of what you point at', 'bearing'),
+    row3d({},
+      button3d({
+        label: 'this device',
+        title: "fill in this device's location",
+        handleClick: () => navigator.geolocation?.getCurrentPosition((p) => {
+          typed.lat = p.coords.latitude.toFixed(6)
+          typed.lon = p.coords.longitude.toFixed(6)
+          show()
+        }),
+      }),
+      button3d({
+        label: 'new place',
+        handleClick: () => {
+          const place = newPlace()
+          if (place == null) { lines = ['Type a latitude and longitude first (or press "this device").']; scene.refreshScenePanel(); return }
+          armed = { place, fresh: true }
+          show()
+        },
+      })
+    ),
+  ]
+}
 // Surveys still to find, newest first, and their markers as numbered buttons.
 const toFind = () => {
   if (geo == null) return []
-  if (armed != null)
+  if (armed?.marker != null)
     return [
-      label3d({ text: `Touch where ${armed.marker.label} belongs and pull the trigger` }),
+      label3d({ text: `Touch where ${armed.marker.marker.label} belongs and pull the trigger` }),
       button3d({ label: 'cancel', handleClick: () => { armed = null; show() } }),
     ]
   return geo.surveys
-    .filter((s) => s.found !== 'here')
+    .filter((s) => s.found === 'hidden' || s.found === 'turning')
     .slice(0, 3)
     .flatMap((s) => [
       label3d({ text: `${day(s.made)}${s.distance != null ? `, ${Math.round(s.distance)} m` : ''}: pick one` }),
       row3d({}, ...s.markers.slice(0, 8).map((m) =>
-        button3d({
-          label: m.marker.label,
-          title: `put back ${m.marker.label}`,
-          handleClick: () => { armed = m; show() },
-        })
+        button3d({ label: m.marker.label, title: `put back ${m.marker.label}`, handleClick: () => { armed = { marker: m }; show() } })
       )),
     ])
 }
@@ -205,15 +264,8 @@ const scene = b3d({
   },
   scenePanel: () => [
     ...lines.map((text) => label3d({ text })),
+    ...locationRows(),
     ...toFind(),
-    button3d({
-      label: 'allow location',
-      handleClick: () =>
-        navigator.geolocation?.getCurrentPosition(
-          () => { lines = ['Location allowed. Enter passthrough.']; show() },
-          (err) => { lines = [`Location: ${err.message}`]; show() }
-        ),
-    }),
     button3d({
       label: 'undo last marker',
       handleClick: () => {
@@ -225,11 +277,33 @@ const scene = b3d({
 }, b3dLight())
 preview.append(scene)
 
+const camera = () => scene.scene.activeCamera
+const ray = (controller) => {
+  const r = new babylon.Ray(babylon.Vector3.Zero(), babylon.Vector3.Forward())
+  controller.getWorldPointerRayToRef(r)
+  return r
+}
 // The controller's tip: a little ahead of where its ray starts.
 const tipOf = (controller) => {
-  const ray = new babylon.Ray(babylon.Vector3.Zero(), babylon.Vector3.Forward())
-  controller.getWorldPointerRayToRef(ray)
-  return ray.origin.add(ray.direction.scale(0.03))
+  const r = ray(controller)
+  return r.origin.add(r.direction.scale(0.03))
+}
+const press = (controller) => {
+  const tip = tipOf(controller)
+  if (armed?.marker != null) {
+    geo.putBack(armed.marker, tip)
+  } else if (armed?.place != null) {
+    // Where you stand, and what the controller points at.
+    const at = trackedPose(scene.xrFrames.room, camera().globalPosition, ray(controller).direction)
+    standIn.set(armed.place, at)
+    geo.resetFit()
+    if (armed.fresh) kept.put(armed.place).then(() => kept.all()).then((all) => { places = all; show() })
+  } else {
+    return false
+  }
+  armed = null
+  show()
+  return true
 }
 const watch = (controller) => {
   controller.onMotionControllerInitObservable.add((motion) => {
@@ -245,14 +319,8 @@ const watch = (controller) => {
         down = true
         // A press with its ray on a panel is the panel's: look a frame later.
         scene.scene.onAfterRenderObservable.addOnce(() => {
-          if (!down || scene.uiHolds(hand)) return
+          if (!down || scene.uiHolds(hand) || press(controller)) return
           const tip = tipOf(controller)
-          if (armed != null) {
-            geo.putBack(armed, tip)
-            armed = null
-            show()
-            return
-          }
           held = geo.nearest(tip)
           if (held == null) {
             geo.place(tip)
@@ -274,13 +342,20 @@ const watch = (controller) => {
   })
 }
 scene.addEventListener('xrenter', () => {
+  const room = scene.xrFrames.room
+  standIn = fauxGeo({
+    pose: () => camera() && trackedPose(room, camera().globalPosition, camera().getDirection(babylon.Vector3.Forward())),
+  })
   geo = geoAnchors({
-    room: scene.xrFrames.room,
-    head: () => scene.scene.activeCamera?.globalPosition ?? null,
-    source: deviceGeo(),
+    room,
+    head: () => camera()?.globalPosition ?? null,
+    facing: () => camera()?.getDirection(babylon.Vector3.Forward()) ?? null,
+    source: standIn,
     handleChange: show,
   })
-  scene.geo = geo // on the element, for the console
+  // on the element, for the console
+  scene.geo = geo
+  scene.standIn = standIn
   const input = scene.xrHelper.input
   input.controllers.forEach(watch)
   input.onControllerAddedObservable.add(watch)
@@ -289,18 +364,26 @@ scene.addEventListener('xrenter', () => {
 scene.addEventListener('xrexit', () => {
   geo?.dispose()
   geo = null
+  standIn = null
   armed = null
 })
 ```
 
-Allow location from the owl's panel on the flat page if you like, then enter
-passthrough outdoors. Touch something with a controller and pull the trigger
-to leave a marker; each has a number. To put a marker back, touch it, hold
-the trigger, carry it to its thing and let go. On a later day the panel (the
-owl) lists the markers of the surveys near you: pick a number, touch its
-thing and pull the trigger, then a second. Where there is location good
-enough to find north (walk twenty metres or so while the panel's `north` line
-settles), surveys come back by themselves, amber, with rings.
+The location here is a stand-in for a good location service (one that knows
+where you are to centimetres and which way you face), set by hand: in
+passthrough, open the owl's panel, type the latitude and longitude of a spot
+you can find again (or press **this device** for the headset's own rough
+idea) and the compass bearing of something far away you can point at (0 if
+you do not know it: north is then wherever you point), press **new place**,
+stand on the spot, point the controller at that thing and pull the trigger.
+From then on the stand-in reports where you are from that and the headset's
+own tracking, and north is known at once. Touch something with a controller
+and pull the trigger to leave a marker; each has a number. On a later day,
+press the place's name in the panel, stand on its spot, point at the same
+thing and pull the trigger: the markers come back, amber with rings, and
+putting one back (touch it, hold the trigger, carry it to its thing, let go)
+snaps the rest. With no location set, the panel lists the markers to find by
+number: pick one, touch its thing, then a second.
 
 ## Using it
 
@@ -308,10 +391,12 @@ settles), surveys come back by themselves, amber, with rings.
 import { geoAnchors, deviceGeo } from 'tosijs-3d'
 
 scene.addEventListener('xrenter', () => {
+  const camera = scene.scene.activeCamera
   geo = geoAnchors({
     room: scene.xrFrames.room,
-    head: () => scene.scene.activeCamera?.globalPosition ?? null,
-    source: deviceGeo(),
+    head: () => camera.globalPosition,
+    facing: () => camera.getDirection(BABYLON.Vector3.Forward()), // to use headings
+    source: deviceGeo(), // or fauxGeo, or a better service when there is one
   })
 })
 scene.addEventListener('xrexit', () => geo.dispose()) // saves
@@ -338,6 +423,7 @@ only accuracies and the fit's sigmas.
 
 | | |
 |---|---|
+| a place set by hand (the stand-in) | how well you stand on its spot (centimetres if it is marked, about 20 cm if not) and point at the same thing (about 1°, so 17 cm at 10 m) |
 | one GPS fix | 3 to 5 m in the open, worse by buildings and under trees |
 | north, after walking 20 m / 40 m / 80 m | about 8° / 3° / 1° with 3 m GPS, worse where the GPS error drifts with you |
 | a marker placed by GPS | its survey's doubt plus today's, more the farther it is from where you walked |
@@ -371,6 +457,7 @@ import {
   surveyPointSigma,
   toEnu,
   type GeoFit,
+  type GeoHeading,
   type GeoPair,
   type GeoMarker,
   type GeoSurvey,
@@ -378,7 +465,13 @@ import {
   type RoomPoint,
   type Rigid,
 } from './geo-frame.js'
-import type { GeoFix, GeoSource } from './geo-source.js'
+import {
+  readGeoPlace,
+  type GeoFix,
+  type GeoPlace,
+  type GeoSource,
+  type TrackedPose,
+} from './geo-source.js'
 
 export interface GeoStore {
   put(survey: GeoSurvey): Promise<void>
@@ -386,33 +479,78 @@ export interface GeoStore {
   all(): Promise<GeoSurvey[]>
 }
 
+/** Kept places: spots to stand on and what to point at, to feed a stand-in location. */
+export interface GeoPlaces {
+  put(place: GeoPlace): Promise<void>
+  delete(id: string): Promise<void>
+  all(): Promise<GeoPlace[]>
+}
+
 /** Surveys kept in this browser (IndexedDB), read back through `readSurvey`. */
 export function geoStore(name = 'tosijs-geo'): GeoStore {
-  const run = async <T>(
+  return keptIn(name, 'surveys', readSurvey)
+}
+
+/** Places kept in this browser (IndexedDB), newest first. */
+export function geoPlaces(name = 'tosijs-geo-places'): GeoPlaces {
+  const kept = keptIn(name, 'places', readGeoPlace)
+  return {
+    put: kept.put,
+    delete: kept.delete,
+    all: async () => (await kept.all()).sort((a, b) => b.made - a.made),
+  }
+}
+
+/** Records by id in one IndexedDB store, read back through `read` (stored data is untrusted). */
+function keptIn<T extends { id: string }>(
+  name: string,
+  storeName: string,
+  read: (x: unknown) => T | null
+) {
+  const run = async <R>(
     mode: IDBTransactionMode,
     fn: (st: IDBObjectStore) => IDBRequest | void
-  ): Promise<T> => {
+  ): Promise<R> => {
     const db = await new Promise<IDBDatabase>((ok, no) => {
       const r = indexedDB.open(name, 1)
-      r.onupgradeneeded = () => r.result.createObjectStore('surveys')
+      r.onupgradeneeded = () => r.result.createObjectStore(storeName)
       r.onsuccess = () => ok(r.result)
       r.onerror = () => no(r.error)
     })
-    return new Promise((ok, no) => {
-      const t = db.transaction('surveys', mode)
-      const req = fn(t.objectStore('surveys'))
+    return new Promise<R>((ok, no) => {
+      const t = db.transaction(storeName, mode)
+      const req = fn(t.objectStore(storeName))
       t.oncomplete = () => ok((req as IDBRequest | undefined)?.result)
       t.onerror = () => no(t.error)
     })
   }
   return {
-    put: (survey) => run('readwrite', (st) => st.put(survey, survey.id)),
-    delete: (id) => run('readwrite', (st) => st.delete(id)),
-    all: async () =>
+    put: (record: T): Promise<void> =>
+      run<void>('readwrite', (st) => st.put(record, record.id)),
+    delete: (id: string): Promise<void> =>
+      run<void>('readwrite', (st) => st.delete(id)),
+    all: async (): Promise<T[]> =>
       ((await run<unknown[]>('readonly', (st) => st.getAll())) ?? [])
-        .map(readSurvey)
-        .filter((s): s is GeoSurvey => s != null),
+        .map(read)
+        .filter((s): s is T => s != null),
   }
+}
+
+/**
+ * Where a viewer is in a room frame, and which way it faces, for a stand-in
+ * location source (`fauxGeo({ pose })`). `forward` is a direction in the
+ * scene: the head's, or a controller's to make the heading what it points at.
+ */
+export function trackedPose(
+  room: BABYLON.TransformNode,
+  position: BABYLON.Vector3,
+  forward: BABYLON.Vector3
+): TrackedPose {
+  const p = roomLocal(room, position).position
+  const toRoom = room.computeWorldMatrix(true).clone().invert()
+  const f = BABYLON.Vector3.TransformNormal(forward, toRoom)
+  const yaw = (Math.atan2(f.x, f.z) * 180) / Math.PI
+  return { x: p.x, y: p.y, z: p.z, yaw: (yaw + 360) % 360 }
 }
 
 /** Surveys kept only in memory: for tests, or a session that should leave nothing behind. */
@@ -440,6 +578,12 @@ export interface GeoAnchorsOptions {
   room: BABYLON.TransformNode
   /** Where the viewer's head is now, in the scene, or null. */
   head: () => BABYLON.Vector3 | null
+  /**
+   * Which way the head faces, a direction in the scene. Needed to use a
+   * source's headings (then north is known at once); without it they are
+   * ignored and north comes from walking.
+   */
+  facing?: () => BABYLON.Vector3 | null
   source: GeoSource
   /** Where surveys are kept (default: this browser's `geoStore()`). */
   store?: GeoStore
@@ -516,7 +660,7 @@ export interface GeoStatus {
   sigma: number | null
   /** Surveys in play (made here or brought back). */
   surveys: number
-  /** Surveys brought back and not yet `here`. */
+  /** Surveys brought back that wait for a marker picked and put back by hand (`hidden` or `turning`). */
   toFind: number
   markers: number
   /** There are fixes, but none good enough to find north. */
@@ -547,11 +691,18 @@ export interface GeoAnchors {
   remove(marker: PlacedMarker): void
   /** The marker nearest a scene point, within `within` metres (default 0.25). */
   nearest(point: BABYLON.Vector3, within?: number): PlacedMarker | null
+  /**
+   * Forget the fixes so far and fit again from the next: after a stand-in
+   * location was set again, so the old fixes and the new disagree.
+   */
+  resetFit(): void
   /** Write what changed to the store now. */
   save(): Promise<void>
   /** Save, stop listening and dispose the pins. */
   dispose(): Promise<void>
 }
+
+const metres = (m: number) => (m < 10 ? m.toFixed(1) : String(Math.round(m)))
 
 /** The status as short lines, for a panel. */
 export function geoStatusLines(s: GeoStatus): string[] {
@@ -560,7 +711,7 @@ export function geoStatusLines(s: GeoStatus): string[] {
       ? `location: ${s.error}`
       : s.fixes === 0
         ? `location: waiting for ${s.source}`
-        : `location: ±${Math.round(s.accuracy ?? 0)} m (${s.fixes} fixes)`,
+        : `location: ±${metres(s.accuracy ?? 0)} m (${s.fixes} fixes)`,
   ]
   if (s.yawSigma == null)
     lines.push(
@@ -743,6 +894,7 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
   const made = wallMs()
 
   let reference: LatLon | null = null
+  const headings: GeoHeading[] = []
   /** The best fix so far, however coarse, and where the head was for it. */
   let rough: { place: LatLon; accuracy: number; at: RoomPoint } | null = null
   let fit: GeoFit | null = null
@@ -773,18 +925,32 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
 
   const changed = () => options.handleChange?.()
 
-  // Where the head was, in room metres, over the last half minute.
-  const track: { t: number; p: RoomPoint }[] = []
+  // Where the head was, in room metres, and which way it faced, over the
+  // last half minute.
+  const track: { t: number; p: RoomPoint; yaw: number | null }[] = []
   const recorder = scene.onBeforeRenderObservable.add(() => {
     const p = head()
     if (p == null) return
-    const local = roomLocal(room, p).position
     const t = wallMs()
     const last = track[track.length - 1]
     if (last != null && t - last.t < 50) return
-    track.push({ t, p: { x: local.x, y: local.y, z: local.z } })
+    const f = options.facing?.()
+    const pose = trackedPose(room, p, f ?? BABYLON.Vector3.Forward())
+    track.push({
+      t,
+      p: { x: pose.x, y: pose.y, z: pose.z },
+      yaw: f == null ? null : pose.yaw,
+    })
     while (track.length > 0 && t - track[0].t > 30000) track.shift()
   })
+
+  /** Which way the head faced at `time`: the nearest sample's. */
+  const yawAt = (time: number): number | null => {
+    let best: (typeof track)[number] | null = null
+    for (const s of track)
+      if (best == null || Math.abs(s.t - time) < Math.abs(best.t - time)) best = s
+    return best?.yaw ?? null
+  }
 
   /** Where the head was at `time` (epoch ms): between the samples either side. */
   const headAt = (time: number): RoomPoint | null => {
@@ -952,7 +1118,7 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
 
   let lastSent = 0
   const refit = () => {
-    fit = fitFrame(pairs, { correlated: CORRELATED })
+    fit = fitFrame(pairs, { correlated: CORRELATED, headings })
     for (const e of entries.values()) {
       refresh(e)
       layout(e)
@@ -1061,10 +1227,17 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
     pairs.push({
       room: at,
       enu: { east: g.east, north: g.north },
-      // the source's own doubt, at least a metre, and a phone in a pocket
-      // is half a metre from the head
-      sigma: Math.hypot(Math.max(fix.accuracy, 1), 0.5),
+      sigma: Math.max(fix.accuracy, 0.05),
     })
+    const yaw = fix.heading == null ? null : yawAt(when)
+    if (fix.heading != null && yaw != null) {
+      headings.push({
+        room: yaw,
+        heading: fix.heading,
+        sigma: fix.headingAccuracy ?? 10,
+      })
+      if (headings.length > 60) headings.shift()
+    }
     // The headset's tracking drifts over a long walk: keep the recent part.
     if (pairs.length > 300) pairs.shift()
     refit()
@@ -1121,9 +1294,11 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
   }
 
   const toFind = () =>
-    [...entries.values()].filter(
-      (e) => !e.own && e.markers.length > 0 && found(e) !== 'here'
-    ).length
+    [...entries.values()].filter((e) => {
+      if (e.own || e.markers.length === 0) return false
+      const f = found(e)
+      return f === 'hidden' || f === 'turning'
+    }).length
 
   const status = (): GeoStatus => ({
     source: source.name,
@@ -1243,6 +1418,15 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
         }
       }
       return best
+    },
+    resetFit() {
+      pairs.length = 0
+      headings.length = 0
+      lastKept = null
+      walked = 0
+      fit = null
+      for (const e of entries.values()) layout(e)
+      changed()
     },
     save,
     async dispose() {

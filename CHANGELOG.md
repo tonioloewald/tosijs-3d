@@ -12,7 +12,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-- **Geo anchors** (`geoAnchors`, the `geoFrame` namespace, `deviceGeo`): markers left on real things in passthrough, kept as surveys and brought back on a later day. GPS fixes and the headset's own track together give north; putting one marker back snaps that day's set. GPS is optional: with none (no headset has GPS a page can read), pick a marker's number and touch its thing, then a second, and the set is back. See [geo anchors](/geo-anchors/).
+- **Geo anchors** (`geoAnchors`, the `geoFrame` namespace, `deviceGeo`): markers left on real things in passthrough, kept as surveys and brought back on a later day. GPS fixes and the headset's own track together give north; putting one marker back snaps that day's set. Built against a location service better than browsers have (position and heading: north at once, no walking), with `fauxGeo` standing in for it: set where you are and which way you face, by hand or from a kept place (`geoPlaces`), and it reports that plus the headset's tracking. With no location at all, pick a marker's number and touch its thing, then a second. See [geo anchors](/geo-anchors/).
 
 ## 0.14.2
 

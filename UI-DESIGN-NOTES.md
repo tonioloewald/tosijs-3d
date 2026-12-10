@@ -1918,3 +1918,16 @@ back the others stay hidden unless GPS knows the turn: shown at a guessed
 turn they would point at the wrong trees. Location's remaining job is to say
 which surveys are near and to make the first guesses land closer.
 
+**Build against the location service we want, and stand it in by hand.**
+(Tonio.) Rather than design around Wi-Fi's tens of metres, geo anchors
+assumes a good location service, one that knows where you are to
+centimetres and which way you face (phones' visual positioning does this),
+and `fauxGeo` pretends to be one until a browser has it. You feed it where
+you are and which way you face; it reports that plus the headset's own
+tracking. Feeding it is a place: stand on a spot you can find again and
+point the controller at something far away (pointing is good to about a
+degree, facing with the head to about five, so it is the controller's ray,
+not the head). Places are kept, so recall is one press, one stand and one
+point. When a real service exists it is a different source, and nothing
+above it changes.
+

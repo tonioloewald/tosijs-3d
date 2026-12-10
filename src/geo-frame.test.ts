@@ -166,6 +166,31 @@ describe('the room and the ground', () => {
     expect(far).toBeGreaterThan(atCentre)
   })
 
+  test('a heading gives the turn from one fix, with no walking', () => {
+    const t = truth(70, 12, -4)
+    const at = { x: 2, y: 1.6, z: 3 }
+    const g = roomToEnu(t, at)
+    // the device faces 30° right of the room's +z, so north + 70 + 30
+    const fit = fitFrame([{ room: at, enu: g, sigma: 0.3 }], {
+      headings: [{ room: 30, heading: 100, sigma: 2 }],
+    })!
+    expect(fit.yaw).toBeCloseTo(70, 6)
+    expect(fit.yawSigma).toBeCloseTo(2, 3)
+    const p = roomToEnu(fit, { x: 12, y: 0, z: -7 })
+    const q = roomToEnu(t, { x: 12, y: 0, z: -7 })
+    expect(Math.hypot(p.east - q.east, p.north - q.north)).toBeLessThan(1e-6)
+    expect(fitFrame([{ room: at, enu: g, sigma: 0.3 }])).toBeNull()
+  })
+
+  test('a long walk and a poor heading: the walk wins the turn', () => {
+    const t = truth(40, 0, 0)
+    const pairs = pairsFor(walk(), t, 1)
+    const fit = fitFrame(pairs, {
+      headings: [{ room: 0, heading: 70, sigma: 30 }], // 30° wrong, and says so
+    })!
+    expect(Math.abs(fit.yaw - 40)).toBeLessThan(3)
+  })
+
   test('a fix counts again after moving or waiting', () => {
     const last = { room: { x: 0, y: 0, z: 0 }, time: 0 }
     expect(keepPair(null, last)).toBe(true)

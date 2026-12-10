@@ -422,26 +422,48 @@ export type {
   RoomPoint,
   GeoPair,
   GeoFit,
+  GeoHeading,
   Rigid,
   GeoMarker,
   GeoSurvey,
 } from './geo-frame.js'
-export { deviceGeo, manualGeo, driftingGps, readGeoFix } from './geo-source.js'
-export type { GeoFix, GeoSource, ManualGeo } from './geo-source.js'
+export {
+  deviceGeo,
+  manualGeo,
+  driftingGps,
+  fauxGeo,
+  readGeoFix,
+  readGeoPlace,
+} from './geo-source.js'
+export type {
+  GeoFix,
+  GeoSource,
+  ManualGeo,
+  FauxGeo,
+  FauxGeoOptions,
+  GeoFeed,
+  GeoPlace,
+  TrackedPose,
+} from './geo-source.js'
 export {
   geoAnchors,
   geoStore,
+  geoPlaces,
   memoryGeoStore,
   geoPin,
   geoStatusLines,
+  trackedPose,
 } from './geo-anchors.js'
 export type {
   GeoStore,
+  GeoPlaces,
   GeoPin,
   GeoAnchorsOptions,
   PlacedMarker,
   GeoStatus,
   GeoAnchors,
+  GeoFound,
+  GeoSurveyInPlay,
 } from './geo-anchors.js'
 export {
   attachFramePanel,
