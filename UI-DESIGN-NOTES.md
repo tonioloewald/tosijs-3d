@@ -1931,3 +1931,12 @@ not the head). Places are kept, so recall is one press, one stand and one
 point. When a real service exists it is a different source, and nothing
 above it changes.
 
+**A tool you use while pressing on the world is a non-exclusive panel.**
+The headset demo's controls lived in the settings panel, and every step is
+"press a button, then pull the trigger on the room". An exclusive panel
+closes on a press off it and spends that press, so the pull that should
+have set a place closed the panel instead, and the north line it was meant
+to show went with it (Quest, Pass 37). Its controls are now a panel on the
+system bar with `exclusive="off"`, which stays open beside the work and
+lets a press on the room be the room's, as the test checklist does. The
+settings panel stays right for settings: changed, then put away.

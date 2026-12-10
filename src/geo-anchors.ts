@@ -171,7 +171,7 @@ the rest appear where they belong.
 ## In a headset
 
 ```js
-import { b3d, b3dLight, geoAnchors, geoPlaces, fauxGeo, trackedPose, geoStatusLines, label3d, button3d, row3d, ui } from 'tosijs-3d'
+import { b3d, b3dLight, b3dPanel, geoAnchors, geoStore, geoPlaces, fauxGeo, trackedPose, geoStatusLines, panel3d, label3d, button3d, row3d, ui } from 'tosijs-3d'
 
 let geo = null
 let standIn = null // the location service, a stand-in set by hand
@@ -182,11 +182,21 @@ const kept = geoPlaces()
 let places = []
 kept.all().then((all) => { places = all; show() })
 const typed = { lat: '', lon: '', bearing: '0' }
+// The controls are a panel on the system bar that stays open while you work:
+// a trigger pulled on the room goes to the room (the settings panel would
+// close on it, and spend the pull doing so).
+const panel = b3dPanel({ icon: 'map', title: 'Geo anchors', exclusive: 'off', open: true })
+panel.screenAnchor = { left: 8, top: 66 }
+let shown = ''
 const show = () => {
   if (geo != null) lines = geoStatusLines(geo.status)
-  scene.refreshScenePanel()
+  const key = JSON.stringify([geo != null, lines, armed?.place?.id, armed?.fresh, armed?.marker?.marker.id, places.length, typed, standIn?.feed != null, geo?.surveys.map((s) => s.found)])
+  if (key === shown) return
+  shown = key
+  panel.svg = panel3d({ width: 320 }, ...rows())
 }
-const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+// When a survey was made, to the minute: two from one day are told apart.
+const made = (ms) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const field = (label, key) =>
   row3d({ weights: [1, 2] },
     label3d({ text: label }),
@@ -231,7 +241,7 @@ const locationRows = () => {
         label: 'new place',
         handleClick: () => {
           const place = newPlace()
-          if (place == null) { lines = ['Type a latitude and longitude first (or press "this device").']; scene.refreshScenePanel(); return }
+          if (place == null) { lines = ['Type a latitude and longitude first (or press "this device").']; shown = ''; show(); return }
           armed = { place, fresh: true }
           show()
         },
@@ -251,31 +261,46 @@ const toFind = () => {
     .filter((s) => s.found === 'hidden' || s.found === 'turning')
     .slice(0, 3)
     .flatMap((s) => [
-      label3d({ text: `${day(s.made)}${s.distance != null ? `, ${Math.round(s.distance)} m` : ''}: pick one` }),
+      label3d({ text: `${made(s.made)}${s.distance != null ? `, ${Math.round(s.distance)} m` : ''}: pick one` }),
       row3d({}, ...s.markers.slice(0, 8).map((m) =>
-        button3d({ label: m.marker.label, title: `put back ${m.marker.label}`, handleClick: () => { armed = { marker: m }; show() } })
+        button3d({ label: m.marker.label, title: `put back ${m.marker.label} (${made(s.made)})`, handleClick: () => { armed = { marker: m }; show() } })
       )),
     ])
 }
+const rows = () => [
+  ...lines.map((text) => label3d({ text })),
+  ...locationRows(),
+  ...toFind(),
+  button3d({
+    label: 'undo last marker',
+    handleClick: () => {
+      const last = geo?.markers.at(-1)
+      if (last != null) geo.remove(last)
+    },
+  }),
+  // Outside a session: start again with nothing kept in this browser.
+  ...(geo == null
+    ? [button3d({
+        label: 'forget markers and places',
+        handleClick: async () => {
+          const surveys = geoStore()
+          for (const s of await surveys.all()) await surveys.delete(s.id)
+          for (const p of await kept.all()) await kept.delete(p.id)
+          places = []
+          lines = ['Nothing kept. Enter passthrough, then set where you are from this panel.']
+          show()
+        },
+      })]
+    : []),
+]
 const scene = b3d({
   xrPassthrough: 'on',
   sceneCreated(el, BABYLON) {
     babylon = BABYLON
   },
-  scenePanel: () => [
-    ...lines.map((text) => label3d({ text })),
-    ...locationRows(),
-    ...toFind(),
-    button3d({
-      label: 'undo last marker',
-      handleClick: () => {
-        const last = geo?.markers.at(-1)
-        if (last != null) geo.remove(last)
-      },
-    }),
-  ],
-}, b3dLight())
+}, b3dLight(), panel)
 preview.append(scene)
+show()
 
 const camera = () => scene.scene.activeCamera
 const ray = (controller) => {
@@ -305,7 +330,14 @@ const press = (controller) => {
   show()
   return true
 }
+// Each controller once: the headset's input outlives a session, and a second
+// handler on the same trigger would place a marker with the pull the first
+// one spent setting a place.
+const watched = new WeakSet()
+let added = null
 const watch = (controller) => {
+  if (watched.has(controller)) return
+  watched.add(controller)
   controller.onMotionControllerInitObservable.add((motion) => {
     const trigger = motion.getComponent('xr-standard-trigger')
     if (trigger == null) return
@@ -358,20 +390,25 @@ scene.addEventListener('xrenter', () => {
   scene.standIn = standIn
   const input = scene.xrHelper.input
   input.controllers.forEach(watch)
-  input.onControllerAddedObservable.add(watch)
+  added = input.onControllerAddedObservable.add(watch)
   show()
 })
 scene.addEventListener('xrexit', () => {
+  scene.xrHelper?.input.onControllerAddedObservable.remove(added)
   geo?.dispose()
   geo = null
   standIn = null
   armed = null
+  lines = ['Enter passthrough, then set where you are from this panel.']
+  show()
 })
 ```
 
 The location here is a stand-in for a good location service (one that knows
-where you are to centimetres and which way you face), set by hand: in
-passthrough, open the owl's panel, type the latitude and longitude of a spot
+where you are to centimetres and which way you face), set by hand from the
+Geo anchors panel (the map on the system bar; it opens with the scene and
+stays open while you work, so a trigger pulled on the room goes to the room).
+Type the latitude and longitude of a spot
 you can find again (or press **this device** for the headset's own rough
 idea) and the compass bearing of something far away you can point at (0 if
 you do not know it: north is then wherever you point), press **new place**,
@@ -383,7 +420,8 @@ press the place's name in the panel, stand on its spot, point at the same
 thing and pull the trigger: the markers come back, amber with rings, and
 putting one back (touch it, hold the trigger, carry it to its thing, let go)
 snaps the rest. With no location set, the panel lists the markers to find by
-number: pick one, touch its thing, then a second.
+number: pick one, touch its thing, then a second. Outside a session,
+**forget markers and places** starts again with nothing kept.
 
 ## Using it
 
