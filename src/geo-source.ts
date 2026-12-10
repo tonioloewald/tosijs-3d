@@ -7,9 +7,9 @@ the globe, each with how far off it may be.
 - **`deviceGeo()`**: the page's own `navigator.geolocation`, asking for the
   best it has. A phone has GPS (a few metres outdoors). A Quest has no GPS
   and finds itself by the Wi-Fi networks it can see, which outdoors is often
-  tens of metres or nothing; `worstFix` in geo anchors drops what is too
-  coarse to use. The browser asks the person first, so start it from a press
-  on the flat page, before entering a session.
+  tens of metres or nothing; geo anchors uses such a fix only to say which
+  surveys are near (`worstFix`). The browser asks the person first, so start
+  it from a press on the flat page, before entering a session.
 - **`manualGeo()`**: a source you `push` fixes into, for a demo, a test or a
   fix that arrives some other way.
 - **`driftingGps(seed, sigma, seconds)`**: GPS-like error for a simulation,

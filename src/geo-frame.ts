@@ -26,6 +26,10 @@ ground.
   put back on their objects (one fixes where, two fix the turn too), and
   `regeoSurvey` folds that placement back into the survey, so it lands
   closer on the next visit.
+- **No GPS needed.** A survey made with no fit is placed by the best rough
+  fix there was (`roughSurvey`: Wi-Fi's tens of metres, and no turn), or not
+  at all (`origin: null`). Putting its markers back finds it all the same;
+  the location only says which surveys are nearby.
 
 Conventions: room coordinates are a Babylon room frame's, in metres, `x` to
 the right of `z` seen from above, `y` up. A **yaw** is the compass bearing of
@@ -120,8 +124,12 @@ export interface GeoMarker {
 
 export interface GeoSurvey {
   id: string
-  /** Where the survey frame's origin is on the globe. */
-  origin: LatLon
+  /**
+   * Where the survey frame's origin is on the globe; null when it was made
+   * with no location at all (then `sigma` and `yawSigma` say nothing, and it
+   * is found only by putting its markers back).
+   */
+  origin: LatLon | null
   /** The bearing of the survey frame's +z. */
   yaw: number
   /** How far off a survey point at `centre` may be, metres. */
@@ -389,14 +397,16 @@ export function keepPair(
 /**
  * Where a stored survey sits in this session's room: the move from survey
  * coordinates to room coordinates, by the survey's placement on the globe and
- * this session's fit. `reference` is the place the fit's metres count from.
- * Heights stay as they were made (the floor then is the floor now).
+ * this session's fit, or null when it has no placement. `reference` is the
+ * place the fit's metres count from. Heights stay as they were made (the
+ * floor then is the floor now).
  */
 export function surveyInRoom(
   survey: GeoSurvey,
   fit: GeoFit,
   reference: LatLon
-): Rigid {
+): Rigid | null {
+  if (survey.origin == null) return null
   const o = toEnu(reference, survey.origin)
   const [x, z] = turn(-fit.yaw, o.east - fit.east, o.north - fit.north)
   return { yaw: wrapYaw(survey.yaw - fit.yaw), x, y: 0, z }
@@ -468,25 +478,44 @@ export function snapSurvey(
  * it is in the room (`inRoom`, from `snapSurvey`): this session's estimate,
  * averaged with what the survey held by how sure each is, so a survey lands
  * closer with every visit.
+ *
+ * `at` is the survey point this session knows best (default its `centre`):
+ * with one marker put back, that marker, since the others hang on a turn
+ * nobody knows yet. `turn: false` (one marker put back) keeps the survey's
+ * yaw, because `inRoom`'s turn then came from the survey itself and is no
+ * news. A survey with no origin takes this session's placement whole.
  */
 export function regeoSurvey(
   survey: GeoSurvey,
   inRoom: Rigid,
   fit: GeoFit,
-  reference: LatLon
+  reference: LatLon,
+  options: { at?: RoomPoint; turn?: boolean } = {}
 ): GeoSurvey {
-  // Where the survey's centre is on the ground, then and now.
-  const oldOrigin = toEnu(reference, survey.origin)
-  const [ocx, ocz] = turn(survey.yaw, survey.centre.x, survey.centre.z)
-  const oldC = { east: oldOrigin.east + ocx, north: oldOrigin.north + ocz }
-  const roomC = applyRigid(inRoom, survey.centre)
+  const at = options.at ?? survey.centre
+  const turnKnown = options.turn ?? true
+  const roomC = applyRigid(inRoom, at)
   const newC = roomToEnu(fit, roomC)
   const newYaw = wrapYaw(fit.yaw + inRoom.yaw)
   const newSigma = positionSigma(fit, roomC)
-  const wo = 1 / survey.sigma ** 2
+  // Where `at` is on the ground by the survey's own placement, and how sure.
+  let oldC = newC
+  let wo = 0
+  let yo = 0
+  if (survey.origin != null) {
+    const oldOrigin = toEnu(reference, survey.origin)
+    const [ocx, ocz] = turn(survey.yaw, at.x, at.z)
+    oldC = { east: oldOrigin.east + ocx, north: oldOrigin.north + ocz }
+    const arm = Math.hypot(at.x - survey.centre.x, at.z - survey.centre.z)
+    const oldSigma = Math.hypot(
+      survey.sigma,
+      arm * Math.min(survey.yawSigma, 90) * RAD
+    )
+    wo = 1 / oldSigma ** 2
+    yo = 1 / Math.max(survey.yawSigma, 0.1) ** 2
+  }
   const wn = 1 / newSigma ** 2
-  const yo = 1 / Math.max(survey.yawSigma, 0.1) ** 2
-  const yn = 1 / Math.max(fit.yawSigma, 0.1) ** 2
+  const yn = turnKnown ? 1 / Math.max(fit.yawSigma, 0.1) ** 2 : 0
   const c = {
     east: (oldC.east * wo + newC.east * wn) / (wo + wn),
     north: (oldC.north * wo + newC.north * wn) / (wo + wn),
@@ -497,14 +526,53 @@ export function regeoSurvey(
       yo * Math.cos(survey.yaw * RAD) + yn * Math.cos(newYaw * RAD)
     ) * DEG
   )
-  const [cx, cz] = turn(yaw, survey.centre.x, survey.centre.z)
+  const [cx, cz] = turn(yaw, at.x, at.z)
   return {
     ...survey,
     origin: fromEnu(reference, { east: c.east - cx, north: c.north - cz }),
     yaw,
     sigma: 1 / Math.sqrt(wo + wn),
-    yawSigma: 1 / Math.sqrt(yo + yn),
+    yawSigma: Math.min(1 / Math.sqrt(yo + yn), 180),
+    centre: { ...at },
     visits: survey.visits + 1,
+  }
+}
+
+/**
+ * A survey placed with no fit: by one rough fix (`place`, within `accuracy`
+ * metres, taken where the survey point `at` was), with no turn known; or,
+ * with no fix at all, not placed (`origin: null`). Enough to say which
+ * surveys are near; putting markers back does the rest.
+ */
+export function roughSurvey(
+  id: string,
+  made: number,
+  fix?: { place: LatLon; accuracy: number; at: RoomPoint }
+): GeoSurvey {
+  if (fix == null) {
+    return {
+      id,
+      origin: null,
+      yaw: 0,
+      sigma: 1,
+      yawSigma: 180,
+      centre: { x: 0, y: 0, z: 0 },
+      markers: [],
+      made,
+      visits: 1,
+    }
+  }
+  return {
+    id,
+    // yaw 0, so the survey point `at` lands on the fix
+    origin: fromEnu(fix.place, { east: -fix.at.x, north: -fix.at.z }),
+    yaw: 0,
+    sigma: Math.max(fix.accuracy, 1),
+    yawSigma: 180,
+    centre: { ...fix.at },
+    markers: [],
+    made,
+    visits: 1,
   }
 }
 
@@ -547,6 +615,13 @@ export function placeSurvey(
   }
 }
 
+/** Where a survey's best-known point (its `centre`) is on the globe; null with no placement. */
+export function surveyPlace(survey: GeoSurvey): LatLon | null {
+  if (survey.origin == null) return null
+  const [x, z] = turn(survey.yaw, survey.centre.x, survey.centre.z)
+  return fromEnu(survey.origin, { east: x, north: z })
+}
+
 /** Metres between two places on the ground (a flat approximation, fine within kilometres). */
 export function groundDistance(a: LatLon, b: LatLon): number {
   const d = toEnu(a, { lat: b.lat, lon: b.lon })
@@ -574,13 +649,15 @@ export function readSurvey(x: unknown): GeoSurvey | null {
   const s = x as Record<string, unknown>
   const o = s.origin as Record<string, unknown> | null
   const centre = readPoint(s.centre)
+  const placed =
+    o != null &&
+    num(o.lat) &&
+    num(o.lon) &&
+    Math.abs(o.lat) <= 90 &&
+    Math.abs(o.lon) <= 180
   if (
     !text(s.id, 64) ||
-    o == null ||
-    !num(o.lat) ||
-    !num(o.lon) ||
-    Math.abs(o.lat) > 90 ||
-    Math.abs(o.lon) > 180 ||
+    (o !== null && !placed) ||
     !num(s.yaw) ||
     !num(s.sigma) ||
     s.sigma <= 0 ||
@@ -602,9 +679,12 @@ export function readSurvey(x: unknown): GeoSurvey | null {
   }
   const survey: GeoSurvey = {
     id: s.id,
-    origin: num(o.alt)
-      ? { lat: o.lat, lon: o.lon, alt: o.alt }
-      : { lat: o.lat, lon: o.lon },
+    origin:
+      o == null
+        ? null
+        : num(o.alt)
+          ? { lat: o.lat as number, lon: o.lon as number, alt: o.alt }
+          : { lat: o.lat as number, lon: o.lon as number },
     yaw: wrapYaw(s.yaw),
     sigma: s.sigma,
     yawSigma: Math.min(s.yawSigma, 180),

@@ -11,9 +11,11 @@ import {
   readSurvey,
   regeoSurvey,
   roomToEnu,
+  roughSurvey,
   snapSurvey,
   surveyFromFit,
   surveyInRoom,
+  surveyPlace,
   surveyPointSigma,
   toEnu,
   type GeoFit,
@@ -190,7 +192,7 @@ describe('surveys', () => {
     const s1 = truth(30, 12, 4)
     const s2 = truth(250, -7, 33)
     const survey = made(s1, REF)
-    const inRoom = surveyInRoom(survey, s2, ref2)
+    const inRoom = surveyInRoom(survey, s2, ref2)!
     for (const m of markers) {
       const was = roomToEnu(s1, m.at)
       const now = roomToEnu(s2, applyRigid(inRoom, m.at))
@@ -266,19 +268,77 @@ describe('surveys', () => {
     }
     const inRoom = snapSurvey(
       markers.map((m) => ({ survey: m.at, room: realInS2(m.at) })),
-      surveyInRoom(survey, s2, REF)
+      surveyInRoom(survey, s2, REF)!
     )
     const next = regeoSurvey(survey, inRoom, s2, REF)
     expect(next.visits).toBe(2)
     expect(next.sigma).toBeLessThan(survey.sigma)
     const miss = (s: GeoSurvey) => {
-      const where = surveyInRoom(s, real, REF)
+      const where = surveyInRoom(s, real, REF)!
       return Math.hypot(...markers.map((m) => {
         const p = applyRigid(where, m.at)
         return Math.hypot(p.x - m.at.x, p.z - m.at.z)
       }))
     }
     expect(miss(next)).toBeLessThan(miss(survey))
+  })
+
+  test('with no location, a survey has no placement and is found by putting markers back', () => {
+    const s = { ...roughSurvey('s', 0), markers }
+    expect(s.origin).toBeNull()
+    expect(surveyPlace(s)).toBeNull()
+    expect(surveyInRoom(s, truth(0, 0, 0), REF)).toBeNull()
+    // Today's room is turned and moved; two markers put back place it exactly.
+    const today: { yaw: number; x: number; y: number; z: number } = { yaw: 130, x: 4, y: 0.1, z: -9 }
+    const inRoom = snapSurvey(
+      markers.map((m) => ({ survey: m.at, room: applyRigid(today, m.at) })),
+      { yaw: 0, x: 0, y: 0, z: 0 }
+    )
+    for (const m of markers) {
+      const p = applyRigid(inRoom, m.at)
+      const q = applyRigid(today, m.at)
+      expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeLessThan(1e-9)
+    }
+    // A fit today places it on the globe, whole.
+    const fit = { ...truth(40, 10, 5), sigma: 2, yawSigma: 3 }
+    const next = regeoSurvey(s, inRoom, fit, REF)
+    expect(next.origin).not.toBeNull()
+    expect(next.yawSigma).toBeCloseTo(3, 6)
+    expect(next.sigma).toBeCloseTo(positionSigma(fit, applyRigid(inRoom, s.centre)), 6)
+  })
+
+  test('a rough fix places a survey where the head was, with no turn', () => {
+    const place = fromEnu(REF, { east: 100, north: -40 })
+    const at = { x: 6, y: 1.6, z: -3 }
+    const s = roughSurvey('s', 0, { place, accuracy: 60, at })
+    expect(s.yawSigma).toBe(180)
+    expect(s.sigma).toBe(60)
+    expect(groundDistance(surveyPlace(s)!, place)).toBeLessThan(0.01)
+    expect(readSurvey(s)).not.toBeNull()
+  })
+
+  test('one marker put back moves a survey there and keeps its turn', () => {
+    const s1 = { ...truth(30, 12, 4), sigma: 3, yawSigma: 6 }
+    const survey = made(s1, REF)
+    // Today the fit is good; the survey is put back by marker a only.
+    const s2 = { ...truth(250, -7, 33), sigma: 1, yawSigma: 2 }
+    const real = truth(s1.yaw, s1.east + 2, s1.north - 1) // the survey really sits here
+    const a = markers[0]
+    const g = roomToEnu(real, a.at)
+    const r = enuToRoom(s2, g)
+    const inRoom = snapSurvey([{ survey: a.at, room: { x: r.x, y: a.at.y, z: r.z } }], surveyInRoom(survey, s2, REF)!)
+    const next = regeoSurvey(survey, inRoom, s2, REF, { at: a.at, turn: false })
+    expect(next.yaw).toBeCloseTo(survey.yaw, 6)
+    expect(next.yawSigma).toBeCloseTo(survey.yawSigma, 6)
+    expect(next.centre).toEqual(a.at)
+    // Marker a is now nearer where it really is than the survey had it.
+    const missOf = (s: GeoSurvey) => {
+      const where = surveyPlace(s)!
+      const want = fromEnu(REF, g)
+      return groundDistance(where, want)
+    }
+    const before = { ...survey, centre: a.at }
+    expect(missOf(next)).toBeLessThan(missOf(before))
   })
 
   test('a far marker of a survey is less sure than a near one', () => {
@@ -309,6 +369,12 @@ describe('reading a survey', () => {
     expect(s.yaw).toBe(10)
     expect('extra' in s).toBe(false)
     expect(s.markers[0].label).toBe('oak')
+  })
+
+  test('keeps a survey made with no location', () => {
+    const s = readSurvey({ ...good, origin: null })!
+    expect(s.origin).toBeNull()
+    expect(readSurvey({ ...good, origin: undefined })).toBeNull()
   })
 
   test('refuses what is not one', () => {

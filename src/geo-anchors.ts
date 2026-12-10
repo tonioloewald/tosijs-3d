@@ -5,7 +5,8 @@ Markers left on real things outdoors, found again on a later day. Walk up to
 a tree with a headset in passthrough, touch it with a controller and pull the
 trigger: a marker stays on the tree. Come back another day and it is there
 again, within a few metres; put it back on the tree and every marker you left
-that day snaps into place with it.
+that day snaps into place with it. With no GPS at all, pick a marker's number
+and touch its tree, then a second: the whole day's set is back.
 
 ```js
 import { geoFrame, driftingGps } from 'tosijs-3d'
@@ -151,17 +152,51 @@ too. The corrected placement is kept and averaged with what was known, so the
 survey lands closer on each visit. Markers you add once a survey is snapped
 and turned join that survey.
 
+**GPS is optional.** No headset has GPS a web page can read: a Quest and a
+Vision Pro find themselves by Wi-Fi, which outdoors is tens of metres or
+nothing. So markers are kept with whatever location there was, and a survey
+is found again by hand: every marker has a number, and the panel lists the
+surveys near you (all of them, with no location) with their markers. Pick one
+and touch its thing: the survey moves there. Pick a second a few metres away
+and touch its thing: the survey turns, and the rest appear where they belong.
+Location only says which surveys are near, and how close the first guesses
+land.
+
 ## In a headset
 
 ```js
-import { b3d, b3dLight, geoAnchors, deviceGeo, geoStatusLines, label3d, button3d } from 'tosijs-3d'
+import { b3d, b3dLight, geoAnchors, deviceGeo, geoStatusLines, label3d, button3d, row3d } from 'tosijs-3d'
 
 let geo = null
 let babylon = null
-let lines = ['Allow location, then enter passthrough outdoors.']
+let armed = null // a marker picked from the list, put back by the next press
+let lines = ['Allow location (or not), then enter passthrough outdoors.']
 const show = () => {
   if (geo != null) lines = geoStatusLines(geo.status)
   scene.refreshScenePanel()
+}
+const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+// Surveys still to find, newest first, and their markers as numbered buttons.
+const toFind = () => {
+  if (geo == null) return []
+  if (armed != null)
+    return [
+      label3d({ text: `Touch where ${armed.marker.label} belongs and pull the trigger` }),
+      button3d({ label: 'cancel', handleClick: () => { armed = null; show() } }),
+    ]
+  return geo.surveys
+    .filter((s) => s.found !== 'here')
+    .slice(0, 3)
+    .flatMap((s) => [
+      label3d({ text: `${day(s.made)}${s.distance != null ? `, ${Math.round(s.distance)} m` : ''}: pick one` }),
+      row3d({}, ...s.markers.slice(0, 8).map((m) =>
+        button3d({
+          label: m.marker.label,
+          title: `put back ${m.marker.label}`,
+          handleClick: () => { armed = m; show() },
+        })
+      )),
+    ])
 }
 const scene = b3d({
   xrPassthrough: 'on',
@@ -170,6 +205,7 @@ const scene = b3d({
   },
   scenePanel: () => [
     ...lines.map((text) => label3d({ text })),
+    ...toFind(),
     button3d({
       label: 'allow location',
       handleClick: () =>
@@ -211,6 +247,12 @@ const watch = (controller) => {
         scene.scene.onAfterRenderObservable.addOnce(() => {
           if (!down || scene.uiHolds(hand)) return
           const tip = tipOf(controller)
+          if (armed != null) {
+            geo.putBack(armed, tip)
+            armed = null
+            show()
+            return
+          }
           held = geo.nearest(tip)
           if (held == null) {
             geo.place(tip)
@@ -238,6 +280,7 @@ scene.addEventListener('xrenter', () => {
     source: deviceGeo(),
     handleChange: show,
   })
+  scene.geo = geo // on the element, for the console
   const input = scene.xrHelper.input
   input.controllers.forEach(watch)
   input.onControllerAddedObservable.add(watch)
@@ -246,17 +289,18 @@ scene.addEventListener('xrenter', () => {
 scene.addEventListener('xrexit', () => {
   geo?.dispose()
   geo = null
+  armed = null
 })
 ```
 
-Allow location from the owl's panel on the flat page, then enter passthrough
-outdoors. Walk twenty metres or so while the panel's `north` line settles,
-then touch something with a controller and pull the trigger to leave a
-marker. To put a marker back, touch it, hold the trigger, carry it to its
-thing and let go. The panel (the owl) says what the fit knows. Fixes come
-from the headset's own location here, which on a Quest is Wi-Fi only and
-often too coarse to use outdoors; a phone in your pocket would be the GPS,
-sending its fixes through the dev server, and that link is not built yet.
+Allow location from the owl's panel on the flat page if you like, then enter
+passthrough outdoors. Touch something with a controller and pull the trigger
+to leave a marker; each has a number. To put a marker back, touch it, hold
+the trigger, carry it to its thing and let go. On a later day the panel (the
+owl) lists the markers of the surveys near you: pick a number, touch its
+thing and pull the trigger, then a second. Where there is location good
+enough to find north (walk twenty metres or so while the panel's `north` line
+settles), surveys come back by themselves, amber, with rings.
 
 ## Using it
 
@@ -278,9 +322,14 @@ else geo.putBack(near, whereItBelongs)
 ```
 
 `geo.status` says what it knows (fixes, accuracy, how sure north is), and
-`geoStatusLines(geo.status)` puts that as lines for a panel. Surveys are kept
+`geoStatusLines(geo.status)` puts that as lines for a panel. `geo.surveys`
+lists the surveys in play, newest first, each with how far it is `found`
+(`here`, `turning`, `gps`, `hidden`) and its markers; `geo.putBack(marker,
+point)` takes any of them, shown or not. Surveys are kept
 in the browser that made them (IndexedDB `tosijs-geo`; `memoryGeoStore()`
-keeps nothing). Fixes come from a [geo source](?geo-source.ts). The browser
+keeps nothing). Those near the first fix come back; with no fix within
+`waitForFix` seconds (20), all of them. Fixes come from a
+[geo source](?geo-source.ts). The browser
 asks before giving a page its location, so ask from a press on the flat page
 before entering a session. Nothing about where you are goes to the debug sink,
 only accuracies and the fit's sigmas.
@@ -292,8 +341,9 @@ only accuracies and the fit's sigmas.
 | one GPS fix | 3 to 5 m in the open, worse by buildings and under trees |
 | north, after walking 20 m / 40 m / 80 m | about 8° / 3° / 1° with 3 m GPS, worse where the GPS error drifts with you |
 | a marker placed by GPS | its survey's doubt plus today's, more the farther it is from where you walked |
-| a survey with one marker put back | each marker's distance from that one × how sure north is |
+| a survey with one marker put back | each marker's distance from that one × how sure north is (with no GPS the others wait for a second) |
 | put back twice, a few metres apart | centimetres, as far as the headset's tracking holds |
+| a survey with no location | found only by putting markers back; listed with every other survey |
 
 Heights are kept from the floor of the day the marker was made, so on a slope
 a marker can come back above or below its thing; putting one back fixes that
@@ -311,12 +361,13 @@ import {
   groundDistance,
   invertRigid,
   keepPair,
-  placeSurvey,
   readSurvey,
   regeoSurvey,
+  roughSurvey,
   snapSurvey,
   surveyFromFit,
   surveyInRoom,
+  surveyPlace,
   surveyPointSigma,
   toEnu,
   type GeoFit,
@@ -379,6 +430,8 @@ export interface GeoPin {
   readonly node: BABYLON.TransformNode
   /** `sigma`: how far off it may be (metres); `sure`: placed or put back this session. */
   show(sigma: number, sure: boolean): void
+  /** Its label changed (a marker renumbered as it joins another survey). */
+  setLabel?(label: string): void
   dispose(): void
 }
 
@@ -392,8 +445,16 @@ export interface GeoAnchorsOptions {
   store?: GeoStore
   /** Surveys made within this many metres of the first fix come back (default 2000). */
   near?: number
-  /** Fixes said to be worse than this are not used, metres (default 30). */
+  /**
+   * Fixes said to be worse than this are not used to find north, metres
+   * (default 30). A worse fix still says which surveys are near.
+   */
   worstFix?: number
+  /**
+   * With no fix this many seconds after starting (or a refusal), every kept
+   * survey comes back, to be found by putting its markers back (default 20).
+   */
+  waitForFix?: number
   /** Draws a marker (default: a dot on a stalk, and a ring the size of its doubt). */
   makePin?: (marker: GeoMarker, scene: BABYLON.Scene) => GeoPin
   /** Called whenever the status or a marker changes. */
@@ -413,6 +474,31 @@ export interface PlacedMarker {
   readonly shown: boolean
 }
 
+/**
+ * How far a survey is found this session:
+ * - `here`: made this session, or two of its markers put back; every marker
+ *   is where it belongs.
+ * - `turning`: one marker put back. Where the survey is, is known; which way
+ *   it faces is not, so the others wait for a second (unless GPS knows the
+ *   turn well enough to show them with rings).
+ * - `gps`: placed by location, each marker within its ring.
+ * - `hidden`: not placed: put one of its markers back by hand.
+ */
+export type GeoFound = 'here' | 'turning' | 'gps' | 'hidden'
+
+/** A survey in play this session, for a panel that lists what to find. */
+export interface GeoSurveyInPlay {
+  readonly id: string
+  /** When it was made, epoch milliseconds. */
+  readonly made: number
+  /** Made this session. */
+  readonly own: boolean
+  readonly found: GeoFound
+  readonly markers: readonly PlacedMarker[]
+  /** Metres from here by location, where both are known. */
+  readonly distance: number | null
+}
+
 export interface GeoStatus {
   /** The source's name. */
   source: string
@@ -430,20 +516,32 @@ export interface GeoStatus {
   sigma: number | null
   /** Surveys in play (made here or brought back). */
   surveys: number
+  /** Surveys brought back and not yet `here`. */
+  toFind: number
   markers: number
+  /** There are fixes, but none good enough to find north. */
+  coarse: boolean
   /** Why there are no fixes, if there are none. */
   error: string | null
-  /** True once this session's markers can be saved (there is a fit). */
-  saving: boolean
 }
 
 export interface GeoAnchors {
   readonly fit: GeoFit | null
   readonly status: GeoStatus
   readonly markers: readonly PlacedMarker[]
-  /** A new marker at a scene point (a controller's tip, against the thing). */
+  /** Surveys with markers, newest first. */
+  readonly surveys: readonly GeoSurveyInPlay[]
+  /**
+   * A new marker at a scene point (a controller's tip, against the thing),
+   * labelled with the next number unless given a label.
+   */
   place(point: BABYLON.Vector3, label?: string): PlacedMarker
-  /** `marker` put back where it belongs: its survey moves with it. */
+  /**
+   * `marker` put back where it belongs: its survey moves with it. The marker
+   * need not be shown: pick it from `surveys` and touch its thing. One put
+   * back fixes where its survey is; a second, a few metres from the first,
+   * fixes its turn and shows the rest.
+   */
   putBack(marker: PlacedMarker, point: BABYLON.Vector3): void
   /** Forget a marker. */
   remove(marker: PlacedMarker): void
@@ -464,7 +562,12 @@ export function geoStatusLines(s: GeoStatus): string[] {
         ? `location: waiting for ${s.source}`
         : `location: ±${Math.round(s.accuracy ?? 0)} m (${s.fixes} fixes)`,
   ]
-  if (s.yawSigma == null) lines.push('north: walk a few metres')
+  if (s.yawSigma == null)
+    lines.push(
+      s.error != null || s.coarse
+        ? 'north: no GPS, put markers back by hand'
+        : 'north: walk a few metres'
+    )
   else if (s.yawSigma >= 45)
     lines.push(`north: not yet, walk on (${Math.round(s.walked)} m)`)
   else
@@ -472,8 +575,12 @@ export function geoStatusLines(s: GeoStatus): string[] {
       `north: ±${Math.round(s.yawSigma)}°, here ±${s.sigma?.toFixed(1)} m`
     )
   lines.push(
-    `${s.markers} marker${s.markers === 1 ? '' : 's'}, ${s.surveys} survey${s.surveys === 1 ? '' : 's'}${s.saving || s.markers === 0 ? '' : ' (not saved yet)'}`
+    `${s.markers} marker${s.markers === 1 ? '' : 's'}, ${s.surveys} survey${s.surveys === 1 ? '' : 's'}`
   )
+  if (s.toFind > 0)
+    lines.push(
+      `${s.toFind} to find: pick a marker, touch its thing`
+    )
   return lines
 }
 
@@ -510,7 +617,42 @@ export function geoPin(marker: GeoMarker, scene: BABYLON.Scene): GeoPin {
   )
   ring.parent = node
   ring.material = ringMat
-  for (const m of [dot, stalk, ring]) {
+  // Its number, beside the dot, facing you: what the panel's list calls it.
+  const tag = BABYLON.MeshBuilder.CreatePlane(
+    'geo-pin-label',
+    { width: 0.1, height: 0.05 },
+    scene
+  )
+  tag.parent = node
+  tag.position.y = 0.07
+  tag.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL
+  const text = new BABYLON.DynamicTexture(
+    'geo-pin-label',
+    { width: 128, height: 64 },
+    scene
+  )
+  text.hasAlpha = true
+  const tagMat = new BABYLON.StandardMaterial('geo-pin-label', scene)
+  tagMat.disableLighting = true
+  tagMat.emissiveTexture = text
+  tagMat.opacityTexture = text
+  tag.material = tagMat
+  const write = (label: string) => {
+    const ctx = text.getContext() as unknown as CanvasRenderingContext2D
+    ctx.clearRect(0, 0, 128, 64)
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)'
+    ctx.beginPath()
+    ctx.roundRect(4, 4, 120, 56, 18)
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    ctx.font = 'bold 40px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label.slice(0, 4), 64, 34)
+    text.update()
+  }
+  write(marker.label)
+  for (const m of [dot, stalk, ring, tag]) {
     m.isPickable = false
     m.metadata = { ...(m.metadata ?? {}), b3dNoCollide: true }
   }
@@ -523,6 +665,7 @@ export function geoPin(marker: GeoMarker, scene: BABYLON.Scene): GeoPin {
   }
   return {
     node,
+    setLabel: write,
     show(sigma, sure) {
       reach()
       dot.material = sure ? sureMat : guessMat
@@ -542,15 +685,17 @@ interface Entry {
   own: boolean
   /** As it was loaded (null for this session's own survey). */
   base: GeoSurvey | null
-  /** What will be saved (null until there is a fit, for this session's own). */
+  /** What will be saved (null while this session's own has no markers). */
   survey: GeoSurvey | null
   /** In survey coordinates (this session's own: room coordinates). */
   markers: GeoMarker[]
-  /** Survey → room (this session's own: none). */
+  /** Survey → room once put back (this session's own: the identity). */
   inRoom: Rigid | null
   controls: Map<string, { survey: RoomPoint; room: RoomPoint }>
   turnKnown: boolean
   dirty: boolean
+  /** In the store, so an emptied survey is deleted rather than left behind. */
+  stored: boolean
 }
 
 interface Placed extends PlacedMarker {
@@ -562,15 +707,25 @@ interface Placed extends PlacedMarker {
 }
 
 const IDENTITY: Rigid = { yaw: 0, x: 0, y: 0, z: 0 }
+const RAD = Math.PI / 180
 /** One GPS error lasts about this many metres of walking. */
 const CORRELATED = 20
-/** Placed by GPS, a survey is shown once north is surer than this. */
+/** A marker placed by its survey's GPS turn is shown while the turn is surer than this, degrees... */
 const SHOW_YAW = 45
+/** ...and, placed by GPS alone, while it is within this many metres. */
+const SHOW_SIGMA = 20
 
 let counter = 0
 const newId = (): string =>
   globalThis.crypto?.randomUUID?.() ??
   `${wallMs().toString(36)}-${(counter++).toString(36)}`
+
+/** One more than the largest number among these labels. */
+const nextNumber = (markers: readonly GeoMarker[]): number =>
+  markers.reduce((n, m) => {
+    const k = Number(m.label)
+    return Number.isInteger(k) && k >= n ? k + 1 : n
+  }, 1)
 
 /**
  * Geo anchors for one session: markers on real things, kept as surveys and
@@ -583,9 +738,13 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
   const store = options.store ?? geoStore()
   const near = options.near ?? 2000
   const worstFix = options.worstFix ?? 30
+  const waitForFix = options.waitForFix ?? 20
   const makePin = options.makePin ?? geoPin
+  const made = wallMs()
 
   let reference: LatLon | null = null
+  /** The best fix so far, however coarse, and where the head was for it. */
+  let rough: { place: LatLon; accuracy: number; at: RoomPoint } | null = null
   let fit: GeoFit | null = null
   const pairs: GeoPair[] = []
   let lastKept: { room: RoomPoint; time: number } | null = null
@@ -594,6 +753,7 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
   let accuracy: number | null = null
   let error: string | null = null
   let disposed = false
+  let broughtBack = false
 
   const own: Entry = {
     id: newId(),
@@ -605,11 +765,11 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
     controls: new Map(),
     turnKnown: true,
     dirty: false,
+    stored: false,
   }
   const entries = new Map<string, Entry>([[own.id, own]])
   let home: Entry = own
   const placed: Placed[] = []
-  let markerCount = 0
 
   const changed = () => options.handleChange?.()
 
@@ -651,45 +811,66 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
 
   const pinsOf = (e: Entry) => placed.filter((p) => p.survey === e.id)
 
+  /** How sure the turn of a survey placed by GPS is, degrees (180: not at all). */
+  const gpsTurn = (e: Entry): number =>
+    fit != null && e.base?.origin != null
+      ? Math.min(Math.hypot(e.base.yawSigma, fit.yawSigma), 180)
+      : 180
+
+  /** Survey → room: put back, else by GPS, else not known. */
+  const placement = (e: Entry): Rigid | null =>
+    e.inRoom ??
+    (fit != null && reference != null && e.base != null
+      ? surveyInRoom(e.base, fit, reference)
+      : null)
+
+  const found = (e: Entry): GeoFound =>
+    e.own || e.turnKnown
+      ? 'here'
+      : e.controls.size > 0
+        ? 'turning'
+        : pinsOf(e).some((p) => p.shown)
+          ? 'gps'
+          : 'hidden'
+
   /** Put each of an entry's pins where its survey is now, with its doubt. */
   const layout = (e: Entry) => {
-    const t =
-      e.inRoom ??
-      (fit != null && reference != null && e.base != null
-        ? surveyInRoom(e.base, fit, reference)
-        : null)
-    const visible =
-      e.own ||
-      e.controls.size > 0 ||
-      (fit != null && fit.yawSigma < SHOW_YAW && t != null)
+    const t = placement(e)
+    const turnDoubt = e.own || e.turnKnown ? 0 : gpsTurn(e)
     const controls = [...e.controls.values()]
     for (const p of pinsOf(e)) {
-      if (t == null || !visible) {
+      let show = t != null
+      if (t != null && e.own) {
+        p.sigma = 0
+        p.sure = true
+      } else if (t != null && e.controls.size > 0) {
+        p.sure = true
+        if (e.turnKnown || e.controls.has(p.marker.id)) {
+          p.sigma = 0
+        } else {
+          // One marker put back: the others hang on a turn that only GPS knows.
+          const arm = Math.min(
+            ...controls.map((c) =>
+              Math.hypot(c.survey.x - p.marker.at.x, c.survey.z - p.marker.at.z)
+            )
+          )
+          p.sigma = arm * Math.min(turnDoubt, 90) * RAD
+          show = turnDoubt < SHOW_YAW
+        }
+      } else if (t != null && fit != null && e.base != null) {
+        p.sure = false
+        p.sigma = surveyPointSigma(e.base, fit, p.marker.at, applyRigid(t, p.marker.at))
+        show = turnDoubt < SHOW_YAW && p.sigma < SHOW_SIGMA
+      } else {
+        show = false
+      }
+      if (!show || t == null) {
         p.shown = false
         p.pin.node.setEnabled(false)
         continue
       }
       const at = applyRigid(t, p.marker.at)
       p.pin.node.position.set(at.x, at.y, at.z)
-      if (e.own) {
-        p.sigma = 0
-        p.sure = true
-      } else if (e.controls.size > 0) {
-        p.sure = true
-        // One marker put back: the turn is still the GPS's.
-        const yawDeg = e.turnKnown
-          ? 0
-          : Math.min(e.base?.yawSigma ?? 90, fit?.yawSigma ?? 90, 90)
-        const arm = Math.min(
-          ...controls.map((c) =>
-            Math.hypot(c.survey.x - p.marker.at.x, c.survey.z - p.marker.at.z)
-          )
-        )
-        p.sigma = (arm * yawDeg * Math.PI) / 180
-      } else if (fit != null && e.base != null) {
-        p.sure = false
-        p.sigma = surveyPointSigma(e.base, fit, p.marker.at, at)
-      }
       p.shown = true
       p.pin.node.setEnabled(true)
       p.pin.show(p.sigma, p.sure)
@@ -713,18 +894,51 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
 
   /** The survey to save for an entry, as this session knows it. */
   const refresh = (e: Entry) => {
-    if (fit == null || reference == null) return
     if (e.own) {
-      e.survey =
-        e.survey == null
-          ? surveyFromFit(e.id, fit, reference, wallMs())
-          : placeSurvey(e.survey, fit, reference)
-      e.survey.markers = e.markers
-      e.dirty = e.markers.length > 0
-    } else if (e.base != null && e.inRoom != null) {
-      e.survey = { ...regeoSurvey(e.base, e.inRoom, fit, reference), markers: e.markers }
+      if (e.markers.length === 0 && !e.stored) {
+        e.survey = null
+        return
+      }
+      e.survey = {
+        ...(fit != null && reference != null
+          ? surveyFromFit(e.id, fit, reference, made)
+          : roughSurvey(e.id, made, rough ?? undefined)),
+        markers: e.markers,
+      }
+      e.dirty = true
+      return
+    }
+    const base = e.base
+    if (base == null) return
+    let s: GeoSurvey = base
+    if (e.inRoom != null) {
+      if (fit != null && reference != null) {
+        // With the turn unknown, the marker put back is what is known.
+        const control = e.turnKnown
+          ? undefined
+          : e.controls.values().next().value?.survey
+        s = regeoSurvey(base, e.inRoom, fit, reference, {
+          at: control,
+          turn: e.turnKnown,
+        })
+      } else if (base.origin == null && rough != null) {
+        const r = roughSurvey(base.id, base.made, {
+          ...rough,
+          at: applyRigid(invertRigid(e.inRoom), rough.at),
+        })
+        s = {
+          ...base,
+          origin: r.origin,
+          yaw: r.yaw,
+          sigma: r.sigma,
+          yawSigma: r.yawSigma,
+          centre: r.centre,
+          visits: base.visits + 1,
+        }
+      }
       e.dirty = true
     }
+    e.survey = { ...s, markers: e.markers }
   }
 
   let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -759,8 +973,20 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
     changed()
   }
 
+  /** A kept survey too far from `here` (within `doubt` metres) to be in play. */
+  const far = (s: GeoSurvey, here: LatLon, doubt: number) => {
+    const where = surveyPlace(s)
+    return where != null && groundDistance(here, where) > near + s.sigma + doubt
+  }
+
+  /**
+   * Kept surveys come back once: those near the first fix, or every one if
+   * there is no fix in time (to be found by putting markers back).
+   */
   const bringBack = async () => {
-    if (reference == null) return
+    if (broughtBack) return
+    broughtBack = true
+    clearTimeout(waitTimer)
     let surveys: GeoSurvey[] = []
     try {
       surveys = await store.all()
@@ -769,7 +995,8 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
     }
     if (disposed) return
     for (const s of surveys) {
-      if (entries.has(s.id) || groundDistance(reference, s.origin) > near) continue
+      if (entries.has(s.id)) continue
+      if (rough != null && far(s, rough.place, rough.accuracy)) continue
       const e: Entry = {
         id: s.id,
         own: false,
@@ -780,12 +1007,27 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
         controls: new Map(),
         turnKnown: false,
         dirty: false,
+        stored: true,
       }
       entries.set(e.id, e)
       for (const m of e.markers) addPin(e, m)
+      refresh(e)
       layout(e)
     }
     changed()
+  }
+
+  /** A first fix after every survey came back: drop the far ones nobody touched. */
+  const prune = (here: LatLon, doubt: number) => {
+    for (const e of [...entries.values()]) {
+      if (e.own || e.base == null || e.controls.size > 0) continue
+      if (!far(e.base, here, doubt)) continue
+      for (const p of pinsOf(e)) {
+        p.pin.dispose()
+        placed.splice(placed.indexOf(p), 1)
+      }
+      entries.delete(e.id)
+    }
   }
 
   const handleFix = (fix: GeoFix) => {
@@ -793,17 +1035,24 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
     fixes++
     accuracy = fix.accuracy
     error = null
-    if (fix.accuracy > worstFix) return changed()
-    if (reference == null) {
-      reference = { lat: fix.lat, lon: fix.lon }
-      void bringBack()
-    }
     // A fix measured a moment ago belongs with where the head was then; a
     // clock that disagrees by more than ten seconds is not trusted.
     const now = wallMs()
     const when = Math.abs(now - fix.time) < 10000 ? fix.time : now
     const at = headAt(when)
-    if (at == null) return changed()
+    const place: LatLon = { lat: fix.lat, lon: fix.lon }
+    const first = rough == null
+    if (at != null && (rough == null || fix.accuracy <= rough.accuracy)) {
+      rough = { place, accuracy: fix.accuracy, at }
+      if (fit == null) {
+        refresh(own)
+        saveSoon()
+      }
+    }
+    if (reference == null) reference = place
+    if (!broughtBack) void bringBack()
+    else if (first && rough != null) prune(rough.place, rough.accuracy)
+    if (fix.accuracy > worstFix || at == null) return changed()
     if (!keepPair(lastKept, { room: at, time: when })) return changed()
     if (lastKept != null)
       walked += Math.hypot(at.x - lastKept.room.x, at.z - lastKept.room.z)
@@ -821,8 +1070,10 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
     refit()
   }
 
+  const waitTimer = setTimeout(() => void bringBack(), waitForFix * 1000)
   const stop = source.start(handleFix, (reason) => {
     error = reason
+    void bringBack()
     changed()
   })
 
@@ -830,13 +1081,21 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
   const merge = (into: Entry) => {
     if (home !== own || into.inRoom == null) return
     const back = invertRigid(into.inRoom)
+    const taken = new Set(into.markers.map((m) => m.label))
+    let next = nextNumber(into.markers)
     for (const m of own.markers) {
       m.at = applyRigid(back, m.at)
+      if (taken.has(m.label)) {
+        m.label = String(next++)
+        placed.find((p) => p.marker === m)?.pin.setLabel?.(m.label)
+      }
+      taken.add(m.label)
       into.markers.push(m)
     }
     for (const p of pinsOf(own)) p.survey = into.id
     own.markers = []
-    if (own.survey != null) void store.delete(own.id).catch(() => {})
+    if (own.stored) void store.delete(own.id).catch(() => {})
+    own.stored = false
     own.survey = null
     own.dirty = false
     home = into
@@ -847,14 +1106,24 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
       if (!e.dirty || e.survey == null) continue
       e.dirty = false
       try {
-        if (e.markers.length === 0) await store.delete(e.id)
-        else await store.put({ ...e.survey, markers: e.markers })
+        if (e.markers.length > 0) {
+          await store.put({ ...e.survey, markers: e.markers })
+          e.stored = true
+        } else if (e.stored) {
+          await store.delete(e.id)
+          e.stored = false
+        }
       } catch (err) {
         e.dirty = true
         sendDebug('geo', { store: 'write failed', error: String(err) })
       }
     }
   }
+
+  const toFind = () =>
+    [...entries.values()].filter(
+      (e) => !e.own && e.markers.length > 0 && found(e) !== 'here'
+    ).length
 
   const status = (): GeoStatus => ({
     source: source.name,
@@ -865,9 +1134,10 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
     yawSigma: fit?.yawSigma ?? null,
     sigma: fit?.sigma ?? null,
     surveys: [...entries.values()].filter((e) => e.markers.length > 0).length,
+    toFind: toFind(),
     markers: placed.length,
+    coarse: fit == null && rough != null && rough.accuracy > worstFix,
     error,
-    saving: fit != null,
   })
 
   return {
@@ -880,11 +1150,30 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
     get markers() {
       return placed
     },
+    get surveys() {
+      const here = rough?.place ?? null
+      return [...entries.values()]
+        .filter((e) => e.markers.length > 0)
+        .map((e): GeoSurveyInPlay => {
+          const s = e.survey ?? e.base
+          const where = !e.own && s != null ? surveyPlace(s) : null
+          return {
+            id: e.id,
+            made: e.base?.made ?? made,
+            own: e.own,
+            found: found(e),
+            markers: pinsOf(e),
+            distance:
+              here != null && where != null ? groundDistance(here, where) : null,
+          }
+        })
+        .sort((a, b) => b.made - a.made)
+    },
     place(point, label) {
       const at = local(point)
       const marker: GeoMarker = {
         id: newId(),
-        label: label ?? String(++markerCount),
+        label: label ?? String(nextNumber(placed.map((p) => p.marker))),
         at:
           home === own || home.inRoom == null
             ? at
@@ -898,7 +1187,6 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
       }
       refresh(home)
       layout(home)
-      home.dirty = home.survey != null
       saveSoon()
       changed()
       return p
@@ -911,13 +1199,8 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
         marker.marker.at = at
       } else {
         e.controls.set(marker.marker.id, { survey: marker.marker.at, room: at })
-        const prior =
-          e.inRoom ??
-          (fit != null && reference != null && e.base != null
-            ? surveyInRoom(e.base, fit, reference)
-            : IDENTITY)
         const controls = [...e.controls.values()]
-        e.inRoom = snapSurvey(controls, prior)
+        e.inRoom = snapSurvey(controls, placement(e) ?? IDENTITY)
         let spread = 0
         for (const c of controls)
           spread = Math.max(
@@ -929,7 +1212,6 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
       }
       refresh(e)
       for (const x of entries.values()) layout(x)
-      e.dirty = e.survey != null
       saveSoon()
       changed()
     },
@@ -941,7 +1223,7 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
       if (e == null) return
       e.markers = e.markers.filter((m) => m.id !== marker.marker.id)
       e.controls.delete(marker.marker.id)
-      if (e.survey != null) e.survey.markers = e.markers
+      refresh(e)
       e.dirty = e.survey != null
       saveSoon()
       changed()
@@ -967,6 +1249,7 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
       if (disposed) return
       if (saveTimer != null) clearTimeout(saveTimer)
       saveTimer = null
+      clearTimeout(waitTimer)
       disposed = true
       stop()
       scene.onBeforeRenderObservable.remove(recorder)

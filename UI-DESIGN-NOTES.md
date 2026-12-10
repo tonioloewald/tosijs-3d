@@ -1904,3 +1904,17 @@ that is sure (placed or put back today) is green with no ring. A survey stays
 hidden until north is known to 45°: a marker shown with a random turn is
 worse than none.
 
+**GPS is optional; numbers find a survey by hand.** No headset has GPS a web
+page can read (Quest and Vision Pro locate by Wi-Fi: tens of metres or
+nothing outdoors), and relaying a phone's GPS through a server is a test rig,
+not a feature. Putting markers back already fixes where a survey is and which
+way it faces with no GPS at all; what was missing is a way to put one back
+when you cannot see where it is. So every marker carries a number, drawn
+beside it, and the panel lists the surveys near you (all of them, with no
+location) as rows of numbered buttons. Pick a number, touch its thing, pull
+the trigger. Numbers, not names, because typing in a headset is slow and
+the person only has to match a number to what they remember. After one put
+back the others stay hidden unless GPS knows the turn: shown at a guessed
+turn they would point at the wrong trees. Location's remaining job is to say
+which surveys are near and to make the first guesses land closer.
+
