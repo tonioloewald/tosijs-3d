@@ -299,7 +299,9 @@ try {
     }
     // REAL touches (with --phone): `window.__taps = [[x, y], …]`, each a
     // finger down and up, `window.__afterTap(i)` read after each.
-    const taps = (await evaluate('JSON.stringify(window.__taps || [])')) as string
+    const taps = (await evaluate(
+      'JSON.stringify(window.__taps || [])'
+    )) as string
     for (const [i, [x, y]] of (JSON.parse(taps) as number[][]).entries()) {
       const touch = (type: string, points: { x: number; y: number }[]) =>
         send('Input.dispatchTouchEvent', { type, touchPoints: points })

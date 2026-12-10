@@ -846,7 +846,9 @@ export class B3dGamepad extends Component implements GamepadSource {
           labels == null
             ? ''
             : [
-                ...new Set(info.fields.map((f) => labels[f]).filter((s) => !!s)),
+                ...new Set(
+                  info.fields.map((f) => labels[f]).filter((s) => !!s)
+                ),
               ].join(', ') || 'not used here'
         el.setAttribute('role', info.stick ? 'img' : 'button')
         el.setAttribute(

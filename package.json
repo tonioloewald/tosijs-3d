@@ -125,5 +125,10 @@
   },
   "dependencies": {
     "fflate": "^0.8.3"
+  },
+  "releaseDoctor": {
+    "securityEntries": [
+      "src/allowed-url.ts"
+    ]
   }
 }
