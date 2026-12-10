@@ -34,6 +34,7 @@ import {
 } from './checklist-client.js'
 export { setChecklistEndpoint } from './checklist-client.js'
 import { allowedUrl } from './allowed-url.js'
+import { sendDebug } from './debug-sink.js'
 import { b3dPanel, type B3dPanel } from './b3d-panel.js'
 import { BAR_HEIGHT } from './system-bar.js'
 import { iconGrid3d } from './icon-grid.js'
@@ -356,26 +357,47 @@ export function watchSceneChecklist(host: ChecklistHost): () => void {
   */
   const unsaved = new Map<string, ChecklistAnswer>()
   let sending: Promise<unknown> = Promise.resolve()
-  const send = (listId: string, change: ChecklistAnswerChange) => {
-    sending = sending.then(async () => {
-      await sendChecklistAnswer({
-        listId,
-        itemId: change.itemId,
-        verdict: change.verdict,
-        comment: change.comment,
-        page: location.href,
-        ...(change.changed === 'verdict'
-          ? { schematic: sceneSchematic(!!host.xrActive) }
-          : {}),
+  /*
+  A SEND THAT FAILED IS SENT AGAIN. It used to be dropped: the answer was
+  forgotten whatever the server said, so a comment typed in a headset over a
+  tunnel that blinked never arrived and nothing said so. Kept here, it goes
+  again on the next poll, a few times. Each send's outcome goes to the debug
+  sink (no text), which is how a headset says which way it went.
+  */
+  const retries = new Map<string, { listId: string; change: ChecklistAnswerChange; tries: number }>()
+  const send = (listId: string, change: ChecklistAnswerChange, tries = 0) => {
+    retries.delete(change.itemId)
+    sending = sending
+      .then(async () => {
+        const failed = await sendChecklistAnswer({
+          listId,
+          itemId: change.itemId,
+          verdict: change.verdict,
+          comment: change.comment,
+          page: location.href,
+          ...(change.changed === 'verdict'
+            ? { schematic: sceneSchematic(!!host.xrActive) }
+            : {}),
+        })
+        sendDebug('checklist', {
+          send: failed == null ? 'ok' : 'failed',
+          kind: change.changed,
+          ...(failed == null ? {} : { error: failed.slice(0, 120), tries }),
+        })
+        if (failed != null) {
+          if (tries < 5 && !retries.has(change.itemId))
+            retries.set(change.itemId, { listId, change, tries: tries + 1 })
+          return
+        }
+        const kept = unsaved.get(change.itemId)
+        if (
+          !typing.has(change.itemId) &&
+          kept?.verdict === change.verdict &&
+          kept?.comment === change.comment
+        )
+          unsaved.delete(change.itemId)
       })
-      const kept = unsaved.get(change.itemId)
-      if (
-        !typing.has(change.itemId) &&
-        kept?.verdict === change.verdict &&
-        kept?.comment === change.comment
-      )
-        unsaved.delete(change.itemId)
-    })
+      .catch((err) => sendDebug('checklist', { send: 'threw', error: String(err) }))
   }
   const show = (state: ChecklistState) => {
     const list = state.list!
@@ -445,6 +467,7 @@ export function watchSceneChecklist(host: ChecklistHost): () => void {
     shownAnswers = answersKey(state.answers)
   }
   const refresh = async () => {
+    for (const r of [...retries.values()]) send(r.listId, r.change, r.tries)
     const state = await fetchChecklist()
     if (stopped) return
     if (state?.list == null) {

@@ -171,9 +171,10 @@ the rest appear where they belong.
 ## In a headset
 
 ```js
-import { b3d, b3dLight, b3dPanel, geoAnchors, geoStore, geoPlaces, fauxGeo, trackedPose, geoStatusLines, panel3d, label3d, button3d, row3d, ui } from 'tosijs-3d'
+import { b3d, b3dLight, b3dPanel, geoAnchors, geoCompass, geoStore, geoPlaces, fauxGeo, trackedPose, geoStatusLines, panel3d, label3d, button3d, row3d, ui } from 'tosijs-3d'
 
 let geo = null
+let compass = null // the floor compass's dispose
 let standIn = null // the location service, a stand-in set by hand
 let babylon = null
 let armed = null // what the next trigger press does: put a marker back, or set a place
@@ -322,6 +323,8 @@ const press = (controller) => {
     const at = trackedPose(scene.xrFrames.room, camera().globalPosition, ray(controller).direction)
     standIn.set(armed.place, at)
     geo.resetFit()
+    // Felt as well as seen: the compass at your feet now points north.
+    scene.rumble?.('tick', controller.inputSource.handedness)
     if (armed.fresh) kept.put(armed.place).then(() => kept.all()).then((all) => { places = all; show() })
   } else {
     return false
@@ -385,6 +388,8 @@ scene.addEventListener('xrenter', () => {
     source: standIn,
     handleChange: show,
   })
+  // A compass on the floor at your feet, once north is known.
+  compass = geoCompass(geo, { room, head: () => camera()?.globalPosition ?? null })
   // on the element, for the console
   scene.geo = geo
   scene.standIn = standIn
@@ -395,6 +400,8 @@ scene.addEventListener('xrenter', () => {
 })
 scene.addEventListener('xrexit', () => {
   scene.xrHelper?.input.onControllerAddedObservable.remove(added)
+  compass?.()
+  compass = null
   geo?.dispose()
   geo = null
   standIn = null
@@ -414,7 +421,9 @@ idea) and the compass bearing of something far away you can point at (0 if
 you do not know it: north is then wherever you point), press **new place**,
 stand on the spot, point the controller at that thing and pull the trigger.
 From then on the stand-in reports where you are from that and the headset's
-own tracking, and north is known at once. Touch something with a controller
+own tracking, and north is known at once: the controller buzzes, a compass
+appears on the floor at your feet with its needle on north, and the panel's
+second line gives north's doubt in degrees. Touch something with a controller
 and pull the trigger to leave a marker; each has a number. On a later day,
 press the place's name in the panel, stand on its spot, point at the same
 thing and pull the trigger: the markers come back, amber with rings, and
@@ -445,7 +454,9 @@ else geo.putBack(near, whereItBelongs)
 ```
 
 `geo.status` says what it knows (fixes, accuracy, how sure north is), and
-`geoStatusLines(geo.status)` puts that as lines for a panel. `geo.surveys`
+`geoStatusLines(geo.status)` puts that as lines for a panel;
+`geoCompass(geo, { room, head })` shows north in the room, a compass on the
+floor at your feet once north is known. `geo.surveys`
 lists the surveys in play, newest first, each with how far it is `found`
 (`here`, `turning`, `gps`, `hidden`) and its markers; `geo.putBack(marker,
 point)` takes any of them, shown or not. Surveys are kept
@@ -866,6 +877,118 @@ export function geoPin(marker: GeoMarker, scene: BABYLON.Scene): GeoPin {
     dispose() {
       node.dispose(false, true)
     },
+  }
+}
+
+export interface GeoCompassOptions {
+  /** The room frame the anchors use (`scene.xrFrames.room`). */
+  room: BABYLON.TransformNode
+  /** Where the head is in the scene (the XR camera's `globalPosition`). */
+  head: () => BABYLON.Vector3 | null
+  /** Shown while north is known to within this many degrees (default 45). */
+  within?: number
+}
+
+/**
+ * A compass on the floor at your feet, its needle on true north as `geo`'s
+ * fit has it: it appears once north is known (from a heading, or a walk with
+ * GPS), green when sure to within 10°, amber otherwise. Returns its dispose.
+ */
+export function geoCompass(
+  geo: GeoAnchors,
+  options: GeoCompassOptions
+): () => void {
+  const { room, head } = options
+  const within = options.within ?? 45
+  const scene = room.getScene()
+  const node = new BABYLON.TransformNode('geo-compass', scene)
+  node.parent = room
+  const mat = (hex: string) => {
+    const m = new BABYLON.StandardMaterial('geo-compass', scene)
+    m.disableLighting = true
+    m.emissiveColor = BABYLON.Color3.FromHexString(hex)
+    m.backFaceCulling = false
+    return m
+  }
+  const sure = mat('#4ce08a')
+  const guess = mat('#f0b030')
+  const dim = mat('#9aa3ad')
+  const ring = BABYLON.MeshBuilder.CreateTorus(
+    'geo-compass-ring',
+    { diameter: 0.7, thickness: 0.012, tessellation: 64 },
+    scene
+  )
+  ring.material = dim
+  // The needle: north half in colour, south half grey, flat on the floor.
+  const north = BABYLON.MeshBuilder.CreateBox(
+    'geo-compass-north',
+    { width: 0.04, height: 0.004, depth: 0.3 },
+    scene
+  )
+  north.position.z = 0.15
+  const south = BABYLON.MeshBuilder.CreateBox(
+    'geo-compass-south',
+    { width: 0.04, height: 0.004, depth: 0.22 },
+    scene
+  )
+  south.position.z = -0.11
+  south.material = dim
+  // N at the needle's tip, facing you. Placed each frame, not parented to
+  // the turning needle: a billboard ignores its parent's turn for its offset.
+  const tag = BABYLON.MeshBuilder.CreatePlane(
+    'geo-compass-n',
+    { width: 0.12, height: 0.12 },
+    scene
+  )
+  tag.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL
+  const text = new BABYLON.DynamicTexture(
+    'geo-compass-n',
+    { width: 64, height: 64 },
+    scene
+  )
+  text.hasAlpha = true
+  const ctx = text.getContext() as unknown as CanvasRenderingContext2D
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)'
+  ctx.beginPath()
+  ctx.arc(32, 32, 30, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#ffffff'
+  ctx.font = 'bold 40px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('N', 32, 35)
+  text.update()
+  const tagMat = new BABYLON.StandardMaterial('geo-compass-n', scene)
+  tagMat.disableLighting = true
+  tagMat.emissiveTexture = text
+  tagMat.opacityTexture = text
+  tag.material = tagMat
+  for (const m of [ring, north, south, tag]) {
+    m.parent = m === tag ? room : node
+    m.isPickable = false
+    m.metadata = { ...(m.metadata ?? {}), b3dNoCollide: true }
+  }
+  node.setEnabled(false)
+  tag.setEnabled(false)
+  const follow = scene.onBeforeRenderObservable.add(() => {
+    const fit = geo.fit
+    const p = head()
+    const known = fit != null && p != null && fit.yawSigma < within
+    node.setEnabled(known)
+    tag.setEnabled(known)
+    if (!known) return
+    const at = roomLocal(room, p).position
+    node.position.set(at.x, 0.005, at.z)
+    // The fit's yaw is the bearing of the room's +z, so north is at -yaw.
+    const yaw = -fit.yaw * RAD
+    node.rotation.y = yaw
+    tag.position.set(at.x + Math.sin(yaw) * 0.42, 0.07, at.z + Math.cos(yaw) * 0.42)
+    north.material = fit.yawSigma < 10 ? sure : guess
+  })
+  return () => {
+    scene.onBeforeRenderObservable.remove(follow)
+    tag.dispose(false, true)
+    node.dispose(false, true)
   }
 }
 

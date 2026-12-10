@@ -451,6 +451,7 @@ export {
   geoPlaces,
   memoryGeoStore,
   geoPin,
+  geoCompass,
   geoStatusLines,
   trackedPose,
 } from './geo-anchors.js'
@@ -458,6 +459,7 @@ export type {
   GeoStore,
   GeoPlaces,
   GeoPin,
+  GeoCompassOptions,
   GeoAnchorsOptions,
   PlacedMarker,
   GeoStatus,
