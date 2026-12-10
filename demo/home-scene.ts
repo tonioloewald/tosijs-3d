@@ -223,8 +223,9 @@ export function homeScene(): HTMLElement {
     {
       style: { width: '100%', height: '100%' },
       // The view button switches first and third person (V on a keyboard);
-      // the left bumper toggles sneaking (left Shift).
-      gamepad: 'left_stick,right_stick,left_bumper,A,B,view',
+      // the left bumper toggles sneaking (left Shift); the button under the
+      // left stick (its click) steps the pace, walk, jog, run (C).
+      gamepad: 'left_stick,left_stick_click,right_stick,left_bumper,A,B,view',
       panelTitle: 'tosijs-3d',
       // The wind blows across the view, so smoke and cloud are seen to drift.
       windSpeed: 6,
