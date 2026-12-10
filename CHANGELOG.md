@@ -12,6 +12,8 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
+- **Geo anchors** (`geoAnchors`, the `geoFrame` namespace, `deviceGeo`): markers left on real things in passthrough, kept as surveys and brought back on a later day. GPS fixes and the headset's own track together give north; putting one marker back snaps that day's set. See [geo anchors](/geo-anchors/).
+
 ## 0.14.2
 
 The latest release. Walking without sliding, scenes that pause only when asked, and the system bar at the top middle: a biped's gaits play at the speed it moves, with new default walk and sprint speeds; a scene no longer pauses itself when its tab is hidden or when you leave VR; a bar menu drops from its own button; in a headset, a node can be pinned to the real room. See [0.14.2](/v0.14.2/); five defaults move, listed in [Migration](/Migration/).

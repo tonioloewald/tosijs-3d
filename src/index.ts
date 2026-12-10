@@ -410,6 +410,39 @@ export {
   gazeReveal,
 } from './xr-frames.js'
 export type { FrameName, XrFramesOptions } from './xr-frames.js'
+/*
+GEO ANCHORS: markers on real things outdoors, kept as surveys. The pure maths
+(geodesy, the room-to-ground fit, surveys) is the `geoFrame` namespace: its
+names (`toEnu`, `fitFrame`, `applyRigid`) are too plain to stand bare here.
+*/
+export * as geoFrame from './geo-frame.js'
+export type {
+  LatLon,
+  Enu,
+  RoomPoint,
+  GeoPair,
+  GeoFit,
+  Rigid,
+  GeoMarker,
+  GeoSurvey,
+} from './geo-frame.js'
+export { deviceGeo, manualGeo, driftingGps, readGeoFix } from './geo-source.js'
+export type { GeoFix, GeoSource, ManualGeo } from './geo-source.js'
+export {
+  geoAnchors,
+  geoStore,
+  memoryGeoStore,
+  geoPin,
+  geoStatusLines,
+} from './geo-anchors.js'
+export type {
+  GeoStore,
+  GeoPin,
+  GeoAnchorsOptions,
+  PlacedMarker,
+  GeoStatus,
+  GeoAnchors,
+} from './geo-anchors.js'
 export {
   attachFramePanel,
   panelLayerScene,

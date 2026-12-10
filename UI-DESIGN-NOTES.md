@@ -1883,3 +1883,24 @@ are up" is not enough: a scene can start loading later, as one scrolls near
 it. So it holds still whenever a scene on the page is loading, and whenever it
 is off screen, and draws whole frames only (the file's 30 a second, not one
 per display refresh).
+
+## Geo anchors: touch to place, carry to put back, and a day's markers move together (2026-12-10)
+
+Outdoors in passthrough, a marker goes where the controller's tip touches,
+not where a ray points. Touching is exact and needs no depth sensing or hit
+test (a Quest outdoors has no room mesh to hit), and walking up to the thing
+is what you do anyway. The same press near an existing marker picks it up
+instead; carrying it to its thing and letting go puts it back. One gesture,
+two meanings, decided by what the tip is touching, so there is no mode.
+
+GPS is metres off and the headset is centimetres, so a marker's doubt is
+almost all in where its DAY sits on the globe, not in where it sits among the
+day's other markers. So the markers of one session are kept as one rigid
+survey, and putting back one moves them all: one put-back fixes where, a
+second a few metres away fixes the turn. That turns "re-place every marker"
+into "re-place one or two". Each marker that came back by GPS shows an amber
+ring the size of its doubt, so the person can see how far to look; a marker
+that is sure (placed or put back today) is green with no ring. A survey stays
+hidden until north is known to 45°: a marker shown with a random turn is
+worse than none.
+
