@@ -175,9 +175,9 @@ b3d-biped
   blendSeconds  = 0.25  — Seconds each animation change eases over (walk to run, crouching, the gun coming up). `0` cuts
   initialState  = 'idle'  — Animation state at load
   turnSpeed  = 180  — Degrees per second
-  forwardSpeed  = 2  — Walk speed
-  runSpeed  = 5  — Sprint speed
-  backwardSpeed  = 1  — Backward speed
+  forwardSpeed  = 1.3  — Walking speed, metres per second at full stick: about the pace people walk at, so the walk's steps play at a natural rate
+  runSpeed  = 7  — Top speed, metres per second (the sprint at full stick); the jog runs between it and `forwardSpeed`, each clip played at the speed the body moves
+  backwardSpeed  = 1  — Walking backwards, metres per second at full stick (times `sneakSpeed` while sneaking)
   cameraHeightOffset  = 2  — Camera height above target
   cameraTargetHeight  = 1.4  — Height of the point the camera looks at
   cameraMinFollowDistance  = 4  — Closest follow distance
@@ -1725,11 +1725,12 @@ b3d
   xrRenderScale  = 0  — In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session
   xrFoveation  = -1  — In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session
   xrMultiview  = 'off'  — ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview
+  xrAnchors  = 'off'  — `'on'` asks the session for WebXR anchors (optional, so a browser without them still enters), for `pinInRoom(point)`: a node pinned to that place in the real room, which stays there however you are moved or scaled. Read on entering a session
   xrPassthrough  = 'off'  — `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering
   groundDetail  = 'auto'  — The ground shader's form: `full`, `lite` (three noise samples a pixel for eight, for a GPU that cannot afford the full one), or `auto` (from the device tier: lite on the low tier, and in a headset on the medium one)
   pixelRatio  = 0  — Device pixels per CSS pixel, flat. `0` is auto: the display's own ratio, capped by the device tier (high 2, medium 1.5, low 1). A positive value is an explicit cap and wins: `1` renders at CSS resolution, `2` full Retina, `0.75` below CSS for speed. Ignored in a headset
   stats  = false  — Add a Perf Stats section to the settings panel, flat and in a headset. `#perf` or `#debug` (or `?perf`, `?debug`) in the page URL, or calling `showB3dStats()`, shows it on every scene
-  pauseWhenHidden  = 'on'  — Pause when the tab or window goes to the background. ⚠️ Experimental: the VR path is unvalidated
+  pauseWhenHidden  = 'off'  — `'on'`: pause when the tab or window goes to the background. Off, a scene carries on when you come back (a hidden tab draws nothing meanwhile, and the first frame back steps at most 0.1 s), so a page of scenes does not come back to a pause panel on each
   startPaused  = false  — Come up paused, showing the pause panel (the "press Start" shape)
   reseatFreeze  = 'on'  — Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input
   timeScale  = 1  — How fast simulation time runs against wall time: `1` is real time, `0.25` slow motion, `0` stops the simulation while the scene keeps rendering. Everything integrating with `sceneDelta` scales, and so do Babylon's animation groups and particles (times any `animationTimeScale` or `updateSpeed` the app set); anything that must not slow (UI animation, a countdown in wall seconds) reads `realDt` from the frame package
@@ -1809,6 +1810,7 @@ xr-frames
 
   world  = the play space  — a hologram on a table
   rig  = the locomotion rig (vehicle)  — a piloting HUD that flies with you
+  room  = the real room the headset tracks  — a panel pinned to a wall in passthrough, an anchor
   body  = your torso (head x/z + **damped** yaw)  — waist inventory, over-shoulder backpack
   neck  = your neck pivot  — UI you can look *past*
   face  = your eyes (head-locked)  — a reticle, a vignette, sunglasses

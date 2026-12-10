@@ -141,7 +141,9 @@ const moon = b3dSphere({ meshName: 'moon', diameter: 0.5, y: 1.6, color: '#f2d98
 const scene = b3d(
   {
     startPaused: true,
-    // pauseWhenHidden is ON by default — switch to another tab and come back.
+    // Pause when the tab goes to the background (off by default): switch to
+    // another tab and come back.
+    pauseWhenHidden: 'on',
     frameRate: 60,
     glowLayerIntensity: 0.5,
     // Replace the built-in rows. `resume` is handed in: whatever you build has
@@ -276,11 +278,12 @@ document.body.append(
 | `windBearingDeg` | `0` | Where the wind is going, north-up and clockwise. `0` blows toward +Z |
 | `windGust` | `0` | Gust size as a fraction of `windSpeed`. `0` is dead steady |
 | `startPaused` | `false` | Come up paused, showing the pause panel (the "press Start" shape) |
-| `pauseWhenHidden` | `'on'` | Pause when the tab or window goes to the background. ⚠️ Experimental: the VR path is unvalidated |
+| `pauseWhenHidden` | `'off'` | `'on'`: pause when the tab or window goes to the background. Off, a scene carries on when you come back (a hidden tab draws nothing meanwhile, and the first frame back steps at most 0.1 s), so a page of scenes does not come back to a pause panel on each |
 | `enterXrOnResume` | `'off'` | `'on'`: resuming enters immersive VR where the device supports it. The Continue tap is the user gesture `enterXRAsync` requires |
 | `reseatFreeze` | `'on'` | Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input |
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
 | `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
+| `xrAnchors` | `'off'` | `'on'` asks the session for WebXR anchors (optional, so a browser without them still enters), for `pinInRoom(point)`: a node pinned to that place in the real room, which stays there however you are moved or scaled. Read on entering a session |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |
@@ -400,6 +403,7 @@ import { attachEdgeTab, eyeViews, headView } from './edge-tab-babylon.js';
 import { tangentBounds } from './edge-tab.js';
 import { onViewComfort, viewComfort } from './view-comfort.js';
 import { openViewComfortEditor, } from './view-comfort-editor.js';
+import { roomAnchors } from './room-anchor.js';
 import { runProbe, hydrateProfileFromCache } from './b3d-probe.js';
 import { compositeFog, approachFog, } from './atmosphere.js';
 import { setQuality, qualityBudgets, onQualityChange, effectiveTier, renderScalingLevel, } from './b3d-quality.js';
@@ -456,6 +460,15 @@ const PAD_UI_HOLD_MS = 600;
 /** Flat, where a panel opened from the system bar starts: under the bar. */
 const UNDER_BAR = 8 + BAR_HEIGHT + 8;
 const XR_BAR_DISTANCE = 1.4;
+/** The headset bar's metres per unit of its drawing. */
+const XR_BAR_UNIT = 0.0022;
+/*
+How far under the bar a bar menu's notch tip is, CSS px flat; in a headset it
+touches. The list's frame is a notch lower (bar-menu's NOTCH, 6 units), so it
+is closer to the bar than any panel may be: 7 px flat against a panel's 8;
+in a headset about 0.35° against the 0.5° a panel is kept clear of the bar.
+*/
+const MENU_GAP = 1;
 /** A system panel's scale in a headset: metres per viewBox unit at 1.4 m. */
 const XR_PANEL_K = 0.0018;
 // Read-only local axes reused by the per-frame XR loops (getDirectionToRef
@@ -650,6 +663,12 @@ export class B3d extends Component {
         */
         xrMultiview: 'off',
         /*
+        ROOM ANCHORS. 'on' asks the session for WebXR anchors (optional), so
+        `pinInRoom(point)` can pin a node to that place in the real room. Read on
+        entering a session.
+        */
+        xrAnchors: 'off',
+        /*
         PASSTHROUGH. 'on' makes Enter VR start an immersive-ar session where the
         device offers one (a Quest's passthrough): the room shows behind the
         scene, the sky, the floor grid and a b3dGround are left out (a mesh with
@@ -681,14 +700,14 @@ export class B3d extends Component {
         /*
         PAUSE.
     
-        `pauseWhenHidden` is a string enum, not a boolean, because an HTML boolean
-        attribute cannot default to true — an absent attribute is false, which is
-        correct HTML and would silently disable the default (tosijs now throws on a
-        true-default boolean). Same reason as `gamepadFade` and friends.
+        Pausing is something you ask for: `pause()`, the panel's button, a pause
+        key, or `startPaused`. `pauseWhenHidden` (a string enum, like the other
+        toggles) is off by default: a page with five scenes came back from another
+        tab with five pause panels to dismiss one by one (Tonio: the automatic
+        pause is a pain point).
         */
-        /** Pause automatically when the tab/window goes to the background.
-         * ⚠️ EXPERIMENTAL — see the pause demo; the VR path is unvalidated. */
-        pauseWhenHidden: 'on',
+        /** `'on'`: pause automatically when the tab/window goes to the background. */
+        pauseWhenHidden: 'off',
         /** Come up paused, showing the pause panel — the "press Start" shape. */
         startPaused: false,
         /**
@@ -740,8 +759,7 @@ export class B3d extends Component {
          * Continue tap is one. A scene that tried to enter XR on load would be
          * refused by the browser.
          *
-         * The other direction — leaving VR pauses — is no longer gated on this; it
-         * happens for every scene, because the pair is the point.
+         * Leaving VR puts back only a pause the scene had when you entered.
          */
         enterXrOnResume: 'off',
     };
@@ -844,15 +862,15 @@ export class B3d extends Component {
         ':host .babylonVRicon:hover': {
             transform: 'scale(1.1)',
         },
-        // Top-LEFT lozenge: one rounded pill holding the two icon buttons (scene
-        // settings + Enter VR) side by side. Demos pin text overlays top-right, so the
-        // left keeps this clear of them. Hidden until at least one button is relevant
+        // The lozenge, centred at the top: one rounded pill holding the bar's icon
+        // buttons side by side, where the drawn bar is. Hidden until at least one button is relevant
         // (`:has`) so it never flashes as an empty pill while the scene loads. Icon
         // size is themed via the shared --tosi-icon-size var.
         ':host .scene-lozenge': {
             position: 'absolute',
             top: '12px',
-            left: '12px',
+            left: '50%',
+            transform: 'translateX(-50%)',
             zIndex: '20',
             // Visible by default so the toolbar works everywhere (a browser without
             // :has() — e.g. older Firefox — must NOT lose it).
@@ -956,7 +974,7 @@ export class B3d extends Component {
         */
         ':host .scene-lozenge[data-mirror]': {
             top: '8px',
-            left: '8px',
+            left: '50%',
             padding: `${BAR_PAD}px`,
             gap: `${BAR_GAP}px`,
             border: '0',
@@ -1303,7 +1321,7 @@ export class B3d extends Component {
     }
     /**
      * Flat, where the system bar is drawn over the view, in CSS pixels from the
-     * canvas's top left (null with no bar, and in a headset). Something kept in
+     * canvas's top left: centred at the top (null with no bar, and in a headset). Something kept in
      * view on screen keeps out from under it, as a conversation's balloon does.
      */
     get barRect() {
@@ -1311,7 +1329,68 @@ export class B3d extends Component {
         if (this.xrActive || bar == null || bar.count === 0)
             return null;
         const w = bar.svg.viewBox?.baseVal?.width ?? 0;
-        return { left: 8, top: 8, right: 8 + w, bottom: 8 + BAR_HEIGHT };
+        const left = this._flatBarLeft(w);
+        return { left, top: 8, right: left + w, bottom: 8 + BAR_HEIGHT };
+    }
+    /*
+    WHERE A SYSTEM PANEL OPENS when it names no spot: centred under the bar, as
+    in a headset (panel-orbit's xrLayoutSeat). A BAR MENU drops from its own
+    button instead, close under the bar: a list that opened at the other end of
+    the bar, or further from it than a panel, was easy to miss (Tonio).
+    */
+    _isBarMenu(key) {
+        return typeof key.radialItems === 'function';
+    }
+    _flatDefaultSpot(key, vb) {
+        const left = this._flatMenuLeft(key, vb);
+        if (left != null)
+            return { left, top: 8 + BAR_HEIGHT + MENU_GAP, distance: 0.9 };
+        return { left: '50%', anchorX: 0.5, top: UNDER_BAR, distance: 0.9 };
+    }
+    /** A bar menu's left edge flat (CSS px): centred under its button, on the canvas. */
+    _flatMenuLeft(key, vb) {
+        if (!this._isBarMenu(key))
+            return null;
+        const bar = this._sceneBar;
+        const button = this._systemButtonOf.get(key);
+        const x = bar != null && button != null ? bar.buttonCentre(button) : null;
+        if (bar == null || x == null)
+            return null;
+        const w = vb?.width || this._sysPanels.get(key)?.shownBox().width || 0;
+        const W = this.parts?.canvas?.clientWidth ?? 0;
+        const barW = bar.svg.viewBox?.baseVal?.width ?? 0;
+        const left = Math.round(Math.max(8, Math.min(W - w - 8, this._flatBarLeft(barW) + x - w / 2)));
+        key.pointFrom?.(this._flatBarLeft(barW) + x - left);
+        return left;
+    }
+    /** A bar menu's seat in a headset: under its button, its top just under the bar. */
+    _xrMenuSeat(key, vb, scale) {
+        if (!this._isBarMenu(key))
+            return null;
+        const bar = this._xrBar;
+        const button = this._systemButtonOf.get(key);
+        const x = bar != null && button != null ? bar.buttonCentre(button) : null;
+        if (bar == null || x == null)
+            return null;
+        const barW = bar.svg.viewBox?.baseVal?.width ?? 0;
+        const deg = (m) => (Math.atan2(m, XR_BAR_DISTANCE) * 180) / Math.PI;
+        const tall = angularHeight((vb.height || 200) * XR_PANEL_K * scale, XR_BAR_DISTANCE);
+        // The notch's tip just meets the bar's lower edge (the bar is drawn over
+        // it), so the list hangs from the bar; measured, its frame then sits
+        // nearer the bar than a panel may.
+        const top = this._xrBarElev - this._xrBarHalfDeg + 0.2;
+        const centre = hangUnder(top, tall / 2, this._xrViewBottomDeg, top);
+        key.pointFrom?.(null);
+        return {
+            azimuthDeg: deg(XR_BAR_UNIT * (x - barW / 2)),
+            // A frame panel's anchor is its middle (as xrLayoutSeat's is).
+            elevationDeg: centre,
+        };
+    }
+    /** The flat bar's left edge, CSS pixels: centred on the canvas. */
+    _flatBarLeft(width) {
+        const W = this.parts?.canvas?.clientWidth ?? 0;
+        return Math.round((W - width) / 2);
     }
     /** True only once the pointer has entered or pressed this scene (and no
      * other since). Keys it uses are kept from the page only then: before that,
@@ -1523,6 +1602,8 @@ export class B3d extends Component {
      * it back something it never had. Only transitions write, so an app that
      * disables animations mid-pause keeps its own choice on resume.
      */
+    /** Was the scene paused when the session began (leaving puts it back)? */
+    _pausedBeforeXr = false;
     _engineTimeStopped = false;
     _animationsWere = true;
     _physicsWere = true;
@@ -1616,6 +1697,7 @@ export class B3d extends Component {
                 // Flush rAF-batched work BEFORE handing the frame clock to the
                 // compositor — a render queued at the moment of entry is stranded for
                 // the whole session (see _installXrRafPump).
+                this._applyXrAnchors();
                 void updates()
                     .then(() => base.enterXRAsync(this._xrSessionMode(), 'local-floor'))
                     .catch(() => {
@@ -1676,8 +1758,8 @@ export class B3d extends Component {
         resuming HANDED THE CANVAS to a follow camera that was deliberately never
         given it: Babylon's FollowCamera wires arrows/wheel/drag by default, and the
         arrows are also KeyboardGamepad's right stick, so the player's own look keys
-        would drive Babylon's rig at the same time. Reachable with no opt-in —
-        `pauseWhenHidden` defaults on, so tab away, tab back, Continue, drag.
+        would drive Babylon's rig at the same time. Reachable by pausing and
+        pressing Continue, then dragging.
     
         Asking Babylon is better than remembering what we did, because several
         components attach or detach the camera directly without going through
@@ -3261,7 +3343,7 @@ export class B3d extends Component {
             delete spot[k];
         Object.assign(spot, next
             ? { distance: 0.9, ...next }
-            : { left: 8, top: UNDER_BAR, distance: 0.9 });
+            : this._flatDefaultSpot(el));
         open.reanchored?.(next?.height != null);
     };
     /**
@@ -3353,6 +3435,10 @@ export class B3d extends Component {
             const K = XR_PANEL_K;
             const laid = this._xrLayoutSeat(spec?.screenAnchor, vb);
             xrScale = laid.scale;
+            // A bar menu drops from its button.
+            const at = (spec?.screenAnchor == null
+                ? this._xrMenuSeat(key, vb, laid.scale)
+                : null) ?? laid;
             // Where a person put it, if they did: a drag by its title bar is kept,
             // so it reopens there (holding its button puts it back).
             const kept = this._storedSpots()[key.id]?.xr;
@@ -3360,8 +3446,8 @@ export class B3d extends Component {
                 (kept != null
                     ? { ...kept, distance: XR_BAR_DISTANCE }
                     : {
-                        azimuthDeg: laid.azimuthDeg,
-                        elevationDeg: laid.elevationDeg,
+                        azimuthDeg: at.azimuthDeg,
+                        elevationDeg: at.elevationDeg,
                         distance: XR_BAR_DISTANCE,
                     });
             if (kept != null)
@@ -3410,7 +3496,7 @@ export class B3d extends Component {
                 return;
             const f = XrFrames.flat(scene, cam);
             frames = f;
-            // Under the corner bar, one viewBox unit per CSS pixel, and no taller
+            // Under the bar, one viewBox unit per CSS pixel, and no taller
             // than the screen (the content grows and shrinks, so every frame).
             // Where you dragged it last time, as the settings panel does (holding
             // its button on the bar puts it back).
@@ -3436,7 +3522,7 @@ export class B3d extends Component {
             if (spot == null) {
                 spot = spec?.screenAnchor
                     ? { distance: 0.9, ...spec.screenAnchor }
-                    : { left: 8, top: UNDER_BAR, distance: 0.9 };
+                    : this._flatDefaultSpot(key, vb);
                 this._systemSpots.set(key, spot);
             }
             let fixedHeight = spec?.screenAnchor?.height != null;
@@ -3771,7 +3857,8 @@ export class B3d extends Component {
             svg: bar.svg,
             width: 0.1,
             resolution: 512,
-            screenAnchor: { left: 8, top: 8, height: BAR_HEIGHT },
+            // Centred at the top, as it is ahead of you in a headset.
+            screenAnchor: { left: '50%', anchorX: 0.5, top: 8, height: BAR_HEIGHT },
             // Over every panel, and pressed first where one is dragged over it.
             stack: 'top',
         };
@@ -6540,6 +6627,51 @@ export class B3d extends Component {
         else if (isOff(this.xrMultiview) && has)
             fm.disableFeature(name);
     }
+    /** Request (or stop requesting) WebXR anchors, for the next session. */
+    _applyXrAnchors() {
+        const fm = this.xrHelper?.baseExperience?.featuresManager;
+        if (fm == null)
+            return;
+        const name = BABYLON.WebXRFeatureName.ANCHOR_SYSTEM;
+        const has = fm.getEnabledFeature(name) != null;
+        if (this.xrAnchors === 'on' && !has) {
+            try {
+                // Optional: a browser without anchors still enters.
+                fm.enableFeature(name, 'latest', {}, true, false);
+            }
+            catch (err) {
+                sendDebug('xr', { anchors: 'enable failed', error: String(err) });
+            }
+        }
+        else if (this.xrAnchors !== 'on' && has)
+            fm.disableFeature(name);
+    }
+    _roomAnchors = null;
+    /**
+     * Pin a node to a place in the real room: `point` (and `rotation`, a world
+     * turn) as the scene shows it now. The node stays on that place however
+     * you are moved or scaled; parent a panel or a mesh to it. Needs a session
+     * with anchors (`xr-anchors="on"`, and a browser that has them); resolves
+     * null otherwise. Pins go with the session.
+     */
+    async pinInRoom(point, rotation) {
+        if (!this.xrActive || this.xrFrames == null)
+            return null;
+        if (this._roomAnchors == null) {
+            const fm = this.xrHelper?.baseExperience?.featuresManager;
+            const system = fm?.getEnabledFeature(BABYLON.WebXRFeatureName.ANCHOR_SYSTEM);
+            if (system == null || !system.attached)
+                return null;
+            this._roomAnchors = roomAnchors(system, this.xrFrames.room);
+        }
+        try {
+            return await this._roomAnchors.pin(point, rotation);
+        }
+        catch (err) {
+            sendDebug('xr', { anchors: 'pin failed', error: String(err) });
+            return null;
+        }
+    }
     /** What multiview is doing: off, asked for, or drawing. */
     _multiviewState(inSession = this.xrActive) {
         const f = this.xrHelper?.baseExperience?.featuresManager?.getEnabledFeature(BABYLON.WebXRFeatureName.LAYERS);
@@ -6657,6 +6789,7 @@ export class B3d extends Component {
                 // another render in-session and its reactive bindings freeze — the
                 // "time-of-day slider dead on first XR entry" bug.
                 await updates();
+                this._applyXrAnchors();
                 await base.enterXRAsync(mode ?? this._xrSessionMode(), 'local-floor');
             }
         }
@@ -6960,7 +7093,9 @@ export class B3d extends Component {
                 Safe against re-entry: `xrActive` is set above, so `resume()`'s
                 `enterXrOnResume && !xrActive` guard cannot fire a second entry. And you
                 can still pause in VR — the panel's transport toggle does it.
+                Leaving puts the pause back (see the exit).
                 */
+                this._pausedBeforeXr = this.paused;
                 if (this.paused)
                     this.resume();
                 // Snapshot the flat orbit camera so exit can restore it (see the field
@@ -7037,27 +7172,18 @@ export class B3d extends Component {
                 restoreRaf?.();
                 restoreRaf = undefined;
                 /*
-                LEAVING VR PAUSES — for every scene, not just the ones that opted in.
-        
-                Taking the headset off is a departure, not a view change: the world
-                should not run on without you while it sits on your desk.
-        
-                This used to require `enterXrOnResume`, on the reasoning that a flat
-                scene which merely VISITED XR should not suddenly acquire a pause panel
-                on the way out. Superseded by the symmetry, which is the stronger
-                argument (Tonio: "just as entering VR should unpause, exiting VR should
-                probably pause"): one gesture means resume, its inverse means stop, and
-                a rule you have to opt into is not a pair. `enterXrOnResume` still owns
-                the other direction — resume → enter — so the loop it describes is
-                unchanged; it just no longer gates this half.
-        
-                Guarded on `paused` so exiting a scene you paused from INSIDE the headset
-                does not re-enter the pause it is already in.
+                LEAVING VR PUTS BACK THE PAUSE YOU ENTERED WITH, and pauses nothing
+                else. Entering unpauses (putting the headset on is the resume), so a
+                scene that was paused comes back out paused; one that was running
+                carries on in the flat view (Tonio: the automatic pause was a pain
+                point, and leaving VR pausing every scene was one of them). A pause
+                made in the headset stays.
                 */
                 // …and one open in the headset comes back out to the monitor.
                 this._representModals();
-                if (!this.paused)
+                if (this._pausedBeforeXr && !this.paused)
                     this.pause('xr');
+                this._pausedBeforeXr = false;
             }
         });
         // XR is available — reveal the Enter VR button (grouped next to the gear in the
@@ -8220,6 +8346,8 @@ export class B3d extends Component {
                 xrBar.dispose();
                 for (const p of bodyPanels)
                     p.dispose();
+                this._roomAnchors?.dispose();
+                this._roomAnchors = null;
                 frames.dispose();
                 this.xrFrames = null;
                 cam.parent = null;
@@ -8715,7 +8843,8 @@ export class B3d extends Component {
         // ONE anchor object, kept: a drag by the title bar writes its spot into
         // it, so a rebuild (any icon press) leaves the panel where you put it.
         const spot = (this._flatPanelSpot ??= {
-            left: 8,
+            left: '50%',
+            anchorX: 0.5,
             top: UNDER_BAR,
             distance: 0.9,
         });
@@ -9310,11 +9439,12 @@ export class B3d extends Component {
                 handle(k, x, y);
             };
             this._xrBarSvg = bar.svg;
+            this._xrBar = bar;
             return bar;
         };
         let bar = makeBar();
         const vb = bar.svg.viewBox.baseVal;
-        const width = 0.0022 * (vb.width || 100);
+        const width = XR_BAR_UNIT * (vb.width || 100);
         /*
         AT THE TOP OF THE VIEW (panel-orbit's `xrBarElevation`): the person's
         view (view-comfort), whose top is by default well under the lens's, about
@@ -9323,7 +9453,8 @@ export class B3d extends Component {
         moves again when the person changes the top of their view.
         */
         this._xrBarHalfDeg =
-            (Math.atan2((0.0022 * (vb.height || 40)) / 2, XR_BAR_DISTANCE) * 180) /
+            (Math.atan2((XR_BAR_UNIT * (vb.height || 40)) / 2, XR_BAR_DISTANCE) *
+                180) /
                 Math.PI;
         this._xrBarHalfWideDeg =
             (Math.atan2(width / 2, XR_BAR_DISTANCE) * 180) / Math.PI;
@@ -9435,6 +9566,8 @@ export class B3d extends Component {
                 clearTimeout(logLater);
                 if (this._xrBarSvg === bar.svg)
                     this._xrBarSvg = null;
+                if (this._xrBar === bar)
+                    this._xrBar = null;
                 this._xrBarButtons = null;
                 panel.dispose();
                 bar.dispose();
@@ -9446,9 +9579,10 @@ export class B3d extends Component {
     /*
     THE PERSON'S VIEW (view-comfort): the Headset view button on the headset's
     settings panel closes it and shows the view as a box whose edges are
-    dragged to taste, with the fold point, Default and Done; Done brings the
-    settings panel back. A setting of the person's, kept for the site, and only
-    in a headset (flat has no view to adjust).
+    dragged to taste, with the fold point, Restore defaults, Face this way
+    (the re-seat, and the system panels laid out again), Cancel and Save; Save
+    and Cancel bring the settings panel back. A setting of the person's, kept
+    for the site on Save, and only in a headset (flat has no view to adjust).
     */
     _openViewEditor() {
         const scene = this.scene;
@@ -9465,10 +9599,18 @@ export class B3d extends Component {
                 this._viewEditor = null;
                 this._toggleXrSettings();
             },
+            // Face this way: the settings panel's re-seat, and the open system
+            // panels laid out again in the view as it now is.
+            handleRecentre: () => {
+                this.recenterXr();
+                this._reseatXrSystemPanels();
+            },
         });
     }
     /** The VR toolbar's SVG while a session has one (for tests and tools). */
     _xrBarSvg = null;
+    /** The headset's system bar while a session has one. */
+    _xrBar = null;
     /**
      * In a headset, close the settings panel and the one-at-a-time system
      * panels (a press on nothing while they show). True if any closed. A
@@ -9539,8 +9681,11 @@ export class B3d extends Component {
             const spec = this._systemEntries().find((x) => x.el === key)?.spec;
             const vb = open.shownBox();
             const laid = this._xrLayoutSeat(spec?.screenAnchor, vb);
+            const at = (spec?.screenAnchor == null
+                ? this._xrMenuSeat(key, vb, laid.scale)
+                : null) ?? laid;
             // In place, the same plane: a new one is blank until drawn.
-            open.panel.setAnchor?.({ azimuthDeg: laid.azimuthDeg, elevationDeg: laid.elevationDeg }, laid.scale / open.xrScale);
+            open.panel.setAnchor?.({ azimuthDeg: at.azimuthDeg, elevationDeg: at.elevationDeg }, laid.scale / open.xrScale);
         }
     }
     _attachXrPanel(base, anchorFrame) {

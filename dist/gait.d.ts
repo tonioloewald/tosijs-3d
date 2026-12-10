@@ -16,4 +16,11 @@ export interface ForwardGait {
     sprinting: boolean;
 }
 export declare function forwardGait(speed: number, sprintSpeed: number, wasSprinting: boolean, hasSprint: boolean): ForwardGait;
+/** Below this a clip looks frozen, so it plays no slower (a small stick). */
+export declare const MIN_CLIP_RATE = 0.3;
+/**
+ * The speed ratio that makes a clip covering `metresPerSecond` keep up with a
+ * body moving at `travel` metres per second, so its feet do not slide.
+ */
+export declare function clipRate(travel: number, metresPerSecond: number): number;
 //# sourceMappingURL=gait.d.ts.map

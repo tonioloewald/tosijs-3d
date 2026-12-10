@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=ebd529f56cf4" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=e1c770452f29" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Changelog — tosijs-3d</title>
   <meta name="description" content="All notable changes to tosijs-3d, one page per version: each lives in changelog/v&lt;version&gt;.md (on the site at /v&lt;version&gt;/), and this page is the index…" />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="All notable changes to tosijs-3d, one page per version: each lives in changelog/v&lt;version&gt;.md (on the site at /v&lt;version&gt;/), and this page is the index…" />
   <meta property="og:url" content="https://3d.tosijs.net/CHANGELOG/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Changelog","description":"All notable changes to tosijs-3d, one page per version: each lives in changelog/v\u003cversion>.md (on the site at /v\u003cversion>/), and this page is the index…","url":"https://3d.tosijs.net/CHANGELOG/","inLanguage":"en","dateModified":"2026-12-09T18:31:15.513Z","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Changelog","description":"All notable changes to tosijs-3d, one page per version: each lives in changelog/v\u003cversion>.md (on the site at /v\u003cversion>/), and this page is the index…","url":"https://3d.tosijs.net/CHANGELOG/","inLanguage":"en","dateModified":"2026-12-10T09:33:28.433Z","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Upgrading","item":"https://3d.tosijs.net/upgrading/"},{"@type":"ListItem","position":2,"name":"Changelog","item":"https://3d.tosijs.net/CHANGELOG/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=3d89cf0d3c57" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=5d2468fcb6d5" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="CHANGELOG.md">
 <h1 id="changelog">Changelog</h1>
 <!--{ "parent": "upgrading", "order": 20 }--><p>All notable changes to <strong>tosijs-3d</strong>, one page per version: each lives in
@@ -53,11 +53,12 @@ versions may carry breaking peer-dependency changes. Each is called out in a
 <strong>⚠️ Breaking</strong> block on its version&#39;s page, with what a consumer must do.
 Upgrading across a minor? Start with <a href="/Migration/">Migration</a>.</p>
 <h2 id="unreleased">Unreleased</h2>
-<h2 id="0141">0.14.1</h2>
-<p>The latest release. Headset view: the view as a box you drag to where you see comfortably, kept for the whole site, with the system bar at its top and panels folding at its edges; the UI pages enter passthrough, and passthrough shows the room behind a scene with a sky. See <a href="/v0.14.1/">0.14.1</a>; three headset defaults move and one call changes, listed in <a href="/Migration/">Migration</a>.</p>
+<h2 id="0142">0.14.2</h2>
+<p>The latest release. Walking without sliding, scenes that pause only when asked, and the system bar at the top middle: a biped&#39;s gaits play at the speed it moves, with new default walk and sprint speeds; a scene no longer pauses itself when its tab is hidden or when you leave VR; a bar menu drops from its own button; in a headset, a node can be pinned to the real room. See <a href="/v0.14.2/">0.14.2</a>; five defaults move, listed in <a href="/Migration/">Migration</a>.</p>
 <h2 id="every-version">Every version</h2>
 <!-- toc -->
 <ul>
+<li><a href="/v0.14.2/">0.14.2</a></li>
 <li><a href="/v0.14.1/">0.14.1</a></li>
 <li><a href="/v0.14.0/">0.14.0</a></li>
 <li><a href="/v0.13.4/">0.13.4</a></li>
@@ -609,6 +610,7 @@ Upgrading across a minor? Start with <a href="/Migration/">Migration</a>.</p>
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link current" href="../CHANGELOG/" aria-current="page">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.14.2/">0.14.2</a></li>
         <li><a class="doc-link" href="../v0.14.1/">0.14.1</a></li>
         <li><a class="doc-link" href="../v0.14.0/">0.14.0</a></li>
         <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
@@ -702,6 +704,6 @@ Upgrading across a minor? Start with <a href="/Migration/">Migration</a>.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-49px3ja0.js"></script>
+  <script type="module" src="../hydrate-pdmft21a.js"></script>
 </body>
 </html>

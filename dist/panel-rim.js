@@ -20,9 +20,9 @@ Its own module so `panel3d`, `popup-surface` and `system-bar` share one
 without importing each other.
 */
 import { svgElements } from 'tosijs';
-/** The outline's colour and width (viewBox units). */
+/** The outline's colour and width (viewBox units): a fine line (Tonio: thinner). */
 export const RIM_STROKE = 'rgba(255,255,255,0.6)';
-export const RIM_WIDTH = 4;
+export const RIM_WIDTH = 2;
 /** The outline for a `width` × `height` panel whose corners have `radius`. */
 export function panelRim(width, height, radius, 
 /** Line width in viewBox units: more for art drawn much smaller than its units. */

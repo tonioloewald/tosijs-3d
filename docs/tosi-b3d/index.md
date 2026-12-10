@@ -140,7 +140,9 @@ const moon = b3dSphere({ meshName: 'moon', diameter: 0.5, y: 1.6, color: '#f2d98
 const scene = b3d(
   {
     startPaused: true,
-    // pauseWhenHidden is ON by default — switch to another tab and come back.
+    // Pause when the tab goes to the background (off by default): switch to
+    // another tab and come back.
+    pauseWhenHidden: 'on',
     frameRate: 60,
     glowLayerIntensity: 0.5,
     // Replace the built-in rows. `resume` is handed in: whatever you build has
@@ -275,11 +277,12 @@ document.body.append(
 | `windBearingDeg` | `0` | Where the wind is going, north-up and clockwise. `0` blows toward +Z |
 | `windGust` | `0` | Gust size as a fraction of `windSpeed`. `0` is dead steady |
 | `startPaused` | `false` | Come up paused, showing the pause panel (the "press Start" shape) |
-| `pauseWhenHidden` | `'on'` | Pause when the tab or window goes to the background. ⚠️ Experimental: the VR path is unvalidated |
+| `pauseWhenHidden` | `'off'` | `'on'`: pause when the tab or window goes to the background. Off, a scene carries on when you come back (a hidden tab draws nothing meanwhile, and the first frame back steps at most 0.1 s), so a page of scenes does not come back to a pause panel on each |
 | `enterXrOnResume` | `'off'` | `'on'`: resuming enters immersive VR where the device supports it. The Continue tap is the user gesture `enterXRAsync` requires |
 | `reseatFreeze` | `'on'` | Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input |
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
 | `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
+| `xrAnchors` | `'off'` | `'on'` asks the session for WebXR anchors (optional, so a browser without them still enters), for `pinInRoom(point)`: a node pinned to that place in the real room, which stays there however you are moved or scaled. Read on entering a session |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |

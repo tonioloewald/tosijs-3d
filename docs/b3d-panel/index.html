@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=ebd529f56cf4" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=e1c770452f29" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>b3d-panel — tosijs-3d</title>
   <meta name="description" content="A declarative spatial-UI panel you drop into the scene as a child of &lt;tosi-b3d&gt;, instead of hard-wiring panels in code." />
@@ -36,13 +36,13 @@
   <meta property="og:description" content="A declarative spatial-UI panel you drop into the scene as a child of &lt;tosi-b3d&gt;, instead of hard-wiring panels in code." />
   <meta property="og:url" content="https://3d.tosijs.net/b3d-panel/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"b3d-panel","description":"A declarative spatial-UI panel you drop into the scene as a child of \u003ctosi-b3d>, instead of hard-wiring panels in code.","url":"https://3d.tosijs.net/b3d-panel/","inLanguage":"en","dateModified":"2026-12-09T12:47:08+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"b3d-panel","description":"A declarative spatial-UI panel you drop into the scene as a child of \u003ctosi-b3d>, instead of hard-wiring panels in code.","url":"https://3d.tosijs.net/b3d-panel/","inLanguage":"en","dateModified":"2026-12-09T21:39:02+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"In the scene and XR","item":"https://3d.tosijs.net/ui-in-scene/"},{"@type":"ListItem","position":3,"name":"b3d-panel","item":"https://3d.tosijs.net/b3d-panel/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=3d89cf0d3c57" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=5d2468fcb6d5" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="b3d-panel.ts">
 <h1 id="b3d-panel">b3d-panel</h1>
 <p>A declarative spatial-UI panel you drop into the scene as a child of <code>&lt;tosi-b3d&gt;</code>,
@@ -95,7 +95,7 @@ preview.append(scene)
 <p>Four ways to show a panel, side by side. The <strong>world panel</strong> (a <code>b3d-svg-plane</code>) is
 a mesh in the scene — it renders in the regular flat view AND in VR, fixed in the
 world. The <strong>Settings</strong> panel (the <code>scenePanel</code> hook) is <em>dual-presence</em>: the owl on
-the system bar (top left) opens it in the scene, flat and in VR alike — its slider
+the system bar (top centre) opens it in the scene, flat and in VR alike — its slider
 drives the cube in both. The <strong>VR only</strong> panel (<code>&lt;tosi-b3d-panel&gt;</code>) has no flat presence — enter VR to see
 it anchored to your view. The <strong>Flat + VR</strong> panel is the same element with
 <code>presence: &#39;both&#39;</code>: viewer-relative on the monitor AND in the headset, one panel.</p>
@@ -885,6 +885,7 @@ the content&#39;s box. Both are null unless the panel is open and flat.</p>
       <li><a class="doc-link" href="../Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.14.2/">0.14.2</a></li>
         <li><a class="doc-link" href="../v0.14.1/">0.14.1</a></li>
         <li><a class="doc-link" href="../v0.14.0/">0.14.0</a></li>
         <li><a class="doc-link" href="../v0.13.4/">0.13.4</a></li>
@@ -978,6 +979,6 @@ the content&#39;s box. Both are null unless the panel is open and flat.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-49px3ja0.js"></script>
+  <script type="module" src="../hydrate-pdmft21a.js"></script>
 </body>
 </html>

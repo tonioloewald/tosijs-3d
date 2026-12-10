@@ -47,6 +47,12 @@ export type BarMenu = B3dPanel & {
     value: string;
     /** Its options as a ring's items (sub-rings for submenus). */
     radialItems: () => RadialItem[];
+    /**
+     * Point the notch at `x` (its own units from the list's left edge), where
+     * its button is; null is the middle of the list. The scene calls it when
+     * the list is not centred under its button (pushed in from an edge).
+     */
+    pointFrom: (x: number | null) => void;
 };
 export declare function barMenu(config: BarMenuConfig): BarMenu;
 export interface ViewMenuOptions {

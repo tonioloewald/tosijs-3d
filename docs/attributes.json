@@ -703,18 +703,18 @@
       },
       {
         "name": "forwardSpeed",
-        "default": "2",
-        "description": "Walk speed"
+        "default": "1.3",
+        "description": "Walking speed, metres per second at full stick: about the pace people walk at, so the walk's steps play at a natural rate"
       },
       {
         "name": "runSpeed",
-        "default": "5",
-        "description": "Sprint speed"
+        "default": "7",
+        "description": "Top speed, metres per second (the sprint at full stick); the jog runs between it and `forwardSpeed`, each clip played at the speed the body moves"
       },
       {
         "name": "backwardSpeed",
         "default": "1",
-        "description": "Backward speed"
+        "description": "Walking backwards, metres per second at full stick (times `sneakSpeed` while sneaking)"
       },
       {
         "name": "cameraHeightOffset",
@@ -6835,6 +6835,11 @@
         "description": "⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview"
       },
       {
+        "name": "xrAnchors",
+        "default": "'off'",
+        "description": "`'on'` asks the session for WebXR anchors (optional, so a browser without them still enters), for `pinInRoom(point)`: a node pinned to that place in the real room, which stays there however you are moved or scaled. Read on entering a session"
+      },
+      {
         "name": "xrPassthrough",
         "default": "'off'",
         "description": "`'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering"
@@ -6856,8 +6861,8 @@
       },
       {
         "name": "pauseWhenHidden",
-        "default": "'on'",
-        "description": "Pause when the tab or window goes to the background. ⚠️ Experimental: the VR path is unvalidated"
+        "default": "'off'",
+        "description": "`'on'`: pause when the tab or window goes to the background. Off, a scene carries on when you come back (a hidden tab draws nothing meanwhile, and the first frame back steps at most 0.1 s), so a page of scenes does not come back to a pause panel on each"
       },
       {
         "name": "startPaused",
@@ -7171,6 +7176,11 @@
         "name": "rig",
         "default": "the locomotion rig (vehicle)",
         "description": "a piloting HUD that flies with you"
+      },
+      {
+        "name": "room",
+        "default": "the real room the headset tracks",
+        "description": "a panel pinned to a wall in passthrough, an anchor"
       },
       {
         "name": "body",

@@ -8,8 +8,8 @@
 
 [github](https://github.com/tonioloewald/tosijs-3d/) | [live demo](https://3d.tosijs.net) | [npm](https://www.npmjs.com/package/tosijs-3d)
 
-<div style="text-align: center; margin: 20px">
-  <img data-scene="home" style="width: 280px; height: 280px;" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
+<div align="center" style="margin: 20px">
+  <img data-lottie="/tosi-owl-vr.json" data-lottie-loop="163 367" width="280" height="280" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
 </div>
 
 **tosijs-3d is a library for building 3D web apps** — and standalone apps, if
@@ -17,7 +17,9 @@ that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB
 for models and the usual bitmap formats for textures — but it also leans on
 **SVG**, for textures and for the entire user interface.
 
-On [3d.tosijs.net](https://3d.tosijs.net) the logo is a live scene: a beach
+<div data-scene="home"></div>
+
+On [3d.tosijs.net](https://3d.tosijs.net) there is a live scene here: a beach
 you can walk along (WASD or the left stick) and two people on it. Walk up to
 the guide, or press E or click someone, to talk.
 
@@ -189,7 +191,7 @@ floating panel in a headset, from the same declaration. Includes a
 [flowing box model](https://3d.tosijs.net/box/), [menus and panels](https://3d.tosijs.net/surface/),
 a data table, and an on-screen keyboard — because a headset has nowhere to type.
 A [system bar](https://3d.tosijs.net/system-bar/) of buttons, tool groups and
-[cascading menus](https://3d.tosijs.net/bar-menu/) sits in the corner flat and
+[cascading menus](https://3d.tosijs.net/bar-menu/) sits at the top flat and
 up ahead in VR, and the panels it opens come back where you left them.
 
 **SVG textures** — [draw with SVG](https://3d.tosijs.net/svg-texture/), use it as
@@ -6526,7 +6528,9 @@ const moon = b3dSphere({ meshName: 'moon', diameter: 0.5, y: 1.6, color: '#f2d98
 const scene = b3d(
   {
     startPaused: true,
-    // pauseWhenHidden is ON by default — switch to another tab and come back.
+    // Pause when the tab goes to the background (off by default): switch to
+    // another tab and come back.
+    pauseWhenHidden: 'on',
     frameRate: 60,
     glowLayerIntensity: 0.5,
     // Replace the built-in rows. `resume` is handed in: whatever you build has
@@ -6661,11 +6665,12 @@ document.body.append(
 | `windBearingDeg` | `0` | Where the wind is going, north-up and clockwise. `0` blows toward +Z |
 | `windGust` | `0` | Gust size as a fraction of `windSpeed`. `0` is dead steady |
 | `startPaused` | `false` | Come up paused, showing the pause panel (the "press Start" shape) |
-| `pauseWhenHidden` | `'on'` | Pause when the tab or window goes to the background. ⚠️ Experimental: the VR path is unvalidated |
+| `pauseWhenHidden` | `'off'` | `'on'`: pause when the tab or window goes to the background. Off, a scene carries on when you come back (a hidden tab draws nothing meanwhile, and the first frame back steps at most 0.1 s), so a page of scenes does not come back to a pause panel on each |
 | `enterXrOnResume` | `'off'` | `'on'`: resuming enters immersive VR where the device supports it. The Continue tap is the user gesture `enterXRAsync` requires |
 | `reseatFreeze` | `'on'` | Freeze the clock while the re-seat dialog is up. Set `'off'` for a networked world, which cannot stop the other players; the dialog still gates your own input |
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
 | `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
+| `xrAnchors` | `'off'` | `'on'` asks the session for WebXR anchors (optional, so a browser without them still enters), for `pinInRoom(point)`: a node pinned to that place in the real room, which stays there however you are moved or scaled. Read on entering a session |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |
@@ -13576,9 +13581,9 @@ animation is doing with that hand.
 | `player` | `false` | Whether this biped receives input |
 | `cameraType` | `'none'` | `'follow'`, `'xr'`, or `'none'` |
 | `turnSpeed` | `180` | Degrees per second |
-| `forwardSpeed` | `2` | Walk speed |
-| `runSpeed` | `5` | Sprint speed |
-| `backwardSpeed` | `1` | Backward speed |
+| `forwardSpeed` | `1.3` | Walking speed, metres per second at full stick: about the pace people walk at, so the walk's steps play at a natural rate |
+| `runSpeed` | `7` | Top speed, metres per second (the sprint at full stick); the jog runs between it and `forwardSpeed`, each clip played at the speed the body moves |
+| `backwardSpeed` | `1` | Walking backwards, metres per second at full stick (times `sneakSpeed` while sneaking) |
 | `cameraHeightOffset` | `2` | Camera height above target |
 | `cameraTargetHeight` | `1.4` | Height of the point the camera looks at |
 | `cameraMinFollowDistance` | `4` | Closest follow distance |
@@ -13621,7 +13626,12 @@ animation is doing with that hand.
 The biped automatically transitions between animation states based on input:
 `idle`, `walk`, `run`, `walkBackwards`, `sneak`, `jump`, `swim`, `dance`, `pilot`, etc.
 Near full speed it plays `sprint` if the rig has it (UAL's `Sprint_Loop`, which
-`ualAnimationStates()` maps), and `run` (a jog) below that.
+`ualAnimationStates()` maps), and `run` (a jog) below that. Backwards it plays
+`walkBackwards`, or `sneakBackwards` while sneaking where the rig has it.
+
+A state that says how much ground its clip covers (`metresPerSecond`) plays at
+the speed the body moves, so a planted foot stays planted; one with a
+`fallback` plays that state's clip on a rig without its own.
 
 Animation names in the GLB must match these names.
 
@@ -26757,7 +26767,7 @@ tosi-b3d { width: 100%; height: 100%; }
 Four ways to show a panel, side by side. The **world panel** (a `b3d-svg-plane`) is
 a mesh in the scene — it renders in the regular flat view AND in VR, fixed in the
 world. The **Settings** panel (the `scenePanel` hook) is *dual-presence*: the owl on
-the system bar (top left) opens it in the scene, flat and in VR alike — its slider
+the system bar (top centre) opens it in the scene, flat and in VR alike — its slider
 drives the cube in both. The **VR only** panel (`<tosi-b3d-panel>`) has no flat presence — enter VR to see
 it anchored to your view. The **Flat + VR** panel is the same element with
 `presence: 'both'`: viewer-relative on the monitor AND in the headset, one panel.
@@ -27139,6 +27149,7 @@ the comfortable middle (torso, neck) to be reconstructed. `XrFrames` maintains a
 |-------|---------------------|-----|
 | `world` | the play space | a hologram on a table |
 | `rig` | the locomotion rig (vehicle) | a piloting HUD that flies with you |
+| `room` | the real room the headset tracks | a panel pinned to a wall in passthrough, an anchor |
 | `body` | your torso (head x/z + **damped** yaw) | waist inventory, over-shoulder backpack |
 | `neck` | your neck pivot | UI you can look *past* |
 | `face` | your eyes (head-locked) | a reticle, a vignette, sunglasses |
@@ -27191,12 +27202,13 @@ Source: https://3d.tosijs.net/xr-grab/
 # system-bar
 
 **The scene's system bar: one row of buttons, flat and in a headset.** Flat it
-sits in the top-left corner of the screen; in a headset, ahead of you at the top
+sits centred at the top of the screen; in a headset, ahead of you at the top
 of your view (about 20° above the horizon on a Quest 3), where you notice it
 without looking for it. The top of the view is yours to set (Headset view, see
 view-comfort), and the bar moves with it. It opens the scene's settings panel (the owl),
 the panels you put on it (a `<tosi-b3d-panel icon="personStanding" title="Inventory">`
-with what it shows inside: it opens under the bar), and carries Enter or Exit VR and
+with what it shows inside: it opens centred under the bar, and a bar menu drops
+from its own button), and carries Enter or Exit VR and
 full screen. One UI, arranged a little differently on each.
 
 It does not re-implement its buttons. It MIRRORS a list of real HTML buttons:
@@ -27225,7 +27237,8 @@ Source: https://3d.tosijs.net/system-bar/
 # bar-menu
 
 **A button on the system bar that is a menu.** Press it and a short list
-opens under the bar; pick one and the list closes. It is the select you would
+drops from that button, just under the bar, a notch on its top edge pointing
+at the button; pick one and the list closes. It is the select you would
 put in a panel, one press shorter, and the same flat and in a headset. The
 camera mode of [inspect-view](/inspect-view/) uses one to pick its view:
 `viewMenu(inspect)`.
@@ -27422,11 +27435,14 @@ less. In a headset, the settings panel's header has a **Headset view** button
 (the corners icon). It shows the view as a box ahead of you, the rest dimmed
 and the headset's own edges as thin lines, and you drag the box's edges to
 where you see comfortably (the left and right move together). A card in the
-middle sets the fold point and has Default and Done. A change applies at
-once, to the edge tabs, the system bar and where system panels are laid
-out. The box holds
-still where you were looking when it opened: turn your head to reach an edge
-at the side, then look at the card to judge it.
+middle sets the fold point. A change shows at once, on the edge tabs, the
+system bar and where system panels are laid out, and is kept only when you
+press **Save**. **Cancel** (or leaving the session) puts back what you had,
+and **Restore defaults** shows the defaults, kept on Save. The box holds still
+where you were looking when it opened: turn your head to reach an edge at the
+side, then look at the card to judge it. **Face this way** turns the box, and
+the scene's headset UI, to where you are facing now (the settings panel's
+re-seat).
 
 The setting belongs to the person, not the page: it is kept in this browser
 for the whole site (localStorage), so it follows them from scene to scene.
@@ -27438,6 +27454,10 @@ import { viewComfort, setViewComfort } from 'tosijs-3d/view-comfort'
 setViewComfort({ bottom: -15 })
 viewComfort() // { fold: 50, sides: 0, top: -18, bottom: -15 }
 ```
+
+`editViewComfort()` is the editor's way in: an edit whose `set` and
+`restoreDefaults` show at once (in `viewComfort()` and to every listener),
+`save` keeps and `cancel` puts back. Nothing is stored until `save`.
 
 `comfortView(view, comfort)` applies the edges to a view given as tangents
 (an edge-tab `TangentBounds`); `onViewComfort(cb)` is told of each change and
@@ -31039,6 +31059,31 @@ This file ships **inside the package**, because a migration table you can only
 read on GitHub does not exist for someone who has already installed the thing
 and is staring at an error.
 
+## 0.14.1 → 0.14.2
+
+The peer ranges are unchanged. Five defaults move:
+
+1. **A scene no longer pauses itself.** It paused when its tab was hidden;
+   now `pauseWhenHidden` is `'off'` (set `'on'` to keep the old behaviour),
+   and the first frame back steps at most 0.1 s. Leaving
+   VR pauses a scene only if it was paused when you entered. A game that
+   relied on either pause calls `pause()` itself (on `visibilitychange`, or
+   on the scene's `xrexit` event).
+2. **A biped walks at 1.3 m/s and sprints at 7** (`forwardSpeed` was 2,
+   `runSpeed` 5). Set them to keep the old speeds. With
+   `ualAnimationStates()` every gait plays at the speed the body moves; your
+   own states keep their old rate unless they say `metresPerSecond`. A state
+   with `backwards: true` now plays backwards throughout (it turned forwards
+   from its second frame).
+3. **The flat system bar is centred at the top** (it was top left), and a
+   system panel that names no spot opens centred under it. Anything you kept
+   clear of the old corner may need moving; `barRect` reports the bar's rectangle.
+4. **The panel outline is half as wide**: `RIM_WIDTH` is 2. Content inset by
+   `RIM_WIDTH` moves out by 2 units.
+5. **Headset view keeps a change only on Save.** `setViewComfort` still sets
+   and keeps at once; the editor's drags go through `editViewComfort()`, a
+   draft until `save()`.
+
 ## 0.14.0 → 0.14.1
 
 The peer ranges are unchanged. Three defaults move in a headset, and one call changes:
@@ -31565,13 +31610,14 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ## Unreleased
 
-## 0.14.1
+## 0.14.2
 
-The latest release. Headset view: the view as a box you drag to where you see comfortably, kept for the whole site, with the system bar at its top and panels folding at its edges; the UI pages enter passthrough, and passthrough shows the room behind a scene with a sky. See [0.14.1](/v0.14.1/); three headset defaults move and one call changes, listed in [Migration](/Migration/).
+The latest release. Walking without sliding, scenes that pause only when asked, and the system bar at the top middle: a biped's gaits play at the speed it moves, with new default walk and sprint speeds; a scene no longer pauses itself when its tab is hidden or when you leave VR; a bar menu drops from its own button; in a headset, a node can be pinned to the real room. See [0.14.2](/v0.14.2/); five defaults move, listed in [Migration](/Migration/).
 
 ## Every version
 
 <!-- toc -->
+- [0.14.2](/v0.14.2/)
 - [0.14.1](/v0.14.1/)
 - [0.14.0](/v0.14.0/)
 - [0.13.4](/v0.13.4/)
@@ -31650,6 +31696,42 @@ The latest release. Headset view: the view as a box you drag to where you see co
 <!-- /toc -->
 
 Source: https://3d.tosijs.net/CHANGELOG/
+
+---
+
+# 0.14.2
+
+Walking without sliding, scenes that pause only when asked, and the system bar at the top middle. A biped's walk, jog, sprint and crouch play at the speed it moves, walking backwards is a backward walk, and the walk and sprint have new default speeds. A scene no longer pauses itself when its tab is hidden or when you leave VR. Flat, the system bar is centred at the top, and a bar menu drops from its own button. In a headset, a node can be pinned to the real room.
+
+Size: barrel (min, packages external) 1924.9 KB raw / 671.8 KB gz, up 7.0 KB / 2.3 KB gz (+0.4%) on 0.14.1: room anchors, the bar menu's notch and the Headset view draft.
+
+### ⚠️ Changes under existing code
+
+The peer ranges are unchanged, but five defaults move: a scene does not pause when its tab is hidden (`pauseWhenHidden` is `'off'`) or when you leave VR; a biped walks at 1.3 m/s (`forwardSpeed`, was 2) and sprints at 7 (`runSpeed`, was 5); the flat system bar is centred at the top; the panel outline is half as wide (`RIM_WIDTH` 2); and Headset view keeps a change only on Save. What to do about each: [Migration](/Migration/).
+
+### Added
+
+- Pinning to the real room. `<tosi-b3d xr-anchors="on">` asks the session for WebXR anchors (optional), and `b3d.pinInRoom(point, rotation?)` resolves a node pinned to that place in the room, which stays there however you are moved or scaled (parent a panel or a mesh to it; null without anchors). The XR frames have a `room` frame, the real room as the scene draws it, and `tosijs-3d/room-anchor` has the pieces (`roomAnchors`, `roomLocal`). Babylon's own anchors take a scene point as room metres, which puts the anchor somewhere else in a scaled or moved session.
+- Headset view's **Face this way** turns the box, and the scene's headset UI (the settings panel's re-seat, and the system panels laid out again), to where you are facing now.
+- An animation state may say how much ground its clip covers (`metresPerSecond`: it then plays at the speed the body moves) and name a `fallback` for a rig without its clip.
+
+### Changed
+
+- The flat system bar is centred at the top of the scene (it was in the top-left corner), as it is ahead of you in a headset. A system panel that names no spot opens centred under it, flat as in a headset, and `barRect` reports the centred bar.
+- A scene no longer pauses itself when its tab goes to the background (`pauseWhenHidden` defaults to `'off'`; `'on'` brings it back), and leaving VR pauses it only if it was paused when you entered. Pausing is `pause()`, the panel's button, a pause key, or `startPaused`.
+- With `ualAnimationStates()`, a biped's walk, jog, sprint and crouch play at the speed it moves, so its feet stay planted. It walks at 1.3 m/s at full stick (`forwardSpeed`, was 2), about the pace people walk at, and sprints at 7 (`runSpeed`, was 5): UAL's sprint covers 8.25 m/s. Walking backwards plays UAL's backward walk (`Walk_Bwd_Loop`, or the walk in reverse where the file lacks it), and sneaking backwards the backward crouch (`sneakBackwards`), slowed by `sneakSpeed`.
+- The outline every panel, popup and the system bar wears is half as wide (`RIM_WIDTH` 2); the bar keeps its size.
+- Headset view's card says Restore defaults (it said Default), and has Save and Cancel where Done was. Changes still show at once but are kept only on Save; Cancel, or leaving the session, puts back what you had. `editViewComfort()` (`tosijs-3d/view-comfort`) is that edit: `set`, `restoreDefaults`, `save`, `cancel`.
+
+### Fixed
+
+- A bar menu (`barMenu`, the VR / Passthrough choice) drops from its own button, just under the bar and nearer it than a panel may be, with a notch on its top edge pointing at the button (`menu.pointFrom(x)` moves the notch), flat and in a headset. It opened at one end of the bar flat, and centred under the whole bar in a headset.
+- A biped's feet slid: walking backwards played a backward jog at walking speed (the foot carrying the weight slid 1.28 m/s), walking forwards played the walk at 1.25× while moving 2 m/s, and the sprint slid 3.4 m/s.
+- An animation state with `backwards: true` played forwards from its second frame (the biped's stock `walkBackwards`, the walk in reverse, slid at twice the walking speed).
+- The glass gamepad named every control "not used here" until a screen reader was in use; until it is told what they do, each says only what and where it is.
+- The emulated headset's `__xrTest.aim` (`tosijs-3d/xr-emulate`) turned a controller the wrong way in a scene that turns or moves the viewer as a session begins; it now measures the device-to-scene turn from the head.
+
+Source: https://3d.tosijs.net/v0.14.2/
 
 ---
 

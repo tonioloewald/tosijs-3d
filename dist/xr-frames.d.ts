@@ -4,7 +4,7 @@ export interface Vec3 {
     y: number;
     z: number;
 }
-export type FrameName = 'world' | 'rig' | 'eye' | 'body' | 'neck' | 'face' | 'left-hand' | 'right-hand';
+export type FrameName = 'world' | 'rig' | 'room' | 'eye' | 'body' | 'neck' | 'face' | 'left-hand' | 'right-hand';
 /** Shortest signed angle to rotate from `a` to `b`, in (-π, π]. */
 export declare function angleDelta(a: number, b: number): number;
 /** Yaw (about +Y) so a frame's local +Z points horizontally from `from` toward
@@ -71,6 +71,15 @@ export declare class XrFrames {
      * stable anchor for around-you HUD panels: they ride your eye through any
      * rig head-compensation and don't spin when you glance, only when you turn. */
     readonly eye: BABYLON.TransformNode;
+    /**
+     * The real room: the session's reference space as the scene draws it, a
+     * child of the rig scaled by the world scale. A child posed in room metres
+     * (an anchor's pose, a hit on a wall) stays on that place in the room
+     * however the viewer is moved or scaled. Babylon's own anchor and hit-test
+     * features apply neither the rig nor (anchors) the scale, so read their
+     * poses in this frame. Flat it sits at the origin.
+     */
+    readonly room: BABYLON.TransformNode;
     readonly body: BABYLON.TransformNode;
     readonly neck: BABYLON.TransformNode;
     readonly face: BABYLON.TransformNode;

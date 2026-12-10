@@ -10,6 +10,7 @@ the comfortable middle (torso, neck) to be reconstructed. `XrFrames` maintains a
 |-------|---------------------|-----|
 | `world` | the play space | a hologram on a table |
 | `rig` | the locomotion rig (vehicle) | a piloting HUD that flies with you |
+| `room` | the real room the headset tracks | a panel pinned to a wall in passthrough, an anchor |
 | `body` | your torso (head x/z + **damped** yaw) | waist inventory, over-shoulder backpack |
 | `neck` | your neck pivot | UI you can look *past* |
 | `face` | your eyes (head-locked) | a reticle, a vignette, sunglasses |

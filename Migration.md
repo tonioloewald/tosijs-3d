@@ -9,6 +9,31 @@ This file ships **inside the package**, because a migration table you can only
 read on GitHub does not exist for someone who has already installed the thing
 and is staring at an error.
 
+## 0.14.1 → 0.14.2
+
+The peer ranges are unchanged. Five defaults move:
+
+1. **A scene no longer pauses itself.** It paused when its tab was hidden;
+   now `pauseWhenHidden` is `'off'` (set `'on'` to keep the old behaviour),
+   and the first frame back steps at most 0.1 s. Leaving
+   VR pauses a scene only if it was paused when you entered. A game that
+   relied on either pause calls `pause()` itself (on `visibilitychange`, or
+   on the scene's `xrexit` event).
+2. **A biped walks at 1.3 m/s and sprints at 7** (`forwardSpeed` was 2,
+   `runSpeed` 5). Set them to keep the old speeds. With
+   `ualAnimationStates()` every gait plays at the speed the body moves; your
+   own states keep their old rate unless they say `metresPerSecond`. A state
+   with `backwards: true` now plays backwards throughout (it turned forwards
+   from its second frame).
+3. **The flat system bar is centred at the top** (it was top left), and a
+   system panel that names no spot opens centred under it. Anything you kept
+   clear of the old corner may need moving; `barRect` reports the bar's rectangle.
+4. **The panel outline is half as wide**: `RIM_WIDTH` is 2. Content inset by
+   `RIM_WIDTH` moves out by 2 units.
+5. **Headset view keeps a change only on Save.** `setViewComfort` still sets
+   and keeps at once; the editor's drags go through `editViewComfort()`, a
+   draft until `save()`.
+
 ## 0.14.0 → 0.14.1
 
 The peer ranges are unchanged. Three defaults move in a headset, and one call changes:

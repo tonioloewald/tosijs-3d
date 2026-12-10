@@ -18,6 +18,10 @@ export type AnimStateSpec = {
     loop?: boolean;
     additive?: boolean;
     backwards?: boolean;
+    /** Ground the clip covers at normal speed: it then plays at the speed the body moves. */
+    metresPerSecond?: number;
+    /** Played instead on a rig without `animation` (the same state, another clip). */
+    fallback?: AnimStateSpec;
 };
 export declare class AnimState {
     animation: string;
@@ -25,6 +29,8 @@ export declare class AnimState {
     loop: boolean;
     additive: boolean;
     backwards: boolean;
+    metresPerSecond?: number;
+    fallback?: AnimState;
     constructor(spec: AnimStateSpec);
     static buildList(...specs: AnimStateSpec[]): AnimState[];
 }
@@ -853,6 +859,17 @@ export declare class B3dBiped extends B3dControllable {
     private _swing;
     /** The blow lands: hurt what is in reach and in front. */
     private _strike;
+    /** The index of the rig's clip named `animation` (exact name first). */
+    private _clipIndex;
+    private _playableFor;
+    private _playableCache;
+    /** A state as this rig plays it: its fallback where the rig lacks its clip. */
+    private _playable;
+    /**
+     * The speed ratio for a state at `travel` metres per second: matched to
+     * the ground its clip covers where it says, else `otherwise`.
+     */
+    private _clipRate;
     setAnimationState(name: string, speed?: number): void;
     getCameraTarget(): BABYLON.Node | null;
     applyInput(input: ControlInput, dt: number): void;

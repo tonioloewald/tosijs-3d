@@ -16,6 +16,7 @@ import { type WeatherCell, type WeatherSample } from './weather.js';
 import { CombatWorld } from './destroyable.js';
 import { XrFrames } from './xr-frames.js';
 import { type FramePanelSpec } from './frame-panel.js';
+import { type RoomPin } from './room-anchor.js';
 import { type FogState, type FogLayer } from './atmosphere.js';
 import { type QualitySetting } from './b3d-quality.js';
 import { type SsaoSetting } from './b3d-ssao.js';
@@ -151,12 +152,12 @@ export declare class B3d extends Component {
         xrRenderScale: number;
         xrFoveation: number;
         xrMultiview: "on" | "off";
+        xrAnchors: "on" | "off";
         xrPassthrough: "on" | "off" | "offer";
         groundDetail: "auto" | "full" | "lite";
         pixelRatio: number;
         stats: boolean;
-        /** Pause automatically when the tab/window goes to the background.
-         * ⚠️ EXPERIMENTAL — see the pause demo; the VR path is unvalidated. */
+        /** `'on'`: pause automatically when the tab/window goes to the background. */
         pauseWhenHidden: "on" | "off";
         /** Come up paused, showing the pause panel — the "press Start" shape. */
         startPaused: boolean;
@@ -198,8 +199,7 @@ export declare class B3d extends Component {
          * Continue tap is one. A scene that tried to enter XR on load would be
          * refused by the browser.
          *
-         * The other direction — leaving VR pauses — is no longer gated on this; it
-         * happens for every scene, because the pair is the point.
+         * Leaving VR puts back only a pause the scene had when you entered.
          */
         enterXrOnResume: "on" | "off";
     };
@@ -298,6 +298,7 @@ export declare class B3d extends Component {
             position: string;
             top: string;
             left: string;
+            transform: string;
             zIndex: string;
             display: string;
             alignItems: string;
@@ -567,7 +568,7 @@ export declare class B3d extends Component {
     get hasInputFocus(): boolean;
     /**
      * Flat, where the system bar is drawn over the view, in CSS pixels from the
-     * canvas's top left (null with no bar, and in a headset). Something kept in
+     * canvas's top left: centred at the top (null with no bar, and in a headset). Something kept in
      * view on screen keeps out from under it, as a conversation's balloon does.
      */
     get barRect(): {
@@ -576,6 +577,14 @@ export declare class B3d extends Component {
         right: number;
         bottom: number;
     } | null;
+    private _isBarMenu;
+    private _flatDefaultSpot;
+    /** A bar menu's left edge flat (CSS px): centred under its button, on the canvas. */
+    private _flatMenuLeft;
+    /** A bar menu's seat in a headset: under its button, its top just under the bar. */
+    private _xrMenuSeat;
+    /** The flat bar's left edge, CSS pixels: centred on the canvas. */
+    private _flatBarLeft;
     /** True only once the pointer has entered or pressed this scene (and no
      * other since). Keys it uses are kept from the page only then: before that,
      * an arrow key still scrolls the page past a demo. */
@@ -617,6 +626,7 @@ export declare class B3d extends Component {
     maxDistance: number;
     noXr: boolean;
     xrMultiview: 'on' | 'off';
+    xrAnchors: 'on' | 'off';
     xrPassthrough: 'on' | 'off' | 'offer';
     xrGrid: 'on' | 'off' | 'auto';
     xrReticle: 'on' | 'off';
@@ -713,6 +723,8 @@ export declare class B3d extends Component {
      * it back something it never had. Only transitions write, so an app that
      * disables animations mid-pause keeps its own choice on resume.
      */
+    /** Was the scene paused when the session began (leaving puts it back)? */
+    private _pausedBeforeXr;
     private _engineTimeStopped;
     private _animationsWere;
     private _physicsWere;
@@ -1592,6 +1604,17 @@ export declare class B3d extends Component {
     connectedCallback(): void;
     /** Request (or stop requesting) the layers feature with multiview, for the next session. */
     private _applyXrMultiview;
+    /** Request (or stop requesting) WebXR anchors, for the next session. */
+    private _applyXrAnchors;
+    private _roomAnchors;
+    /**
+     * Pin a node to a place in the real room: `point` (and `rotation`, a world
+     * turn) as the scene shows it now. The node stays on that place however
+     * you are moved or scaled; parent a panel or a mesh to it. Needs a session
+     * with anchors (`xr-anchors="on"`, and a browser that has them); resolves
+     * null otherwise. Pins go with the session.
+     */
+    pinInRoom(point: BABYLON.Vector3, rotation?: BABYLON.Quaternion): Promise<RoomPin | null>;
     /** What multiview is doing: off, asked for, or drawing. */
     private _multiviewState;
     /**
@@ -1716,6 +1739,8 @@ export declare class B3d extends Component {
     private _openViewEditor;
     /** The VR toolbar's SVG while a session has one (for tests and tools). */
     private _xrBarSvg;
+    /** The headset's system bar while a session has one. */
+    private _xrBar;
     /**
      * In a headset, close the settings panel and the one-at-a-time system
      * panels (a press on nothing while they show). True if any closed. A

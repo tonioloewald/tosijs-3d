@@ -190,9 +190,9 @@ animation is doing with that hand.
 | `player` | `false` | Whether this biped receives input |
 | `cameraType` | `'none'` | `'follow'`, `'xr'`, or `'none'` |
 | `turnSpeed` | `180` | Degrees per second |
-| `forwardSpeed` | `2` | Walk speed |
-| `runSpeed` | `5` | Sprint speed |
-| `backwardSpeed` | `1` | Backward speed |
+| `forwardSpeed` | `1.3` | Walking speed, metres per second at full stick: about the pace people walk at, so the walk's steps play at a natural rate |
+| `runSpeed` | `7` | Top speed, metres per second (the sprint at full stick); the jog runs between it and `forwardSpeed`, each clip played at the speed the body moves |
+| `backwardSpeed` | `1` | Walking backwards, metres per second at full stick (times `sneakSpeed` while sneaking) |
 | `cameraHeightOffset` | `2` | Camera height above target |
 | `cameraTargetHeight` | `1.4` | Height of the point the camera looks at |
 | `cameraMinFollowDistance` | `4` | Closest follow distance |
@@ -235,7 +235,12 @@ animation is doing with that hand.
 The biped automatically transitions between animation states based on input:
 `idle`, `walk`, `run`, `walkBackwards`, `sneak`, `jump`, `swim`, `dance`, `pilot`, etc.
 Near full speed it plays `sprint` if the rig has it (UAL's `Sprint_Loop`, which
-`ualAnimationStates()` maps), and `run` (a jog) below that.
+`ualAnimationStates()` maps), and `run` (a jog) below that. Backwards it plays
+`walkBackwards`, or `sneakBackwards` while sneaking where the rig has it.
+
+A state that says how much ground its clip covers (`metresPerSecond`) plays at
+the speed the body moves, so a planted foot stays planted; one with a
+`fallback` plays that state's clip on a rig without its own.
 
 Animation names in the GLB must match these names.
 
@@ -339,7 +344,7 @@ import { layerOnUpperBody } from './animation-layers.js';
 import { predictPath } from './ballistics.js';
 import { aimFriction, NO_LOCK, stickCurve, stickyAim, } from './aim-assist.js';
 import { XRInputProvider } from './xr-input-provider.js';
-import { forwardGait, nextPace, paceShare } from './gait.js';
+import { clipRate, forwardGait, nextPace, paceShare, } from './gait.js';
 import { realNow } from './clock.js';
 import { FALL_START_DROP, fallRules, landingOutcome } from './fall.js';
 import { DestroyableBehavior, liveDestroyables, } from './destroyable-behavior.js';
@@ -354,12 +359,18 @@ export class AnimState {
     loop;
     additive;
     backwards;
+    metresPerSecond;
+    fallback;
     constructor(spec) {
         this.animation = spec.animation;
         this.name = spec.name || spec.animation;
         this.loop = spec.loop ?? false;
         this.additive = spec.additive ?? false;
         this.backwards = spec.backwards ?? false;
+        this.metresPerSecond = spec.metresPerSecond;
+        if (spec.fallback != null) {
+            this.fallback = new AnimState({ ...spec.fallback, name: this.name });
+        }
     }
     static buildList(...specs) {
         return specs.map((spec) => new AnimState(spec));
@@ -403,9 +414,11 @@ export const AIM_CLIPS = {
  * })
  * ```
  *
- * Two things it buys beyond names. `walkBackwards` becomes a real
- * `Jog_Bwd_Loop` rather than the walk cycle played in reverse, and `sneak` gets
- * a crouch that holds at rest — both were fakes against the stock rig.
+ * Two things it buys beyond names. Walking backwards is UAL's own backward
+ * walk (`Walk_Bwd_Loop`; the walk played in reverse where the file lacks it)
+ * and sneaking backwards its backward crouch; every gait (walk, jog, sprint,
+ * crouch) plays at the speed you move, so the feet stay planted; and `sneak`
+ * gets a crouch that holds at rest.
  *
  * Pass `extra` to add or override entries; a later entry with the same `name`
  * wins, so a project can retarget one state without restating the rest.
@@ -417,6 +430,7 @@ const MELEE_GROUND = new Set([
     'run',
     'sprint',
     'walkBackwards',
+    'sneakBackwards',
     'strafeLeft',
     'strafeRight',
     'sneak',
@@ -427,13 +441,47 @@ const MELEE_GROUND = new Set([
 export function ualAnimationStates(extra = []) {
     const base = [
         { name: 'idle', animation: 'Idle_Loop', loop: true },
-        { name: 'walk', animation: 'Walk_Loop', loop: true },
-        { name: 'run', animation: 'Jog_Fwd_Loop', loop: true },
-        { name: 'sprint', animation: 'Sprint_Loop', loop: true },
-        { name: 'walkBackwards', animation: 'Jog_Bwd_Loop', loop: true },
+        { name: 'walk', animation: 'Walk_Loop', loop: true, metresPerSecond: 0.97 },
+        {
+            name: 'run',
+            animation: 'Jog_Fwd_Loop',
+            loop: true,
+            metresPerSecond: 5.36,
+        },
+        {
+            name: 'sprint',
+            animation: 'Sprint_Loop',
+            loop: true,
+            metresPerSecond: 8.25,
+        },
+        // Ground covered, from UAL's root-motion files: a clip plays at the
+        // speed the body moves (a backward JOG at walking speed slid the feet).
+        {
+            name: 'walkBackwards',
+            animation: 'Walk_Bwd_Loop',
+            loop: true,
+            metresPerSecond: 1.05,
+            fallback: {
+                animation: 'Walk_Loop',
+                backwards: true,
+                loop: true,
+                metresPerSecond: 0.97,
+            },
+        },
+        {
+            name: 'sneakBackwards',
+            animation: 'Crouch_Bwd_Loop',
+            loop: true,
+            metresPerSecond: 0.75,
+        },
         { name: 'strafeLeft', animation: 'Jog_Left_Loop', loop: true },
         { name: 'strafeRight', animation: 'Jog_Right_Loop', loop: true },
-        { name: 'sneak', animation: 'Crouch_Fwd_Loop', loop: true },
+        {
+            name: 'sneak',
+            animation: 'Crouch_Fwd_Loop',
+            loop: true,
+            metresPerSecond: 0.75,
+        },
         { name: 'sneakIdle', animation: 'Crouch_Idle_Loop', loop: true },
         { name: 'sneakLeft', animation: 'Crouch_Left_Loop', loop: true },
         { name: 'sneakRight', animation: 'Crouch_Right_Loop', loop: true },
@@ -596,8 +644,8 @@ export class B3dBiped extends B3dControllable {
         blendSeconds: 0.25,
         initialState: 'idle',
         turnSpeed: 180,
-        forwardSpeed: 2,
-        runSpeed: 5,
+        forwardSpeed: 1.3,
+        runSpeed: 7,
         backwardSpeed: 1,
         /*
         CAMERA FRAMING IS IN METRES, so it is scale-bound — and these were tuned
@@ -2622,6 +2670,43 @@ export class B3dBiped extends B3dControllable {
                 kind: 'direct',
             });
     }
+    /** The index of the rig's clip named `animation` (exact name first). */
+    _clipIndex(animation) {
+        const groups = this.entries?.animationGroups ?? [];
+        const clipName = (n) => n.replace(/^Clone of /, '');
+        const idx = groups.findIndex((g) => clipName(g.name) === animation);
+        return idx >= 0 ? idx : groups.findIndex((g) => g.name.endsWith(animation));
+    }
+    _playableFor = null;
+    _playableCache = new Map();
+    /** A state as this rig plays it: its fallback where the rig lacks its clip. */
+    _playable(state) {
+        if (this._playableFor !== this.entries) {
+            this._playableFor = this.entries;
+            this._playableCache.clear();
+        }
+        let clip = this._playableCache.get(state);
+        if (clip == null) {
+            const fb = state.fallback;
+            clip =
+                fb != null &&
+                    this._clipIndex(state.animation) < 0 &&
+                    this._clipIndex(fb.animation) >= 0
+                    ? fb
+                    : state;
+            this._playableCache.set(state, clip);
+        }
+        return clip;
+    }
+    /**
+     * The speed ratio for a state at `travel` metres per second: matched to
+     * the ground its clip covers where it says, else `otherwise`.
+     */
+    _clipRate(name, travel, otherwise) {
+        const state = this.animationStates.find((st) => st.name === name);
+        const mps = state != null ? this._playable(state).metresPerSecond : null;
+        return mps != null ? clipRate(travel, mps) : otherwise;
+    }
     setAnimationState(name, speed = 1) {
         name = this._gunplayState(name);
         // A swing and the guard play at their own speed, not the gait's.
@@ -2632,7 +2717,10 @@ export class B3dBiped extends B3dControllable {
         }
         if (this.animationState?.name === name ||
             this.animationState?.animation === name) {
-            this.animationGroup.speedRatio = speed;
+            // Babylon plays a clip backwards with a NEGATIVE ratio: a positive one
+            // here turned a backwards state forwards from its second frame on.
+            const back = this._playable(this.animationState).backwards;
+            this.animationGroup.speedRatio = back ? -speed : speed;
             return;
         }
         if (this.entries == null)
@@ -2659,19 +2747,15 @@ export class B3dBiped extends B3dControllable {
         exporter added some other prefix — permissive when it must be, precise when
         it can be.
         */
-        const clipName = (n) => n.replace(/^Clone of /, '');
-        const groups = this.entries.animationGroups;
-        let idx = groups.findIndex((g) => clipName(g.name) === newState.animation);
+        const clip = this._playable(newState);
+        const idx = this._clipIndex(clip.animation);
         if (idx === -1) {
-            idx = groups.findIndex((g) => g.name.endsWith(newState.animation));
-        }
-        if (idx === -1) {
-            console.error(`setAnimationState: could not find animation "${newState.animation}"`);
+            console.error(`setAnimationState: could not find animation "${clip.animation}"`);
             return;
         }
         this.animationState = newState;
-        const loop = newState.loop;
-        const additive = newState.additive;
+        const loop = clip.loop;
+        const additive = clip.additive;
         if (loop) {
             for (const ag of this.entries.animationGroups) {
                 ag.stop();
@@ -2679,7 +2763,7 @@ export class B3dBiped extends B3dControllable {
         }
         const animationGroup = this.entries.animationGroups[idx];
         this._ease(animationGroup);
-        if (newState.backwards) {
+        if (clip.backwards) {
             animationGroup.start(loop, speed, animationGroup.to, animationGroup.from, additive);
         }
         else {
@@ -2934,6 +3018,10 @@ export class B3dBiped extends B3dControllable {
             ? attrs.forwardSpeed * attrs.sneakSpeed
             : attrs.forwardSpeed;
         const totalSpeed = speed * walk + sprintSpeed * (attrs.runSpeed - attrs.forwardSpeed);
+        // Backwards, metres per second (sneaking slows it as it does forwards).
+        const backTravel = speed < 0
+            ? -speed * attrs.backwardSpeed * (this._sneaking ? attrs.sneakSpeed : 1)
+            : 0;
         /*
         LOOK — the right stick, and the reason swimming had no aim on a flat screen.
     
@@ -3140,7 +3228,7 @@ export class B3dBiped extends B3dControllable {
                 node.moveWithCollisions(node.forward.scaleInPlace(totalSpeed * dt));
             }
             else if (speed < 0) {
-                node.moveWithCollisions(node.forward.scaleInPlace(speed * dt * attrs.backwardSpeed));
+                node.moveWithCollisions(node.forward.scaleInPlace(-backTravel * dt));
             }
             /*
             STRAFE — the left stick's X, now that the right stick turns.
@@ -3959,8 +4047,14 @@ export class B3dBiped extends B3dControllable {
                     this.setAnimationState(this._sneaking ? 'sneak' : 'walk', speedScale);
                 }
             }
+            else if (speed < -0.1 &&
+                (!this._sneaking ||
+                    this.animationStates.some((st) => st.name === 'sneakBackwards'))) {
+                const back = this._sneaking ? 'sneakBackwards' : 'walkBackwards';
+                this.setAnimationState(back, this._clipRate(back, backTravel, Math.abs(speed) + 0.25));
+            }
             else if (this._sneaking && Math.abs(speed) > 0.1) {
-                this.setAnimationState('sneak', Math.abs(speed) + 0.25);
+                this.setAnimationState('sneak', this._clipRate('sneak', Math.abs(totalSpeed), Math.abs(speed) + 0.25));
             }
             else if (speed > 0.1) {
                 /*
@@ -3972,10 +4066,7 @@ export class B3dBiped extends B3dControllable {
                 */
                 const gait = forwardGait(speed, sprintSpeed, wasSprinting, this.animationStates.some((st) => st.name === 'sprint'));
                 this._sprinting = gait.sprinting;
-                this.setAnimationState(gait.state, gait.scale);
-            }
-            else if (speed < -0.1) {
-                this.setAnimationState('walkBackwards', Math.abs(speed) + 0.25);
+                this.setAnimationState(gait.state, this._clipRate(gait.state, totalSpeed, gait.scale));
             }
             else if (this._stanceLeft > 0 && Math.abs(rotation) <= 0.1) {
                 this.setAnimationState(this._stanceClip);

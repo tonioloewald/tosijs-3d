@@ -413,6 +413,7 @@ caret" are the same code path.
 /*{ "parent": "ui-controls", "order": 80 }*/
 import { svgElements } from 'tosijs';
 import { isTextEntry, setSceneTyping } from './text-entry.js';
+import { sendDebug } from './debug-sink.js';
 import { keyLayout, keyRects, keyAt, holdChoices, keyboardHeight, fitRingCentre, keyIntent, modeForType, isValidForType, commitValueForType, } from './key-layout.js';
 import { edit, insert as editInsert, backspace as editBackspace, deleteForward as editDeleteForward, moveCaret as editMoveCaret, moveTo, selectAll as editSelectAll, selectWord as editSelectWord, selectionRange, selectedText, hasSelection, } from './text-edit.js';
 import { measureTextWidth } from './widgets3d-layout.js';
@@ -912,6 +913,7 @@ export function inputField(config = {}) {
         if (focused)
             return;
         focused = true;
+        traceTyping('focus');
         paintRef();
         cfg$('handleFocus', 'onFocus')?.();
         api$('handleFocus', 'onFocus')?.();
@@ -1242,6 +1244,7 @@ export function inputField(config = {}) {
         }
         // Take it over rather than adding a second: see `liveKeyboard`.
         keyboardTakeover = true;
+        traceTyping('keyboard');
         try {
             liveKeyboard?.close();
         }
@@ -1251,7 +1254,10 @@ export function inputField(config = {}) {
         liveKeyboard = null;
         const kb = keyboard({
             mode: api.keyboardMode,
-            handleKey: (k) => api.insert(k),
+            handleKey: (k) => {
+                traceTyping('key');
+                api.insert(k);
+            },
             handleAction: (a) => api.action(a),
             handleCaretMove: (d) => api.moveCaret(d),
         });
@@ -1737,6 +1743,11 @@ export function headsetBrowser(ua = globalThis.navigator
     return /OculusBrowser|PicoBrowser|Wolvic|\bVR\b/.test(ua);
 }
 let headsetTiming = headsetBrowser();
+/** Typing in a headset, to the debug sink (no characters): see frame-panel's `xr-panel`. */
+function traceTyping(event) {
+    if (headsetTiming)
+        sendDebug('xr-type', { event });
+}
 /** Longer holds for a headset's trigger (set by \`<tosi-b3d>\` in a session). */
 /**
  * How big a key's ring is, in the board's units: about 1.35 keys across its

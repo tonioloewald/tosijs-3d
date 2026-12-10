@@ -25,6 +25,12 @@ export interface SystemBar {
     padMove: (dx: number) => boolean;
     /** Press the focused button, as a click. */
     padActivate: () => void;
+    /**
+     * Where `button` is drawn along the bar: the middle of its circle, in the
+     * bar's own units from its left (its viewBox, one unit a CSS pixel flat);
+     * null when the bar is not showing it. A bar menu opens under it.
+     */
+    buttonCentre: (button: HTMLButtonElement) => number | null;
     dispose: () => void;
 }
 /** Mirror `buttons` as an SVG toolbar: what shows, what is enabled, and a press is their click. */

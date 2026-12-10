@@ -189,9 +189,9 @@ animation is doing with that hand.
 | `player` | `false` | Whether this biped receives input |
 | `cameraType` | `'none'` | `'follow'`, `'xr'`, or `'none'` |
 | `turnSpeed` | `180` | Degrees per second |
-| `forwardSpeed` | `2` | Walk speed |
-| `runSpeed` | `5` | Sprint speed |
-| `backwardSpeed` | `1` | Backward speed |
+| `forwardSpeed` | `1.3` | Walking speed, metres per second at full stick: about the pace people walk at, so the walk's steps play at a natural rate |
+| `runSpeed` | `7` | Top speed, metres per second (the sprint at full stick); the jog runs between it and `forwardSpeed`, each clip played at the speed the body moves |
+| `backwardSpeed` | `1` | Walking backwards, metres per second at full stick (times `sneakSpeed` while sneaking) |
 | `cameraHeightOffset` | `2` | Camera height above target |
 | `cameraTargetHeight` | `1.4` | Height of the point the camera looks at |
 | `cameraMinFollowDistance` | `4` | Closest follow distance |
@@ -234,7 +234,12 @@ animation is doing with that hand.
 The biped automatically transitions between animation states based on input:
 `idle`, `walk`, `run`, `walkBackwards`, `sneak`, `jump`, `swim`, `dance`, `pilot`, etc.
 Near full speed it plays `sprint` if the rig has it (UAL's `Sprint_Loop`, which
-`ualAnimationStates()` maps), and `run` (a jog) below that.
+`ualAnimationStates()` maps), and `run` (a jog) below that. Backwards it plays
+`walkBackwards`, or `sneakBackwards` while sneaking where the rig has it.
+
+A state that says how much ground its clip covers (`metresPerSecond`) plays at
+the speed the body moves, so a planted foot stays planted; one with a
+`fallback` plays that state's clip on a rig without its own.
 
 Animation names in the GLB must match these names.
 

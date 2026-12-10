@@ -118,6 +118,7 @@ import { panelRim } from './panel-rim.js';
 import { orbitFromAim } from './panel-orbit.js';
 import { attachEdgeTab } from './edge-tab-babylon.js';
 import { EDGE_TAB_MARGIN } from './edge-tab.js';
+import { sendDebug } from './debug-sink.js';
 const XR_FORWARD = new BABYLON.Vector3(0, 0, 1);
 const DEG = Math.PI / 180;
 const layers = new WeakMap();
@@ -1180,6 +1181,23 @@ export function attachFramePanel(scene, cam, frame, spec) {
                 }
                 return;
             }
+            /*
+            WHAT A HEADSET PRESS ON A PANEL DID, to the debug sink (as the bar's
+            presses are): a drag by its grip, or a press its content was given.
+            Typing in a headset broke on a device while every emulated press
+            landed, and nothing said which way a real one went. Rare, and only in
+            a session with the sink set.
+            */
+            const trace = (path) => {
+                if (scene.activeCamera?.getClassName?.() !== 'WebXRCamera')
+                    return;
+                sendDebug('xr-panel', {
+                    kind,
+                    path,
+                    x: Math.round(lastX),
+                    y: Math.round(lastY),
+                });
+            };
             if (kind === 'down') {
                 if (!uv)
                     return;
@@ -1206,6 +1224,7 @@ export function attachFramePanel(scene, cam, frame, spec) {
                     ev.preventDefault?.();
                     claimPointer(ev);
                     target.handlePointer('leave', 0, 0);
+                    trace('screen-drag');
                     return;
                 }
                 const pressRay = info.pickInfo?.ray;
@@ -1220,6 +1239,7 @@ export function attachFramePanel(scene, cam, frame, spec) {
                     info.event?.preventDefault?.();
                     claimPointer(info.event);
                     target.handlePointer('leave', 0, 0);
+                    trace('grip-drag');
                     return;
                 }
                 pressing = true;
@@ -1230,6 +1250,7 @@ export function attachFramePanel(scene, cam, frame, spec) {
                 // cancelled cannot tell a panel's press from a press on the world.
                 claimPointer(info.event);
                 target.handlePointer('down', lastX, lastY);
+                trace('press');
                 repaint(true);
             }
             else if (kind === 'move') {
@@ -1249,6 +1270,7 @@ export function attachFramePanel(scene, cam, frame, spec) {
                 pressing = false;
                 releaseCamera();
                 target.handlePointer('up', lastX, lastY);
+                trace('press');
                 repaint(true);
             }
         });

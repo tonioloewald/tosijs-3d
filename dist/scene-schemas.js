@@ -1287,6 +1287,10 @@ export function b3dSchema(extra = {}) {
             ...choice('off', ['on', 'off']),
             description: 'Experimental, not working: both eyes in one pass in a headset. On a Quest 3 it gave a blank view.',
         },
+        xrAnchors: {
+            ...choice('off', ['on', 'off']),
+            description: 'In a headset: ask for WebXR anchors, so pinInRoom can pin a node to a place in the real room.',
+        },
         xrPassthrough: {
             ...choice('off', ['on', 'off']),
             description: 'In a headset with passthrough: Enter VR starts an AR session, your room behind the scene with no sky. Elsewhere it enters VR.',
@@ -1339,6 +1343,7 @@ export function b3dSchema(extra = {}) {
                     'xrFoveation',
                     'xrMultiview',
                     'xrPassthrough',
+                    'xrAnchors',
                 ],
             },
             { title: 'Ground', keys: ['groundDetail'] },

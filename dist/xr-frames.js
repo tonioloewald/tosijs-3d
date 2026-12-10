@@ -11,6 +11,7 @@ the comfortable middle (torso, neck) to be reconstructed. `XrFrames` maintains a
 |-------|---------------------|-----|
 | `world` | the play space | a hologram on a table |
 | `rig` | the locomotion rig (vehicle) | a piloting HUD that flies with you |
+| `room` | the real room the headset tracks | a panel pinned to a wall in passthrough, an anchor |
 | `body` | your torso (head x/z + **damped** yaw) | waist inventory, over-shoulder backpack |
 | `neck` | your neck pivot | UI you can look *past* |
 | `face` | your eyes (head-locked) | a reticle, a vignette, sunglasses |
@@ -120,6 +121,15 @@ export class XrFrames {
      * stable anchor for around-you HUD panels: they ride your eye through any
      * rig head-compensation and don't spin when you glance, only when you turn. */
     eye;
+    /**
+     * The real room: the session's reference space as the scene draws it, a
+     * child of the rig scaled by the world scale. A child posed in room metres
+     * (an anchor's pose, a hit on a wall) stays on that place in the room
+     * however the viewer is moved or scaled. Babylon's own anchor and hit-test
+     * features apply neither the rig nor (anchors) the scale, so read their
+     * poses in this frame. Flat it sits at the origin.
+     */
+    room;
     body;
     neck;
     face;
@@ -164,6 +174,8 @@ export class XrFrames {
         this.body.parent = rig;
         this.neck.parent = rig;
         this.eye.parent = rig; // local yaw = eyeYawOffset (rig-recenter correction)
+        this.room = new BABYLON.TransformNode('xr-frame-room', scene);
+        this.room.parent = rig;
         this.body.rotationQuaternion = new BABYLON.Quaternion();
         this.neck.rotationQuaternion = new BABYLON.Quaternion();
         this.eye.rotationQuaternion = new BABYLON.Quaternion();
@@ -277,7 +289,7 @@ export class XrFrames {
         const cam = this.cam;
         const headYaw = this.headLocalYaw();
         const k = this.worldScale();
-        for (const f of [this.body, this.neck, this.eye])
+        for (const f of [this.body, this.neck, this.eye, this.room])
             f.scaling.setAll(k);
         // The face rides the camera, which carries no scale of its own.
         this.face.scaling.setAll(k);
@@ -306,6 +318,7 @@ export class XrFrames {
         this.inputObs = [];
         this.world.dispose();
         this.eye.dispose();
+        this.room.dispose();
         this.body.dispose();
         this.neck.dispose();
         this.face.dispose();

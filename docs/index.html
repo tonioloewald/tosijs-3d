@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=ebd529f56cf4" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=e1c770452f29" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>tosijs-3d</title>
   <meta name="description" content="Tosijs-3d is a library for building 3D web apps — and standalone apps, if that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB" />
@@ -36,22 +36,22 @@
   <meta property="og:description" content="Tosijs-3d is a library for building 3D web apps — and standalone apps, if that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB" />
   <meta property="og:url" content="https://3d.tosijs.net/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/","description":"Tosijs-3d is a library for building 3D web apps — and standalone apps, if that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB","inLanguage":"en","dateModified":"2026-12-06T22:00:02+02:00"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/","description":"Tosijs-3d is a library for building 3D web apps — and standalone apps, if that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB","inLanguage":"en","dateModified":"2026-12-10T09:32:51+02:00"}</script>
   <link rel="icon" href="favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=3d89cf0d3c57" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="docs.json?v=5d2468fcb6d5" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="README.md">
 <h1 id="tosijs-3d">tosijs-3d</h1>
 <p><a href="https://github.com/tonioloewald/tosijs-3d/">github</a> | <a href="https://3d.tosijs.net">live demo</a> | <a href="https://www.npmjs.com/package/tosijs-3d">npm</a></p>
-<div style="text-align: center; margin: 20px">
-  <img data-scene="home" style="width: 280px; height: 280px;" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
+<div align="center" style="margin: 20px">
+  <img data-lottie="/tosi-owl-vr.json" data-lottie-loop="163 367" width="280" height="280" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
 </div><p><strong>tosijs-3d is a library for building 3D web apps</strong> — and standalone apps, if
 that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB
 for models and the usual bitmap formats for textures — but it also leans on
 <strong>SVG</strong>, for textures and for the entire user interface.</p>
-<p>On <a href="https://3d.tosijs.net">3d.tosijs.net</a> the logo is a live scene: a beach
+<div data-scene="home"></div><p>On <a href="https://3d.tosijs.net">3d.tosijs.net</a> there is a live scene here: a beach
 you can walk along (WASD or the left stick) and two people on it. Walk up to
 the guide, or press E or click someone, to talk.</p>
 <p>Free and open source, and light for what it is (Babylon is not small; this
@@ -193,7 +193,7 @@ floating panel in a headset, from the same declaration. Includes a
 <a href="https://3d.tosijs.net/box/">flowing box model</a>, <a href="https://3d.tosijs.net/surface/">menus and panels</a>,
 a data table, and an on-screen keyboard — because a headset has nowhere to type.
 A <a href="https://3d.tosijs.net/system-bar/">system bar</a> of buttons, tool groups and
-<a href="https://3d.tosijs.net/bar-menu/">cascading menus</a> sits in the corner flat and
+<a href="https://3d.tosijs.net/bar-menu/">cascading menus</a> sits at the top flat and
 up ahead in VR, and the panels it opens come back where you left them.</p>
 <p><strong>SVG textures</strong> — <a href="https://3d.tosijs.net/svg-texture/">draw with SVG</a>, use it as
 a live texture. Designer artwork becomes a HUD, a gauge, or a control surface
@@ -708,6 +708,7 @@ make with it is yours.</p>
       <li><a class="doc-link" href="Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="v0.14.2/">0.14.2</a></li>
         <li><a class="doc-link" href="v0.14.1/">0.14.1</a></li>
         <li><a class="doc-link" href="v0.14.0/">0.14.0</a></li>
         <li><a class="doc-link" href="v0.13.4/">0.13.4</a></li>
@@ -801,6 +802,6 @@ make with it is yours.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="hydrate-49px3ja0.js"></script>
+  <script type="module" src="hydrate-pdmft21a.js"></script>
 </body>
 </html>

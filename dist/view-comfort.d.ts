@@ -29,6 +29,23 @@ export declare function viewComfort(): ViewComfort;
 export declare function setViewComfort(changes: Partial<ViewComfort>): ViewComfort;
 /** Back to the defaults (nothing kept, so a change to them reaches this person). */
 export declare function resetViewComfort(): ViewComfort;
+/** An edit of the setting that is shown at once and kept only when saved. */
+export interface ViewComfortEdit {
+    /** Change some of it: applied at once, kept on `save`. */
+    set(changes: Partial<ViewComfort>): ViewComfort;
+    /** Show the defaults; kept on `save` (as nothing stored). */
+    restoreDefaults(): ViewComfort;
+    /** Keep what is shown, and end the edit. */
+    save(): ViewComfort;
+    /** Put back what was kept, and end the edit. */
+    cancel(): ViewComfort;
+}
+/**
+ * Start an edit: `viewComfort()` (and every listener) shows its changes at
+ * once, and nothing is kept until `save`. Starting another edit cancels this
+ * one; an ended edit does nothing.
+ */
+export declare function editViewComfort(): ViewComfortEdit;
 /** Told of every change; returns a function that stops it. */
 export declare function onViewComfort(cb: (c: ViewComfort) => void): () => void;
 /**

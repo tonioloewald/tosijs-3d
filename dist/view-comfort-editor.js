@@ -3,15 +3,17 @@ The Babylon side of view-comfort (see view-comfort.ts for the page): the
 Headset view editor. The view a person is happy to use is drawn as a box in
 front of them, and they drag its edges to taste. Outside the box is dimmed;
 the dashed lines are where the headset draws. A card in the middle has the
-fold point, Default and Done.
+fold point, Restore defaults, Face this way, Cancel and Save.
 
 The box is world-locked where the head was facing when it opened, and level,
 so it holds still while an edge is dragged and its edges are where the view's
 are when you look level (as the bar and the panel layout assume); turn your
 head to reach an edge at the side and look level again to judge it. An edge
 goes no further than either eye draws. Every
-change applies at once (the edge tabs, the bar and the panel layout follow)
-and is kept for the site.
+change shows at once (the edge tabs, the bar and the panel layout follow) and
+is kept for the site only on Save; Cancel, or leaving the session, puts back
+what was kept. Face this way turns the box, and the scene's headset UI (the
+host's re-seat), to where the head faces now.
 */
 import * as BABYLON from '@babylonjs/core';
 import { svgElements } from 'tosijs';
@@ -22,21 +24,23 @@ import { panelRim } from './panel-rim.js';
 import { claimPointer, excludeFromGlow } from './frame-panel.js';
 import { eyeViews, headView } from './edge-tab-babylon.js';
 import { unionBounds } from './edge-tab.js';
-import { VIEW_FOLD_RANGE, comfortViewOf, dragViewEdge, onViewComfort, resetViewComfort, setViewComfort, viewComfort, viewEdgeAt, } from './view-comfort.js';
+import { VIEW_FOLD_RANGE, comfortViewOf, dragViewEdge, editViewComfort, onViewComfort, viewComfort, viewEdgeAt, } from './view-comfort.js';
 /** How far ahead the box is drawn, metres of the room. */
 const DIST_M = 1;
 /** How far the dimmed field reaches from ahead, as a tangent (about 67°). */
 const FIELD = 2.4;
 /** Drawn over the app's panels, under tips. */
 const GROUP = 2;
-/** The card's width, tangents (its text the settings panel's size), and its drawing's size. */
-const CARD_W = 0.6;
-const CARD_VB = { w: 276, h: 150 };
+/** The card's drawing's size, and its width in tangents (its text the settings panel's size). */
+const CARD_VB = { w: 300, h: 192 };
+const CARD_W = 0.6 * (CARD_VB.w / 276);
 const CARD_BUTTONS = {
-    less: { x: 128, y: 70, w: 34 },
-    more: { x: 226, y: 70, w: 34 },
-    default: { x: 16, y: 108, w: 118 },
-    done: { x: 142, y: 108, w: 118 },
+    less: { x: 136, y: 70, w: 34 },
+    more: { x: 250, y: 70, w: 34 },
+    defaults: { x: 16, y: 108, w: 130 },
+    here: { x: 154, y: 108, w: 130 },
+    cancel: { x: 16, y: 146, w: 130 },
+    save: { x: 154, y: 146, w: 130 },
 };
 const BUTTON_H = 30;
 /** How near an edge a press takes it, degrees (its handle is inside it). */
@@ -62,9 +66,9 @@ function cardSvg(comfort, hover) {
             rx: 8,
             ry: 8,
             fill: hover === id ? w3dTheme.buttonHover : w3dTheme.buttonBg,
-        }), label(b.x + b.w / 2, b.y + 20, caption, 15, {
+        }), label(b.x + b.w / 2, b.y + 20, caption, caption.length > 12 ? 14 : 15, {
             'text-anchor': 'middle',
-            'font-weight': id === 'done' ? 700 : 400,
+            'font-weight': id === 'save' ? 700 : 400,
         }));
     };
     root.append(rect({
@@ -81,9 +85,9 @@ function cardSvg(comfort, hover) {
     }), label(CARD_VB.w / 2, 50, 'Drag an edge to where you see comfortably', 11, {
         'text-anchor': 'middle',
         fill: w3dTheme.muted,
-    }), label(16, 91, 'Fold when', 15), button('less', '−'), label(194, 91, `${Math.round(comfort.fold)}% out`, 15, {
+    }), label(16, 91, 'Fold when', 15), button('less', '−'), label(210, 91, `${Math.round(comfort.fold)}% out`, 15, {
         'text-anchor': 'middle',
-    }), button('more', '+'), button('default', 'Default'), button('done', 'Done'));
+    }), button('more', '+'), button('defaults', 'Restore defaults'), button('here', 'Face this way'), button('cancel', 'Cancel'), button('save', 'Save'));
     return root;
 }
 const signed = (v) => `${v > 0 ? '+' : ''}${Math.round(v)}°`;
@@ -173,8 +177,8 @@ function picture(name, scene, parent, el, resolution) {
     };
 }
 /**
- * Open the Headset view editor ahead of the head. It stays until Done (or
- * `dispose`).
+ * Open the Headset view editor ahead of the head. It stays until Save or
+ * Cancel (or `dispose`, which cancels).
  */
 export function openViewComfortEditor(options) {
     const { camera: cam, drawScene: scene } = options;
@@ -197,20 +201,24 @@ export function openViewComfortEditor(options) {
     a level gaze, and the box is opened while looking down at the settings
     panel: tilted with the head, its top edge sat that far below the bar.
     */
-    cam.computeWorldMatrix();
-    const look = cam.getDirection(cam.getScene().useRightHandedSystem
-        ? new BABYLON.Vector3(0, 0, -1)
-        : BABYLON.Axis.Z);
-    const fwd = new BABYLON.Vector3(look.x, 0, look.z);
-    if (fwd.lengthSquared() < 1e-6)
-        fwd.set(0, 0, 1);
-    fwd.normalize();
-    const up = BABYLON.Axis.Y;
-    const xAxis = BABYLON.Vector3.Cross(up, fwd).normalize();
-    const yAxis = BABYLON.Vector3.Cross(fwd, xAxis).normalize();
     const root = new BABYLON.TransformNode('view-comfort-editor', scene);
-    root.position.copyFrom(cam.globalPosition);
-    root.rotationQuaternion = BABYLON.Quaternion.RotationQuaternionFromAxis(xAxis, yAxis, fwd);
+    const placeAhead = () => {
+        cam.computeWorldMatrix();
+        const look = cam.getDirection(cam.getScene().useRightHandedSystem
+            ? new BABYLON.Vector3(0, 0, -1)
+            : BABYLON.Axis.Z);
+        const fwd = new BABYLON.Vector3(look.x, 0, look.z);
+        if (fwd.lengthSquared() < 1e-6)
+            fwd.set(0, 0, 1);
+        fwd.normalize();
+        const xAxis = BABYLON.Vector3.Cross(BABYLON.Axis.Y, fwd).normalize();
+        const yAxis = BABYLON.Vector3.Cross(fwd, xAxis).normalize();
+        root.position.copyFrom(cam.globalPosition);
+        root.rotationQuaternion = BABYLON.Quaternion.RotationQuaternionFromAxis(xAxis, yAxis, fwd);
+    };
+    placeAhead();
+    // Shown at once, kept only on Save.
+    const edit = editViewComfort();
     const toLocal = new BABYLON.Matrix();
     const local = new BABYLON.Vector3();
     // A world point as tangents of the box's frame.
@@ -338,16 +346,38 @@ export function openViewComfortEditor(options) {
     const onCard = (p) => Math.abs(p.x) <= CARD_W / 2 &&
         Math.abs(p.y) <= (CARD_W * (CARD_VB.h / CARD_VB.w)) / 2;
     let closed = false;
+    /*
+    FACE THIS WAY: the host's re-seat takes the head's yaw as forward on the
+    next posed frame, which turns the world under the box. So the box follows
+    the head for a few frames, then holds still again.
+    */
+    let follow = 0;
+    const camScene = cam.getScene();
+    const following = camScene.onBeforeRenderObservable.add(() => {
+        if (follow <= 0)
+            return;
+        follow--;
+        placeAhead();
+    });
     const press = (b) => {
         const c = viewComfort();
         const step = 5;
         if (b === 'less')
-            setViewComfort({ fold: Math.max(VIEW_FOLD_RANGE.min, c.fold - step) });
+            edit.set({ fold: Math.max(VIEW_FOLD_RANGE.min, c.fold - step) });
         else if (b === 'more')
-            setViewComfort({ fold: Math.min(VIEW_FOLD_RANGE.max, c.fold + step) });
-        else if (b === 'default')
-            resetViewComfort();
+            edit.set({ fold: Math.min(VIEW_FOLD_RANGE.max, c.fold + step) });
+        else if (b === 'defaults')
+            edit.restoreDefaults();
+        else if (b === 'here') {
+            options.handleRecentre?.();
+            placeAhead();
+            follow = 12;
+        }
         else {
+            if (b === 'save')
+                edit.save();
+            else
+                edit.cancel();
             editor.dispose();
             options.handleDone?.();
         }
@@ -372,7 +402,7 @@ export function openViewComfortEditor(options) {
                 const c = viewComfort();
                 const [k, val] = Object.entries(next)[0];
                 if (c[k] !== val)
-                    setViewComfort(next);
+                    edit.set(next);
                 return;
             }
             const nextButton = p != null && onCard(p) ? buttonAt(p) : null;
@@ -423,6 +453,9 @@ export function openViewComfortEditor(options) {
             if (closed)
                 return;
             closed = true;
+            // Closed without Save (the session ended): what was kept comes back.
+            edit.cancel();
+            camScene.onBeforeRenderObservable.remove(following);
             offComfort();
             scene.onPointerObservable.remove(pointer);
             for (const h of handles)

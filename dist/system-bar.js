@@ -2,12 +2,13 @@
 # system-bar
 
 **The scene's system bar: one row of buttons, flat and in a headset.** Flat it
-sits in the top-left corner of the screen; in a headset, ahead of you at the top
+sits centred at the top of the screen; in a headset, ahead of you at the top
 of your view (about 20° above the horizon on a Quest 3), where you notice it
 without looking for it. The top of the view is yours to set (Headset view, see
 view-comfort), and the bar moves with it. It opens the scene's settings panel (the owl),
 the panels you put on it (a `<tosi-b3d-panel icon="personStanding" title="Inventory">`
-with what it shows inside: it opens under the bar), and carries Enter or Exit VR and
+with what it shows inside: it opens centred under the bar, and a bar menu drops
+from its own button), and carries Enter or Exit VR and
 full screen. One UI, arranged a little differently on each.
 
 It does not re-implement its buttons. It MIRRORS a list of real HTML buttons:
@@ -31,7 +32,7 @@ const bar = systemBar([gearButton, vrButton, fullscreenButton])
 */
 /*{ "parent": "b3d-panel", "order": 30 }*/
 import { svgElements } from 'tosijs';
-import { panelRim, RIM_WIDTH } from './panel-rim.js';
+import { panelRim } from './panel-rim.js';
 import { iconExists, iconGlyph } from './svg-icons.js';
 /** Is `b` set to `display: none` by a style (its own, or the page's)? */
 function styledAway(b) {
@@ -51,7 +52,9 @@ and the buttons". PAD starts inside the outline, which is drawn inset.
 */
 export const BAR_BUTTON = 40;
 export const BAR_GAP = 3;
-export const BAR_PAD = RIM_WIDTH + BAR_GAP;
+// The room a 4-unit rim took, kept when the rim thinned, so the bar and every
+// layout under it keep their size.
+export const BAR_PAD = 4 + BAR_GAP;
 /** The bar's height in its own units (a CSS pixel each, flat). */
 export const BAR_HEIGHT = BAR_PAD * 2 + BAR_BUTTON;
 const SIZE = BAR_BUTTON;
@@ -247,6 +250,10 @@ export function systemBar(buttons) {
         svg: root,
         get count() {
             return shown.length;
+        },
+        buttonCentre(button) {
+            const i = shown.indexOf(button);
+            return i < 0 ? null : PAD + i * (SIZE + GAP) + SIZE / 2;
         },
         get padFocus() {
             return padFocus;

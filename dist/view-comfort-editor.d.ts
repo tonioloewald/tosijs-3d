@@ -10,15 +10,20 @@ export interface ViewComfortEditorOptions {
      * drawn a few centimetres from the eyes.
      */
     scale?: number;
-    /** Done was pressed (the editor has closed itself). */
+    /** Save or Cancel was pressed (the editor has closed itself). */
     handleDone?: () => void;
+    /**
+     * Face this way was pressed: take where the head faces as forward and lay
+     * the headset UI out there (the host's re-seat). The box turns there too.
+     */
+    handleRecentre?: () => void;
 }
 export interface ViewComfortEditor {
     dispose(): void;
 }
 /**
- * Open the Headset view editor ahead of the head. It stays until Done (or
- * `dispose`).
+ * Open the Headset view editor ahead of the head. It stays until Save or
+ * Cancel (or `dispose`, which cancels).
  */
 export declare function openViewComfortEditor(options: ViewComfortEditorOptions): ViewComfortEditor;
 //# sourceMappingURL=view-comfort-editor.d.ts.map

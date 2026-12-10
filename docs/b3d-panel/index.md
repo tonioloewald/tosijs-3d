@@ -55,7 +55,7 @@ tosi-b3d { width: 100%; height: 100%; }
 Four ways to show a panel, side by side. The **world panel** (a `b3d-svg-plane`) is
 a mesh in the scene — it renders in the regular flat view AND in VR, fixed in the
 world. The **Settings** panel (the `scenePanel` hook) is *dual-presence*: the owl on
-the system bar (top left) opens it in the scene, flat and in VR alike — its slider
+the system bar (top centre) opens it in the scene, flat and in VR alike — its slider
 drives the cube in both. The **VR only** panel (`<tosi-b3d-panel>`) has no flat presence — enter VR to see
 it anchored to your view. The **Flat + VR** panel is the same element with
 `presence: 'both'`: viewer-relative on the monitor AND in the headset, one panel.
