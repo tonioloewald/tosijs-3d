@@ -13,13 +13,14 @@ spinner (a CSS animation, which the compositor turns however busy the page
 is) until the scene fades itself in. Leaving the page removes the frame, and
 the scene with it.
 
-An ANIMATED LOGO is an image with `data-lottie="<animation.json>"`: the Lottie
-animation plays where it is, from its first frame to `data-lottie-rest` (the
-frame that looks like the image), and stops there; a tap plays it on from
-there to its end and round to the rest frame again. A Lottie is drawn by the
-page's script, so it stutters while a scene loads: it waits, showing the
-image, until every scene on the page is up. With reduced motion asked for,
-the image stays.
+An ANIMATED LOGO is an image with `data-lottie="<animation.json>"` and
+`data-lottie-loop="<from> <to>"`, two frames that look the same: the Lottie
+animation plays where it is from its first frame, then round from `to` back to
+`from` for as long as it can be seen. A tap lets the current round finish,
+plays on to the end and from the start into the loop again. A Lottie is drawn
+by the page's script, so it stutters while a scene loads: it waits, showing
+the image, until every scene on the page is up, and holds still while one
+loads, or off screen. With reduced motion asked for, the image stays.
 
 On another host (the dev server), a picture addressed to 3d.tosijs.net is
 loaded from this host, so a new one shows before it is published.
@@ -33,7 +34,8 @@ export type SceneBuilder = () => HTMLElement
 
 const SITE = 'https://3d.tosijs.net'
 // The player <tosi-lottie> loads, so a page with both loads it once.
-const LOTTIE = 'https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie.min.js'
+const LOTTIE =
+  'https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie.min.js'
 
 StyleSheet('scene-posters', {
   '.scene-poster': {
@@ -86,6 +88,9 @@ function sceneLoading(): boolean {
   return document.querySelector('.scene-poster:not(.shown)') != null
 }
 
+/** Dispatched on the document when a scene here starts loading. */
+const SCENE_LOADING = 'scene-poster-loading'
+
 /** Dispatched on the document when a scene here first shows itself. */
 const SCENE_SHOWN = 'scene-poster-shown'
 
@@ -109,7 +114,10 @@ function fromHere(img: HTMLImageElement): void {
 
 /** Put a Lottie animation over its image (see the top of the file). */
 async function animate(img: HTMLImageElement): Promise<void> {
-  const rest = Number(img.dataset.lottieRest ?? 0)
+  const [from, to] = (img.dataset.lottieLoop ?? '0 0')
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number)
   const { bodymovin } = await scriptTag(LOTTIE, 'bodymovin')
   if (!img.isConnected) return
   const frame = document.createElement('span')
@@ -125,37 +133,67 @@ async function animate(img: HTMLImageElement): Promise<void> {
     container: player,
     path: img.dataset.lottie,
     renderer: 'svg',
-    loop: false,
+    loop: true,
     autoplay: false,
   })
   // As <tosi-lottie> does: the player, for a script or a test.
   ;(frame as any).animation = anim
+  // Whole frames only (the file's own rate), not one per display refresh:
+  // it runs for as long as the page is open.
+  anim.setSubframe(false)
+  let started = false
+  let inView = true
+  const stop = () => {
+    seen.disconnect()
+    document.removeEventListener(SCENE_LOADING, update)
+    document.removeEventListener(SCENE_SHOWN, update)
+    anim.destroy()
+  }
+  // It runs only while it can be seen and no scene is loading.
+  function update() {
+    if (!frame.isConnected) return stop()
+    if (started && inView && !sceneLoading()) anim.play()
+    else anim.pause()
+  }
+  const seen = new IntersectionObserver((entries) => {
+    inView = entries[entries.length - 1].isIntersecting
+    update()
+  })
+  seen.observe(frame)
+  document.addEventListener(SCENE_LOADING, update)
+  document.addEventListener(SCENE_SHOWN, update)
   // The whole length, read before playing: once a segment plays,
   // `totalFrames` is that segment's.
   let end = 0
-  let busy = true
-  const round = () =>
-    anim.playSegments(
-      [
-        [rest, end],
-        [0, rest],
-      ],
-      true
-    )
-  anim.addEventListener('complete', () => {
-    busy = false
-  })
   anim.addEventListener('DOMLoaded', () => {
     end = anim.totalFrames
     whenScenesUp(() => {
+      started = true
       frame.classList.add('playing')
-      anim.playSegments([0, rest], true)
+      // In, then the loop: with `loop` on, the last segment repeats.
+      anim.playSegments(
+        [
+          [0, from],
+          [from, to],
+        ],
+        true
+      )
+      update()
     })
   })
   frame.addEventListener('click', () => {
-    if (busy) return
-    busy = true
-    round()
+    // Busy until it is back in the loop (nothing left queued).
+    if (!started || anim.segments.length > 0) return
+    // Queued after the round it is on, which ends where the loop began.
+    anim.playSegments(
+      [
+        [to, end],
+        [0, from],
+        [from, to],
+      ],
+      false
+    )
+    update()
   })
 }
 
@@ -193,6 +231,7 @@ export function scenePosters(scenes: Record<string, SceneBuilder>): () => void {
       { once: true }
     )
     frame.append(scene)
+    document.dispatchEvent(new Event(SCENE_LOADING))
   }
   const scan = () => {
     for (const el of Array.from(

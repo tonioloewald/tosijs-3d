@@ -1876,3 +1876,10 @@ so it now waits, as the still logo, until the page's scenes are up, then
 plays. Tonio: a simple spinner is more elegant than a still of the scene, and
 there is no box either: until the scene fades itself in, the space it keeps
 shows only the spinner.
+
+Since it loops (2026-12-10, round frames 163 to 367 of the owl, which match
+with the panels up, so it never stops mid-gesture), "waits until the scenes
+are up" is not enough: a scene can start loading later, as one scrolls near
+it. So it holds still whenever a scene on the page is loading, and whenever it
+is off screen, and draws whole frames only (the file's 30 a second, not one
+per display refresh).

@@ -3,7 +3,7 @@
 [github](https://github.com/tonioloewald/tosijs-3d/) | [live demo](https://3d.tosijs.net) | [npm](https://www.npmjs.com/package/tosijs-3d)
 
 <div align="center" style="margin: 20px">
-  <img data-lottie="/tosi-owl-vr.json" data-lottie-rest="392" width="280" height="280" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
+  <img data-lottie="/tosi-owl-vr.json" data-lottie-loop="163 367" width="280" height="280" alt="tosijs-3d logo" src="https://3d.tosijs.net/favicon.svg">
 </div>
 
 **tosijs-3d is a library for building 3D web apps** — and standalone apps, if
