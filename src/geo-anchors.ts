@@ -9,10 +9,11 @@ that day snaps into place with it. With no GPS at all, pick a marker's number
 and touch its tree, then a second: the whole day's set is back.
 
 > **Experimental, and paused.** This works on a Quest 3 in passthrough, with a
-> stand-in location service you set by hand, because no headset has GPS a web
+> stand-in location service you set by hand, because a Quest has no GPS a web
 > page can read. Expect rough edges, mostly in the headset demo's steps. The
-> next steps wait for headsets that are better at this: satellite positioning
-> a browser can read, a see-through display, and good hand tracking.
+> next steps wait for a headset to try them on that is better at this:
+> satellite positioning a browser can read (the XREAL Aura lists it), a
+> see-through display, and good hand tracking.
 
 ```js
 import { geoFrame, driftingGps } from 'tosijs-3d'
@@ -158,10 +159,12 @@ too. The corrected placement is kept and averaged with what was known, so the
 survey lands closer on each visit. Markers you add once a survey is snapped
 and turned join that survey.
 
-**Built for a better location service than browsers have.** No headset has
-GPS a web page can read: a Quest and a Vision Pro find themselves by Wi-Fi,
-which outdoors is tens of metres or nothing. A good location service (a
-phone's visual positioning does this) knows where you are to centimetres and
+**Built for a better location service than browsers have.** A Quest has no
+GPS: it finds itself by Wi-Fi, which outdoors is tens of metres or nothing.
+Headsets with satellite positioning exist (the XREAL Aura lists it), but none
+has been tried here, and GPS alone gives a few metres and no heading, so north
+takes a walk. A good location service (a phone's visual positioning does
+this) knows where you are to centimetres and
 which way you face; given one, north is known at once and markers come back
 within centimetres. Until a browser has one, [`fauxGeo`](?geo-source.ts)
 stands in for it: you tell it where you are and which way you face, by hand

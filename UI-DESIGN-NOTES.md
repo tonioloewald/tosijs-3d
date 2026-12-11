@@ -1904,9 +1904,10 @@ that is sure (placed or put back today) is green with no ring. A survey stays
 hidden until north is known to 45°: a marker shown with a random turn is
 worse than none.
 
-**GPS is optional; numbers find a survey by hand.** No headset has GPS a web
-page can read (Quest and Vision Pro locate by Wi-Fi: tens of metres or
-nothing outdoors), and relaying a phone's GPS through a server is a test rig,
+**GPS is optional; numbers find a survey by hand.** Many headsets have no GPS
+a web page can read (a Quest locates by Wi-Fi: tens of metres or nothing
+outdoors; the few that list satellite positioning, such as the XREAL Aura,
+are untried here), and relaying a phone's GPS through a server is a test rig,
 not a feature. Putting markers back already fixes where a survey is and which
 way it faces with no GPS at all; what was missing is a way to put one back
 when you cannot see where it is. So every marker carries a number, drawn
