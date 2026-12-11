@@ -8,6 +8,12 @@ again, within a few metres; put it back on the tree and every marker you left
 that day snaps into place with it. With no GPS at all, pick a marker's number
 and touch its tree, then a second: the whole day's set is back.
 
+> **Experimental, and paused.** This works on a Quest 3 in passthrough, with a
+> stand-in location service you set by hand, because no headset has GPS a web
+> page can read. Expect rough edges, mostly in the headset demo's steps. The
+> next steps wait for headsets that are better at this: satellite positioning
+> a browser can read, a see-through display, and good hand tracking.
+
 ```js
 import { geoFrame, driftingGps } from 'tosijs-3d'
 
