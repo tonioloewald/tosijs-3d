@@ -17,6 +17,10 @@ const birds = filterEntries(bestiary.entries, 'bird')
 console.log(birds.map((e) => `${e.name}: ${entryStatus(e)}`))
 ```
 
+`loadLibrary(base?)` reads all three sections at once and returns one list, sorted by
+name, each entry carrying its `section`; `filterEntries(entries, query, status,
+section)` narrows it.
+
 `loadCatalogue(section, base?)` reads `<base>/tonio/<section>/catalogue.json`;
 without a base it uses `assetUrl`, so a page that has called `setAssetBase` (the doc
 site points at the CDN) reads the published library. `entryUrl(path, base?)` turns an
@@ -28,7 +32,7 @@ import { assetUrl } from './asset-url.js'
 
 /** The library's sections, in the order a browser shows them. */
 export const LIBRARY_SECTIONS = [
-  { id: 'creatures', title: 'Bestiary', blurb: 'animals and monsters, by body plan' },
+  { id: 'creatures', title: 'Creatures', blurb: 'the bestiary: animals and monsters, by body plan' },
   { id: 'bipeds', title: 'Bipeds', blurb: 'everything that rigs on the humanoid skeleton' },
   { id: 'props', title: 'Props', blurb: 'vehicles, weapons and scenery' },
 ] as const
@@ -55,6 +59,8 @@ export interface LibraryMesh {
 
 export interface LibraryEntry {
   slug: string
+  /** Which section it is in: set by `loadLibrary`/`mergeCatalogues`. */
+  section?: LibrarySection
   name: string
   /** Creatures: the body plan it rigs on. */
   plan?: string
@@ -95,6 +101,35 @@ export async function loadCatalogue(section: LibrarySection, base?: string, fetc
   const res = await fetcher(entryUrl(`tonio/${section}/catalogue.json`, base))
   if (!res.ok) throw new Error(`library: ${section} catalogue: ${res.status} ${res.statusText}`)
   return res.json()
+}
+
+/** The sections' entries as one list, sorted by name, each carrying its `section`. */
+export function mergeCatalogues(catalogues: Partial<Record<LibrarySection, LibraryCatalogue>>): LibraryEntry[] {
+  return LIBRARY_SECTIONS.flatMap(({ id }) => (catalogues[id]?.entries ?? []).map((e) => ({ ...e, section: id }))).sort((a, b) =>
+    a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+  )
+}
+
+/**
+ * Read every section's catalogue and merge them. A section that fails to load is left
+ * out and named in `failed`, so one bad file does not empty the library.
+ */
+export async function loadLibrary(
+  base?: string,
+  fetcher: typeof fetch = fetch
+): Promise<{ catalogues: Partial<Record<LibrarySection, LibraryCatalogue>>; entries: LibraryEntry[]; failed: LibrarySection[] }> {
+  const catalogues: Partial<Record<LibrarySection, LibraryCatalogue>> = {}
+  const failed: LibrarySection[] = []
+  await Promise.all(
+    LIBRARY_SECTIONS.map(async ({ id }) => {
+      try {
+        catalogues[id] = await loadCatalogue(id, base, fetcher)
+      } catch {
+        failed.push(id)
+      }
+    })
+  )
+  return { catalogues, entries: mergeCatalogues(catalogues), failed }
 }
 
 /**
@@ -138,15 +173,18 @@ export function downloads(e: LibraryEntry): { label: string; mesh: LibraryMesh }
 }
 
 /**
- * The entries matching `query`: every word must appear in the name, slug, plan or kind,
- * a tag, or what it was made for (case-insensitive). `status` keeps one kind only.
+ * The entries matching `query`: every word must begin a word of the name, slug, plan
+ * or kind, a tag, what it was made for or its section (case-insensitive: `rat` finds
+ * the were-rats and the rattlesnake, not the pirates). `status` keeps one kind of
+ * entry, `section` one section.
  */
-export function filterEntries(entries: LibraryEntry[], query = '', status?: ReturnType<typeof entryStatus>): LibraryEntry[] {
+export function filterEntries(entries: LibraryEntry[], query = '', status?: ReturnType<typeof entryStatus>, section?: LibrarySection): LibraryEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   return entries.filter((e) => {
     if (status && entryStatus(e) !== status) return false
-    const hay = [e.name, e.slug, e.plan ?? '', e.kind ?? '', e.made_for ?? '', ...e.tags].join(' ').toLowerCase()
-    return words.every((w) => hay.includes(w))
+    if (section && e.section !== section) return false
+    const hay = [e.name, e.slug, e.plan ?? '', e.kind ?? '', e.made_for ?? '', e.section ?? '', ...e.tags].join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+    return words.every((w) => hay.some((h) => h.startsWith(w)))
   })
 }
 

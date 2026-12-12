@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { downloads, entryStatus, entryUrl, filterEntries, formatTriangles, loadCatalogue, previewMesh, statusText, type LibraryEntry } from './library-catalogue'
+import { downloads, entryStatus, entryUrl, filterEntries, formatTriangles, loadCatalogue, loadLibrary, previewMesh, statusText, type LibraryEntry } from './library-catalogue'
 
 const base = {
   tags: [] as string[],
@@ -57,7 +57,24 @@ describe('library-catalogue', () => {
     expect(filterEntries(all, 'bird').map((e) => e.slug)).toEqual(['raven', 'snowy-owl'])
     expect(filterEntries(all, 'BIRD owl').map((e) => e.slug)).toEqual(['snowy-owl'])
     expect(filterEntries(all, 'destruction').map((e) => e.slug)).toEqual(['thysa'])
+    expect(filterEntries(all, 'struct')).toEqual([]) // words match from their start
+    expect(filterEntries(all, 'shep').map((e) => e.slug)).toEqual(['german-shepherd'])
     expect(filterEntries(all, '', 'reference').map((e) => e.slug)).toEqual(['snowy-owl'])
+  })
+
+  test('the library is one list across sections, filtered by section, and survives a missing one', async () => {
+    const bySection: Record<string, LibraryEntry[]> = { creatures: [raven, dog, owl], bipeds: [thysa] }
+    const fake = (async (url: string) => {
+      const section = url.split('/').slice(-2)[0]
+      return bySection[section] ? new Response(JSON.stringify({ credit: 'Tonio Loewald', entries: bySection[section] })) : new Response('', { status: 404 })
+    }) as unknown as typeof fetch
+    const lib = await loadLibrary('https://cdn.example', fake)
+    expect(lib.failed).toEqual(['props'])
+    expect(lib.entries.map((e) => e.slug)).toEqual(['german-shepherd', 'raven', 'snowy-owl', 'thysa'])
+    expect(lib.entries.find((e) => e.slug === 'thysa')?.section).toBe('bipeds')
+    expect(filterEntries(lib.entries, '', undefined, 'bipeds').map((e) => e.slug)).toEqual(['thysa'])
+    expect(filterEntries(lib.entries, 'bipeds').map((e) => e.slug)).toEqual(['thysa'])
+    expect(filterEntries(lib.entries, '', 'mesh', 'creatures').map((e) => e.slug)).toEqual(['raven'])
   })
 
   test('paths resolve against a given base', async () => {

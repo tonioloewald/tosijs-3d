@@ -16,19 +16,22 @@ preview.append(libraryBrowser())
 
 ## Using it
 
-- **Bestiary, Bipeds, Props**: the three sections. The bestiary is everything alive
-  that does not rig on the humanoid skeleton (by body plan: four-legged, birds, fish,
-  serpents, floaters); bipeds are everything that does (people, humanoid monsters,
-  animals in spacesuits, mechs), whatever part they play.
-- **Search** matches every word against the name, the body plan or kind, the tags and
-  what it was made for (`bird`, `female manga`, `destruction`). The menu beside it
-  keeps one kind of entry: rigged, a mesh, or a sheet only.
+- **Search** covers the whole library, matching every word against the name, the
+  body plan or kind, the tags, what it was made for and the section (`bird`,
+  `female manga`, `destruction`).
+- **All, creatures, bipeds, props** narrow it to one section. Creatures are the
+  bestiary, everything alive that does not rig on the humanoid skeleton (by body
+  plan: four-legged, birds, fish, serpents, floaters); bipeds are everything that
+  does (people, humanoid monsters, animals in spacesuits, mechs), whatever part they
+  play; props are vehicles, weapons and scenery. The menu beside them keeps one kind
+  of entry: rigged, a mesh, or a sheet only.
 - **The view**: drag to turn, scroll or pinch to zoom. A rigged subject plays its
   clips; choose one from the menu under the view.
 - **Downloads** are glTF binaries (`.glb`), each with its triangle count and size.
 
 `libraryBrowser({ base, section })`: `base` is where the library is (default:
-`assetUrl`'s base; the doc site points it at cdn.tosijs.net). Reviewing a local copy
+`assetUrl`'s base; the doc site points it at cdn.tosijs.net), `section` the section to
+open on (default: all). Reviewing a local copy
 before it is published, `?library=http://127.0.0.1:8099/assets` in the page's address
 (a loopback or tosijs.net address only) does the same. The data is
 [library-catalogue](/library-catalogue/).
@@ -48,7 +51,7 @@ import {
   entryUrl,
   filterEntries,
   formatBytes,
-  loadCatalogue,
+  loadLibrary,
   previewMesh,
   statusText,
   type LibraryCatalogue,
@@ -62,7 +65,7 @@ const { div, input, button, img, a, span, h3, p, select, option } = elements
 export interface LibraryBrowserOptions {
   /** Where the library is: the CDN root. Default: `assetUrl`'s base. */
   base?: string
-  /** The section to open on. */
+  /** The section to open on (default: all of them). */
   section?: LibrarySection
 }
 
@@ -99,10 +102,11 @@ StyleSheet('tosi-library-browser', {
   // (hidden has to win over the display rules below: an author display beats the UA's)
   '.tosi-library [hidden]': { display: 'none !important' },
   '.tosi-library .lib-side': { display: 'flex', flexDirection: 'column', gap: '8px', minHeight: 0 },
-  '.tosi-library .lib-tabs': { display: 'flex', gap: '4px' },
+  '.tosi-library .lib-filters': { display: 'flex', gap: '4px', flexWrap: 'wrap', alignItems: 'stretch' },
+  '.tosi-library .lib-tabs': { display: 'flex', gap: '2px', flex: '1 1 auto' },
   '.tosi-library .lib-tabs button': {
-    flex: 1,
-    padding: '6px 8px',
+    flex: '1 1 auto',
+    padding: '4px 6px',
     border: '1px solid rgba(127,127,127,0.4)',
     borderRadius: '6px',
     background: 'transparent',
@@ -111,8 +115,7 @@ StyleSheet('tosi-library-browser', {
     font: 'inherit',
   },
   '.tosi-library .lib-tabs button[aria-pressed="true"]': { background: 'rgba(127,127,127,0.25)', fontWeight: 600 },
-  '.tosi-library .lib-search': { display: 'flex', gap: '4px' },
-  '.tosi-library .lib-search input, .tosi-library .lib-search select, .tosi-library .lib-clips select': {
+  '.tosi-library .lib-search, .tosi-library .lib-filters select, .tosi-library .lib-clips select': {
     padding: '6px 8px',
     border: '1px solid rgba(127,127,127,0.4)',
     borderRadius: '6px',
@@ -121,7 +124,7 @@ StyleSheet('tosi-library-browser', {
     font: 'inherit',
     minWidth: 0,
   },
-  '.tosi-library .lib-search input': { flex: 1 },
+  '.tosi-library .lib-search': { width: '100%', boxSizing: 'border-box' },
   '.tosi-library .lib-count': { fontSize: '0.85em', opacity: 0.7 },
   '.tosi-library .lib-list': { overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '2px' },
   '.tosi-library .lib-row': {
@@ -170,8 +173,9 @@ StyleSheet('tosi-library-browser', {
 export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement {
   const base = libraryBase(options.base)
   const url = (path: string) => entryUrl(path, base)
-  const catalogues: Partial<Record<LibrarySection, LibraryCatalogue>> = {}
-  let section: LibrarySection = options.section ?? 'creatures'
+  let catalogues: Partial<Record<LibrarySection, LibraryCatalogue>> = {}
+  let entries: LibraryEntry[] | null = null
+  let section: LibrarySection | '' = options.section ?? ''
   let selected: LibraryEntry | null = null
 
   // ---- the view: one scene, reused for every subject
@@ -265,10 +269,11 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
 
   // ---- the list
   const tabs = div(
-    { class: 'lib-tabs', role: 'tablist' },
-    ...LIBRARY_SECTIONS.map((s) => button({ 'data-section': s.id, title: s.blurb, role: 'tab', onClick: () => open(s.id) }, s.title))
+    { class: 'lib-tabs', role: 'group', 'aria-label': 'section' },
+    button({ 'data-section': '', title: 'the whole library', onClick: () => pick('') }, 'All'),
+    ...LIBRARY_SECTIONS.map((s) => button({ 'data-section': s.id, title: s.blurb, onClick: () => pick(s.id) }, s.title))
   )
-  const search = input({ type: 'search', placeholder: 'Search: bird, female manga, destruction…', 'aria-label': 'search the library' })
+  const search = input({ class: 'lib-search', type: 'search', placeholder: 'Search the library: bird, female manga, destruction…', 'aria-label': 'search the library' })
   const statusMenu = select(
     { 'aria-label': 'which entries' },
     option({ value: '' }, 'all'),
@@ -283,17 +288,20 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
   search.addEventListener('input', () => renderList())
   statusMenu.addEventListener('change', () => renderList())
 
+  function pick(id: LibrarySection | ''): void {
+    section = id
+    renderList()
+  }
+
   function renderList(): void {
-    const cat = catalogues[section]
     for (const t of tabs.querySelectorAll('button')) t.setAttribute('aria-pressed', String(t.dataset.section === section))
-    if (!cat) {
-      count.textContent = 'Loading…'
+    if (!entries) {
       list.replaceChildren()
       return
     }
     const status = (statusMenu as HTMLSelectElement).value as ReturnType<typeof entryStatus> | ''
-    const shown = filterEntries(cat.entries, (search as HTMLInputElement).value, status || undefined)
-    count.textContent = `${shown.length} of ${cat.entries.length}`
+    const shown = filterEntries(entries, (search as HTMLInputElement).value, status || undefined, section || undefined)
+    count.textContent = `${shown.length} of ${entries.length}`
     list.replaceChildren(
       ...shown.map((e) =>
         button(
@@ -324,7 +332,7 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
       clips,
       p(
         { class: 'lib-license' },
-        `By ${catalogues[section]?.credit ?? 'Tonio Loewald'}, `,
+        `By ${(e.section && catalogues[e.section]?.credit) || 'Tonio Loewald'}, `,
         a({ href: e.licenseUrl, target: '_blank', rel: 'noopener' }, e.license),
         e.license.startsWith('CC BY') ? ': free to use, share and adapt, with credit.' : ': public domain, no conditions.'
       ),
@@ -359,24 +367,21 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     void show(mesh)
   }
 
-  async function open(id: LibrarySection): Promise<void> {
-    section = id
+  async function start(): Promise<void> {
+    count.textContent = 'Loading…'
     renderList()
-    if (!catalogues[id]) {
-      try {
-        catalogues[id] = await loadCatalogue(id, base)
-      } catch (err) {
-        count.textContent = `Could not load the ${id} catalogue (${(err as Error).message}).`
-        return
-      }
-    }
-    if (section !== id) return
+    const lib = await loadLibrary(base)
+    catalogues = lib.catalogues
+    entries = lib.entries
     renderList()
-    const cat = catalogues[id]!
-    if (!selected || !cat.entries.includes(selected)) choose(cat.entries.find((e) => entryStatus(e) !== 'reference') ?? cat.entries[0])
+    if (lib.failed.length) count.textContent += ` (could not load: ${lib.failed.join(', ')})`
+    // open on something that moves, else something with a mesh
+    const first =
+      filterEntries(entries, '', 'rigged', section || undefined)[0] ?? filterEntries(entries, '', 'mesh', section || undefined)[0] ?? entries[0]
+    if (first) choose(first)
   }
 
-  const el = div({ class: 'tosi-library' }, div({ class: 'lib-side' }, tabs, div({ class: 'lib-search' }, search, statusMenu), count, list), detail)
-  void open(section)
+  const el = div({ class: 'tosi-library' }, div({ class: 'lib-side' }, search, div({ class: 'lib-filters' }, tabs, statusMenu), count, list), detail)
+  void start()
   return el
 }
