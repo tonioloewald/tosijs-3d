@@ -196,8 +196,18 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
   let loaded: BABYLON.AssetContainer | null = null
   let wanted: { mesh: LibraryMesh | null; clip?: string } = { mesh: null }
   let token = 0
-  // the clips are a menu on the view's system bar, so they can be changed in a headset
-  let clipBar: HTMLElement | null = null
+  // the clips are a menu on the view's system bar, so they can be changed in a headset:
+  // ONE menu for the viewer, its options read when it opens (a menu replaced by a new
+  // one each time a subject loaded stopped answering after the first switch)
+  let clipNames: string[] = []
+  const clipBar = barMenu({
+    icon: 'motion',
+    title: 'Clip',
+    layout: 'list',
+    value: '',
+    options: () => clipNames,
+    handleChange: (name: string) => play(name),
+  })
   function play(name: string): void {
     for (const g of loaded?.animationGroups ?? []) {
       if (g.name === name) g.start(true)
@@ -235,8 +245,8 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     const mine = ++token
     loaded?.dispose()
     loaded = null
-    clipBar?.remove()
-    clipBar = null
+    clipNames = []
+    clipBar.remove()
     if (!mesh) return
     const container = await BABYLON.SceneLoader.LoadAssetContainerAsync('', url(mesh.path), scene)
     if (mine !== token) {
@@ -270,7 +280,8 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     if (groups.length) {
       const pick = groups.find((g) => g.name === clip) ?? groups.find((g) => g.name === 'idle') ?? groups[0]
       pick.start(true)
-      clipBar = barMenu({ icon: 'motion', title: 'Clip', layout: 'list', value: pick.name, options: groups.map((g) => g.name), handleChange: play })
+      clipNames = groups.map((g) => g.name)
+      clipBar.value = pick.name
       viewer.append(clipBar)
     }
   }
