@@ -18,8 +18,9 @@ console.log(birds.map((e) => `${e.name}: ${entryStatus(e)}`))
 ```
 
 `loadLibrary(base?)` reads all three sections at once and returns one list, sorted by
-name, each entry carrying its `section`; `filterEntries(entries, query, status,
-section)` narrows it.
+name, each entry carrying its `section`; `filterEntries(entries, query, level,
+section)` narrows it. The levels build on each other: `reference` (a sheet: every
+entry has one), `model` (a mesh), `rig` (a skeleton), `animations` (clips).
 
 `loadCatalogue(section, base?)` reads `<base>/tonio/<section>/catalogue.json`;
 without a base it uses `assetUrl`, so a page that has called `setAssetBase` (the doc
@@ -38,6 +39,16 @@ export const LIBRARY_SECTIONS = [
 ] as const
 
 export type LibrarySection = (typeof LIBRARY_SECTIONS)[number]['id']
+
+/** How far along an entry is, each level including the ones after it. */
+export const LIBRARY_LEVELS = [
+  { id: 'reference', title: 'Reference', blurb: 'a reference sheet (every entry)' },
+  { id: 'model', title: 'Model', blurb: 'a mesh' },
+  { id: 'rig', title: 'Rig', blurb: 'a skeleton' },
+  { id: 'animations', title: 'Animations', blurb: 'clips' },
+] as const
+
+export type LibraryLevel = (typeof LIBRARY_LEVELS)[number]['id']
 
 export interface LibraryClip {
   name: string
@@ -132,14 +143,28 @@ export async function loadLibrary(
   return { catalogues, entries: mergeCatalogues(catalogues), failed }
 }
 
+function clipsOf(e: LibraryEntry): LibraryClip[] {
+  return e.rigged?.clips ?? e.meshes.find((m) => m.joints)?.clips ?? []
+}
+
+/** Whether an entry has reached `level` (a sheet, a mesh, a skeleton, clips). */
+export function entryHas(e: LibraryEntry, level: LibraryLevel): boolean {
+  if (level === 'reference') return e.references.length > 0
+  if (level === 'model') return e.meshes.length > 0 || !!e.original || !!e.rigged
+  if (level === 'rig') return !!e.rigged || e.meshes.some((m) => m.joints)
+  return clipsOf(e).length > 0
+}
+
 /**
- * Where an entry stands: `rigged` (a skinned mesh with clips), `mesh` (a web-sized
- * mesh, not rigged yet), `original` (only the full-detail original, too big to serve:
- * no web-sized mesh yet) or `reference` (only the reference sheet: no mesh yet).
+ * Where an entry stands: `animated` (a skinned mesh with clips), `rigged` (skinned, no
+ * clips yet), `model` (a web-sized mesh, not rigged yet), `original` (only the
+ * full-detail original, too big to serve: no web-sized mesh yet) or `reference` (only
+ * the reference sheet: no mesh yet).
  */
-export function entryStatus(e: LibraryEntry): 'rigged' | 'mesh' | 'original' | 'reference' {
-  if (e.rigged || e.meshes.some((m) => m.joints)) return 'rigged'
-  if (e.meshes.length) return 'mesh'
+export function entryStatus(e: LibraryEntry): 'animated' | 'rigged' | 'model' | 'original' | 'reference' {
+  if (entryHas(e, 'animations')) return 'animated'
+  if (entryHas(e, 'rig')) return 'rigged'
+  if (e.meshes.length) return 'model'
   if (e.original) return 'original'
   return 'reference'
 }
@@ -147,11 +172,9 @@ export function entryStatus(e: LibraryEntry): 'rigged' | 'mesh' | 'original' | '
 /** The status as a sentence for a page. */
 export function statusText(e: LibraryEntry): string {
   const s = entryStatus(e)
-  if (s === 'rigged') {
-    const clips = e.rigged?.clips ?? e.meshes.find((m) => m.joints)?.clips ?? []
-    return clips.length ? `Rigged, with ${plural(clips.length, 'clip')}.` : 'Rigged.'
-  }
-  if (s === 'mesh') return 'A mesh, not rigged or animated yet.'
+  if (s === 'animated') return `Rigged, with ${plural(clipsOf(e).length, 'clip')}.`
+  if (s === 'rigged') return 'Rigged, no clips yet.'
+  if (s === 'model') return 'A mesh, not rigged or animated yet.'
   if (s === 'original') return `Only the full-detail original so far (${formatTriangles(e.original!.triangles)} triangles): no web-sized mesh yet.`
   return "Reference sheet only: we don't have the mesh yet."
 }
@@ -175,13 +198,13 @@ export function downloads(e: LibraryEntry): { label: string; mesh: LibraryMesh }
 /**
  * The entries matching `query`: every word must begin a word of the name, slug, plan
  * or kind, a tag, what it was made for or its section (case-insensitive: `rat` finds
- * the were-rats and the rattlesnake, not the pirates). `status` keeps one kind of
- * entry, `section` one section.
+ * the were-rats and the rattlesnake, not the pirates). `level` keeps the entries that
+ * have reached it, `section` one section.
  */
-export function filterEntries(entries: LibraryEntry[], query = '', status?: ReturnType<typeof entryStatus>, section?: LibrarySection): LibraryEntry[] {
+export function filterEntries(entries: LibraryEntry[], query = '', level?: LibraryLevel, section?: LibrarySection): LibraryEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   return entries.filter((e) => {
-    if (status && entryStatus(e) !== status) return false
+    if (level && !entryHas(e, level)) return false
     if (section && e.section !== section) return false
     const hay = [e.name, e.slug, e.plan ?? '', e.kind ?? '', e.made_for ?? '', e.section ?? '', ...e.tags].join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u)
     return words.every((w) => hay.some((h) => h.startsWith(w)))

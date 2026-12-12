@@ -9,9 +9,10 @@ say so. Credit Tonio Loewald (CC BY 4.0; a few released earlier are CC0, and say
 
 ```js
 import { libraryBrowser } from 'tosijs-3d/library-browser'
+import { tosiSelect } from 'tosijs-ui'
 
 preview.closest('tosi-example')?.style.setProperty('--tosi-example-height', '780px')
-preview.append(libraryBrowser())
+preview.append(libraryBrowser({ select: tosiSelect }))
 ```
 
 ## Using it
@@ -19,19 +20,24 @@ preview.append(libraryBrowser())
 - **Search** covers the whole library, matching every word against the name, the
   body plan or kind, the tags, what it was made for and the section (`bird`,
   `female manga`, `destruction`).
-- **All, creatures, bipeds, props** narrow it to one section. Creatures are the
+- **All, Creatures, Bipeds, Props** narrows it to one section. Creatures are the
   bestiary, everything alive that does not rig on the humanoid skeleton (by body
   plan: four-legged, birds, fish, serpents, floaters); bipeds are everything that
   does (people, humanoid monsters, animals in spacesuits, mechs), whatever part they
-  play; props are vehicles, weapons and scenery. The menu beside them keeps one kind
-  of entry: rigged, a mesh, or a sheet only.
+  play; props are vehicles, weapons and scenery.
+- **Reference, Model, Rig, Animations** shows how far along: every subject has a
+  reference sheet, Model keeps the ones with a mesh, Rig those with a skeleton,
+  Animations those with clips.
 - **The view**: drag to turn, scroll or pinch to zoom. A rigged subject plays its
-  clips; choose one from the menu under the view.
+  clips: pick one from the clip button on the view's system bar, which works in a
+  headset too (enter VR from the same bar).
 - **Downloads** are glTF binaries (`.glb`), each with its triangle count and size.
 
-`libraryBrowser({ base, section })`: `base` is where the library is (default:
+`libraryBrowser({ base, section, select })`: `base` is where the library is (default:
 `assetUrl`'s base; the doc site points it at cdn.tosijs.net), `section` the section to
-open on (default: all). Reviewing a local copy
+open on (default: all), `select` the element creator for the two menus: tosijs-ui's
+`tosiSelect` here (options as `{ caption, value }`, a `value`, a `change` event; the
+library does not depend on tosijs-ui), a plain `<select>` without it. Reviewing a local copy
 before it is published, `?library=http://127.0.0.1:8099/assets` in the page's address
 (a loopback or tosijs.net address only) does the same. The data is
 [library-catalogue](/library-catalogue/).
@@ -44,7 +50,9 @@ import { b3d } from './tosi-b3d.js'
 import { b3dLight } from './b3d-light.js'
 import { touchOrbit } from './touch-orbit.js'
 import { studioEnvironment } from './environment.js'
+import { barMenu } from './bar-menu.js'
 import {
+  LIBRARY_LEVELS,
   LIBRARY_SECTIONS,
   downloads,
   entryStatus,
@@ -56,6 +64,7 @@ import {
   statusText,
   type LibraryCatalogue,
   type LibraryEntry,
+  type LibraryLevel,
   type LibraryMesh,
   type LibrarySection,
 } from './library-catalogue.js'
@@ -67,6 +76,18 @@ export interface LibraryBrowserOptions {
   base?: string
   /** The section to open on (default: all of them). */
   section?: LibrarySection
+  /**
+   * The menus' element creator, e.g. tosijs-ui's `tosiSelect`: called with
+   * `{ options: [{ caption, value }], value, title }`, it returns an element with a
+   * `value` that fires `change`. Default: a plain `<select>`.
+   */
+  select?: (props: { options: { caption: string; value: string }[]; value: string; title: string }) => HTMLElement
+}
+
+function plainSelect(props: { options: { caption: string; value: string }[]; value: string; title: string }): HTMLElement {
+  const el = select({ title: props.title, 'aria-label': props.title }, ...props.options.map((o) => option({ value: o.value }, o.caption))) as HTMLSelectElement
+  el.value = props.value
+  return el
 }
 
 /**
@@ -87,7 +108,7 @@ export function libraryBase(explicit?: string, search = typeof location === 'und
   }
 }
 
-const STATUS_BADGE = { rigged: 'rigged', mesh: 'mesh', original: 'original only', reference: 'sheet only' } as const
+const STATUS_BADGE = { animated: 'animated', rigged: 'rigged', model: 'model', original: 'original only', reference: 'sheet only' } as const
 
 StyleSheet('tosi-library-browser', {
   '.tosi-library': {
@@ -102,20 +123,9 @@ StyleSheet('tosi-library-browser', {
   // (hidden has to win over the display rules below: an author display beats the UA's)
   '.tosi-library [hidden]': { display: 'none !important' },
   '.tosi-library .lib-side': { display: 'flex', flexDirection: 'column', gap: '8px', minHeight: 0 },
-  '.tosi-library .lib-filters': { display: 'flex', gap: '4px', flexWrap: 'wrap', alignItems: 'stretch' },
-  '.tosi-library .lib-tabs': { display: 'flex', gap: '2px', flex: '1 1 auto' },
-  '.tosi-library .lib-tabs button': {
-    flex: '1 1 auto',
-    padding: '4px 6px',
-    border: '1px solid rgba(127,127,127,0.4)',
-    borderRadius: '6px',
-    background: 'transparent',
-    color: 'inherit',
-    cursor: 'pointer',
-    font: 'inherit',
-  },
-  '.tosi-library .lib-tabs button[aria-pressed="true"]': { background: 'rgba(127,127,127,0.25)', fontWeight: 600 },
-  '.tosi-library .lib-search, .tosi-library .lib-filters select, .tosi-library .lib-clips select': {
+  '.tosi-library .lib-filters': { display: 'flex', gap: '6px' },
+  '.tosi-library .lib-filters > *': { flex: '1 1 0', minWidth: 0 },
+  '.tosi-library .lib-search, .tosi-library .lib-filters select': {
     padding: '6px 8px',
     border: '1px solid rgba(127,127,127,0.4)',
     borderRadius: '6px',
@@ -176,6 +186,8 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
   let catalogues: Partial<Record<LibrarySection, LibraryCatalogue>> = {}
   let entries: LibraryEntry[] | null = null
   let section: LibrarySection | '' = options.section ?? ''
+  let level: LibraryLevel = 'reference'
+  const makeSelect = options.select ?? plainSelect
   let selected: LibraryEntry | null = null
 
   // ---- the view: one scene, reused for every subject
@@ -185,8 +197,14 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
   let loaded: BABYLON.AssetContainer | null = null
   let wanted: { mesh: LibraryMesh | null; clip?: string } = { mesh: null }
   let token = 0
-  const clipMenu = select({ title: 'clip' })
-  const clips = div({ class: 'lib-clips', hidden: true }, span('Clip '), clipMenu)
+  // the clips are a menu on the view's system bar, so they can be changed in a headset
+  let clipBar: HTMLElement | null = null
+  function play(name: string): void {
+    for (const g of loaded?.animationGroups ?? []) {
+      if (g.name === name) g.start(true)
+      else g.stop()
+    }
+  }
   const viewer = b3d(
     {
       clearColor: '#3a3d42',
@@ -218,7 +236,8 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     const mine = ++token
     loaded?.dispose()
     loaded = null
-    clips.hidden = true
+    clipBar?.remove()
+    clipBar = null
     if (!mesh) return
     const container = await BABYLON.SceneLoader.LoadAssetContainerAsync('', url(mesh.path), scene)
     if (mine !== token) {
@@ -250,57 +269,44 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     const groups = container.animationGroups
     for (const g of groups) g.stop()
     if (groups.length) {
-      clipMenu.replaceChildren(...groups.map((g) => option({ value: g.name }, g.name)))
       const pick = groups.find((g) => g.name === clip) ?? groups.find((g) => g.name === 'idle') ?? groups[0]
-      ;(clipMenu as HTMLSelectElement).value = pick.name
       pick.start(true)
-      clips.hidden = false
+      clipBar = barMenu({ icon: 'motion', title: 'Clip', layout: 'list', value: pick.name, options: groups.map((g) => g.name), handleChange: play })
+      viewer.append(clipBar)
     }
   }
-  clipMenu.addEventListener('change', () => {
-    const name = (clipMenu as HTMLSelectElement).value
-    for (const g of loaded?.animationGroups ?? []) {
-      if (g.name === name) g.start(true)
-      else g.stop()
-    }
-  })
 
   const view = div({ class: 'lib-view' }, viewer)
 
   // ---- the list
-  const tabs = div(
-    { class: 'lib-tabs', role: 'group', 'aria-label': 'section' },
-    button({ 'data-section': '', title: 'the whole library', onClick: () => pick('') }, 'All'),
-    ...LIBRARY_SECTIONS.map((s) => button({ 'data-section': s.id, title: s.blurb, onClick: () => pick(s.id) }, s.title))
-  )
+  // "all" rather than "": a select can read an empty value as nothing chosen
+  const sectionMenu = makeSelect({
+    title: 'section',
+    value: section || 'all',
+    options: [{ caption: 'All', value: 'all' }, ...LIBRARY_SECTIONS.map((s) => ({ caption: s.title, value: s.id }))],
+  })
+  const levelMenu = makeSelect({ title: 'how far along', value: level, options: LIBRARY_LEVELS.map((l) => ({ caption: l.title, value: l.id })) })
+  sectionMenu.addEventListener('change', () => {
+    const v = (sectionMenu as HTMLInputElement).value
+    section = v === 'all' ? '' : (v as LibrarySection)
+    renderList()
+  })
+  levelMenu.addEventListener('change', () => {
+    level = ((levelMenu as HTMLInputElement).value || 'reference') as LibraryLevel
+    renderList()
+  })
   const search = input({ class: 'lib-search', type: 'search', placeholder: 'Search the library: bird, female manga, destruction…', 'aria-label': 'search the library' })
-  const statusMenu = select(
-    { 'aria-label': 'which entries' },
-    option({ value: '' }, 'all'),
-    option({ value: 'rigged' }, 'rigged'),
-    option({ value: 'mesh' }, 'a mesh'),
-    option({ value: 'original' }, 'original only'),
-    option({ value: 'reference' }, 'sheet only')
-  )
   const count = div({ class: 'lib-count' })
   const list = div({ class: 'lib-list', role: 'listbox' })
   const detail = div({ class: 'lib-detail' })
   search.addEventListener('input', () => renderList())
-  statusMenu.addEventListener('change', () => renderList())
-
-  function pick(id: LibrarySection | ''): void {
-    section = id
-    renderList()
-  }
 
   function renderList(): void {
-    for (const t of tabs.querySelectorAll('button')) t.setAttribute('aria-pressed', String(t.dataset.section === section))
     if (!entries) {
       list.replaceChildren()
       return
     }
-    const status = (statusMenu as HTMLSelectElement).value as ReturnType<typeof entryStatus> | ''
-    const shown = filterEntries(entries, (search as HTMLInputElement).value, status || undefined, section || undefined)
+    const shown = filterEntries(entries, (search as HTMLInputElement).value, level, section || undefined)
     count.textContent = `${shown.length} of ${entries.length}`
     list.replaceChildren(
       ...shown.map((e) =>
@@ -329,7 +335,6 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
       ),
       p(statusText(e)),
       view,
-      clips,
       p(
         { class: 'lib-license' },
         `By ${(e.section && catalogues[e.section]?.credit) || 'Tonio Loewald'}, `,
@@ -377,11 +382,11 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     if (lib.failed.length) count.textContent += ` (could not load: ${lib.failed.join(', ')})`
     // open on something that moves, else something with a mesh
     const first =
-      filterEntries(entries, '', 'rigged', section || undefined)[0] ?? filterEntries(entries, '', 'mesh', section || undefined)[0] ?? entries[0]
+      filterEntries(entries, '', 'animations', section || undefined)[0] ?? filterEntries(entries, '', 'model', section || undefined)[0] ?? entries[0]
     if (first) choose(first)
   }
 
-  const el = div({ class: 'tosi-library' }, div({ class: 'lib-side' }, search, div({ class: 'lib-filters' }, tabs, statusMenu), count, list), detail)
+  const el = div({ class: 'tosi-library' }, div({ class: 'lib-side' }, search, div({ class: 'lib-filters' }, sectionMenu, levelMenu), count, list), detail)
   void start()
   return el
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { downloads, entryStatus, entryUrl, filterEntries, formatTriangles, loadCatalogue, loadLibrary, previewMesh, statusText, type LibraryEntry } from './library-catalogue'
+import { downloads, entryHas, entryStatus, entryUrl, filterEntries, formatTriangles, loadCatalogue, loadLibrary, previewMesh, statusText, type LibraryEntry } from './library-catalogue'
 
 const base = {
   tags: [] as string[],
@@ -31,11 +31,13 @@ const dog: LibraryEntry = {
 }
 const raven: LibraryEntry = { ...base, slug: 'raven', name: 'Raven', plan: 'bird', tags: ['bird', 'corvid'], meshes: [{ path: 'r', bytes: 1, triangles: 10000 }] }
 const thysa: LibraryEntry = { ...base, slug: 'thysa', name: 'Thysa, a hero', kind: 'person', tags: ['person', 'female'], made_for: 'Prince of Destruction 3D', original: { triangles: 830000, bytes: 3e7 } }
-const owl: LibraryEntry = { ...base, slug: 'snowy-owl', name: 'Snowy Owl', plan: 'bird', tags: ['bird', 'owl'] }
+const owl: LibraryEntry = { ...base, slug: 'snowy-owl', name: 'Snowy Owl', plan: 'bird', tags: ['bird', 'owl'], references: ['tonio/creatures/snowy-owl/snowy-owl-reference.jpg'] }
+const mech: LibraryEntry = { ...base, slug: 'mech', name: 'Mech', kind: 'mech', tags: [], meshes: [{ path: 'm', bytes: 1, triangles: 8000, joints: 65 }] }
 
 describe('library-catalogue', () => {
   test('every entry has a status, sheets-only ones included', () => {
-    expect([dog, raven, thysa, owl].map(entryStatus)).toEqual(['rigged', 'mesh', 'original', 'reference'])
+    expect([dog, mech, raven, thysa, owl].map(entryStatus)).toEqual(['animated', 'rigged', 'model', 'original', 'reference'])
+    expect(statusText(mech)).toBe('Rigged, no clips yet.')
     expect(statusText(owl)).toContain("don't have the mesh yet")
     expect(statusText(raven)).toContain('not rigged')
     expect(statusText(thysa)).toContain('830k')
@@ -59,7 +61,15 @@ describe('library-catalogue', () => {
     expect(filterEntries(all, 'destruction').map((e) => e.slug)).toEqual(['thysa'])
     expect(filterEntries(all, 'struct')).toEqual([]) // words match from their start
     expect(filterEntries(all, 'shep').map((e) => e.slug)).toEqual(['german-shepherd'])
-    expect(filterEntries(all, '', 'reference').map((e) => e.slug)).toEqual(['snowy-owl'])
+  })
+
+  test('the levels build on each other: reference, model, rig, animations', () => {
+    const all = [dog, mech, raven, thysa, owl]
+    const at = (level: Parameters<typeof entryHas>[1]) => filterEntries(all, '', level).map((e) => e.slug)
+    expect(at('reference')).toEqual(['snowy-owl'])
+    expect(at('model')).toEqual(['german-shepherd', 'mech', 'raven', 'thysa'])
+    expect(at('rig')).toEqual(['german-shepherd', 'mech'])
+    expect(at('animations')).toEqual(['german-shepherd'])
   })
 
   test('the library is one list across sections, filtered by section, and survives a missing one', async () => {
@@ -74,7 +84,7 @@ describe('library-catalogue', () => {
     expect(lib.entries.find((e) => e.slug === 'thysa')?.section).toBe('bipeds')
     expect(filterEntries(lib.entries, '', undefined, 'bipeds').map((e) => e.slug)).toEqual(['thysa'])
     expect(filterEntries(lib.entries, 'bipeds').map((e) => e.slug)).toEqual(['thysa'])
-    expect(filterEntries(lib.entries, '', 'mesh', 'creatures').map((e) => e.slug)).toEqual(['raven'])
+    expect(filterEntries(lib.entries, '', 'model', 'creatures').map((e) => e.slug)).toEqual(['german-shepherd', 'raven'])
   })
 
   test('paths resolve against a given base', async () => {
