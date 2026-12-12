@@ -48,7 +48,6 @@ import * as BABYLON from '@babylonjs/core'
 import { elements, StyleSheet } from 'tosijs'
 import { b3d } from './tosi-b3d.js'
 import { b3dLight } from './b3d-light.js'
-import { touchOrbit } from './touch-orbit.js'
 import { studioEnvironment } from './environment.js'
 import { barMenu } from './bar-menu.js'
 import {
@@ -215,8 +214,8 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
         camera = new BABYLON.ArcRotateCamera('library-cam', Math.PI / 2 - 0.55, Math.PI / 2.4, 3, BABYLON.Vector3.Zero(), scene)
         camera.minZ = 0.01
         camera.wheelDeltaPercentage = 0.02
-        camera.attachControl(owner.querySelector('canvas'), true)
-        touchOrbit(camera)
+        // attached the scene's way, once: attaching it here as well (with preventDefault)
+        // and adding touchOrbit twice made presses on the system bar miss
         owner.setActiveCamera(camera)
         ground = BABYLON.MeshBuilder.CreateDisc('library-ground', { radius: 1, tessellation: 64 }, scene)
         ground.rotation.x = Math.PI / 2
