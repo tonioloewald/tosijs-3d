@@ -30,7 +30,9 @@ preview.append(libraryBrowser({ select: tosiSelect }))
   Animations those with clips.
 - **The view**: drag to turn, scroll or pinch to zoom. A rigged subject plays its
   clips: pick one from the clip button on the view's system bar, which works in a
-  headset too (enter VR from the same bar).
+  headset too (enter VR from the same bar). The same menu pauses, sets the speed
+  (down to a tenth, to see how a step is made) and opens the playback controls: a
+  scrub bar to hold any moment, the speed, and backwards.
 - **Downloads** are glTF binaries (`.glb`), each with its triangle count and size.
 
 `libraryBrowser({ base, section, select })`: `base` is where the library is (default:
@@ -50,6 +52,9 @@ import { b3d } from './tosi-b3d.js'
 import { b3dLight } from './b3d-light.js'
 import { studioEnvironment } from './environment.js'
 import { barMenu } from './bar-menu.js'
+import { b3dPanel, type B3dPanel } from './b3d-panel.js'
+import { panel3d } from './widgets3d.js'
+import { playback3d } from './playback-field.js'
 import {
   LIBRARY_LEVELS,
   LIBRARY_SECTIONS,
@@ -198,20 +203,63 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
   let token = 0
   // the clips are a menu on the view's system bar, so they can be changed in a headset:
   // ONE menu for the viewer, its options read when it opens (a menu replaced by a new
-  // one each time a subject loaded stopped answering after the first switch)
+  // one each time a subject loaded stopped answering after the first switch). It also
+  // pauses, sets the speed, and opens the transport (scrub and speed) as a panel.
   let clipNames: string[] = []
+  let current: BABYLON.AnimationGroup | null = null
+  let speed = 1
+  let paused = false
+  const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2]
+  const clipFps = () => current?.targetedAnimations[0]?.animation.framePerSecond || 30
+  function setPlaying(on: boolean): void {
+    paused = !on
+    if (!current) return
+    if (on) current.play(true)
+    else current.pause()
+  }
+  function setSpeed(s: number): void {
+    speed = s
+    if (current) current.speedRatio = s
+  }
+  const playbackPanel = b3dPanel({ icon: 'playCircle', title: 'Playback', exclusive: 'off', barButton: 'off' }) as B3dPanel
+  ;(playbackPanel as any).svg = panel3d(
+    { width: 360 },
+    playback3d({
+      name: 'clip playback',
+      read: () => {
+        if (!current) return null
+        const fps = clipFps()
+        const frame = current.animatables[0]?.masterFrame ?? current.from
+        return { time: (frame - current.from) / fps, duration: (current.to - current.from) / fps, playing: !paused, speed }
+      },
+      handlePlay: (on: boolean) => setPlaying(on),
+      handleSeek: (t: number) => current?.goToFrame(current.from + t * clipFps()),
+      handleSpeed: (s: number) => setSpeed(s),
+      speeds: SPEEDS,
+    })
+  )
   const clipBar = barMenu({
     icon: 'motion',
     title: 'Clip',
     layout: 'list',
-    value: '',
-    options: () => clipNames,
-    handleChange: (name: string) => play(name),
+    // holding the button brings the transport home
+    panel: playbackPanel,
+    options: () => [
+      paused ? { label: 'Play', icon: 'play', handleSelect: () => setPlaying(true) } : { label: 'Pause', icon: 'pause', handleSelect: () => setPlaying(false) },
+      { label: 'Speed', items: () => SPEEDS.map((s) => ({ label: `×${s}`, checked: Math.abs(speed) === s, handleSelect: () => setSpeed(s) })) },
+      { label: 'Playback controls', icon: 'playCircle', checked: playbackPanel.isOpen, handleSelect: () => playbackPanel.toggle() },
+      { separator: true },
+      ...clipNames.map((name) => ({ label: name, checked: name === current?.name, handleSelect: () => play(name) })),
+    ],
   })
   function play(name: string): void {
+    current = null
     for (const g of loaded?.animationGroups ?? []) {
-      if (g.name === name) g.start(true)
-      else g.stop()
+      if (g.name === name) {
+        current = g
+        g.start(true, speed)
+        if (paused) g.pause()
+      } else g.stop()
     }
   }
   const viewer = b3d(
@@ -245,8 +293,11 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     const mine = ++token
     loaded?.dispose()
     loaded = null
+    current = null
     clipNames = []
     clipBar.remove()
+    playbackPanel.hide()
+    playbackPanel.remove()
     if (!mesh) return
     const container = await BABYLON.SceneLoader.LoadAssetContainerAsync('', url(mesh.path), scene)
     if (mine !== token) {
@@ -279,10 +330,9 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     for (const g of groups) g.stop()
     if (groups.length) {
       const pick = groups.find((g) => g.name === clip) ?? groups.find((g) => g.name === 'idle') ?? groups[0]
-      pick.start(true)
       clipNames = groups.map((g) => g.name)
-      clipBar.value = pick.name
-      viewer.append(clipBar)
+      play(pick.name)
+      viewer.append(clipBar, playbackPanel)
     }
   }
 
