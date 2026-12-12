@@ -1,0 +1,163 @@
+/*#
+# library-catalogue
+
+The data behind the [library browser](/library-browser/): Tonio's content library on
+cdn.tosijs.net (`tonio/creatures/`, `tonio/bipeds/`, `tonio/props/`), each section
+described by a `catalogue.json` (static-assets `bin/library.ts`). Every subject has an
+entry, whether it has a mesh yet or only its reference sheet; an entry lists its
+reference sheets, its meshes by triangle count with the one to preview (nearest 10k),
+the full-detail original's size, any rig and its clips, its license and what it was
+made for. No DOM, no engine: load, search and describe entries anywhere.
+
+```javascript
+import { loadCatalogue, filterEntries, entryStatus } from 'tosijs-3d/library-catalogue'
+
+const bestiary = await loadCatalogue('creatures')
+const birds = filterEntries(bestiary.entries, 'bird')
+console.log(birds.map((e) => `${e.name}: ${entryStatus(e)}`))
+```
+
+`loadCatalogue(section, base?)` reads `<base>/tonio/<section>/catalogue.json`;
+without a base it uses `assetUrl`, so a page that has called `setAssetBase` (the doc
+site points at the CDN) reads the published library. `entryUrl(path, base?)` turns an
+entry's paths into URLs the same way.
+*/
+/*{ "parent": "library", "order": 20 }*/
+
+import { assetUrl } from './asset-url.js'
+
+/** The library's sections, in the order a browser shows them. */
+export const LIBRARY_SECTIONS = [
+  { id: 'creatures', title: 'Bestiary', blurb: 'animals and monsters, by body plan' },
+  { id: 'bipeds', title: 'Bipeds', blurb: 'everything that rigs on the humanoid skeleton' },
+  { id: 'props', title: 'Props', blurb: 'vehicles, weapons and scenery' },
+] as const
+
+export type LibrarySection = (typeof LIBRARY_SECTIONS)[number]['id']
+
+export interface LibraryClip {
+  name: string
+  seconds: number
+  /** m/s the clip moves the body at, for a gait. */
+  speed?: number
+  /** A clip played once (a transition, an attack), not looped. */
+  once?: boolean
+}
+
+export interface LibraryMesh {
+  path: string
+  bytes: number
+  triangles: number
+  /** Set when the mesh carries its own skin. */
+  joints?: number
+  clips?: LibraryClip[]
+}
+
+export interface LibraryEntry {
+  slug: string
+  name: string
+  /** Creatures: the body plan it rigs on. */
+  plan?: string
+  /** Bipeds and props: what it is. */
+  kind?: string
+  tags: string[]
+  /** The Gemini reference sheet's number, for the bestiary. */
+  sheet?: number
+  made_for?: string
+  note?: string
+  license: string
+  licenseUrl: string
+  reference: string | null
+  references: string[]
+  thumb: string | null
+  preview: string | null
+  meshes: LibraryMesh[]
+  original: { triangles: number; bytes: number } | null
+  rigged: { joints: number; clips: LibraryClip[]; meshes: LibraryMesh[] } | null
+}
+
+export interface LibraryCatalogue {
+  title: string
+  credit: string
+  attribution: string
+  cdn: string
+  generated: string
+  entries: LibraryEntry[]
+}
+
+/** A catalogue path (relative to the CDN root) as a URL, against `base` or `assetUrl`'s. */
+export function entryUrl(path: string, base?: string): string {
+  return base != null ? `${base.replace(/\/+$/, '')}/${path}` : assetUrl(path)
+}
+
+/** Read a section's catalogue. */
+export async function loadCatalogue(section: LibrarySection, base?: string, fetcher: typeof fetch = fetch): Promise<LibraryCatalogue> {
+  const res = await fetcher(entryUrl(`tonio/${section}/catalogue.json`, base))
+  if (!res.ok) throw new Error(`library: ${section} catalogue: ${res.status} ${res.statusText}`)
+  return res.json()
+}
+
+/**
+ * Where an entry stands: `rigged` (a skinned mesh with clips), `mesh` (a web-sized
+ * mesh, not rigged yet), `original` (only the full-detail original, too big to serve:
+ * no web-sized mesh yet) or `reference` (only the reference sheet: no mesh yet).
+ */
+export function entryStatus(e: LibraryEntry): 'rigged' | 'mesh' | 'original' | 'reference' {
+  if (e.rigged || e.meshes.some((m) => m.joints)) return 'rigged'
+  if (e.meshes.length) return 'mesh'
+  if (e.original) return 'original'
+  return 'reference'
+}
+
+/** The status as a sentence for a page. */
+export function statusText(e: LibraryEntry): string {
+  const s = entryStatus(e)
+  if (s === 'rigged') {
+    const clips = e.rigged?.clips ?? e.meshes.find((m) => m.joints)?.clips ?? []
+    return clips.length ? `Rigged, with ${plural(clips.length, 'clip')}.` : 'Rigged.'
+  }
+  if (s === 'mesh') return 'A mesh, not rigged or animated yet.'
+  if (s === 'original') return `Only the full-detail original so far (${formatTriangles(e.original!.triangles)} triangles): no web-sized mesh yet.`
+  return "Reference sheet only: we don't have the mesh yet."
+}
+
+/** The mesh a viewer should show: a rigged one when there is one (it has clips), else the preview. */
+export function previewMesh(e: LibraryEntry): LibraryMesh | null {
+  const rigged = e.rigged?.meshes ?? []
+  const nearest = (list: LibraryMesh[]) =>
+    list.length ? list.reduce((a, b) => (Math.abs(b.triangles - 10000) < Math.abs(a.triangles - 10000) ? b : a)) : null
+  return nearest(rigged) ?? nearest(e.meshes)
+}
+
+/** Every file an entry offers to download, labelled. */
+export function downloads(e: LibraryEntry): { label: string; mesh: LibraryMesh }[] {
+  return [
+    ...e.meshes.map((m) => ({ label: `${formatTriangles(m.triangles)} triangles${m.joints ? ', rigged' : ''}`, mesh: m })),
+    ...(e.rigged?.meshes ?? []).map((m) => ({ label: `${formatTriangles(m.triangles)} triangles, rigged with ${plural(e.rigged!.clips.length, 'clip')}`, mesh: m })),
+  ]
+}
+
+/**
+ * The entries matching `query`: every word must appear in the name, slug, plan or kind,
+ * a tag, or what it was made for (case-insensitive). `status` keeps one kind only.
+ */
+export function filterEntries(entries: LibraryEntry[], query = '', status?: ReturnType<typeof entryStatus>): LibraryEntry[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  return entries.filter((e) => {
+    if (status && entryStatus(e) !== status) return false
+    const hay = [e.name, e.slug, e.plan ?? '', e.kind ?? '', e.made_for ?? '', ...e.tags].join(' ').toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+}
+
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+export function formatBytes(n: number): string {
+  return n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`
+}
+
+export function formatTriangles(n: number): string {
+  return n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
+}

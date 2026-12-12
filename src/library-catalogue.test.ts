@@ -1,0 +1,75 @@
+import { describe, expect, test } from 'bun:test'
+import { downloads, entryStatus, entryUrl, filterEntries, formatTriangles, loadCatalogue, previewMesh, statusText, type LibraryEntry } from './library-catalogue'
+
+const base = {
+  tags: [] as string[],
+  license: 'CC BY 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+  reference: null,
+  references: [],
+  thumb: null,
+  preview: null,
+  meshes: [],
+  original: null,
+  rigged: null,
+}
+const dog: LibraryEntry = {
+  ...base,
+  slug: 'german-shepherd',
+  name: 'German Shepherd',
+  plan: 'four-legged',
+  tags: ['mammal', 'dog', 'pet'],
+  meshes: [
+    { path: 'tonio/creatures/german-shepherd/german-shepherd-3k.glb', bytes: 9e6, triangles: 3000 },
+    { path: 'tonio/creatures/german-shepherd/german-shepherd-10k.glb', bytes: 11e6, triangles: 10000 },
+  ],
+  rigged: {
+    joints: 41,
+    clips: [{ name: 'walk', seconds: 0.77, speed: 0.85 }],
+    meshes: [{ path: 'tonio/creatures/german-shepherd/rigged/german-shepherd-rigged-10k.glb', bytes: 13e6, triangles: 10000 }],
+  },
+}
+const raven: LibraryEntry = { ...base, slug: 'raven', name: 'Raven', plan: 'bird', tags: ['bird', 'corvid'], meshes: [{ path: 'r', bytes: 1, triangles: 10000 }] }
+const thysa: LibraryEntry = { ...base, slug: 'thysa', name: 'Thysa, a hero', kind: 'person', tags: ['person', 'female'], made_for: 'Prince of Destruction 3D', original: { triangles: 830000, bytes: 3e7 } }
+const owl: LibraryEntry = { ...base, slug: 'snowy-owl', name: 'Snowy Owl', plan: 'bird', tags: ['bird', 'owl'] }
+
+describe('library-catalogue', () => {
+  test('every entry has a status, sheets-only ones included', () => {
+    expect([dog, raven, thysa, owl].map(entryStatus)).toEqual(['rigged', 'mesh', 'original', 'reference'])
+    expect(statusText(owl)).toContain("don't have the mesh yet")
+    expect(statusText(raven)).toContain('not rigged')
+    expect(statusText(thysa)).toContain('830k')
+    expect(statusText(dog)).toContain('1 clip.')
+  })
+
+  test('the viewer shows the rigged mesh when there is one, else the one nearest 10k', () => {
+    expect(previewMesh(dog)?.path).toContain('rigged')
+    expect(previewMesh(raven)?.path).toBe('r')
+    expect(previewMesh(owl)).toBeNull()
+  })
+
+  test('downloads list every mesh and every rigged mesh', () => {
+    expect(downloads(dog).map((d) => d.label)).toEqual(['3k triangles', '10k triangles', '10k triangles, rigged with 1 clip'])
+  })
+
+  test('search matches every word across name, plan, kind, tags and made-for', () => {
+    const all = [dog, raven, thysa, owl]
+    expect(filterEntries(all, 'bird').map((e) => e.slug)).toEqual(['raven', 'snowy-owl'])
+    expect(filterEntries(all, 'BIRD owl').map((e) => e.slug)).toEqual(['snowy-owl'])
+    expect(filterEntries(all, 'destruction').map((e) => e.slug)).toEqual(['thysa'])
+    expect(filterEntries(all, '', 'reference').map((e) => e.slug)).toEqual(['snowy-owl'])
+  })
+
+  test('paths resolve against a given base', async () => {
+    expect(entryUrl('tonio/props/catalogue.json', 'http://127.0.0.1:8099/assets/')).toBe('http://127.0.0.1:8099/assets/tonio/props/catalogue.json')
+    let asked = ''
+    const fake = (async (url: string) => {
+      asked = url
+      return new Response(JSON.stringify({ entries: [owl] }))
+    }) as unknown as typeof fetch
+    const cat = await loadCatalogue('creatures', 'https://cdn.example', fake)
+    expect(asked).toBe('https://cdn.example/tonio/creatures/catalogue.json')
+    expect(cat.entries[0].slug).toBe('snowy-owl')
+    expect(formatTriangles(1_112_000)).toBe('1.1M')
+  })
+})

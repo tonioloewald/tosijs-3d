@@ -1,0 +1,382 @@
+/*#
+# Library browser
+
+**Tonio's content library: creatures, bipeds and props, free to use.** Every subject
+he has made a reference sheet or a mesh for is here: the sheet it was made from, the
+mesh to turn round and download (10k triangles to look at, 3k for a crowd), and for
+the rigged ones their clips. Subjects that only have a sheet so far are here too, and
+say so. Credit Tonio Loewald (CC BY 4.0; a few released earlier are CC0, and say so).
+
+```js
+import { libraryBrowser } from 'tosijs-3d/library-browser'
+
+preview.closest('tosi-example')?.style.setProperty('--tosi-example-height', '780px')
+preview.append(libraryBrowser())
+```
+
+## Using it
+
+- **Bestiary, Bipeds, Props**: the three sections. The bestiary is everything alive
+  that does not rig on the humanoid skeleton (by body plan: four-legged, birds, fish,
+  serpents, floaters); bipeds are everything that does (people, humanoid monsters,
+  animals in spacesuits, mechs), whatever part they play.
+- **Search** matches every word against the name, the body plan or kind, the tags and
+  what it was made for (`bird`, `female manga`, `destruction`). The menu beside it
+  keeps one kind of entry: rigged, a mesh, or a sheet only.
+- **The view**: drag to turn, scroll or pinch to zoom. A rigged subject plays its
+  clips; choose one from the menu under the view.
+- **Downloads** are glTF binaries (`.glb`), each with its triangle count and size.
+
+`libraryBrowser({ base, section })`: `base` is where the library is (default:
+`assetUrl`'s base; the doc site points it at cdn.tosijs.net). Reviewing a local copy
+before it is published, `?library=http://127.0.0.1:8099/assets` in the page's address
+(a loopback or tosijs.net address only) does the same. The data is
+[library-catalogue](/library-catalogue/).
+*/
+/*{ "parent": "library", "order": 10 }*/
+
+import * as BABYLON from '@babylonjs/core'
+import { elements, StyleSheet } from 'tosijs'
+import { b3d } from './tosi-b3d.js'
+import { b3dLight } from './b3d-light.js'
+import { touchOrbit } from './touch-orbit.js'
+import { studioEnvironment } from './environment.js'
+import {
+  LIBRARY_SECTIONS,
+  downloads,
+  entryStatus,
+  entryUrl,
+  filterEntries,
+  formatBytes,
+  loadCatalogue,
+  previewMesh,
+  statusText,
+  type LibraryCatalogue,
+  type LibraryEntry,
+  type LibraryMesh,
+  type LibrarySection,
+} from './library-catalogue.js'
+
+const { div, input, button, img, a, span, h3, p, select, option } = elements
+
+export interface LibraryBrowserOptions {
+  /** Where the library is: the CDN root. Default: `assetUrl`'s base. */
+  base?: string
+  /** The section to open on. */
+  section?: LibrarySection
+}
+
+/**
+ * The library's base: `explicit`, else a `?library=` in the page's address (loopback
+ * or tosijs.net only, so a crafted link cannot make the doc site show another site's
+ * files), else undefined (`assetUrl`'s base).
+ */
+export function libraryBase(explicit?: string, search = typeof location === 'undefined' ? '' : location.search): string | undefined {
+  if (explicit != null) return explicit
+  const q = new URLSearchParams(search).get('library')
+  if (!q) return undefined
+  try {
+    const u = new URL(q)
+    const ok = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) || u.hostname === 'tosijs.net' || u.hostname.endsWith('.tosijs.net')
+    return ok && /^https?:$/.test(u.protocol) ? q : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const STATUS_BADGE = { rigged: 'rigged', mesh: 'mesh', original: 'original only', reference: 'sheet only' } as const
+
+StyleSheet('tosi-library-browser', {
+  '.tosi-library': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(260px, 340px) 1fr',
+    gap: '12px',
+    height: '100%',
+    minHeight: '520px',
+    font: 'inherit',
+    color: 'inherit',
+  },
+  // (hidden has to win over the display rules below: an author display beats the UA's)
+  '.tosi-library [hidden]': { display: 'none !important' },
+  '.tosi-library .lib-side': { display: 'flex', flexDirection: 'column', gap: '8px', minHeight: 0 },
+  '.tosi-library .lib-tabs': { display: 'flex', gap: '4px' },
+  '.tosi-library .lib-tabs button': {
+    flex: 1,
+    padding: '6px 8px',
+    border: '1px solid rgba(127,127,127,0.4)',
+    borderRadius: '6px',
+    background: 'transparent',
+    color: 'inherit',
+    cursor: 'pointer',
+    font: 'inherit',
+  },
+  '.tosi-library .lib-tabs button[aria-pressed="true"]': { background: 'rgba(127,127,127,0.25)', fontWeight: 600 },
+  '.tosi-library .lib-search': { display: 'flex', gap: '4px' },
+  '.tosi-library .lib-search input, .tosi-library .lib-search select, .tosi-library .lib-clips select': {
+    padding: '6px 8px',
+    border: '1px solid rgba(127,127,127,0.4)',
+    borderRadius: '6px',
+    background: 'transparent',
+    color: 'inherit',
+    font: 'inherit',
+    minWidth: 0,
+  },
+  '.tosi-library .lib-search input': { flex: 1 },
+  '.tosi-library .lib-count': { fontSize: '0.85em', opacity: 0.7 },
+  '.tosi-library .lib-list': { overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '2px' },
+  '.tosi-library .lib-row': {
+    display: 'grid',
+    gridTemplateColumns: '96px 1fr',
+    gap: '8px',
+    alignItems: 'center',
+    padding: '4px',
+    border: '1px solid transparent',
+    borderRadius: '6px',
+    background: 'transparent',
+    color: 'inherit',
+    textAlign: 'left',
+    cursor: 'pointer',
+    font: 'inherit',
+  },
+  '.tosi-library .lib-row:hover': { background: 'rgba(127,127,127,0.12)' },
+  '.tosi-library .lib-row[aria-current="true"]': { borderColor: 'rgba(127,127,127,0.6)', background: 'rgba(127,127,127,0.18)' },
+  '.tosi-library .lib-row img': { width: '96px', height: '54px', objectFit: 'cover', borderRadius: '4px', background: 'rgba(127,127,127,0.2)' },
+  '.tosi-library .lib-row .lib-name': { fontWeight: 600, display: 'block' },
+  '.tosi-library .lib-badge': {
+    display: 'inline-block',
+    fontSize: '0.75em',
+    padding: '0 6px',
+    marginRight: '4px',
+    borderRadius: '8px',
+    border: '1px solid rgba(127,127,127,0.5)',
+    opacity: 0.85,
+  },
+  '.tosi-library .lib-detail': { overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: '10px' },
+  '.tosi-library .lib-detail h3': { margin: 0 },
+  '.tosi-library .lib-meta, .tosi-library .lib-license': { fontSize: '0.9em', opacity: 0.85, margin: 0 },
+  '.tosi-library .lib-view': { position: 'relative', height: '380px', flex: 'none', borderRadius: '8px', overflow: 'hidden' },
+  '.tosi-library .lib-view tosi-b3d': { position: 'absolute', inset: 0 },
+  '.tosi-library .lib-sheet': { width: '100%', borderRadius: '6px', display: 'block' },
+  '.tosi-library .lib-sheets': { display: 'flex', gap: '6px', flexWrap: 'wrap' },
+  '.tosi-library .lib-sheets img': { height: '64px', borderRadius: '4px', cursor: 'pointer' },
+  '.tosi-library .lib-downloads': { margin: 0, paddingLeft: '18px' },
+  '@media (max-width: 720px)': {
+    '.tosi-library': { gridTemplateColumns: '1fr', height: 'auto' },
+    '.tosi-library .lib-list': { maxHeight: '320px' },
+  },
+})
+
+/** Browse Tonio's content library: search, a live view of each mesh, its sheets and downloads. */
+export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement {
+  const base = libraryBase(options.base)
+  const url = (path: string) => entryUrl(path, base)
+  const catalogues: Partial<Record<LibrarySection, LibraryCatalogue>> = {}
+  let section: LibrarySection = options.section ?? 'creatures'
+  let selected: LibraryEntry | null = null
+
+  // ---- the view: one scene, reused for every subject
+  let scene: BABYLON.Scene | null = null
+  let camera: BABYLON.ArcRotateCamera | null = null
+  let ground: BABYLON.Mesh | null = null
+  let loaded: BABYLON.AssetContainer | null = null
+  let wanted: { mesh: LibraryMesh | null; clip?: string } = { mesh: null }
+  let token = 0
+  const clipMenu = select({ title: 'clip' })
+  const clips = div({ class: 'lib-clips', hidden: true }, span('Clip '), clipMenu)
+  const viewer = b3d(
+    {
+      clearColor: '#3a3d42',
+      sceneCreated(owner: any) {
+        scene = owner.scene as BABYLON.Scene
+        studioEnvironment(scene, { intensity: 0.8 })
+        // the meshes face +Z: start in front of them, a little to one side
+        camera = new BABYLON.ArcRotateCamera('library-cam', Math.PI / 2 - 0.55, Math.PI / 2.4, 3, BABYLON.Vector3.Zero(), scene)
+        camera.minZ = 0.01
+        camera.wheelDeltaPercentage = 0.02
+        camera.attachControl(owner.querySelector('canvas'), true)
+        touchOrbit(camera)
+        owner.setActiveCamera(camera)
+        ground = BABYLON.MeshBuilder.CreateDisc('library-ground', { radius: 1, tessellation: 64 }, scene)
+        ground.rotation.x = Math.PI / 2
+        const mat = new BABYLON.StandardMaterial('library-ground', scene)
+        mat.diffuseColor = new BABYLON.Color3(0.36, 0.37, 0.39)
+        mat.specularColor = BABYLON.Color3.Black()
+        ground.material = mat
+        void show(wanted.mesh, wanted.clip)
+      },
+    },
+    b3dLight({ intensity: 0.8 })
+  ) as HTMLElement
+
+  async function show(mesh: LibraryMesh | null, clip?: string): Promise<void> {
+    wanted = { mesh, clip }
+    if (!scene) return
+    const mine = ++token
+    loaded?.dispose()
+    loaded = null
+    clips.hidden = true
+    if (!mesh) return
+    const container = await BABYLON.SceneLoader.LoadAssetContainerAsync('', url(mesh.path), scene)
+    if (mine !== token) {
+      container.dispose()
+      return
+    }
+    container.addAllToScene()
+    loaded = container
+    // frame it, standing on the ground
+    let lo = new BABYLON.Vector3(Infinity, Infinity, Infinity)
+    let hi = new BABYLON.Vector3(-Infinity, -Infinity, -Infinity)
+    for (const m of container.meshes) {
+      if (!m.getTotalVertices()) continue
+      m.computeWorldMatrix(true)
+      const b = m.getBoundingInfo().boundingBox
+      lo = BABYLON.Vector3.Minimize(lo, b.minimumWorld)
+      hi = BABYLON.Vector3.Maximize(hi, b.maximumWorld)
+    }
+    if (isFinite(lo.x)) {
+      const size = hi.subtract(lo)
+      const r = Math.max(size.x, size.y, size.z)
+      camera!.setTarget(new BABYLON.Vector3((lo.x + hi.x) / 2, lo.y + size.y * 0.45, (lo.z + hi.z) / 2))
+      camera!.radius = r * 1.7
+      camera!.lowerRadiusLimit = r * 0.3
+      camera!.upperRadiusLimit = r * 6
+      ground!.position.set((lo.x + hi.x) / 2, lo.y - r * 0.002, (lo.z + hi.z) / 2)
+      ground!.scaling.setAll(r * 0.9)
+    }
+    const groups = container.animationGroups
+    for (const g of groups) g.stop()
+    if (groups.length) {
+      clipMenu.replaceChildren(...groups.map((g) => option({ value: g.name }, g.name)))
+      const pick = groups.find((g) => g.name === clip) ?? groups.find((g) => g.name === 'idle') ?? groups[0]
+      ;(clipMenu as HTMLSelectElement).value = pick.name
+      pick.start(true)
+      clips.hidden = false
+    }
+  }
+  clipMenu.addEventListener('change', () => {
+    const name = (clipMenu as HTMLSelectElement).value
+    for (const g of loaded?.animationGroups ?? []) {
+      if (g.name === name) g.start(true)
+      else g.stop()
+    }
+  })
+
+  const view = div({ class: 'lib-view' }, viewer)
+
+  // ---- the list
+  const tabs = div(
+    { class: 'lib-tabs', role: 'tablist' },
+    ...LIBRARY_SECTIONS.map((s) => button({ 'data-section': s.id, title: s.blurb, role: 'tab', onClick: () => open(s.id) }, s.title))
+  )
+  const search = input({ type: 'search', placeholder: 'Search: bird, female manga, destruction…', 'aria-label': 'search the library' })
+  const statusMenu = select(
+    { 'aria-label': 'which entries' },
+    option({ value: '' }, 'all'),
+    option({ value: 'rigged' }, 'rigged'),
+    option({ value: 'mesh' }, 'a mesh'),
+    option({ value: 'original' }, 'original only'),
+    option({ value: 'reference' }, 'sheet only')
+  )
+  const count = div({ class: 'lib-count' })
+  const list = div({ class: 'lib-list', role: 'listbox' })
+  const detail = div({ class: 'lib-detail' })
+  search.addEventListener('input', () => renderList())
+  statusMenu.addEventListener('change', () => renderList())
+
+  function renderList(): void {
+    const cat = catalogues[section]
+    for (const t of tabs.querySelectorAll('button')) t.setAttribute('aria-pressed', String(t.dataset.section === section))
+    if (!cat) {
+      count.textContent = 'Loading…'
+      list.replaceChildren()
+      return
+    }
+    const status = (statusMenu as HTMLSelectElement).value as ReturnType<typeof entryStatus> | ''
+    const shown = filterEntries(cat.entries, (search as HTMLInputElement).value, status || undefined)
+    count.textContent = `${shown.length} of ${cat.entries.length}`
+    list.replaceChildren(
+      ...shown.map((e) =>
+        button(
+          { class: 'lib-row', role: 'option', 'aria-current': String(e === selected), onClick: () => choose(e) },
+          img({ src: e.thumb ? url(e.thumb) : e.reference ? url(e.reference) : '', alt: '', loading: 'lazy' }),
+          span(span({ class: 'lib-name' }, e.name), span({ class: 'lib-badge' }, STATUS_BADGE[entryStatus(e)]), span({ class: 'lib-meta' }, e.plan ?? e.kind ?? ''))
+        )
+      )
+    )
+  }
+
+  function choose(e: LibraryEntry): void {
+    selected = e
+    renderList()
+    const mesh = previewMesh(e)
+    // no mesh to show: no view, the status line says so and the sheet takes the space
+    view.hidden = !mesh
+    const items = downloads(e)
+    detail.replaceChildren(
+      h3(e.name),
+      p(
+        { class: 'lib-meta' },
+        [e.plan ?? e.kind, ...e.tags.filter((t) => t !== (e.kind ?? '').split(' ').pop() && t !== e.made_for?.toLowerCase().replace(/ 3d$/, ''))].filter(Boolean).join(' · '),
+        e.made_for ? ` · made for ${e.made_for}` : ''
+      ),
+      p(statusText(e)),
+      view,
+      clips,
+      p(
+        { class: 'lib-license' },
+        `By ${catalogues[section]?.credit ?? 'Tonio Loewald'}, `,
+        a({ href: e.licenseUrl, target: '_blank', rel: 'noopener' }, e.license),
+        e.license.startsWith('CC BY') ? ': free to use, share and adapt, with credit.' : ': public domain, no conditions.'
+      ),
+      ...(items.length
+        ? [
+            h3('Download'),
+            elements.ul(
+              { class: 'lib-downloads' },
+              ...items.map((d) =>
+                elements.li(a({ href: url(d.mesh.path), download: '' }, d.mesh.path.split('/').pop()!), ` · ${d.label}, ${formatBytes(d.mesh.bytes)}`)
+              )
+            ),
+          ]
+        : []),
+      e.original ? p({ class: 'lib-meta' }, `The full-detail original (${(e.original.triangles / 1e6).toFixed(e.original.triangles >= 1e6 ? 1 : 2)}M triangles, ${formatBytes(e.original.bytes)}) is kept, not served: too big for the CDN.`) : '',
+      e.note ? p({ class: 'lib-meta' }, e.note) : '',
+      ...(e.reference
+        ? [
+            h3('Reference'),
+            a({ href: url(e.reference), target: '_blank', rel: 'noopener' }, img({ class: 'lib-sheet', src: url(e.reference), alt: `${e.name}: reference sheet` })),
+            e.references.length > 1
+              ? div(
+                  { class: 'lib-sheets' },
+                  ...e.references
+                    .filter((r) => r !== e.reference && !r.endsWith('-thumb.jpg'))
+                    .map((r) => a({ href: url(r), target: '_blank', rel: 'noopener' }, img({ src: url(r), alt: r.split('/').pop()!, loading: 'lazy' })))
+                )
+              : '',
+          ]
+        : [])
+    )
+    void show(mesh)
+  }
+
+  async function open(id: LibrarySection): Promise<void> {
+    section = id
+    renderList()
+    if (!catalogues[id]) {
+      try {
+        catalogues[id] = await loadCatalogue(id, base)
+      } catch (err) {
+        count.textContent = `Could not load the ${id} catalogue (${(err as Error).message}).`
+        return
+      }
+    }
+    if (section !== id) return
+    renderList()
+    const cat = catalogues[id]!
+    if (!selected || !cat.entries.includes(selected)) choose(cat.entries.find((e) => entryStatus(e) !== 'reference') ?? cat.entries[0])
+  }
+
+  const el = div({ class: 'tosi-library' }, div({ class: 'lib-side' }, tabs, div({ class: 'lib-search' }, search, statusMenu), count, list), detail)
+  void open(section)
+  return el
+}
