@@ -30,9 +30,9 @@ preview.append(libraryBrowser({ select: tosiSelect }))
   Animations those with clips.
 - **The view**: drag to turn, scroll or pinch to zoom. A rigged subject plays its
   clips: pick one from the clip button on the view's system bar, which works in a
-  headset too (enter VR from the same bar). The same menu pauses, sets the speed
-  (down to a tenth, to see how a step is made) and opens the playback controls: a
-  scrub bar to hold any moment, the speed, and backwards.
+  headset too (enter VR from the same bar). The same menu opens the playback
+  controls: play and pause, a scrub bar to hold any moment, the speed (down to a
+  tenth, to see how a step is made) and backwards.
 - **Downloads** are glTF binaries (`.glb`), each with its triangle count and size.
 
 `libraryBrowser({ base, section, select })`: `base` is where the library is (default:
@@ -279,7 +279,7 @@ export function libraryBrowser(
   // the clips are a menu on the view's system bar, so they can be changed in a headset:
   // ONE menu for the viewer, its options read when it opens (a menu replaced by a new
   // one each time a subject loaded stopped answering after the first switch). It also
-  // pauses, sets the speed, and opens the transport (scrub and speed) as a panel.
+  // opens the transport (play, scrub, speed, backwards) as a panel.
   let clipNames: string[] = []
   let current: BABYLON.AnimationGroup | null = null
   let speed = 1
@@ -332,22 +332,6 @@ export function libraryBrowser(
     // holding the button brings the transport home
     panel: playbackPanel,
     options: () => [
-      paused
-        ? { label: 'Play', icon: 'play', handleSelect: () => setPlaying(true) }
-        : {
-            label: 'Pause',
-            icon: 'pause',
-            handleSelect: () => setPlaying(false),
-          },
-      {
-        label: 'Speed',
-        items: () =>
-          SPEEDS.map((s) => ({
-            label: `×${s}`,
-            checked: Math.abs(speed) === s,
-            handleSelect: () => setSpeed(s),
-          })),
-      },
       {
         label: 'Playback controls',
         icon: 'playCircle',
