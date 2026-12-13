@@ -101,4 +101,24 @@ describe('xr-grab', () => {
       z: eye.z + Math.cos(facing) * 1.2,
     })
   })
+
+  test('frameViewer: life size with a height stands the thing on the floor', () => {
+    const eye = { x: 0.1, y: 1.6, z: 0 }
+    const facing = -0.3
+    // a cat 0.34 m tall, its centre 0.15 m over its ground (world y 0)
+    const centre = { x: 2, y: 0.15, z: 3 }
+    const v = frameViewer(viewer, centre, 0.66, eye, facing, {
+      across: 0.66,
+      distance: 1.3,
+      height: 0.15,
+    })
+    expect(v.scale).toBeCloseTo(1, 6)
+    near(worldToRoom(v, centre), {
+      x: eye.x + Math.sin(facing) * 1.3,
+      y: 0.15,
+      z: eye.z + Math.cos(facing) * 1.3,
+    })
+    // so the ground under it is the room's floor
+    expect(worldToRoom(v, { x: 2, y: 0, z: 3 }).y).toBeCloseTo(0, 6)
+  })
 })

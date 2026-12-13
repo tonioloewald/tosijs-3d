@@ -7444,7 +7444,10 @@ export class B3d extends Component {
    * scene is untouched. The default AR session frames what the flat view was
    * looking at; call it again (on `xrenter`, or from a "look at") to choose.
    * `ms` eases there from what is in front of you now (the camera glides
-   * rather than jumps); 0 (the default) goes at once.
+   * rather than jumps); 0 (the default) goes at once. `height` puts the centre
+   * that many metres over your floor instead of `above` below your eyes: with
+   * `across` equal to `radius` (life size) and `height` the centre's height
+   * over its ground, a thing stands on your floor.
    */
   xrFrame(
     centre: { x: number; y: number; z: number },
@@ -7453,6 +7456,7 @@ export class B3d extends Component {
       across?: number
       distance?: number
       above?: number
+      height?: number
       ms?: number
     } = {}
   ): void {
@@ -7500,7 +7504,7 @@ export class B3d extends Component {
         from = {
           c: roomToWorld(viewer, {
             x: eye.x + Math.sin(facing) * distance,
-            y: eye.y - above,
+            y: opts.height ?? eye.y - above,
             z: eye.z + Math.cos(facing) * distance,
           }),
           r: viewer.scale * across,

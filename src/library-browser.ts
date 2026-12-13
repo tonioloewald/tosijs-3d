@@ -1,12 +1,6 @@
 /*#
 # Library browser
 
-**Tonio's content library: creatures, bipeds and props, free to use.** Every subject
-he has made a reference sheet or a mesh for is here: the sheet it was made from, the
-mesh to turn round and download (10k triangles to look at, 3k for a crowd), and for
-the rigged ones their clips. Subjects that only have a sheet so far are here too, and
-say so. Credit Tonio Loewald (CC BY 4.0; a few released earlier are CC0, and say so).
-
 ```js
 import { libraryBrowser } from 'tosijs-3d/library-browser'
 import { tosiSelect } from 'tosijs-ui'
@@ -15,33 +9,13 @@ preview.closest('tosi-example')?.style.setProperty('--tosi-example-height', '780
 preview.append(libraryBrowser({ select: tosiSelect }))
 ```
 
-## Using it
-
-- **Search** covers the whole library, matching every word against the name, the
-  body plan or kind, the tags, what it was made for and the section (`bird`,
-  `female manga`, `destruction`).
-- **All, Creatures, Bipeds, Props** narrows it to one section. Creatures are the
-  bestiary, everything alive that does not rig on the humanoid skeleton (by body
-  plan: four-legged, birds, fish, serpents, floaters); bipeds are everything that
-  does (people, humanoid monsters, animals in spacesuits, mechs), whatever part they
-  play; props are vehicles, weapons and scenery.
-- **Reference, Model, Rig, Animations** shows how far along: every subject has a
-  reference sheet, Model keeps the ones with a mesh, Rig those with a skeleton,
-  Animations those with clips.
-- **The view**: drag to turn, scroll or pinch to zoom. A rigged subject plays its
-  clips: pick one from the clip button on the view's system bar, which works in a
-  headset too (enter VR from the same bar). The same menu opens the playback
-  controls: play and pause, a scrub bar to hold any moment, the speed (down to a
-  tenth, to see how a step is made) and backwards.
-- **Downloads** are glTF binaries (`.glb`), each with its triangle count and size.
-
 `libraryBrowser({ base, section, select })`: `base` is where the library is (default:
 `assetUrl`'s base; the doc site points it at cdn.tosijs.net), `section` the section to
-open on (default: all), `select` the element creator for the two menus: tosijs-ui's
-`tosiSelect` here (options as `{ caption, value }`, a `value`, a `change` event; the
-library does not depend on tosijs-ui), a plain `<select>` without it. Reviewing a local copy
-before it is published, `?library=http://127.0.0.1:8099/assets` in the page's address
-(a loopback or tosijs.net address only) does the same. The data is
+open on (default: all), `select` the element creator for the two menus (tosijs-ui's
+`tosiSelect` here: options as `{ caption, value }`, a `value`, a `change` event; the
+library does not depend on tosijs-ui), a plain `<select>` without it. To review a local
+copy before it is published, put `?library=http://127.0.0.1:8099/assets` in the page's
+address (a loopback or tosijs.net address only). The data is
 [library-catalogue](/library-catalogue/).
 */
 /*{ "parent": "library", "order": 10, "layout": "full-width" }*/
@@ -50,10 +24,11 @@ import * as BABYLON from '@babylonjs/core'
 import { elements, StyleSheet } from 'tosijs'
 import { b3d } from './tosi-b3d.js'
 import { b3dLight } from './b3d-light.js'
+import { b3dSun, type B3dSun } from './b3d-shadows.js'
 import { studioEnvironment } from './environment.js'
 import { barMenu } from './bar-menu.js'
 import { b3dPanel, type B3dPanel } from './b3d-panel.js'
-import { panel3d } from './widgets3d.js'
+import { panel3d, textBlock3d } from './widgets3d.js'
 import { playback3d } from './playback-field.js'
 import {
   LIBRARY_LEVELS,
@@ -346,19 +321,55 @@ export function libraryBrowser(
       })),
     ],
   })
+  // picking a clip plays it: a pause left over from the last one hid the choice
   function play(name: string): void {
     current = null
+    paused = false
     for (const g of loaded?.animationGroups ?? []) {
       if (g.name === name) {
         current = g
         g.start(true, speed)
-        if (paused) g.pause()
       } else g.stop()
     }
+  }
+  // a lowish sun from one side of the view, so the shadow falls where it is seen
+  const sun = b3dSun({
+    x: 0.64,
+    y: -0.9,
+    z: -0.86,
+    intensity: 0.9,
+    shadowTextureSize: 2048,
+  }) as B3dSun
+  // who made it and its licence, over the view: a system panel, open at the start, so
+  // the bar's button puts it away and brings it back
+  const creditPanel = b3dPanel({
+    icon: 'bookOpen',
+    title: 'Credit',
+    exclusive: 'off',
+    open: true,
+  }) as B3dPanel
+  creditPanel.screenAnchor = { left: '2vmin', bottom: '2vmin' }
+  function showCredit(e: LibraryEntry): void {
+    const by = (e.section && catalogues[e.section]?.credit) || 'Tonio Loewald'
+    creditPanel.svg = panel3d(
+      { width: 300 },
+      textBlock3d({
+        lines: [
+          e.name,
+          `By ${by}`,
+          e.license.startsWith('CC BY')
+            ? `${e.license}: free to use, share and adapt, with credit`
+            : `${e.license}: public domain, no conditions`,
+          ...(e.made_for ? [`Made for ${e.made_for}`] : []),
+        ],
+      })
+    )
   }
   const viewer = b3d(
     {
       clearColor: '#3a3d42',
+      // the bar's headset button offers VR and passthrough, where the device has both
+      xrPassthrough: 'offer',
       sceneCreated(owner: any) {
         scene = owner.scene as BABYLON.Scene
         studioEnvironment(scene, { intensity: 0.8 })
@@ -376,8 +387,9 @@ export function libraryBrowser(
         // attached the scene's way, once: attaching it here as well (with preventDefault)
         // and adding touchOrbit twice made presses on the system bar miss
         owner.setActiveCamera(camera)
+        // _nocast: the ground takes the subject's shadow and casts none
         ground = BABYLON.MeshBuilder.CreateDisc(
-          'library-ground',
+          'library-ground_nocast',
           { radius: 1, tessellation: 64 },
           scene
         )
@@ -386,11 +398,30 @@ export function libraryBrowser(
         mat.diffuseColor = new BABYLON.Color3(0.36, 0.37, 0.39)
         mat.specularColor = BABYLON.Color3.Black()
         ground.material = mat
+        // a backdrop: left out in passthrough, where your own floor is the ground
+        ground.metadata = { b3dBackdrop: true }
+        owner.register({ meshes: [ground] })
         void show(wanted.mesh, wanted.clip)
       },
     },
-    b3dLight({ intensity: 0.8 })
+    b3dLight({ intensity: 0.55 }),
+    sun,
+    creditPanel
   ) as HTMLElement
+
+  // what is on show, for a headset: life size, a step ahead, standing on your floor
+  let framing: { centre: BABYLON.Vector3; r: number } | null = null
+  function frameLifeSize(): void {
+    const v = viewer as any
+    if (!framing || !v.xrActive) return
+    const { centre, r } = framing
+    v.xrFrame(centre, r, {
+      across: r,
+      distance: Math.max(1.5, r * 1.3),
+      height: centre.y,
+    })
+  }
+  viewer.addEventListener('xrenter', frameLifeSize)
 
   async function show(mesh: LibraryMesh | null, clip?: string): Promise<void> {
     wanted = { mesh, clip }
@@ -403,6 +434,10 @@ export function libraryBrowser(
     clipBar.remove()
     playbackPanel.hide()
     playbackPanel.remove()
+    framing = null
+    // a new subject starts afresh: playing, at normal speed
+    paused = false
+    speed = 1
     if (!mesh) return
     const container = await BABYLON.SceneLoader.LoadAssetContainerAsync(
       '',
@@ -415,6 +450,10 @@ export function libraryBrowser(
     }
     container.addAllToScene()
     loaded = container
+    // registered, so the sun casts their shadows (it drops them once disposed)
+    ;(viewer as any).register({
+      meshes: container.meshes.filter((m) => m.getTotalVertices() > 0),
+    })
     // frame it, standing on the ground
     let lo = new BABYLON.Vector3(Infinity, Infinity, Infinity)
     let hi = new BABYLON.Vector3(-Infinity, -Infinity, -Infinity)
@@ -428,22 +467,36 @@ export function libraryBrowser(
     if (isFinite(lo.x)) {
       const size = hi.subtract(lo)
       const r = Math.max(size.x, size.y, size.z)
-      camera!.setTarget(
-        new BABYLON.Vector3(
-          (lo.x + hi.x) / 2,
-          lo.y + size.y * 0.45,
-          (lo.z + hi.z) / 2
-        )
+      // stand it on the ground at the origin: a mesh made centred on its middle
+      // would otherwise sink through the floor in a headset
+      const shift = new BABYLON.Vector3(
+        -(lo.x + hi.x) / 2,
+        -lo.y,
+        -(lo.z + hi.z) / 2
       )
+      for (const node of container.rootNodes)
+        if (node instanceof BABYLON.TransformNode)
+          node.position.addInPlace(shift)
+      const centre = new BABYLON.Vector3(0, size.y * 0.45, 0)
+      framing = { centre, r }
+      camera!.setTarget(centre.clone())
       camera!.radius = r * 1.7
       camera!.lowerRadiusLimit = r * 0.3
       camera!.upperRadiusLimit = r * 6
-      ground!.position.set(
-        (lo.x + hi.x) / 2,
-        lo.y - r * 0.002,
-        (lo.z + hi.z) / 2
-      )
+      ground!.position.set(0, -r * 0.002, 0)
       ground!.scaling.setAll(r * 0.9)
+      // the shadow reaches as far as the camera can back off, and its normal bias
+      // (which pulls a silhouette in) is a small fraction of the subject: the
+      // default 4 cm all but erased a cat's shadow
+      const sunAttrs = sun as unknown as {
+        activeDistance: number
+        shadowMaxZ: number
+        shadowNormalBias: number
+      }
+      sunAttrs.activeDistance = Math.max(2, r * 8)
+      sunAttrs.shadowMaxZ = Math.max(2, r * 8)
+      sunAttrs.shadowNormalBias = Math.min(0.04, Math.max(0.002, r * 0.012))
+      frameLifeSize() // a subject loaded during a session
     }
     const groups = container.animationGroups
     for (const g of groups) g.stop()
@@ -538,6 +591,7 @@ export function libraryBrowser(
     const mesh = previewMesh(e)
     // no mesh to show: no view, the status line says so and the sheet takes the space
     view.hidden = !mesh
+    showCredit(e)
     const items = downloads(e)
     detail.replaceChildren(
       h3(e.name),
@@ -557,16 +611,22 @@ export function libraryBrowser(
       ),
       p(statusText(e)),
       view,
-      p(
-        { class: 'lib-license' },
-        `By ${
-          (e.section && catalogues[e.section]?.credit) || 'Tonio Loewald'
-        }, `,
-        a({ href: e.licenseUrl, target: '_blank', rel: 'noopener' }, e.license),
-        e.license.startsWith('CC BY')
-          ? ': free to use, share and adapt, with credit.'
-          : ': public domain, no conditions.'
-      ),
+      // with a view, the credit panel over it says this
+      mesh
+        ? ''
+        : p(
+            { class: 'lib-license' },
+            `By ${
+              (e.section && catalogues[e.section]?.credit) || 'Tonio Loewald'
+            }, `,
+            a(
+              { href: e.licenseUrl, target: '_blank', rel: 'noopener' },
+              e.license
+            ),
+            e.license.startsWith('CC BY')
+              ? ': free to use, share and adapt, with credit.'
+              : ': public domain, no conditions.'
+          ),
       ...(items.length
         ? [
             h3('Download'),
