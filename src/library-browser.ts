@@ -61,6 +61,7 @@ import {
   downloads,
   entryStatus,
   entryUrl,
+  meshUrl,
   filterEntries,
   formatBytes,
   loadLibrary,
@@ -85,11 +86,22 @@ export interface LibraryBrowserOptions {
    * `{ options: [{ caption, value }], value, title }`, it returns an element with a
    * `value` that fires `change`. Default: a plain `<select>`.
    */
-  select?: (props: { options: { caption: string; value: string }[]; value: string; title: string }) => HTMLElement
+  select?: (props: {
+    options: { caption: string; value: string }[]
+    value: string
+    title: string
+  }) => HTMLElement
 }
 
-function plainSelect(props: { options: { caption: string; value: string }[]; value: string; title: string }): HTMLElement {
-  const el = select({ title: props.title, 'aria-label': props.title }, ...props.options.map((o) => option({ value: o.value }, o.caption))) as HTMLSelectElement
+function plainSelect(props: {
+  options: { caption: string; value: string }[]
+  value: string
+  title: string
+}): HTMLElement {
+  const el = select(
+    { title: props.title, 'aria-label': props.title },
+    ...props.options.map((o) => option({ value: o.value }, o.caption))
+  ) as HTMLSelectElement
   el.value = props.value
   return el
 }
@@ -99,20 +111,32 @@ function plainSelect(props: { options: { caption: string; value: string }[]; val
  * or tosijs.net only, so a crafted link cannot make the doc site show another site's
  * files), else undefined (`assetUrl`'s base).
  */
-export function libraryBase(explicit?: string, search = typeof location === 'undefined' ? '' : location.search): string | undefined {
+export function libraryBase(
+  explicit?: string,
+  search = typeof location === 'undefined' ? '' : location.search
+): string | undefined {
   if (explicit != null) return explicit
   const q = new URLSearchParams(search).get('library')
   if (!q) return undefined
   try {
     const u = new URL(q)
-    const ok = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) || u.hostname === 'tosijs.net' || u.hostname.endsWith('.tosijs.net')
+    const ok =
+      ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) ||
+      u.hostname === 'tosijs.net' ||
+      u.hostname.endsWith('.tosijs.net')
     return ok && /^https?:$/.test(u.protocol) ? q : undefined
   } catch {
     return undefined
   }
 }
 
-const STATUS_BADGE = { animated: 'animated', rigged: 'rigged', model: 'model', original: 'original only', reference: 'sheet only' } as const
+const STATUS_BADGE = {
+  animated: 'animated',
+  rigged: 'rigged',
+  model: 'model',
+  original: 'original only',
+  reference: 'sheet only',
+} as const
 
 StyleSheet('tosi-library-browser', {
   '.tosi-library': {
@@ -126,7 +150,12 @@ StyleSheet('tosi-library-browser', {
   },
   // (hidden has to win over the display rules below: an author display beats the UA's)
   '.tosi-library [hidden]': { display: 'none !important' },
-  '.tosi-library .lib-side': { display: 'flex', flexDirection: 'column', gap: '8px', minHeight: 0 },
+  '.tosi-library .lib-side': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+    minHeight: 0,
+  },
   '.tosi-library .lib-filters': { display: 'flex', gap: '6px' },
   '.tosi-library .lib-filters > *': { flex: '1 1 0', minWidth: 0 },
   '.tosi-library .lib-search, .tosi-library .lib-filters select': {
@@ -140,7 +169,14 @@ StyleSheet('tosi-library-browser', {
   },
   '.tosi-library .lib-search': { width: '100%', boxSizing: 'border-box' },
   '.tosi-library .lib-count': { fontSize: '0.85em', opacity: 0.7 },
-  '.tosi-library .lib-list': { overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '2px' },
+  '.tosi-library .lib-list': {
+    overflowY: 'auto',
+    flex: 1,
+    minHeight: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2px',
+  },
   '.tosi-library .lib-row': {
     display: 'grid',
     gridTemplateColumns: '96px 1fr',
@@ -156,8 +192,17 @@ StyleSheet('tosi-library-browser', {
     font: 'inherit',
   },
   '.tosi-library .lib-row:hover': { background: 'rgba(127,127,127,0.12)' },
-  '.tosi-library .lib-row[aria-current="true"]': { borderColor: 'rgba(127,127,127,0.6)', background: 'rgba(127,127,127,0.18)' },
-  '.tosi-library .lib-row img': { width: '96px', height: '54px', objectFit: 'cover', borderRadius: '4px', background: 'rgba(127,127,127,0.2)' },
+  '.tosi-library .lib-row[aria-current="true"]': {
+    borderColor: 'rgba(127,127,127,0.6)',
+    background: 'rgba(127,127,127,0.18)',
+  },
+  '.tosi-library .lib-row img': {
+    width: '96px',
+    height: '54px',
+    objectFit: 'cover',
+    borderRadius: '4px',
+    background: 'rgba(127,127,127,0.2)',
+  },
   '.tosi-library .lib-row .lib-name': { fontWeight: 600, display: 'block' },
   '.tosi-library .lib-badge': {
     display: 'inline-block',
@@ -168,14 +213,42 @@ StyleSheet('tosi-library-browser', {
     border: '1px solid rgba(127,127,127,0.5)',
     opacity: 0.85,
   },
-  '.tosi-library .lib-detail': { overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: '10px' },
+  '.tosi-library .lib-detail': {
+    overflowY: 'auto',
+    minHeight: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+  },
   '.tosi-library .lib-detail h3': { margin: 0 },
-  '.tosi-library .lib-meta, .tosi-library .lib-license': { fontSize: '0.9em', opacity: 0.85, margin: 0 },
-  '.tosi-library .lib-view': { position: 'relative', height: '380px', flex: 'none', borderRadius: '8px', overflow: 'hidden' },
+  '.tosi-library .lib-meta, .tosi-library .lib-license': {
+    fontSize: '0.9em',
+    opacity: 0.85,
+    margin: 0,
+  },
+  '.tosi-library .lib-view': {
+    position: 'relative',
+    height: '380px',
+    flex: 'none',
+    borderRadius: '8px',
+    overflow: 'hidden',
+  },
   '.tosi-library .lib-view tosi-b3d': { position: 'absolute', inset: 0 },
-  '.tosi-library .lib-sheet': { width: '100%', borderRadius: '6px', display: 'block' },
-  '.tosi-library .lib-sheets': { display: 'flex', gap: '6px', flexWrap: 'wrap' },
-  '.tosi-library .lib-sheets img': { height: '64px', borderRadius: '4px', cursor: 'pointer' },
+  '.tosi-library .lib-sheet': {
+    width: '100%',
+    borderRadius: '6px',
+    display: 'block',
+  },
+  '.tosi-library .lib-sheets': {
+    display: 'flex',
+    gap: '6px',
+    flexWrap: 'wrap',
+  },
+  '.tosi-library .lib-sheets img': {
+    height: '64px',
+    borderRadius: '4px',
+    cursor: 'pointer',
+  },
   '.tosi-library .lib-downloads': { margin: 0, paddingLeft: '18px' },
   '@media (max-width: 720px)': {
     '.tosi-library': { gridTemplateColumns: '1fr', height: 'auto' },
@@ -184,7 +257,9 @@ StyleSheet('tosi-library-browser', {
 })
 
 /** Browse Tonio's content library: search, a live view of each mesh, its sheets and downloads. */
-export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement {
+export function libraryBrowser(
+  options: LibraryBrowserOptions = {}
+): HTMLElement {
   const base = libraryBase(options.base)
   const url = (path: string) => entryUrl(path, base)
   let catalogues: Partial<Record<LibrarySection, LibraryCatalogue>> = {}
@@ -210,7 +285,8 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
   let speed = 1
   let paused = false
   const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2]
-  const clipFps = () => current?.targetedAnimations[0]?.animation.framePerSecond || 30
+  const clipFps = () =>
+    current?.targetedAnimations[0]?.animation.framePerSecond || 30
   function setPlaying(on: boolean): void {
     paused = !on
     if (!current) return
@@ -221,7 +297,12 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     speed = s
     if (current) current.speedRatio = s
   }
-  const playbackPanel = b3dPanel({ icon: 'playCircle', title: 'Playback', exclusive: 'off', barButton: 'off' }) as B3dPanel
+  const playbackPanel = b3dPanel({
+    icon: 'playCircle',
+    title: 'Playback',
+    exclusive: 'off',
+    barButton: 'off',
+  }) as B3dPanel
   ;(playbackPanel as any).svg = panel3d(
     { width: 360 },
     playback3d({
@@ -230,10 +311,16 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
         if (!current) return null
         const fps = clipFps()
         const frame = current.animatables[0]?.masterFrame ?? current.from
-        return { time: (frame - current.from) / fps, duration: (current.to - current.from) / fps, playing: !paused, speed }
+        return {
+          time: (frame - current.from) / fps,
+          duration: (current.to - current.from) / fps,
+          playing: !paused,
+          speed,
+        }
       },
       handlePlay: (on: boolean) => setPlaying(on),
-      handleSeek: (t: number) => current?.goToFrame(current.from + t * clipFps()),
+      handleSeek: (t: number) =>
+        current?.goToFrame(current.from + t * clipFps()),
       handleSpeed: (s: number) => setSpeed(s),
       speeds: SPEEDS,
     })
@@ -245,11 +332,34 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     // holding the button brings the transport home
     panel: playbackPanel,
     options: () => [
-      paused ? { label: 'Play', icon: 'play', handleSelect: () => setPlaying(true) } : { label: 'Pause', icon: 'pause', handleSelect: () => setPlaying(false) },
-      { label: 'Speed', items: () => SPEEDS.map((s) => ({ label: `×${s}`, checked: Math.abs(speed) === s, handleSelect: () => setSpeed(s) })) },
-      { label: 'Playback controls', icon: 'playCircle', checked: playbackPanel.isOpen, handleSelect: () => playbackPanel.toggle() },
+      paused
+        ? { label: 'Play', icon: 'play', handleSelect: () => setPlaying(true) }
+        : {
+            label: 'Pause',
+            icon: 'pause',
+            handleSelect: () => setPlaying(false),
+          },
+      {
+        label: 'Speed',
+        items: () =>
+          SPEEDS.map((s) => ({
+            label: `×${s}`,
+            checked: Math.abs(speed) === s,
+            handleSelect: () => setSpeed(s),
+          })),
+      },
+      {
+        label: 'Playback controls',
+        icon: 'playCircle',
+        checked: playbackPanel.isOpen,
+        handleSelect: () => playbackPanel.toggle(),
+      },
       { separator: true },
-      ...clipNames.map((name) => ({ label: name, checked: name === current?.name, handleSelect: () => play(name) })),
+      ...clipNames.map((name) => ({
+        label: name,
+        checked: name === current?.name,
+        handleSelect: () => play(name),
+      })),
     ],
   })
   function play(name: string): void {
@@ -269,13 +379,24 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
         scene = owner.scene as BABYLON.Scene
         studioEnvironment(scene, { intensity: 0.8 })
         // the meshes face +Z: start in front of them, a little to one side
-        camera = new BABYLON.ArcRotateCamera('library-cam', Math.PI / 2 - 0.55, Math.PI / 2.4, 3, BABYLON.Vector3.Zero(), scene)
+        camera = new BABYLON.ArcRotateCamera(
+          'library-cam',
+          Math.PI / 2 - 0.55,
+          Math.PI / 2.4,
+          3,
+          BABYLON.Vector3.Zero(),
+          scene
+        )
         camera.minZ = 0.01
         camera.wheelDeltaPercentage = 0.02
         // attached the scene's way, once: attaching it here as well (with preventDefault)
         // and adding touchOrbit twice made presses on the system bar miss
         owner.setActiveCamera(camera)
-        ground = BABYLON.MeshBuilder.CreateDisc('library-ground', { radius: 1, tessellation: 64 }, scene)
+        ground = BABYLON.MeshBuilder.CreateDisc(
+          'library-ground',
+          { radius: 1, tessellation: 64 },
+          scene
+        )
         ground.rotation.x = Math.PI / 2
         const mat = new BABYLON.StandardMaterial('library-ground', scene)
         mat.diffuseColor = new BABYLON.Color3(0.36, 0.37, 0.39)
@@ -299,7 +420,11 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     playbackPanel.hide()
     playbackPanel.remove()
     if (!mesh) return
-    const container = await BABYLON.SceneLoader.LoadAssetContainerAsync('', url(mesh.path), scene)
+    const container = await BABYLON.SceneLoader.LoadAssetContainerAsync(
+      '',
+      meshUrl(mesh, base),
+      scene
+    )
     if (mine !== token) {
       container.dispose()
       return
@@ -319,17 +444,30 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     if (isFinite(lo.x)) {
       const size = hi.subtract(lo)
       const r = Math.max(size.x, size.y, size.z)
-      camera!.setTarget(new BABYLON.Vector3((lo.x + hi.x) / 2, lo.y + size.y * 0.45, (lo.z + hi.z) / 2))
+      camera!.setTarget(
+        new BABYLON.Vector3(
+          (lo.x + hi.x) / 2,
+          lo.y + size.y * 0.45,
+          (lo.z + hi.z) / 2
+        )
+      )
       camera!.radius = r * 1.7
       camera!.lowerRadiusLimit = r * 0.3
       camera!.upperRadiusLimit = r * 6
-      ground!.position.set((lo.x + hi.x) / 2, lo.y - r * 0.002, (lo.z + hi.z) / 2)
+      ground!.position.set(
+        (lo.x + hi.x) / 2,
+        lo.y - r * 0.002,
+        (lo.z + hi.z) / 2
+      )
       ground!.scaling.setAll(r * 0.9)
     }
     const groups = container.animationGroups
     for (const g of groups) g.stop()
     if (groups.length) {
-      const pick = groups.find((g) => g.name === clip) ?? groups.find((g) => g.name === 'idle') ?? groups[0]
+      const pick =
+        groups.find((g) => g.name === clip) ??
+        groups.find((g) => g.name === 'idle') ??
+        groups[0]
       clipNames = groups.map((g) => g.name)
       play(pick.name)
       viewer.append(clipBar, playbackPanel)
@@ -343,19 +481,32 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
   const sectionMenu = makeSelect({
     title: 'section',
     value: section || 'all',
-    options: [{ caption: 'All', value: 'all' }, ...LIBRARY_SECTIONS.map((s) => ({ caption: s.title, value: s.id }))],
+    options: [
+      { caption: 'All', value: 'all' },
+      ...LIBRARY_SECTIONS.map((s) => ({ caption: s.title, value: s.id })),
+    ],
   })
-  const levelMenu = makeSelect({ title: 'how far along', value: level, options: LIBRARY_LEVELS.map((l) => ({ caption: l.title, value: l.id })) })
+  const levelMenu = makeSelect({
+    title: 'how far along',
+    value: level,
+    options: LIBRARY_LEVELS.map((l) => ({ caption: l.title, value: l.id })),
+  })
   sectionMenu.addEventListener('change', () => {
     const v = (sectionMenu as HTMLInputElement).value
     section = v === 'all' ? '' : (v as LibrarySection)
     renderList()
   })
   levelMenu.addEventListener('change', () => {
-    level = ((levelMenu as HTMLInputElement).value || 'reference') as LibraryLevel
+    level = ((levelMenu as HTMLInputElement).value ||
+      'reference') as LibraryLevel
     renderList()
   })
-  const search = input({ class: 'lib-search', type: 'search', placeholder: 'Search the library: bird, female manga, destruction…', 'aria-label': 'search the library' })
+  const search = input({
+    class: 'lib-search',
+    type: 'search',
+    placeholder: 'Search the library: bird, female manga, destruction…',
+    'aria-label': 'search the library',
+  })
   const count = div({ class: 'lib-count' })
   const list = div({ class: 'lib-list', role: 'listbox' })
   const detail = div({ class: 'lib-detail' })
@@ -366,14 +517,32 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
       list.replaceChildren()
       return
     }
-    const shown = filterEntries(entries, (search as HTMLInputElement).value, level, section || undefined)
+    const shown = filterEntries(
+      entries,
+      (search as HTMLInputElement).value,
+      level,
+      section || undefined
+    )
     count.textContent = `${shown.length} of ${entries.length}`
     list.replaceChildren(
       ...shown.map((e) =>
         button(
-          { class: 'lib-row', role: 'option', 'aria-current': String(e === selected), onClick: () => choose(e) },
-          img({ src: e.thumb ? url(e.thumb) : e.reference ? url(e.reference) : '', alt: '', loading: 'lazy' }),
-          span(span({ class: 'lib-name' }, e.name), span({ class: 'lib-badge' }, STATUS_BADGE[entryStatus(e)]), span({ class: 'lib-meta' }, e.plan ?? e.kind ?? ''))
+          {
+            class: 'lib-row',
+            role: 'option',
+            'aria-current': String(e === selected),
+            onClick: () => choose(e),
+          },
+          img({
+            src: e.thumb ? url(e.thumb) : e.reference ? url(e.reference) : '',
+            alt: '',
+            loading: 'lazy',
+          }),
+          span(
+            span({ class: 'lib-name' }, e.name),
+            span({ class: 'lib-badge' }, STATUS_BADGE[entryStatus(e)]),
+            span({ class: 'lib-meta' }, e.plan ?? e.kind ?? '')
+          )
         )
       )
     )
@@ -390,16 +559,29 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
       h3(e.name),
       p(
         { class: 'lib-meta' },
-        [e.plan ?? e.kind, ...e.tags.filter((t) => t !== (e.kind ?? '').split(' ').pop() && t !== e.made_for?.toLowerCase().replace(/ 3d$/, ''))].filter(Boolean).join(' · '),
+        [
+          e.plan ?? e.kind,
+          ...e.tags.filter(
+            (t) =>
+              t !== (e.kind ?? '').split(' ').pop() &&
+              t !== e.made_for?.toLowerCase().replace(/ 3d$/, '')
+          ),
+        ]
+          .filter(Boolean)
+          .join(' · '),
         e.made_for ? ` · made for ${e.made_for}` : ''
       ),
       p(statusText(e)),
       view,
       p(
         { class: 'lib-license' },
-        `By ${(e.section && catalogues[e.section]?.credit) || 'Tonio Loewald'}, `,
+        `By ${
+          (e.section && catalogues[e.section]?.credit) || 'Tonio Loewald'
+        }, `,
         a({ href: e.licenseUrl, target: '_blank', rel: 'noopener' }, e.license),
-        e.license.startsWith('CC BY') ? ': free to use, share and adapt, with credit.' : ': public domain, no conditions.'
+        e.license.startsWith('CC BY')
+          ? ': free to use, share and adapt, with credit.'
+          : ': public domain, no conditions.'
       ),
       ...(items.length
         ? [
@@ -407,23 +589,56 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
             elements.ul(
               { class: 'lib-downloads' },
               ...items.map((d) =>
-                elements.li(a({ href: url(d.mesh.path), download: '' }, d.mesh.path.split('/').pop()!), ` · ${d.label}, ${formatBytes(d.mesh.bytes)}`)
+                elements.li(
+                  a(
+                    { href: meshUrl(d.mesh, base), download: '' },
+                    d.mesh.path.split('/').pop()!
+                  ),
+                  ` · ${d.label}, ${formatBytes(d.mesh.bytes)}`
+                )
               )
             ),
           ]
         : []),
-      e.original ? p({ class: 'lib-meta' }, `The full-detail original (${(e.original.triangles / 1e6).toFixed(e.original.triangles >= 1e6 ? 1 : 2)}M triangles, ${formatBytes(e.original.bytes)}) is kept, not served: too big for the CDN.`) : '',
+      e.original
+        ? p(
+            { class: 'lib-meta' },
+            `The full-detail original (${(e.original.triangles / 1e6).toFixed(
+              e.original.triangles >= 1e6 ? 1 : 2
+            )}M triangles, ${formatBytes(
+              e.original.bytes
+            )}) is kept, not served: too big for the CDN.`
+          )
+        : '',
       e.note ? p({ class: 'lib-meta' }, e.note) : '',
       ...(e.reference
         ? [
             h3('Reference'),
-            a({ href: url(e.reference), target: '_blank', rel: 'noopener' }, img({ class: 'lib-sheet', src: url(e.reference), alt: `${e.name}: reference sheet` })),
+            a(
+              { href: url(e.reference), target: '_blank', rel: 'noopener' },
+              img({
+                class: 'lib-sheet',
+                src: url(e.reference),
+                alt: `${e.name}: reference sheet`,
+              })
+            ),
             e.references.length > 1
               ? div(
                   { class: 'lib-sheets' },
                   ...e.references
-                    .filter((r) => r !== e.reference && !r.endsWith('-thumb.jpg'))
-                    .map((r) => a({ href: url(r), target: '_blank', rel: 'noopener' }, img({ src: url(r), alt: r.split('/').pop()!, loading: 'lazy' })))
+                    .filter(
+                      (r) => r !== e.reference && !r.endsWith('-thumb.jpg')
+                    )
+                    .map((r) =>
+                      a(
+                        { href: url(r), target: '_blank', rel: 'noopener' },
+                        img({
+                          src: url(r),
+                          alt: r.split('/').pop()!,
+                          loading: 'lazy',
+                        })
+                      )
+                    )
                 )
               : '',
           ]
@@ -439,14 +654,27 @@ export function libraryBrowser(options: LibraryBrowserOptions = {}): HTMLElement
     catalogues = lib.catalogues
     entries = lib.entries
     renderList()
-    if (lib.failed.length) count.textContent += ` (could not load: ${lib.failed.join(', ')})`
+    if (lib.failed.length)
+      count.textContent += ` (could not load: ${lib.failed.join(', ')})`
     // open on something that moves, else something with a mesh
     const first =
-      filterEntries(entries, '', 'animations', section || undefined)[0] ?? filterEntries(entries, '', 'model', section || undefined)[0] ?? entries[0]
+      filterEntries(entries, '', 'animations', section || undefined)[0] ??
+      filterEntries(entries, '', 'model', section || undefined)[0] ??
+      entries[0]
     if (first) choose(first)
   }
 
-  const el = div({ class: 'tosi-library' }, div({ class: 'lib-side' }, search, div({ class: 'lib-filters' }, sectionMenu, levelMenu), count, list), detail)
+  const el = div(
+    { class: 'tosi-library' },
+    div(
+      { class: 'lib-side' },
+      search,
+      div({ class: 'lib-filters' }, sectionMenu, levelMenu),
+      count,
+      list
+    ),
+    detail
+  )
   void start()
   return el
 }

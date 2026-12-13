@@ -25,7 +25,10 @@ entry has one), `model` (a mesh), `rig` (a skeleton), `animations` (clips).
 `loadCatalogue(section, base?)` reads `<base>/tonio/<section>/catalogue.json`;
 without a base it uses `assetUrl`, so a page that has called `setAssetBase` (the doc
 site points at the CDN) reads the published library. `entryUrl(path, base?)` turns an
-entry's paths into URLs the same way.
+entry's paths into URLs the same way, and `meshUrl(mesh, base?)` a mesh's, with its
+version: the CDN lets browsers keep every file for a year, and a rig is replaced at the
+same name when it improves, so a mesh is fetched as `<path>?v=<v>` (the first 10 hex
+digits of its sha256) and the catalogue itself is read with `cache: 'no-cache'`.
 */
 /*{ "parent": "library", "order": 20 }*/
 
@@ -33,8 +36,16 @@ import { assetUrl } from './asset-url.js'
 
 /** The library's sections, in the order a browser shows them. */
 export const LIBRARY_SECTIONS = [
-  { id: 'creatures', title: 'Creatures', blurb: 'the bestiary: animals and monsters, by body plan' },
-  { id: 'bipeds', title: 'Bipeds', blurb: 'everything that rigs on the humanoid skeleton' },
+  {
+    id: 'creatures',
+    title: 'Creatures',
+    blurb: 'the bestiary: animals and monsters, by body plan',
+  },
+  {
+    id: 'bipeds',
+    title: 'Bipeds',
+    blurb: 'everything that rigs on the humanoid skeleton',
+  },
   { id: 'props', title: 'Props', blurb: 'vehicles, weapons and scenery' },
 ] as const
 
@@ -42,7 +53,11 @@ export type LibrarySection = (typeof LIBRARY_SECTIONS)[number]['id']
 
 /** How far along an entry is, each level including the ones after it. */
 export const LIBRARY_LEVELS = [
-  { id: 'reference', title: 'Reference', blurb: 'a reference sheet (every entry)' },
+  {
+    id: 'reference',
+    title: 'Reference',
+    blurb: 'a reference sheet (every entry)',
+  },
   { id: 'model', title: 'Model', blurb: 'a mesh' },
   { id: 'rig', title: 'Rig', blurb: 'a skeleton' },
   { id: 'animations', title: 'Animations', blurb: 'clips' },
@@ -61,6 +76,8 @@ export interface LibraryClip {
 
 export interface LibraryMesh {
   path: string
+  /** The file's version (first 10 hex digits of its sha256), for its URL: see `meshUrl`. */
+  v?: string
   bytes: number
   triangles: number
   /** Set when the mesh carries its own skin. */
@@ -107,18 +124,35 @@ export function entryUrl(path: string, base?: string): string {
   return base != null ? `${base.replace(/\/+$/, '')}/${path}` : assetUrl(path)
 }
 
-/** Read a section's catalogue. */
-export async function loadCatalogue(section: LibrarySection, base?: string, fetcher: typeof fetch = fetch): Promise<LibraryCatalogue> {
-  const res = await fetcher(entryUrl(`tonio/${section}/catalogue.json`, base))
-  if (!res.ok) throw new Error(`library: ${section} catalogue: ${res.status} ${res.statusText}`)
+/** A mesh's URL with its version, so a mesh replaced at the same name is fetched again. */
+export function meshUrl(mesh: LibraryMesh, base?: string): string {
+  const url = entryUrl(mesh.path, base)
+  return mesh.v ? `${url}?v=${encodeURIComponent(mesh.v)}` : url
+}
+
+/** Read a section's catalogue (asking the server each time: the CDN says keep it a year). */
+export async function loadCatalogue(
+  section: LibrarySection,
+  base?: string,
+  fetcher: typeof fetch = fetch
+): Promise<LibraryCatalogue> {
+  const res = await fetcher(entryUrl(`tonio/${section}/catalogue.json`, base), {
+    cache: 'no-cache',
+  })
+  if (!res.ok)
+    throw new Error(
+      `library: ${section} catalogue: ${res.status} ${res.statusText}`
+    )
   return res.json()
 }
 
 /** The sections' entries as one list, sorted by name, each carrying its `section`. */
-export function mergeCatalogues(catalogues: Partial<Record<LibrarySection, LibraryCatalogue>>): LibraryEntry[] {
-  return LIBRARY_SECTIONS.flatMap(({ id }) => (catalogues[id]?.entries ?? []).map((e) => ({ ...e, section: id }))).sort((a, b) =>
-    a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
-  )
+export function mergeCatalogues(
+  catalogues: Partial<Record<LibrarySection, LibraryCatalogue>>
+): LibraryEntry[] {
+  return LIBRARY_SECTIONS.flatMap(({ id }) =>
+    (catalogues[id]?.entries ?? []).map((e) => ({ ...e, section: id }))
+  ).sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
 }
 
 /**
@@ -128,7 +162,11 @@ export function mergeCatalogues(catalogues: Partial<Record<LibrarySection, Libra
 export async function loadLibrary(
   base?: string,
   fetcher: typeof fetch = fetch
-): Promise<{ catalogues: Partial<Record<LibrarySection, LibraryCatalogue>>; entries: LibraryEntry[]; failed: LibrarySection[] }> {
+): Promise<{
+  catalogues: Partial<Record<LibrarySection, LibraryCatalogue>>
+  entries: LibraryEntry[]
+  failed: LibrarySection[]
+}> {
   const catalogues: Partial<Record<LibrarySection, LibraryCatalogue>> = {}
   const failed: LibrarySection[] = []
   await Promise.all(
@@ -150,7 +188,8 @@ function clipsOf(e: LibraryEntry): LibraryClip[] {
 /** Whether an entry has reached `level` (a sheet, a mesh, a skeleton, clips). */
 export function entryHas(e: LibraryEntry, level: LibraryLevel): boolean {
   if (level === 'reference') return e.references.length > 0
-  if (level === 'model') return e.meshes.length > 0 || !!e.original || !!e.rigged
+  if (level === 'model')
+    return e.meshes.length > 0 || !!e.original || !!e.rigged
   if (level === 'rig') return !!e.rigged || e.meshes.some((m) => m.joints)
   return clipsOf(e).length > 0
 }
@@ -161,7 +200,9 @@ export function entryHas(e: LibraryEntry, level: LibraryLevel): boolean {
  * full-detail original, too big to serve: no web-sized mesh yet) or `reference` (only
  * the reference sheet: no mesh yet).
  */
-export function entryStatus(e: LibraryEntry): 'animated' | 'rigged' | 'model' | 'original' | 'reference' {
+export function entryStatus(
+  e: LibraryEntry
+): 'animated' | 'rigged' | 'model' | 'original' | 'reference' {
   if (entryHas(e, 'animations')) return 'animated'
   if (entryHas(e, 'rig')) return 'rigged'
   if (e.meshes.length) return 'model'
@@ -172,10 +213,14 @@ export function entryStatus(e: LibraryEntry): 'animated' | 'rigged' | 'model' | 
 /** The status as a sentence for a page. */
 export function statusText(e: LibraryEntry): string {
   const s = entryStatus(e)
-  if (s === 'animated') return `Rigged, with ${plural(clipsOf(e).length, 'clip')}.`
+  if (s === 'animated')
+    return `Rigged, with ${plural(clipsOf(e).length, 'clip')}.`
   if (s === 'rigged') return 'Rigged, no clips yet.'
   if (s === 'model') return 'A mesh, not rigged or animated yet.'
-  if (s === 'original') return `Only the full-detail original so far (${formatTriangles(e.original!.triangles)} triangles): no web-sized mesh yet.`
+  if (s === 'original')
+    return `Only the full-detail original so far (${formatTriangles(
+      e.original!.triangles
+    )} triangles): no web-sized mesh yet.`
   return "Reference sheet only: we don't have the mesh yet."
 }
 
@@ -183,15 +228,32 @@ export function statusText(e: LibraryEntry): string {
 export function previewMesh(e: LibraryEntry): LibraryMesh | null {
   const rigged = e.rigged?.meshes ?? []
   const nearest = (list: LibraryMesh[]) =>
-    list.length ? list.reduce((a, b) => (Math.abs(b.triangles - 10000) < Math.abs(a.triangles - 10000) ? b : a)) : null
+    list.length
+      ? list.reduce((a, b) =>
+          Math.abs(b.triangles - 10000) < Math.abs(a.triangles - 10000) ? b : a
+        )
+      : null
   return nearest(rigged) ?? nearest(e.meshes)
 }
 
 /** Every file an entry offers to download, labelled. */
-export function downloads(e: LibraryEntry): { label: string; mesh: LibraryMesh }[] {
+export function downloads(
+  e: LibraryEntry
+): { label: string; mesh: LibraryMesh }[] {
   return [
-    ...e.meshes.map((m) => ({ label: `${formatTriangles(m.triangles)} triangles${m.joints ? ', rigged' : ''}`, mesh: m })),
-    ...(e.rigged?.meshes ?? []).map((m) => ({ label: `${formatTriangles(m.triangles)} triangles, rigged with ${plural(e.rigged!.clips.length, 'clip')}`, mesh: m })),
+    ...e.meshes.map((m) => ({
+      label: `${formatTriangles(m.triangles)} triangles${
+        m.joints ? ', rigged' : ''
+      }`,
+      mesh: m,
+    })),
+    ...(e.rigged?.meshes ?? []).map((m) => ({
+      label: `${formatTriangles(m.triangles)} triangles, rigged with ${plural(
+        e.rigged!.clips.length,
+        'clip'
+      )}`,
+      mesh: m,
+    })),
   ]
 }
 
@@ -201,12 +263,28 @@ export function downloads(e: LibraryEntry): { label: string; mesh: LibraryMesh }
  * the were-rats and the rattlesnake, not the pirates). `level` keeps the entries that
  * have reached it, `section` one section.
  */
-export function filterEntries(entries: LibraryEntry[], query = '', level?: LibraryLevel, section?: LibrarySection): LibraryEntry[] {
+export function filterEntries(
+  entries: LibraryEntry[],
+  query = '',
+  level?: LibraryLevel,
+  section?: LibrarySection
+): LibraryEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   return entries.filter((e) => {
     if (level && !entryHas(e, level)) return false
     if (section && e.section !== section) return false
-    const hay = [e.name, e.slug, e.plan ?? '', e.kind ?? '', e.made_for ?? '', e.section ?? '', ...e.tags].join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+    const hay = [
+      e.name,
+      e.slug,
+      e.plan ?? '',
+      e.kind ?? '',
+      e.made_for ?? '',
+      e.section ?? '',
+      ...e.tags,
+    ]
+      .join(' ')
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
     return words.every((w) => hay.some((h) => h.startsWith(w)))
   })
 }
@@ -216,9 +294,15 @@ export function plural(n: number, word: string): string {
 }
 
 export function formatBytes(n: number): string {
-  return n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`
+  return n >= 1e6
+    ? `${(n / 1e6).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(n / 1e3))} kB`
 }
 
 export function formatTriangles(n: number): string {
-  return n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
+  return n >= 1e6
+    ? `${(n / 1e6).toFixed(1)}M`
+    : n >= 1000
+    ? `${Math.round(n / 1000)}k`
+    : String(n)
 }

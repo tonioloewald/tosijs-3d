@@ -13,6 +13,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 ## Unreleased
 
 - **Geo anchors** (experimental; `geoAnchors`, the `geoFrame` namespace, `deviceGeo`): markers left on real things in passthrough, kept as surveys and brought back on a later day. GPS fixes and the headset's own track together give north; putting one marker back snaps that day's set. Built against a location service better than browsers have (position and heading: north at once, no walking), with `fauxGeo` standing in for it: set where you are and which way you face, by hand or from a kept place (`geoPlaces`), and it reports that plus the headset's tracking. With no location at all, pick a marker's number and touch its thing, then a second. `geoCompass` puts a compass on the floor at your feet once north is known. See [geo anchors](/geo-anchors/).
+- **Content library** on the doc site: the [library browser](/library-browser/) shows Tonio's creatures, bipeds and props from `cdn.tosijs.net/tonio/*/catalogue.json` (search, a live view that plays a rigged subject's clips, reference sheets, downloads, licence and credit on every entry). `library-catalogue` is its engine-free half: load, search and describe entries anywhere; `meshUrl` fetches a mesh under its version, so one replaced at the same name is fetched again.
 - **Fixed:** an answer or comment the scene's test checklist failed to send is sent again on its next poll, up to five times. Before, it was dropped without a word.
 
 ## 0.14.2
