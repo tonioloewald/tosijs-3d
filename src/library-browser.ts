@@ -44,7 +44,7 @@ before it is published, `?library=http://127.0.0.1:8099/assets` in the page's ad
 (a loopback or tosijs.net address only) does the same. The data is
 [library-catalogue](/library-catalogue/).
 */
-/*{ "parent": "library", "order": 10 }*/
+/*{ "parent": "library", "order": 10, "layout": "full-width" }*/
 
 import * as BABYLON from '@babylonjs/core'
 import { elements, StyleSheet } from 'tosijs'
