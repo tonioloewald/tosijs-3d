@@ -11,7 +11,11 @@ swings as it did when it was made. `riggedBodyGlb` writes both (pass it the
 rig recipe); this module is the conversion and the schema, pure.
 `readSpringChains(json)` reads `TOSIJS_spring_chains` back from a file's
 parsed JSON, joints by NODE NAME so it finds its bones in any loader
-(`springChainsOn` in spring-chain-babylon applies them).
+(`springChainsOn` in spring-chain-babylon applies them), plus chains marked
+as a custom property on their first bone (`readSpringExtras`: `spring` is the
+stiffness, with `springDamping`, `springGravity`, `springRadius`,
+`springJoints`), which Blender exports as node `extras` when the property is
+on the bone in Object or Edit mode.
 
 ## Where the two models differ
 
@@ -241,11 +245,65 @@ export interface SpringChainIn {
 }
 
 /**
- * The springs a glTF file carries, from its `TOSIJS_spring_chains` (our own
- * record; a file with only `VRMC_springBone` reads as none, since VRM's
- * stiffness does not convert back exactly). `json` is the file's parsed JSON.
+ * Springs marked where the rig is made: a custom property on a chain's FIRST
+ * bone, which glTF exporters write as that node's `extras` (Blender: on the
+ * bone in Object or Edit mode; a Pose-mode property is not exported).
+ * `spring` is the stiffness (or `true` for the default), with optional
+ * `springDamping`, `springGravity`, `springRadius` and `springJoints` (how
+ * many bones, else the line of first children to its end). An object
+ * `spring: { stiffness, damping, gravity, radius, joints }` reads the same.
+ */
+export function readSpringExtras(json: unknown): SpringChainIn[] {
+  const j = json as {
+    nodes?: Array<{ name?: string; children?: number[]; extras?: Record<string, any> }>
+  }
+  const nodes = j?.nodes ?? []
+  const nameOf = (i: number) => nodes[i]?.name ?? `node${i}`
+  const out: SpringChainIn[] = []
+  nodes.forEach((n, i) => {
+    const x = n?.extras
+    if (!x || x.spring == null || x.spring === false) return
+    const o = typeof x.spring === 'object' ? x.spring : {}
+    const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d)
+    const stiffness = num(typeof x.spring === 'number' ? x.spring : o.stiffness, 0.85)
+    const limit = num(o.joints ?? x.springJoints, Infinity)
+    const joints = [i]
+    let at = i
+    while (joints.length < limit && nodes[at]?.children?.length) {
+      at = nodes[at].children![0]
+      joints.push(at)
+    }
+    if (joints.length < 2) return
+    out.push({
+      name: nameOf(i),
+      kind: 'bones',
+      joints: joints.map(nameOf),
+      settings: {
+        stiffness: Math.min(1, Math.max(0, stiffness)),
+        damping: num(o.damping ?? x.springDamping, 0.7),
+        gravity: num(o.gravity ?? x.springGravity, 0),
+        radius: num(o.radius ?? x.springRadius, 0.02),
+      },
+      colliders: [],
+    })
+  })
+  return out
+}
+
+/**
+ * The springs a glTF file carries: its `TOSIJS_spring_chains` (our own
+ * record), plus any chains marked on bones as custom properties
+ * (`readSpringExtras`) that the record does not already hold. A file with
+ * only `VRMC_springBone` reads as none, since VRM's stiffness does not
+ * convert back exactly. `json` is the file's parsed JSON.
  */
 export function readSpringChains(json: unknown): SpringChainIn[] {
+  const fromRecord = readSpringRecord(json)
+  const taken = new Set(fromRecord.map((c) => c.joints[0]))
+  return [...fromRecord, ...readSpringExtras(json).filter((c) => !taken.has(c.joints[0]))]
+}
+
+function readSpringRecord(json: unknown): SpringChainIn[] {
   const j = json as {
     nodes?: Array<{ name?: string }>
     extensions?: Record<string, any>

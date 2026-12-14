@@ -1,0 +1,53 @@
+# Body plans
+
+One skeleton per plan, with the same bone names on every creature that uses it, so a clip
+made once plays on all of them.
+
+## Four-legged (built: `rk.build_quadruped`)
+
+38 bones, named like Rigify's metarig and the snow puppy:
+
+```
+root (no deform, on the ground)
+└ pelvis (over the hips, pointing back to the tail's root)
+  ├ spine.1 → spine.2 → spine.3 → chest (hips to withers, then the neck's root)
+  │   ├ neck.1 → neck.2 → head (skull to nose)
+  │   │   ├ jaw (hinge to chin)
+  │   │   └ ear.L.1 → ear.L.2, ear.R.1 → ear.R.2
+  │   └ shoulder.L (shoulder blade) → upper_arm.L → forearm.L → hand.L → finger.L  (and .R)
+  ├ thigh.L → shin.L → foot.L → toe.L  (and .R)
+  └ tail.1 … tail.6
+```
+
+The snow puppy (Tonio's test, rigged and animated by Claude in Blender) used the same names.
+It had no shoulder blade or jaw, eight tail bones, three per ear, and a `head.top` bone
+between the head and the ears.
+
+Leg controls (`rk.QUADRUPED_LEGS`): for each leg, the IK sits on the middle bone (forearm,
+shin), with its pole behind the elbow and in front of the stifle. The lower bone and the
+digit track the paw and toe points.
+
+Joints inside the body sit higher than the outline suggests ("athletes wearing sacks"). The
+fitting measures the body's top and bottom on the centreline and places the joints from
+those:
+- **elbow:** at the brisket (bottom of the chest between the forelegs), or the top of the
+  free leg if that is higher;
+- **stifle:** at the belly line just in front of the thigh, a little forward of the free
+  leg's top;
+- **shoulder joint:** 8% of body length in front of the elbow, 55% of the way from the elbow
+  up to the withers; the **shoulder-blade top** at 94% of withers height, 5% of length
+  behind the elbow;
+- **hip:** 8% of length behind the stifle, 80% of the way from the stifle up to the croup;
+- **skull joint:** 15% of head length behind the ear bases, 45% of head length below them.
+
+## Planned
+
+| plan | creatures | notes |
+|---|---|---|
+| two legs and a tail | birds, T. rex, raptor | a bird adds wings (three bones each, feathers as a fan); flyers need take off, land, soar, flap, dive. **A bird's head is the opposite of a mammal's** (Tonio): it fixes on something, often with one eye rather than both, and holds the head locked in space while the body pitches and yaws (walking, breathing), catching up with quick corrective jerks. That's the head-bob: hold, then thrust. Mammals are more fluid and will lose head tracking, because their eyes can pivot more |
+| serpent | snake; the naga's tail under a person's top | a long chain; the wave is procedural, baked |
+| fish | shark, tuna (side to side); dolphin, whale (up and down) | a chain along the body, fins as short chains |
+| octopus | octopus | a mantle and eight arm chains (spring-like) |
+| legs round a body | tarantula, beetle, scorpion, crab | the leg-controls scheme with 6, 8 or 10 legs; gaits as alternating tripods or waves |
+| floaters | jellyfish | a bell that pulses, tentacles as chains |
+| rider | knight, cowboy | horse and person as two rigs, the person seated on a socket |

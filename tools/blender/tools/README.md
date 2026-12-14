@@ -1,0 +1,22 @@
+# Pipeline tools
+
+Scripts that run the creature pipeline end to end, taking paths as arguments
+(`S` is a working folder; `<name>` a creature, `<v>` a version label). Blender is
+`/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python ...`.
+
+| script | does | arguments after `--` |
+|---|---|---|
+| `rebuild_any.py` | mesh → rigged `<name>-controls.blend` (prepare, landmarks, skeleton, skin, leg controls) | see its header |
+| `fix_skin.py` | applies `torso_skin` to a controls file | `src.blend dst.blend` |
+| `bake_any.py` | bakes clips into `<name>-baked-<v>.blend` and `<name>-rigged-10k-<v>.glb` | `S name v clips` (comma list; `sneak=sneak_cat`, `attack=attack_swipe` name a clip and pick its pose) |
+| `lods_any.py` | the 3k and full-detail GLBs, weights copied from the 10k | `S name v folder stem height|length value` |
+| `render_any.sh` | every clip over a checkered floor, joined into `<name>-clips-<v>.mp4` | `S name v` (shell args) |
+| `video_high.py` | the same from a raised, following camera (lying clips); env `HIGH=1 CLIPS=a,b` | `baked.blend outdir` |
+| `keys_sheet.py` | stills of key poses, clip frames (`clip:pose_fn:n`) or gait moments (`gait:kind:t1,t2`) | `controls.blend outdir what [views]`; env `DIST` |
+| `add_helpers.py` | adds the half-turn helper bones to a controls file (env `SHARE`) | `src.blend dst.blend` |
+| `helpercheck.py` | checks each helper turns half as far as its limb after IK | `controls.blend` |
+| `fold_probe.py` | the least a gait folds each leg (its hip-to-joint distance over the chain's length), at given crouches | `controls.blend kind c1,c2,...` |
+| `weightmap.py` | the mesh coloured by leg weights (red front, blue hind, green shoulder blades) | `controls.blend outdir tag` |
+| `validate.ts` | the Khronos glTF validator on a GLB (run with bun from a repo that has `gltf-validator`) | `file.glb` |
+
+`../probe_motion.py` measures a gait's peak acceleration and jerk.

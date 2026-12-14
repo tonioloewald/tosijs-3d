@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readSpringChains, springExtensions, TOSIJS_SPRINGS } from './spring-vrm'
+import { readSpringChains, readSpringExtras, springExtensions, TOSIJS_SPRINGS } from './spring-vrm'
 
 // a tail of three joints under a pelvis, and an ear, with a collider on the pelvis
 const nodes = [
@@ -75,5 +75,43 @@ describe('readSpringChains', () => {
       },
     }
     expect(readSpringChains(json)).toEqual([])
+  })
+})
+
+describe('readSpringExtras: springs marked as custom properties on bones', () => {
+  // as Blender writes them: the property on the chain's first bone only
+  const chainNodes = [
+    { name: 'pelvis', children: [1, 4] },
+    { name: 'tail.1', children: [2], extras: { spring: 0.85, springDamping: 0.6 } },
+    { name: 'tail.2', children: [3] },
+    { name: 'tail.3' },
+    { name: 'ear.L.1', children: [5], extras: { spring: { stiffness: 0.95, gravity: 1, joints: 2 } } },
+    { name: 'ear.L.2', children: [6] },
+    { name: 'ear.L.tip' },
+  ]
+  test('a chain runs from the marked bone down its first children', () => {
+    const chains = readSpringExtras({ nodes: chainNodes })
+    expect(chains.map((c) => c.joints)).toEqual([
+      ['tail.1', 'tail.2', 'tail.3'],
+      ['ear.L.1', 'ear.L.2'],
+    ])
+    expect(chains[0].settings).toEqual({ stiffness: 0.85, damping: 0.6, gravity: 0, radius: 0.02 })
+    expect(chains[1].settings.stiffness).toBe(0.95)
+    expect(chains[1].settings.gravity).toBe(1)
+  })
+  test('readSpringChains takes both, the record winning for a chain it holds', () => {
+    const extensions = springExtensions(
+      [{ name: 'tail', kind: 'bones', joints: [1, 2, 3], settings: { stiffness: 0.5, damping: 0.5, gravity: 0, radius: 0.01 }, colliders: [] }],
+      chainNodes.map(() => [0, 0, 0] as [number, number, number])
+    )
+    const chains = readSpringChains({ nodes: chainNodes, extensions })
+    expect(chains.map((c) => [c.joints[0], c.settings.stiffness])).toEqual([
+      ['tail.1', 0.5],
+      ['ear.L.1', 0.95],
+    ])
+  })
+  test('a bone with no line below it, or spring: false, is no chain', () => {
+    expect(readSpringExtras({ nodes: [{ name: 'a', extras: { spring: 0.9 } }] })).toEqual([])
+    expect(readSpringExtras({ nodes: [{ name: 'a', children: [1], extras: { spring: false } }, { name: 'b' }] })).toEqual([])
   })
 })

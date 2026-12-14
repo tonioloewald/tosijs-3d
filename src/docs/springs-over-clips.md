@@ -70,19 +70,24 @@ top, floppy ears a soft spring with gravity on a chain of their own.
 - The [library browser](/library-browser/) does this for every subject whose
   file has springs.
 
-## Open: marking springs without a tool
+## Marking springs where the rig is made
 
-Today the springs are written into a file after export. An artist could
-instead mark a chain where the rig is made, and any exporter would carry it:
+No tool is needed: mark a chain with a **custom property on its first bone**,
+and glTF exporters write it into the file as that node's `extras`, which
+`readSpringChains` reads.
 
-- **A custom property on the chain's first bone**, which glTF exporters write
-  as the node's `extras` (for example `spring: { stiffness: 0.85 }`). Invisible
-  to every other loader, and no bone is renamed, so clips shared between
-  creatures by bone name keep working.
-- **A naming convention**, as tosijs-3d already uses for meshes (`_collide`,
-  `_noshadow`): simpler still, but renaming bones breaks clips that match
-  bones by name.
+| property | |
+| --- | --- |
+| `spring` | the stiffness, 0 (hangs free) to 1 (holds the clip's pose); `true` for the default 0.85 |
+| `springDamping` | velocity lost per second (default 0.7) |
+| `springGravity` | metres per second squared, downward (default 0) |
+| `springRadius` | the chain's thickness, for colliders (default 0.02) |
+| `springJoints` | how many bones the chain has; otherwise it runs down the bone's first children to the end of the line |
 
-Either way a loader that does not know the convention gets the plain keyed
-animation, and ours adds the springs. We lean toward the custom property; it
-is not built yet.
+In Blender, add the property on the bone in **Object or Edit mode** (the Bone
+tab's Custom Properties) and export with *Include: Custom Properties* on. A
+property added in Pose mode belongs to the pose bone and is not exported; we
+checked. A loader that does not know the property ignores it and plays the
+keyed animation, and no bone is renamed, so clips shared between creatures by
+bone name keep working. (A naming convention, as tosijs-3d uses for meshes,
+would have renamed bones, so we did not use one.)

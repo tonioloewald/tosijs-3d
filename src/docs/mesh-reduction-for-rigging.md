@@ -216,3 +216,11 @@ If you want to pick one of these up:
 
 Springs turned out to be a better use of the effort for the parts that move
 most: [Springs over clips](/springs-over-clips/).
+
+## The scripts
+
+Everything on this page ran as Blender Python scripts, published in the
+repository under [tools/blender](https://github.com/tonioloewald/tosijs-3d/tree/main/tools/blender):
+the rigging library, the cage (`remesher/cage.py`), its bake, the ring cuts and
+ring weights, and the measurement (`experiments/deform_metric.py`), with a
+README giving the order to run them in.
