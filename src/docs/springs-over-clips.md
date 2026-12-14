@@ -48,13 +48,20 @@ seconds of the cat's walk (an unsprung foreleg, as a check, read 0 every time):
 | stiffness 0.85, damping 0.7, no gravity | 4° | 7° | 17° (up to 37°) |
 | stiffness 0.95, damping 0.8, no gravity | 2° | 4° | 9° (up to 18°) |
 
-At 0.4 the tail was a wet noodle that curled over the cat's back. At 0.85 it
-keeps the clip's pose and shows a visible follow-through at the tip, which is
-what the cat uses. A cat's ears are stiff (0.95); our shepherd's tail is 0.75
-and its ears 0.8 with a little gravity, since its ears were floppy for a
-shepherd. Ears in general map onto the same few numbers: rigid ears about
-0.95, erect ears an animal can turn keyed by the clips with a stiff spring on
-top, floppy ears a soft spring with gravity on a chain of their own.
+At 0.4 the tail was a wet noodle that curled over the cat's back. At 0.85 the
+numbers looked right, but watched in the viewer the tail was far too jiggly:
+the tip whipped. What looks right is a spring on the **first four tail bones
+only**, stiff and well damped (0.95 and 0.95): the movement then starts at the
+body, and the rest of the tail keeps the clip's motion on top of it (about 1.5
+degrees of lag at the root, 3 in the middle). Our shepherd's tail is the same
+four bones at 0.92 and 0.9. A cat's ears are stiff (0.97); the shepherd's 0.8
+with a little gravity, since its ears are floppy for a shepherd. Ears in
+general map onto the same few numbers: rigid ears near 1, erect ears an animal
+can turn keyed by the clips with a stiff spring on top, floppy ears a soft
+spring with gravity on a chain of their own.
+
+Measuring told us which settings were broken; only watching told us which one
+was right.
 
 ## Using it
 

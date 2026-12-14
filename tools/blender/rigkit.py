@@ -1011,6 +1011,11 @@ GAITS = {
 }
 G = 9.81
 TEMPO = 1.2  # every clip 20% slower than the physical numbers
+# TAIL CARRIAGE: degrees the first tail bone is lifted in every clip that stands (a dog
+# whose model hangs its tail can carry it further out); the clips that lay the tail on the
+# floor are left alone. Set per creature, before baking (env RIGKIT_TAIL_CARRIAGE).
+TAIL_CARRIAGE = float(__import__('os').environ.get('RIGKIT_TAIL_CARRIAGE', 0))
+CARRIAGE_SKIP = {'sit', 'sleep', 'lie_down', 'get_up', 'die'}
 
 
 def gait_timing(kind, leg_length, fps=30):
@@ -1832,8 +1837,17 @@ def bake_clip(rig, controls, name, frames, pose, fps=30, loop=True, **props):
     for tr in rig.animation_data.nla_tracks:
         tr.mute = True
 
+    carried = {}   # what the pose left on the tail's root, so the lift never piles up
+
     def handler(sc, *args):
+        pb = rig.pose.bones.get('tail.1')
+        if pb is not None and 'q' in carried and pb.rotation_quaternion == carried['lifted']:
+            pb.rotation_quaternion = carried['q']
         pose(rig, controls, (sc.frame_current - 1) / frames)
+        if TAIL_CARRIAGE and pb is not None and name not in CARRIAGE_SKIP:
+            carried['q'] = pb.rotation_quaternion.copy()
+            world_rotation(pb, (1, 0, 0), TAIL_CARRIAGE, add=True)
+            carried['lifted'] = pb.rotation_quaternion.copy()
 
     bpy.app.handlers.frame_change_pre.append(handler)
     try:
