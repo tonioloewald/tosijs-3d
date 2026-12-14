@@ -41,6 +41,7 @@ import {
   meshUrl,
   filterEntries,
   formatBytes,
+  formatTriangles,
   loadLibrary,
   previewMesh,
   statusText,
@@ -260,6 +261,9 @@ export function libraryBrowser(
   // one each time a subject loaded stopped answering after the first switch). It also
   // opens the transport (play, scrub, speed, backwards) as a panel.
   let clipNames: string[] = []
+  // the subject's levels of detail (its rigged meshes if it has any) and the one shown
+  let levels: LibraryMesh[] = []
+  let shownMesh: LibraryMesh | null = null
   let current: BABYLON.AnimationGroup | null = null
   let speed = 1
   let paused = false
@@ -324,6 +328,23 @@ export function libraryBrowser(
         handleSelect: () => play(name),
       })),
     ],
+  })
+  // DETAIL: switch between a subject's levels (the 10k and the 3k, say),
+  // keeping the clip that is playing
+  const levelBar = barMenu({
+    icon: 'mesh',
+    title: 'Detail',
+    layout: 'list',
+    options: () =>
+      levels.map((m) => ({
+        label: `${formatTriangles(m.triangles)} triangles`,
+        checked: m === shownMesh,
+        handleSelect: () => {
+          if (m === shownMesh) return
+          shownMesh = m
+          void show(m, current?.name)
+        },
+      })),
   })
   // picking a clip plays it: a pause left over from the last one hid the choice
   function play(name: string): void {
@@ -438,6 +459,7 @@ export function libraryBrowser(
     current = null
     clipNames = []
     clipBar.remove()
+    levelBar.remove()
     playbackPanel.hide()
     playbackPanel.remove()
     framing = null
@@ -517,6 +539,7 @@ export function libraryBrowser(
       readSpringChains(gltf),
       { follow: true }
     )
+    if (levels.length > 1) viewer.append(levelBar)
     const groups = container.animationGroups
     for (const g of groups) g.stop()
     if (groups.length) {
@@ -608,6 +631,9 @@ export function libraryBrowser(
     selected = e
     renderList()
     const mesh = previewMesh(e)
+    const rigged = e.rigged?.meshes ?? []
+    levels = [...(rigged.length ? rigged : e.meshes)].sort((a, b) => b.triangles - a.triangles)
+    shownMesh = mesh
     // no mesh to show: no view, the status line says so and the sheet takes the space
     view.hidden = !mesh
     showCredit(e)
