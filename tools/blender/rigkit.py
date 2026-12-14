@@ -1080,12 +1080,19 @@ TEMPO = 1.2  # every clip 20% slower than the physical numbers
 # RIGKIT_TAIL_CURVE).
 TAIL_CARRIAGE = float(__import__('os').environ.get('RIGKIT_TAIL_CARRIAGE', 0))
 TAIL_CURVE = float(__import__('os').environ.get('RIGKIT_TAIL_CURVE', 0))
+# TAIL SPREAD: how many bones the carriage is shared over, tapering (3 gives 3:2:1). On one
+# bone a big droop is a hinge where the tail meets the rump: the cat's 45 degrees read as
+# "a rigid joint" (env RIGKIT_TAIL_SPREAD).
+TAIL_SPREAD = max(1, int(__import__('os').environ.get('RIGKIT_TAIL_SPREAD', 1)))
 
 
 def tail_lifts(rig):
     """Degrees to lift each tail bone after every frame's pose, from TAIL_CARRIAGE and TAIL_CURVE."""
     names = sorted((b.name for b in rig.data.bones if b.name.startswith('tail.')), key=lambda n: int(n.split('.')[1]))
-    lifts = {n: (TAIL_CARRIAGE if k == 0 else TAIL_CURVE) for k, n in enumerate(names)}
+    share = [TAIL_SPREAD - k for k in range(TAIL_SPREAD)]
+    share = [x / sum(share) for x in share]
+    lifts = {n: (TAIL_CARRIAGE * share[k] if k < TAIL_SPREAD else 0) + (TAIL_CURVE if k else 0)
+             for k, n in enumerate(names)}
     return {n: d for n, d in lifts.items() if d}
 CARRIAGE_SKIP = {'sit', 'sleep', 'lie_down', 'get_up', 'die'}
 # TAIL ROOT: how much of a tail's sway its root bone takes, against the tip's 1. The clips
