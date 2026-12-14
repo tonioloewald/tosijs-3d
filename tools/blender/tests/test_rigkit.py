@@ -33,6 +33,7 @@ lo, hi = rk.bounds(dog)
 check(topo['open_edges'] == 0 and len(topo['pieces']) == 1, f'welded into one closed piece ({len(topo["pieces"])} pieces, {topo["open_edges"]} open edges)')
 check(abs((hi - lo).z - 0.82) < 1e-4 and abs(lo.z) < 1e-6 and abs(lo.x + hi.x) < 1e-3, 'stands on z = 0 at 0.82 m, centred on x')
 
+check(rk.unfuse_midline(dog) == 0, 'unfuse_midline cuts nothing on a mesh whose feet stand apart')
 P = rk.quadruped_landmarks(rk.Surface(dog))
 check(all(abs(P[k + '.L'].x + P[k + '.R'].x) < 1e-6 for k in ('elbow', 'hock', 'shoulder', 'hip', 'ear_tip')), 'paired landmarks mirror each other')
 check(P['nose'].y < P['skull'].y < P['chest'].y < P['pelvis'].y < P['tail_tip'].y, 'nose, skull, chest, pelvis and tail tip in order from front to back')

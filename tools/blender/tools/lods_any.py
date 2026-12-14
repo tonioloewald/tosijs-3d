@@ -11,7 +11,9 @@ for lod, fname in (('3k', f'{stem}-3k.glb'), ('full', full)):
     body = rk.import_mesh(os.path.join(folder, fname), 'Body')
     rk.weld(body)
     rk.place(body, scale, centre)
+    fused = rk.unfuse_midline(body)   # a reduction can join feet that stand almost touching
     rep = rk.transfer_skin(src, body, rig)
+    print('LODFIX', lod, 'faces cut between the feet', fused)
     actions = [t.strips[0].action for t in rig.animation_data.nla_tracks] if rig.animation_data else []
     bpy.data.objects.remove(src, do_unlink=True)
     for tr in list(rig.animation_data.nla_tracks):

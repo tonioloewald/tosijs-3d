@@ -2091,6 +2091,31 @@ def place(obj, scale, centre):
     obj.data.update()
 
 
+def unfuse_midline(obj, band=0.12, eps=0.0005):
+    """Cut faces near the ground that cross the midline (x = 0) and close each side's hole.
+    A reduction can fuse feet that stand almost touching: the cat's 3k joined its front
+    paws with eight faces, so they walked joined together. `band` is the share of the
+    height, from the bottom, that counts as feet. Returns the faces cut."""
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(obj.data)
+    m = obj.matrix_world
+    zs = [(m @ v.co).z for v in bm.verts]
+    lo, hi = min(zs), max(zs)
+    cut = [f for f in bm.faces
+           if max((m @ v.co).z for v in f.verts) < lo + band * (hi - lo)
+           and min((m @ v.co).x for v in f.verts) < -eps and max((m @ v.co).x for v in f.verts) > eps]
+    if cut:
+        bmesh.ops.delete(bm, geom=cut, context='FACES_ONLY')
+        loose = [v for v in bm.verts if not v.link_faces]
+        bmesh.ops.delete(bm, geom=loose, context='VERTS')
+        edges = [e for e in bm.edges if e.is_boundary]
+        bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(obj.data); obj.data.update()
+    bm.free()
+    return len(cut)
+
+
 def transfer_skin(source, target, rig, max_influences=4):
     """Give `target` (another level of detail of the same body, placed the same) the
     source's weights by nearest-surface interpolation, and bind it to the rig. The copy is
