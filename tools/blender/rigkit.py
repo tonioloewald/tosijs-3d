@@ -198,6 +198,7 @@ class Surface:
         self.obj = obj
         m = obj.matrix_world
         self.co = [m @ v.co for v in obj.data.vertices]
+        self.no = [(m.to_3x3() @ v.normal).normalized() for v in obj.data.vertices]
         from mathutils.bvhtree import BVHTree
         self.bvh = BVHTree.FromPolygons(self.co, [tuple(p.vertices) for p in obj.data.polygons])
         self.zrange = (min(p.z for p in self.co), max(p.z for p in self.co))
@@ -407,7 +408,9 @@ def quadruped_landmarks(S):
     if tline:
         k = min(range(len(tline)), key=lambda i: (tline[i] - rump).length)
         tline = tline[:k + 1]
-    P['tail_tip'] = S.co[tail_tip]
+    if len(tline) > 3:   # the trace runs tip to root; put it down the tail's middle
+        tline = list(reversed(tube_centreline(S.co, list(reversed(tline)), 24, fix_root=False, normals=S.no)))
+    P['tail_tip'] = tline[0] if tline else S.co[tail_tip]
     P['tail_base'] = tline[-1] if tline else rump
     P['_tail'] = tline
     # ears
@@ -459,6 +462,63 @@ def symmetrise(P):
 def resample(points, n):
     """n + 1 points evenly spaced along a polyline (for a chain of n bones)."""
     return [along(points, i / n) for i in range(n + 1)]
+
+
+def tube_centreline(co, line, n, samples=24, iters=4, fix_root=True, normals=None):
+    """n + 1 points down the middle of a tube (a tail), from a rough `line` root to tip:
+    each sample moves to the mean of the mesh points `co` in a slab across the line there,
+    the line is smoothed, the tip runs out to the tube's real end, and it is resampled
+    evenly; the root stays put, or with fix_root=False moves onto the line run back as far
+    as it was (a root traced on the rump's surface made the first bone cross the tail
+    diagonally). A ring trace wobbles on a remeshed tail: resampled
+    straight, it gave the cat a zigzag chain (65 degrees down, 29 up, 4 down, 43 up),
+    whose first half could not bend. With `normals`, a slab keeps only points whose surface
+    faces away from the line: near the root a slab across a hanging tail also cuts a thigh
+    or the buttocks, whose surfaces face the tail and pulled the line 3 cm off the middle."""
+    pts = resample(line, samples)
+    total = sum((b - a).length for a, b in zip(pts, pts[1:]))
+    step = total / samples
+    pairs = [(v, q) for v, q in zip(co, normals if normals is not None else [None] * len(co))
+             if any((v - c).length < 0.35 * total for c in pts[::2])]
+
+    def slab(i, reach):
+        d = ((pts[min(i + 1, samples)] - pts[max(i - 1, 0)])).normalized()
+        out = []
+        for v, q in pairs:
+            w = v - pts[i]; t = w.dot(d)
+            if abs(t) < 0.75 * step:
+                radial = w - d * t; r = radial.length
+                if r < reach and (q is None or q.dot(radial) > 0):
+                    out.append((v, r))
+        return out
+    # the tube's radius, from the middle third, where nothing else is near
+    rs = sorted(r for i in range(samples // 3, 2 * samples // 3 + 1) for _, r in slab(i, 0.25 * total))
+    radius = 1.4 * rs[int(0.9 * (len(rs) - 1))] if rs else 0.1 * total
+    root = pts[0]
+    for _ in range(iters):
+        new = [pts[0]]
+        for i in range(1, samples + 1):
+            got = [v for v, _ in slab(i, radius)]
+            new.append(sum(got, Vector()) / len(got) if len(got) >= 6 else pts[i])
+        if not fix_root:
+            # the first sixth runs straight back along the centred line to the root's depth,
+            # re-placed every pass (or the smoothing pulls the line up to a root on the
+            # surface): a slab across a hanging tail near the root cuts the buttocks, which
+            # pulled the shepherd's first bone forward, into the body
+            k0 = max(2, samples // 6)
+            back = (new[k0] - new[k0 + 3]).normalized()
+            reach = max(k0 * step, (root - new[k0]).dot(back))
+            for i in range(k0):
+                new[i] = new[k0] + back * reach * (k0 - i) / k0
+        for _ in range(2):
+            new = [new[0]] + [0.25 * new[i - 1] + 0.5 * new[i] + 0.25 * new[i + 1] for i in range(1, samples)] + [new[-1]]
+        pts = new
+    # out to the tube's end: the furthest point within the radius of the line's last stretch
+    d = (pts[-1] - pts[-3]).normalized()
+    far = max((v.dot(d) for v, _ in pairs if ((v - pts[-1]) - d * (v - pts[-1]).dot(d)).length < radius
+               and (v - pts[-1]).dot(d) > -step), default=pts[-1].dot(d))
+    pts[-1] = pts[-1] + d * max(0.0, far - pts[-1].dot(d) - 0.15 * radius)
+    return resample(pts, n)
 
 
 QUADRUPED_CHAINS = """
@@ -1012,10 +1072,36 @@ GAITS = {
 G = 9.81
 TEMPO = 1.2  # every clip 20% slower than the physical numbers
 # TAIL CARRIAGE: degrees the first tail bone is lifted in every clip that stands (a dog
-# whose model hangs its tail can carry it further out); the clips that lay the tail on the
-# floor are left alone. Set per creature, before baking (env RIGKIT_TAIL_CARRIAGE).
+# whose model hangs its tail can carry it further out; negative droops it); the clips that
+# lay the tail on the floor are left alone. TAIL CURVE: degrees each later tail bone bends
+# up from the one before, so the tail is carried in a curve: a cat modelled with its tail
+# straight out (a T-pose) read as a rod; the reference carries it in a J, down from the
+# rump and back toward level. Set per creature, before baking (env RIGKIT_TAIL_CARRIAGE,
+# RIGKIT_TAIL_CURVE).
 TAIL_CARRIAGE = float(__import__('os').environ.get('RIGKIT_TAIL_CARRIAGE', 0))
+TAIL_CURVE = float(__import__('os').environ.get('RIGKIT_TAIL_CURVE', 0))
+
+
+def tail_lifts(rig):
+    """Degrees to lift each tail bone after every frame's pose, from TAIL_CARRIAGE and TAIL_CURVE."""
+    names = sorted((b.name for b in rig.data.bones if b.name.startswith('tail.')), key=lambda n: int(n.split('.')[1]))
+    lifts = {n: (TAIL_CARRIAGE if k == 0 else TAIL_CURVE) for k, n in enumerate(names)}
+    return {n: d for n, d in lifts.items() if d}
 CARRIAGE_SKIP = {'sit', 'sleep', 'lie_down', 'get_up', 'die'}
+# TAIL ROOT: how much of a tail's sway its root bone takes, against the tip's 1. The clips
+# give the root 0.3 (a dog's tail whips from the middle); a cat swings its tail from the root,
+# and at 0.3 its first half read as stiff. Changing it keeps the mean, so the tail swings as
+# far in all. Unset leaves every clip as it was (env RIGKIT_TAIL_ROOT).
+TAIL_ROOT = float(__import__('os').environ['RIGKIT_TAIL_ROOT']) if __import__('os').environ.get('RIGKIT_TAIL_ROOT') else None
+
+
+def tail_share(f, root):
+    """The share of a tail's sway at `f` (0 at the root, 1 at the tip) for a clip whose
+    root takes `root`; TAIL_ROOT, if set, moves it toward the root at the same mean."""
+    share = root + (1 - root) * f
+    if TAIL_ROOT is None:
+        return share
+    return (root + (1 - root) / 2) * (TAIL_ROOT + (1 - TAIL_ROOT) * f) / (TAIL_ROOT + (1 - TAIL_ROOT) / 2)
 
 
 def gait_timing(kind, leg_length, fps=30):
@@ -1678,10 +1764,10 @@ def pose_gait(rig, controls, kind, t, timing):
     for k, n in enumerate(tails):
         f = k / max(1, len(tails) - 1)
         lag = 0.07 * (k + 1)
-        sway = g['tail'] * (0.3 + 0.7 * f) * math.sin(2 * math.pi * (t - g['phases']['HL'] - lag))
+        sway = g['tail'] * tail_share(f, 0.3) * math.sin(2 * math.pi * (t - g['phases']['HL'] - lag))
         # up and down with the body's rise and fall, later down the tail, so a wave runs
         # out to the tip (the reference's tip rose and fell 25 cm in a walk; ours 3 cm)
-        lift = g.get('tail_lift', 0.5) * g['tail'] * (0.3 + 0.7 * f) * math.sin(2 * math.pi * (times * t - lag))
+        lift = g.get('tail_lift', 0.5) * g['tail'] * tail_share(f, 0.3) * math.sin(2 * math.pi * (times * t - lag))
         if 'flight' in g:
             # a galloping tail rides on the pelvis and trails it: it hangs down as the back
             # gathers and the pelvis tucks under, and swings up as the back stretches,
@@ -1786,7 +1872,7 @@ def pose_idle(rig, controls, t, timing=None):
     tails = [b.name for b in rig.data.bones if b.name.startswith('tail.')]
     for k, n in enumerate(tails):
         f = k / max(1, len(tails) - 1)
-        world_rotation(pb[n], (0, 0, 1), (1.5 + 3 * f) * math.sin(2 * math.pi * (t - 0.06 * k)))
+        world_rotation(pb[n], (0, 0, 1), 4.5 * tail_share(f, 1 / 3) * math.sin(2 * math.pi * (t - 0.06 * k)))
 
 
 def pose_idle_look(rig, controls, t, timing=None):
@@ -1837,17 +1923,22 @@ def bake_clip(rig, controls, name, frames, pose, fps=30, loop=True, **props):
     for tr in rig.animation_data.nla_tracks:
         tr.mute = True
 
-    carried = {}   # what the pose left on the tail's root, so the lift never piles up
+    # per tail bone, what the pose left and what the lift made it: a pose that leaves a bone
+    # alone gets its own value back first, so the lift never piles up frame on frame
+    carried = {}
+    lifts = {} if name in CARRIAGE_SKIP else tail_lifts(rig)
 
     def handler(sc, *args):
-        pb = rig.pose.bones.get('tail.1')
-        if pb is not None and 'q' in carried and pb.rotation_quaternion == carried['lifted']:
-            pb.rotation_quaternion = carried['q']
+        for n, (q, lifted) in carried.items():
+            pb = rig.pose.bones[n]
+            if pb.rotation_quaternion == lifted:
+                pb.rotation_quaternion = q
         pose(rig, controls, (sc.frame_current - 1) / frames)
-        if TAIL_CARRIAGE and pb is not None and name not in CARRIAGE_SKIP:
-            carried['q'] = pb.rotation_quaternion.copy()
-            world_rotation(pb, (1, 0, 0), TAIL_CARRIAGE, add=True)
-            carried['lifted'] = pb.rotation_quaternion.copy()
+        for n, deg in lifts.items():
+            pb = rig.pose.bones[n]
+            q = pb.rotation_quaternion.copy()
+            world_rotation(pb, (1, 0, 0), deg, add=True)
+            carried[n] = (q, pb.rotation_quaternion.copy())
 
     bpy.app.handlers.frame_change_pre.append(handler)
     try:
@@ -2002,7 +2093,13 @@ def place(obj, scale, centre):
 
 def transfer_skin(source, target, rig, max_influences=4):
     """Give `target` (another level of detail of the same body, placed the same) the
-    source's weights by nearest-surface interpolation, and bind it to the rig."""
+    source's weights by nearest-surface interpolation, and bind it to the rig. The copy is
+    made at REST: the transfer reads the source as evaluated, so a baked file saved in a
+    clip's pose gave the target the weights of wherever the posed body was (a cat's tail,
+    drooped 45 degrees by its carriage, left the level 3k tail nearest the rump)."""
+    pose_position = rig.data.pose_position
+    rig.data.pose_position = 'REST'
+    bpy.context.view_layer.update()
     for g in source.vertex_groups:
         if g.name not in target.vertex_groups:
             target.vertex_groups.new(name=g.name)
@@ -2017,6 +2114,7 @@ def transfer_skin(source, target, rig, max_influences=4):
     target.select_set(True)
     bpy.context.view_layer.objects.active = target
     bpy.ops.object.modifier_apply(modifier=m.name)
+    rig.data.pose_position = pose_position
     target.parent = rig
     a = target.modifiers.new('rig', 'ARMATURE')
     a.object = rig

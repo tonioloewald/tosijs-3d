@@ -12,7 +12,6 @@ import bpy  # noqa: E402
 import rigkit as rk  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-# a four-legged mesh to rig, e.g. https://cdn.tosijs.net/tonio/creatures/german-shepherd/german-shepherd-10k.glb
 MESH = args[0] if args else os.environ.get('RIGKIT_TEST_MESH', 'german-shepherd-10k.glb')
 failed = []
 
@@ -42,6 +41,12 @@ check(P['elbow.L'].z < P['shoulder.L'].z < P['scapula.L'].z, 'elbow, shoulder jo
 
 rig = rk.build_quadruped(P)
 check(len(rig.data.bones) == 38, f'38 bones ({len(rig.data.bones)})')
+# the tail chain runs down the tail's middle: no bone turns sharply against its neighbours
+# (a ring trace resampled as it came gave the cat a zigzag, 65 degrees down then 29 up)
+import math as _m
+_tb = sorted([b for b in rig.data.bones if b.name.startswith('tail.')], key=lambda b: int(b.name.split('.')[1]))
+_turns = [_m.degrees((a.tail_local - a.head_local).angle(b.tail_local - b.head_local)) for a, b in zip(_tb, _tb[1:])]
+check(max(_turns) < 30, f'the tail chain bends smoothly (turns between bones {[round(t) for t in _turns]})')
 rep = rk.skin(dog, rig)
 check(rep['unweighted'] == 0 and rep['max_influences'] <= 4, f'every vertex weighted, at most 4 ({rep["unweighted"]} unweighted, max {rep["max_influences"]})')
 rep = rk.torso_skin(dog, rig)
