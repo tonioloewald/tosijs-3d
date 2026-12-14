@@ -1,11 +1,11 @@
-# Whiskers for a remeshed cat, rooted ON the skin: `n` a side, from the whisker pads
-# beside the nose. Each pad is found by a ray from inside the muzzle; each root is the
-# skin point nearest its place in the pad, pushed 0.8 mm in; each strand leaves along
-# the skin's normal, fanned sideways and forward. Tapered three-sided strands with a little
-# droop, a plain light material, riding on the head bone, joined to the body.
-# (The first version sized the muzzle from a band 2-6 cm behind the nose, which on a cat
-# is the full width of the cheeks, so its roots hung in mid air below and beside the face.)
-# usage: Blender -b -P add_whiskers2.py -- in-controls.blend out-controls.blend [n]
+# Whiskers for a cat, as the reference draws them: rows of thin strands rooted over the
+# whisker pads either side of the nose, fanning out and down, curving down along their
+# length. Each root is found by a ray cast at the face from in front, so it lands on the
+# front of the pad; the pad's size is measured from the muzzle's own width at that height.
+# Riding on the head bone, joined to the body.
+# (v1 sized the muzzle from the cheeks and hung the roots in mid air; v2 put twelve thick
+# strands at one point at each corner of the mouth, which read as a brush.)
+# usage: Blender -b -P add_whiskers3.py -- in-controls.blend out-controls.blend
 import sys, os, math
 sys.path.insert(0, os.environ.get('RIGKIT_DIR') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import rigkit as rk, bpy, bmesh
@@ -13,7 +13,6 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 a = sys.argv[sys.argv.index('--') + 1:]
 src, dst = a[0], a[1]
-N = int(a[2]) if len(a) > 2 else 6
 bpy.ops.wm.open_mainfile(filepath=src)
 rig = bpy.data.objects['Rig']; body = bpy.data.objects['Dog']
 rk.reset_pose(rig)
@@ -27,52 +26,61 @@ tree = BVHTree.FromBMesh(bm)
 co = [v.co.copy() for v in bm.verts]
 lo, hi = rk.bounds(body); height = hi.z - lo.z
 nose = max(co, key=lambda c: c.dot(fwd))
-# a point inside the muzzle, behind the nose and a little below it
-inner = nose - fwd * 0.07 * height - up * 0.025 * height
-pads = {}
+# the muzzle's half width at the pads' height, from a point inside it
+pad_z = nose.z - 0.02 * height
+inner = nose - fwd * 0.06 * height
+inner.z = pad_z
+mw = []
 for side in (1, -1):
-    d = (left * side + fwd * 0.25 - up * 0.35).normalized()
-    loc, nrm, _i, dist = tree.ray_cast(inner, d, height)
-    pads[side] = (loc, nrm)
-    print('PAD', side, [round(x, 3) for x in loc] if loc else None, 'from inside at', round(dist or -1, 3))
-length = 0.16 * height          # about a cat's head width
-r0, r1, SEG = 0.0008, 0.00025, 6
-wb = bmesh.new()
+    loc, _n, _i, d = tree.ray_cast(inner, left * side, height)
+    mw.append(abs((loc - inner).dot(left)) if loc is not None else 0.04 * height)
+mw = sum(mw) / 2
+print('MUZZLE half width', round(mw, 4), 'nose', [round(x, 3) for x in nose])
+# rows over the pad: (sideways from the midline, below the nose tip) as shares of mw,
+# with each row's fan angle (degrees below level) and length
+ROWS = [  # (down share, fan deg, length share of height)
+    (0.10, -8, 0.20),
+    (0.22, 0, 0.21),
+    (0.34, 8, 0.19),
+    (0.46, 16, 0.16),
+]
+COLS = (0.42, 0.62)   # sideways shares of mw
+r0, r1, SEG = 0.00045, 0.00012, 8
+wb = bmesh.new(); n = 0
 for side in (1, -1):
-    pad, _n = pads[side]
-    for j in range(N):
-        t = j / max(1, N - 1)
-        # rows down the pad, the lower ones a little further back
-        target = pad + up * (0.012 - 0.024 * t) * height * 0.5 - fwd * 0.006 * t * height
-        loc, nrm, _i, _d = tree.find_nearest(target)
-        root = loc - nrm * 0.0008
-        elev = 0.12 - 0.34 * t
-        sweep = 0.3 - 0.25 * t
-        flat = nrm - up * nrm.dot(up)          # only the level part of the skin's normal steers it
-        d = (flat * 0.35 + left * side * 1.0 + fwd * sweep + up * elev).normalized()
-        a_ = d.cross(up).normalized() if abs(d.dot(up)) < 0.95 else d.cross(fwd).normalized()
-        b_ = d.cross(a_).normalized()
-        L = length * (1.0 - 0.15 * abs(t - 0.35))
-        rings = []
-        for k in range(SEG + 1):
-            u = k / SEG
-            c = root + d * L * u - up * 0.06 * L * u * u   # droop
-            r = r0 + (r1 - r0) * u
-            rings.append([wb.verts.new(c + (a_ * math.cos(2 * math.pi * q / 3) + b_ * math.sin(2 * math.pi * q / 3)) * r) for q in range(3)])
-        for k in range(SEG):
-            for q in range(3):
-                wb.faces.new((rings[k][q], rings[k][(q + 1) % 3], rings[k + 1][(q + 1) % 3], rings[k + 1][q]))
-        wb.faces.new(list(reversed(rings[-1])))
+    for ri, (down, fan, lshare) in enumerate(ROWS):
+        for ci, lat in enumerate(COLS):
+            if ri == len(ROWS) - 1 and ci == 0: continue   # the lowest row is short of the nose
+            start = nose + fwd * 0.05 * height + left * side * lat * mw - up * down * mw
+            loc, nrm, _i, _d = tree.ray_cast(start, -fwd, 0.2 * height)
+            if loc is None: continue
+            root = loc - nrm * 0.0006
+            ang = math.radians(fan + 4 * ci)
+            d = (left * side * math.cos(ang) - up * math.sin(ang) + fwd * (0.12 - 0.06 * ri)).normalized()
+            a_ = d.cross(up).normalized() if abs(d.dot(up)) < 0.95 else d.cross(fwd).normalized()
+            b_ = d.cross(a_).normalized()
+            L = lshare * height * (1 - 0.08 * ci)
+            rings = []
+            for k in range(SEG + 1):
+                u = k / SEG
+                c = root + d * L * u - up * 0.11 * L * u * u - fwd * 0.06 * L * u * u   # curving down and back
+                r = r0 + (r1 - r0) * u
+                rings.append([wb.verts.new(c + (a_ * math.cos(2 * math.pi * q / 3) + b_ * math.sin(2 * math.pi * q / 3)) * r) for q in range(3)])
+            for k in range(SEG):
+                for q in range(3):
+                    wb.faces.new((rings[k][q], rings[k][(q + 1) % 3], rings[k + 1][(q + 1) % 3], rings[k + 1][q]))
+            wb.faces.new(list(reversed(rings[-1])))
+            n += 1
 bm.free()
 me = bpy.data.meshes.new('Whiskers'); wb.to_mesh(me); wb.free()
 wo = bpy.data.objects.new('Whiskers', me); bpy.context.collection.objects.link(wo)
 mat = bpy.data.materials.new('whiskers'); mat.use_nodes = True
 bs = mat.node_tree.nodes['Principled BSDF']
-bs.inputs['Base Color'].default_value = (0.92, 0.92, 0.9, 1); bs.inputs['Roughness'].default_value = 0.45
+bs.inputs['Base Color'].default_value = (0.72, 0.72, 0.7, 1); bs.inputs['Roughness'].default_value = 0.5
 me.materials.append(mat)
 g = wo.vertex_groups.new(name='head'); g.add(list(range(len(me.vertices))), 1.0, 'REPLACE')
 for o in bpy.data.objects: o.select_set(o in (body, wo))
 bpy.context.view_layer.objects.active = body
 bpy.ops.object.join()
-print('WHISKERS', 2 * N, 'strands, length', round(length, 3))
+print('WHISKERS', n, 'strands')
 bpy.ops.wm.save_as_mainfile(filepath=dst)
