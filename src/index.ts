@@ -2499,7 +2499,7 @@ export type {
   SpringParams,
   Orientation as SpringOrientation,
 } from './spring-chain.js'
-export { springBones, springNodes } from './spring-chain-babylon.js'
+export { springBones, springNodes, springChainsOn } from './spring-chain-babylon.js'
 export type { SpringBones, SpringBoneCollider } from './spring-chain-babylon.js'
 export { realNow, wallMs, wallDate } from './clock.js'
 export {

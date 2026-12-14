@@ -30,6 +30,8 @@ import { barMenu } from './bar-menu.js'
 import { b3dPanel, type B3dPanel } from './b3d-panel.js'
 import { panel3d, textBlock3d } from './widgets3d.js'
 import { playback3d } from './playback-field.js'
+import { springChainsOn, type SpringBones } from './spring-chain-babylon.js'
+import { readSpringChains } from './spring-vrm.js'
 import {
   LIBRARY_LEVELS,
   LIBRARY_SECTIONS,
@@ -249,6 +251,8 @@ export function libraryBrowser(
   let camera: BABYLON.ArcRotateCamera | null = null
   let ground: BABYLON.Mesh | null = null
   let loaded: BABYLON.AssetContainer | null = null
+  // the subject's springs (tail, ears), read from its file
+  let springs: SpringBones[] = []
   let wanted: { mesh: LibraryMesh | null; clip?: string } = { mesh: null }
   let token = 0
   // the clips are a menu on the view's system bar, so they can be changed in a headset:
@@ -427,6 +431,8 @@ export function libraryBrowser(
     wanted = { mesh, clip }
     if (!scene) return
     const mine = ++token
+    for (const s of springs) s.dispose()
+    springs = []
     loaded?.dispose()
     loaded = null
     current = null
@@ -439,10 +445,15 @@ export function libraryBrowser(
     paused = false
     speed = 1
     if (!mesh) return
-    const container = await BABYLON.SceneLoader.LoadAssetContainerAsync(
-      '',
+    let gltf: unknown = null
+    const container = await BABYLON.LoadAssetContainerAsync(
       meshUrl(mesh, base),
-      scene
+      scene,
+      {
+        pluginOptions: {
+          gltf: { onParsed: (data: { json: unknown }) => (gltf = data.json) },
+        },
+      }
     )
     if (mine !== token) {
       container.dispose()
@@ -498,6 +509,14 @@ export function libraryBrowser(
       sunAttrs.shadowNormalBias = Math.min(0.04, Math.max(0.002, r * 0.012))
       frameLifeSize() // a subject loaded during a session
     }
+    // springs the file carries swing its tail and ears on top of the clip
+    // (follow: they aim at the clip's pose, and lag, overshoot and settle)
+    springs = springChainsOn(
+      scene,
+      container.transformNodes,
+      readSpringChains(gltf),
+      { follow: true }
+    )
     const groups = container.animationGroups
     for (const g of groups) g.stop()
     if (groups.length) {

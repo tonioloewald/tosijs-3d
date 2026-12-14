@@ -9,6 +9,9 @@ in those engines with no setup. Beside it goes `TOSIJS_spring_chains`, which
 holds the springs exactly as our model has them, so a file read back here
 swings as it did when it was made. `riggedBodyGlb` writes both (pass it the
 rig recipe); this module is the conversion and the schema, pure.
+`readSpringChains(json)` reads `TOSIJS_spring_chains` back from a file's
+parsed JSON, joints by NODE NAME so it finds its bones in any loader
+(`springChainsOn` in spring-chain-babylon applies them).
 
 ## Where the two models differ
 
@@ -220,6 +223,66 @@ export function springExtensions(
     },
     [TOSIJS_SPRINGS]: ours,
   }
+}
+
+/** A spring chain as read back from a file: joints by node NAME, so it finds its bones in any loader. */
+export interface SpringChainIn {
+  name: string
+  kind: 'bones' | 'strand'
+  /** The joints' node names, root first; the last is the tip. */
+  joints: string[]
+  settings: SpringSettings
+  /** Spheres on joints, the offset in the joint's own frame (VRM's collider shape). */
+  colliders: Array<{
+    node: string
+    offset: [number, number, number]
+    radius: number
+  }>
+}
+
+/**
+ * The springs a glTF file carries, from its `TOSIJS_spring_chains` (our own
+ * record; a file with only `VRMC_springBone` reads as none, since VRM's
+ * stiffness does not convert back exactly). `json` is the file's parsed JSON.
+ */
+export function readSpringChains(json: unknown): SpringChainIn[] {
+  const j = json as {
+    nodes?: Array<{ name?: string }>
+    extensions?: Record<string, any>
+  }
+  const ours = j?.extensions?.[TOSIJS_SPRINGS]
+  if (!ours || !Array.isArray(ours.springs)) return []
+  const vrm = j.extensions?.VRMC_springBone
+  const nameOf = (i: number) => j.nodes?.[i]?.name ?? `node${i}`
+  return ours.springs
+    .filter((s: any) => Array.isArray(s.joints) && s.joints.length >= 2)
+    .map((s: any) => ({
+      name: String(s.name ?? 'spring'),
+      kind: s.kind === 'strand' ? 'strand' : 'bones',
+      joints: s.joints.map(nameOf),
+      settings: {
+        stiffness: Number(s.stiffness ?? 0.15),
+        damping: Number(s.damping ?? 0.6),
+        gravity: Number(s.gravity ?? 9.8),
+        radius: Number(s.radius ?? 0.03),
+      },
+      colliders: (s.colliderGroups ?? []).flatMap((g: number) =>
+        (vrm?.colliderGroups?.[g]?.colliders ?? []).map((c: number) => {
+          const col = vrm?.colliders?.[c]
+          const sphere = col?.shape?.sphere ?? {}
+          const o = sphere.offset ?? [0, 0, 0]
+          return {
+            node: nameOf(col?.node ?? 0),
+            offset: [Number(o[0]), Number(o[1]), Number(o[2])] as [
+              number,
+              number,
+              number,
+            ],
+            radius: Number(sphere.radius ?? 0),
+          }
+        })
+      ),
+    }))
 }
 
 /** JSON Schema of `TOSIJS_spring_chains`: the one definition the builder and the exports share. */

@@ -120,6 +120,20 @@ them every frame after animations run. Options:
 | `colliders` | spheres the chain stays out of: `{ node, radius, offset? }` |
 
 It returns `{ nodes, params, skinTube(options), reset(), dispose() }`.
+
+`springNodes(scene, nodes, options)` simulates a chain a rig already has (a
+tail, ears): `nodes` root first, the first one's parent the anchor. With
+`follow: true` the spring aims at the pose the clip gives the chain each
+frame rather than its rest pose, so a tail the clip lifts and lashes still
+lags, overshoots and settles; a joint the clip does not key aims at its rest.
+For a cat's tail that the clip carries, stiffness about 0.85 shows the lag
+without losing the pose (0.4 let it curl over the back); stiff ears 0.95.
+
+`springChainsOn(scene, container.transformNodes, readSpringChains(json),
+{ follow: true })` puts the springs a file carries (see `spring-vrm`) on a
+loaded model, finding each chain's bones by name. The library browser does
+this for every subject whose file has springs; `bin/glb-springs.ts in.glb
+out.glb spec.json` writes them into a rigged GLB.
 `nodes` are the chain's joints, to parent your own meshes to; `skinTube`
 builds a tube skinned to them (pass `boneHeat` to weight it). Call `reset()`
 after a teleport. The pure model is `spring-chain`: Verlet at a fixed 120 Hz
@@ -139,6 +153,7 @@ import {
   type SpringParams,
 } from './spring-chain.js'
 import type { HeatBone, SkinWeights } from './bone-heat.js'
+import type { SpringChainIn } from './spring-vrm.js'
 import type { Vec3 } from './spatial-transform.js'
 import { sceneDelta } from './b3d-utils.js'
 
@@ -225,6 +240,10 @@ export function springBones(
  * each node the parent of the next, the first's parent the anchor the chain
  * hangs from, the last the tip. Rest rotations are kept: the simulation
  * only swings each bone away from its own rest direction.
+ *
+ * With `follow`, the spring's target is the pose the clip gives the chain
+ * each frame, so a tail a clip lifts and lashes still lags, overshoots and
+ * settles; a joint the clip does not key aims at its rest direction.
  */
 export function springNodes(
   scene: BABYLON.Scene,
@@ -232,6 +251,7 @@ export function springNodes(
   options: {
     params?: Partial<SpringParams>
     colliders?: SpringBoneCollider[]
+    follow?: boolean
   } = {}
 ): SpringBones {
   const anchor = nodes[0].parent as BABYLON.TransformNode
@@ -304,10 +324,33 @@ export function springNodes(
     nodes[nodes.length - 1].computeWorldMatrix(true)
   }
 
+  // FOLLOW: each joint's rest direction in the anchor's frame, and what the
+  // spring wrote last frame. A joint still holding what we wrote was not
+  // keyed by the clip this frame, so it aims at its rest; any other was, and
+  // its animated direction becomes the target.
+  const restAnchor = chain.rest.map((r) => ({ ...r }))
+  const written: Array<BABYLON.Quaternion | null> = nodes.map(() => null)
+  const followTargets = () => {
+    freshen(nodes[nodes.length - 1])
+    const toAnchor = dirTo(anchor.getWorldMatrix().clone().invert())
+    for (let i = 0; i + 1 < nodes.length; i++) {
+      const q = nodes[i].rotationQuaternion
+      const keyed = !(q && written[i] && q.equals(written[i]!))
+      if (!keyed) {
+        chain.rest[i] = { ...restAnchor[i] }
+        continue
+      }
+      const a = nodes[i].getAbsolutePosition()
+      const b = nodes[i + 1].getAbsolutePosition()
+      chain.rest[i] = toAnchor(v3(b.subtract(a)))
+    }
+  }
+
   let first = true
   let paused = false
   const obs = scene.onAfterAnimationsObservable.add(() => {
     if (paused) return
+    if (options.follow) followTargets()
     freshen(anchor)
     nodes[0].computeWorldMatrix(true)
     const a = nodes[0].getAbsolutePosition()
@@ -319,6 +362,9 @@ export function springNodes(
     const dt = Math.min(0.1, sceneDelta(scene))
     stepSpringChain(chain, v3(a), orient, dt, params, colliders())
     apply()
+    if (options.follow)
+      for (let i = 0; i + 1 < nodes.length; i++)
+        written[i] = nodes[i].rotationQuaternion?.clone() ?? null
   })
 
   return {
@@ -342,6 +388,52 @@ export function springNodes(
       scene.onAfterAnimationsObservable.remove(obs)
     },
   }
+}
+
+/**
+ * Put a file's springs (`readSpringChains`) on a loaded model: each `bones`
+ * chain's joints found by name among `nodes` (a container's transformNodes),
+ * simulated with `springNodes`. With `follow`, a chain follows the pose its
+ * clip gives it and adds the lag (a tail a clip lashes, ears a clip leaves
+ * alone). Strands (`kind: 'strand'`) are made by rig recipes, not here.
+ */
+export function springChainsOn(
+  scene: BABYLON.Scene,
+  nodes: readonly BABYLON.TransformNode[],
+  chains: readonly SpringChainIn[],
+  options: { follow?: boolean } = {}
+): SpringBones[] {
+  const byName = new Map(nodes.map((n) => [n.name, n]))
+  const out: SpringBones[] = []
+  for (const c of chains) {
+    if (c.kind !== 'bones') continue
+    const joints = c.joints.map((n) => byName.get(n))
+    if (joints.some((n) => !n) || !joints[0]!.parent) continue
+    const colliders: SpringBoneCollider[] = []
+    for (const k of c.colliders) {
+      const node = byName.get(k.node)
+      if (!node) continue
+      node.computeWorldMatrix(true)
+      const offset = BABYLON.Vector3.TransformNormal(
+        new BABYLON.Vector3(...k.offset),
+        node.getWorldMatrix()
+      )
+      colliders.push({ node, radius: k.radius, offset })
+    }
+    out.push(
+      springNodes(scene, joints as BABYLON.TransformNode[], {
+        params: {
+          stiffness: c.settings.stiffness,
+          damping: c.settings.damping,
+          gravity: { x: 0, y: -c.settings.gravity, z: 0 },
+          radius: c.settings.radius,
+        },
+        colliders,
+        follow: options.follow,
+      })
+    )
+  }
+  return out
 }
 
 /*
