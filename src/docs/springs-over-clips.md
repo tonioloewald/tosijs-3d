@@ -47,21 +47,43 @@ seconds of the cat's walk (an unsprung foreleg, as a check, read 0 every time):
 | stiffness 0.4, damping 0.5, gravity 2 | 11° | 26° | 53° (up to 121°) |
 | stiffness 0.85, damping 0.7, no gravity | 4° | 7° | 17° (up to 37°) |
 | stiffness 0.95, damping 0.8, no gravity | 2° | 4° | 9° (up to 18°) |
+| stiffness 0.9, damping 0.93, no gravity (the cat now) | 2° | 4° | 7° (up to 24°) |
 
 At 0.4 the tail was a wet noodle that curled over the cat's back. At 0.85 the
 numbers looked right, but watched in the viewer the tail was far too jiggly:
-the tip whipped. What looks right is a spring on the **first four tail bones
-only**, stiff and well damped (0.95 and 0.95): the movement then starts at the
-body, and the rest of the tail keeps the clip's motion on top of it (about 1.5
-degrees of lag at the root, 3 in the middle). Our shepherd's tail is the same
-four bones at 0.92 and 0.9. A cat's ears are stiff (0.97); the shepherd's 0.8
+the tip whipped. Sprung on its first four bones only, stiff and well damped, it
+read as "completely stiff for half its length". The cat now springs the whole
+tail at 0.9, damped 0.93.
+
+But the stiffness was never what made the first half look rigid. Three things
+under the spring did:
+
+- **The chain zigzagged.** Its bones ran 65 degrees down, 29 up, 4 down and 43
+  up through a tail that is a straight tube: the ring trace that found the tail
+  wobbled, and resampling kept the wobble. A first half shaped like a V cannot
+  bend like a tail. The chain is now fitted down the tail's middle, keeping only
+  surface that faces away from it, so a thigh beside a hanging tail cannot pull
+  it off.
+- **The tail was a rod.** The model was made with its tail straight out, and
+  the clips carried it that way. They now carry it in a curve, as the reference
+  draws it: down from the rump, levelling toward the tip. The sway starts at
+  the root as well, where a cat swings its tail from.
+- **The droop was a hinge.** Put on the first joint alone, 45 degrees made the
+  tail leave the rump level and turn a corner (the skin over one big bend folds
+  to a point). Shared over the first four bones, it curves out of the back, and
+  the skin measured better too: stretched 1.58% of its area over the clips
+  against 1.75%.
+
+A spring adds follow-through to a tail that already moves; it cannot make a
+stiff one bend. Our shepherd's tail is its first four bones at 0.92 and 0.9.
+A cat's ears are stiff (0.97); the shepherd's 0.8
 with a little gravity, since its ears are floppy for a shepherd. Ears in
 general map onto the same few numbers: rigid ears near 1, erect ears an animal
 can turn keyed by the clips with a stiff spring on top, floppy ears a soft
 spring with gravity on a chain of their own.
 
 Measuring told us which settings were broken; only watching told us which one
-was right.
+was right, and watching the spring is what sent us looking under it.
 
 ## Using it
 
@@ -85,8 +107,8 @@ and glTF exporters write it into the file as that node's `extras`, which
 
 | property | |
 | --- | --- |
-| `spring` | the stiffness, 0 (hangs free) to 1 (holds the clip's pose); `true` for the default 0.85 |
-| `springDamping` | velocity lost per second (default 0.7) |
+| `spring` | the stiffness, 0 (hangs free) to 1 (holds the clip's pose); `true` for the default 0.9 |
+| `springDamping` | velocity lost per second (default 0.93) |
 | `springGravity` | metres per second squared, downward (default 0) |
 | `springRadius` | the chain's thickness, for colliders (default 0.02) |
 | `springJoints` | how many bones the chain has; otherwise it runs down the bone's first children to the end of the line |

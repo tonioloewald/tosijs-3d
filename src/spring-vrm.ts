@@ -248,7 +248,8 @@ export interface SpringChainIn {
  * Springs marked where the rig is made: a custom property on a chain's FIRST
  * bone, which glTF exporters write as that node's `extras` (Blender: on the
  * bone in Object or Edit mode; a Pose-mode property is not exported).
- * `spring` is the stiffness (or `true` for the default), with optional
+ * `spring` is the stiffness (or `true` for the default, 0.9 with damping 0.93:
+ * what a cat's tail needed to follow its clip without jiggling), with optional
  * `springDamping`, `springGravity`, `springRadius` and `springJoints` (how
  * many bones, else the line of first children to its end). An object
  * `spring: { stiffness, damping, gravity, radius, joints }` reads the same.
@@ -265,7 +266,7 @@ export function readSpringExtras(json: unknown): SpringChainIn[] {
     if (!x || x.spring == null || x.spring === false) return
     const o = typeof x.spring === 'object' ? x.spring : {}
     const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d)
-    const stiffness = num(typeof x.spring === 'number' ? x.spring : o.stiffness, 0.85)
+    const stiffness = num(typeof x.spring === 'number' ? x.spring : o.stiffness, 0.9)
     const limit = num(o.joints ?? x.springJoints, Infinity)
     const joints = [i]
     let at = i
@@ -280,7 +281,7 @@ export function readSpringExtras(json: unknown): SpringChainIn[] {
       joints: joints.map(nameOf),
       settings: {
         stiffness: Math.min(1, Math.max(0, stiffness)),
-        damping: num(o.damping ?? x.springDamping, 0.7),
+        damping: num(o.damping ?? x.springDamping, 0.93),
         gravity: num(o.gravity ?? x.springGravity, 0),
         radius: num(o.radius ?? x.springRadius, 0.02),
       },

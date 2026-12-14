@@ -98,6 +98,9 @@ describe('readSpringExtras: springs marked as custom properties on bones', () =>
     expect(chains[0].settings).toEqual({ stiffness: 0.85, damping: 0.6, gravity: 0, radius: 0.02 })
     expect(chains[1].settings.stiffness).toBe(0.95)
     expect(chains[1].settings.gravity).toBe(1)
+    // `true` takes the defaults: what a cat's tail needed to follow its clip calmly
+    const [plain] = readSpringExtras({ nodes: [{ name: 'a', children: [1], extras: { spring: true } }, { name: 'b' }] })
+    expect(plain.settings).toEqual({ stiffness: 0.9, damping: 0.93, gravity: 0, radius: 0.02 })
   })
   test('readSpringChains takes both, the record winning for a chain it holds', () => {
     const extensions = springExtensions(
