@@ -9,6 +9,7 @@ import {
   loadCatalogue,
   loadLibrary,
   meshUrl,
+  fileUrl,
   previewMesh,
   statusText,
   type LibraryEntry,
@@ -214,6 +215,20 @@ describe('library-catalogue', () => {
     )
     expect(meshUrl({ ...mesh, v: undefined }, 'https://cdn.example')).toBe(
       'https://cdn.example/tonio/creatures/cat/rigged/cat-rigged-10k.glb'
+    )
+  })
+
+  test('fileUrl versions a sheet or thumbnail the catalogue gives a version for', () => {
+    const e = { versions: { 'tonio/x/x-reference.jpg': 'abc123' } }
+    expect(fileUrl(e, 'tonio/x/x-reference.jpg', 'https://cdn.example')).toBe(
+      'https://cdn.example/tonio/x/x-reference.jpg?v=abc123'
+    )
+    // a file without a version, or a catalogue without the map, keeps its plain address
+    expect(fileUrl(e, 'tonio/x/x-reference-thumb.jpg', 'https://cdn.example')).toBe(
+      'https://cdn.example/tonio/x/x-reference-thumb.jpg'
+    )
+    expect(fileUrl({}, 'tonio/x/x-reference.jpg', 'https://cdn.example')).toBe(
+      'https://cdn.example/tonio/x/x-reference.jpg'
     )
   })
 })

@@ -104,6 +104,8 @@ export interface LibraryEntry {
   reference: string | null
   references: string[]
   thumb: string | null
+  /** Each sheet's and the thumbnail's version (path to its `v`), for its URL: see `fileUrl`. */
+  versions?: Record<string, string>
   preview: string | null
   meshes: LibraryMesh[]
   original: { triangles: number; bytes: number } | null
@@ -122,6 +124,15 @@ export interface LibraryCatalogue {
 /** A catalogue path (relative to the CDN root) as a URL, against `base` or `assetUrl`'s. */
 export function entryUrl(path: string, base?: string): string {
   return base != null ? `${base.replace(/\/+$/, '')}/${path}` : assetUrl(path)
+}
+
+/** One of an entry's files (a reference sheet, its thumbnail) as a URL with its version when
+ * the catalogue gives one: the CDN serves files as immutable for a year, so a sheet replaced
+ * at the same name was shown from the browser's cache until the address changed. */
+export function fileUrl(entry: Pick<LibraryEntry, 'versions'>, path: string, base?: string): string {
+  const url = entryUrl(path, base)
+  const v = entry.versions?.[path]
+  return v ? `${url}?v=${encodeURIComponent(v)}` : url
 }
 
 /** A mesh's URL with its version, so a mesh replaced at the same name is fetched again. */

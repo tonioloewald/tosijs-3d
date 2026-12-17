@@ -37,8 +37,8 @@ import {
   LIBRARY_SECTIONS,
   downloads,
   entryStatus,
-  entryUrl,
   meshUrl,
+  fileUrl,
   filterEntries,
   formatBytes,
   formatTriangles,
@@ -239,7 +239,6 @@ export function libraryBrowser(
   options: LibraryBrowserOptions = {}
 ): HTMLElement {
   const base = libraryBase(options.base)
-  const url = (path: string) => entryUrl(path, base)
   let catalogues: Partial<Record<LibrarySection, LibraryCatalogue>> = {}
   let entries: LibraryEntry[] | null = null
   let section: LibrarySection | '' = options.section ?? ''
@@ -613,7 +612,7 @@ export function libraryBrowser(
             onClick: () => choose(e),
           },
           img({
-            src: e.thumb ? url(e.thumb) : e.reference ? url(e.reference) : '',
+            src: e.thumb ? fileUrl(e, e.thumb, base) : e.reference ? fileUrl(e, e.reference, base) : '',
             alt: '',
             loading: 'lazy',
           }),
@@ -704,10 +703,10 @@ export function libraryBrowser(
         ? [
             h3('Reference'),
             a(
-              { href: url(e.reference), target: '_blank', rel: 'noopener' },
+              { href: fileUrl(e, e.reference, base), target: '_blank', rel: 'noopener' },
               img({
                 class: 'lib-sheet',
-                src: url(e.reference),
+                src: fileUrl(e, e.reference, base),
                 alt: `${e.name}: reference sheet`,
               })
             ),
@@ -720,9 +719,9 @@ export function libraryBrowser(
                     )
                     .map((r) =>
                       a(
-                        { href: url(r), target: '_blank', rel: 'noopener' },
+                        { href: fileUrl(e, r, base), target: '_blank', rel: 'noopener' },
                         img({
-                          src: url(r),
+                          src: fileUrl(e, r, base),
                           alt: r.split('/').pop()!,
                           loading: 'lazy',
                         })
