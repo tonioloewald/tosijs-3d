@@ -23,7 +23,7 @@ blender -b --factory-startup --python <script.py> -- <arguments>
 | `probe_motion.py` | a gait's peak acceleration and jerk |
 | `tests/test_rigkit.py` | rigkit's tests: `blender -b --factory-startup -P tests/test_rigkit.py -- mesh.glb` (any four-legged GLB; ours use the shepherd, `https://cdn.tosijs.net/tonio/creatures/german-shepherd/german-shepherd-10k.glb`) |
 | `tools/` | the pipeline end to end: rebuild, bake, levels of detail, renders; see its README |
-| `references/` | the body plans' skeletons and bone names, and the clip list with its gait numbers |
+| `references/` | body plans (`body-plans.md`), clip specs (`clips.md`), reference-sheet rules (`reference-sheets.md`), and the 60-creature library audit (`creature-audit-2026-12.md`) |
 | `remesher/` | the skeleton-aware cage and the alternatives we measured against it |
 | `experiments/` | the measurements and the helpers the remesher experiments used |
 

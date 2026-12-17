@@ -1,0 +1,234 @@
+# Rig, skin, animate and export a four-legged creature whose levels of detail came from
+# remesh_bake.py (`Dog` ~10k, `Body3k` ~3k): landmarks on the 10k, the skeleton, bone heat
+# plus torso weights and helper bones, the 3k's weights copied at rest, springs marked as
+# bone custom properties (exported as node extras, which tosijs-3d reads), the clips baked,
+# and both levels exported.
+# usage: Blender -b -P rig_quadruped_lods.py -- lods.blend out_dir name
+# writes <out_dir>/<name>-rig-<view>.png, <name>-baked.blend, <name>-rigged-10k.glb, -3k.glb
+#
+# The landmarks are rigkit's four-legged ones with two fixes for a stocky body and a raised
+# tail (from Antigravity's cat rebuild, Dec 2026, run_cat_ab_clean.py): leg traces capped
+# below the brisket and flank so short thick legs never wander into a round belly, and the
+# tail tip found as the highest point behind the rump. Its sizes were tuned on a cat 0.335 m
+# to the ear; they are scaled by the creature's own head height.
+#
+# Environment:
+#   CLIPS        clip list (default the cat's: walk,trot,run,sneak=sneak_cat,idle,idle_look,
+#                attack=attack_swipe,take_hit,die)
+#   TAIL_SPRING  stiffness,damping on tail.1 (whole chain) (default 0.95,0.95: 0.9,0.93 read
+#                as floppy on the cat)
+#   EAR_SPRING   stiffness,damping on each ear (default 0.97,0.93)
+#   WHISKERS     1 adds thin whisker rows to both levels (experiments/add_whiskers.py)
+#   TRACK_HIND   no gait sets the hind feet narrower than this share of their width
+#   TRACK_FRONT  the same for the forefeet (a plump body: the walk's 0.6 behind drove the far
+#                thigh into the cat's belly)
+#   SMOOTH_CLIPS clips whose collapsing skin gets its weights smoothed after baking
+#                (rigkit.smooth_collapses; default walk,trot,run; empty for none)
+#   RIGKIT_TAIL_CARRIAGE / _CURVE / _SPREAD / _ROOT as in rigkit (the tail's carriage and sway)
+import sys, os, math
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.environ.get('RIGKIT_DIR') or os.path.join(HERE, '..'))
+sys.path.insert(0, os.path.join(HERE, '..', 'experiments'))
+import bpy
+from mathutils import Vector
+import rigkit as rk
+
+a = sys.argv[sys.argv.index('--') + 1:]
+src, out_dir, name = a[0], a[1], a[2]
+os.makedirs(out_dir, exist_ok=True)
+pair = lambda k, d: tuple(float(x) for x in os.environ.get(k, d).split(','))
+TAIL_SPRING, EAR_SPRING = pair('TAIL_SPRING', '0.95,0.95'), pair('EAR_SPRING', '0.97,0.93')
+CLIPS = os.environ.get('CLIPS', 'walk,trot,run,sneak=sneak_cat,idle,idle_look,attack=attack_swipe,take_hit,die')
+for key, which in (('TRACK_HIND', 'track_hind'), ('TRACK_FRONT', 'track')):
+    if os.environ.get(key):
+        floor = float(os.environ[key])
+        for g in rk.GAITS.values():
+            if which == 'track_hind':
+                g['track_hind'] = max(g.get('track_hind', g.get('track', 1.0)), floor)
+            else:
+                g['track'] = max(g.get('track', 1.0), floor)
+        print('TRACK floor', which, floor)
+
+bpy.ops.wm.open_mainfile(filepath=src)
+low, low3 = bpy.data.objects['Dog'], bpy.data.objects['Body3k']
+low3.hide_viewport = True; low3.hide_render = True
+
+# ---- landmarks (rigkit's four-legged, with the stocky-body and raised-tail fixes)
+S = rk.Surface(low)
+lo = Vector((min(p.x for p in S.co), min(p.y for p in S.co), 0))
+hi = Vector((max(p.x for p in S.co), max(p.y for p in S.co), max(p.z for p in S.co)))
+k = max(p.z for p in S.co if p.y < (lo.y + hi.y) / 2) / 0.335   # 1 for a cat 0.335 m to the ear
+body_hi_z = max(p.z for p in S.co if p.y < 0.12 * k)              # ear-top height, the tail left out
+rump_y = max(p.y for p in S.co if abs(p.x) < 0.04 * k and 0.10 * k < p.z < 0.22 * k)
+nose_pt = S.co[S.extreme(1, -1)]
+L_body = rump_y - nose_pt.y
+print(f'size k={k:.3f} body_hi_z={body_hi_z:.4f} nose_y={nose_pt.y:.4f} rump_y={rump_y:.4f} L_body={L_body:.4f}')
+P = {}
+paws = rk.find_paws(S, lo, Vector((hi.x, hi.y, body_hi_z)))
+for side in 'LR':
+    for end in ('front', 'hind'):
+        tip = paws[end, side]
+        line, _ = S.limb(tip, max_len=0.45 * body_hi_z, stop_growth=1.6)   # capped: stop at the elbow/stifle, not the belly
+        pts = [c for c, r in line]
+        paw = pts[0]
+        toe = S.co[S.extreme(1, -1, lambda p: (p - paw).length < 0.12 * body_hi_z and p.z < 0.04 * body_hi_z)]
+        ball = next((c for c in pts if c.z > 0.035 * body_hi_z), pts[1])
+        top = pts[-1]
+        if end == 'front':
+            P[f'toe_tip.F.{side}'] = toe
+            P[f'paw.F.{side}'] = ball
+            P[f'wrist.{side}'] = next((c for c in pts if c.z > 0.30 * top.z), pts[min(2, len(pts) - 1)])
+            P[f'elbow.{side}'] = Vector((top.x, min(top.y, paw.y + 0.035 * k), top.z))
+        else:
+            low_pts = [c for c in pts if 0.12 * top.z < c.z < 0.85 * top.z] or pts
+            P[f'toe_tip.H.{side}'] = toe
+            P[f'paw.H.{side}'] = ball
+            P[f'hock.{side}'] = max(low_pts, key=lambda c: c.y)
+            P[f'stifle.{side}'] = Vector((top.x, max(top.y, paw.y - 0.045 * k), top.z))
+front_y = (P['elbow.L'].y + P['elbow.R'].y) / 2
+hind_y = (P['stifle.L'].y + P['stifle.R'].y) / 2
+
+
+def spine_at(y):
+    tb = rk.midline_profile(S, y)
+    return Vector((0, y, tb[0] + 0.72 * (tb[1] - tb[0]))) if tb else None
+
+
+withers = rk.midline_profile(S, front_y)
+croup = rk.midline_profile(S, hind_y)
+W = withers[1]
+brisket = rk.midline_profile(S, front_y - 0.02 * L_body)[0]
+flank = rk.midline_profile(S, hind_y - 0.10 * L_body)[0]
+for side in 'LR':
+    e0, s0 = P[f'elbow.{side}'], P[f'stifle.{side}']
+    e = Vector((e0.x, e0.y, max(e0.z, brisket + 0.05 * W)))
+    s = Vector((s0.x, s0.y - 0.02 * L_body, max(s0.z, flank + 0.06 * W)))
+    P[f'elbow.{side}'], P[f'stifle.{side}'] = e, s
+    P[f'shoulder.{side}'] = Vector((e.x * 0.90, e.y - 0.07 * L_body, e.z + 0.55 * (W - e.z)))
+    P[f'scapula.{side}'] = Vector((e.x * 0.48, e.y + 0.04 * L_body, 0.94 * W))
+    P[f'hip.{side}'] = Vector((s.x * 0.82, s.y + 0.09 * L_body, s.z + 0.78 * (croup[1] - s.z)))
+P['pelvis'] = spine_at(hind_y + 0.04 * L_body)
+P['chest'] = spine_at(front_y + 0.08 * L_body)
+# the tail: its tip is the highest point behind the rump (a raised tail), traced down the tube
+tail_tip_idx = S.highest(lambda p: abs(p.x) < 0.04 * k and p.y > rump_y - 0.02 * k)
+tline, _ = S.limb(tail_tip_idx, stop_growth=2.2, max_len=0.45 * k)
+tline = [c for c, r in tline]
+tail_root_target = Vector((0, rump_y - 0.02 * k, croup[1] * 0.92))
+if tline:
+    j = min(range(len(tline)), key=lambda i: (tline[i] - tail_root_target).length)
+    tline = tline[:j + 1]
+if len(tline) > 3:
+    tline = list(reversed(rk.tube_centreline(S.co, list(reversed(tline)), 24, fix_root=False, normals=S.no)))
+P['tail_tip'] = tline[0] if tline else S.co[tail_tip_idx]
+P['tail_base'] = tline[-1] if tline else tail_root_target
+P['_tail'] = tline
+for side, sx in (('L', 1), ('R', -1)):
+    tip = S.highest(lambda p: p.x * sx > 0.005 * k and p.y < front_y)
+    eline, _ = S.limb(tip, max_len=0.3 * body_hi_z)
+    P[f'ear_tip.{side}'] = S.co[tip]
+    P[f'ear_base.{side}'] = eline[-1][0]
+P['nose'] = nose_pt
+ear_mid = (P['ear_base.L'] + P['ear_base.R']) / 2
+hl = ear_mid.y - P['nose'].y
+P['skull'] = Vector((0, ear_mid.y + 0.15 * hl, ear_mid.z - 0.45 * hl))
+chin = S.lowest(lambda p: abs(p.x) < 0.25 * hl and p.y < P['nose'].y + 0.5 * hl and p.z > P['nose'].z - 0.65 * hl)
+P['chin'] = S.co[chin]
+P['jaw_hinge'] = Vector((0, ear_mid.y - 0.1 * hl, P['chin'].z + 0.35 * (P['nose'].z - P['chin'].z)))
+P['neck_base'] = Vector((0, front_y - 0.03 * L_body, spine_at(front_y).z + 0.04 * W))
+P['neck_mid'] = (P['neck_base'] + P['skull']) / 2
+P = rk.symmetrise(P)
+
+rig = rk.build_quadruped(P)
+tb = [rig.data.bones[f'tail.{i}'] for i in range(1, 7)]
+turns = [round(math.degrees((x.tail_local - x.head_local).angle(y.tail_local - y.head_local)), 1) for x, y in zip(tb, tb[1:])]
+print('TAIL turns between bones (deg):', turns)
+for view in ('front', 'side', 'top'):
+    rk.look(os.path.join(out_dir, f'{name}-rig-{view}.png'), view=view, size=720, xray=True, armature=rig)
+bpy.context.scene.display.shading.show_xray = False
+
+# ---- skin the 10k (the 3k copies it after the clips and the smoothing)
+rep = rk.skin(low, rig)
+rk.torso_skin(low, rig)
+rk.add_helpers(rig, low)
+C = rk.leg_controls(rig)
+print('SKIN 10k: unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
+
+# ---- clips
+leg = sum(c['length'] for c in C.values()) / 4
+POSES = {
+    'idle': (rk.pose_idle, round(120 * rk.TEMPO), True),
+    'idle_look': (rk.pose_idle_look, round(180 * rk.TEMPO), True),
+    'attack_swipe': (rk.pose_attack_swipe, round(rk.ATTACK_SECONDS['swipe'] * 30 * rk.TEMPO), False),
+    'attack': (rk.pose_attack, round(rk.ATTACK_SECONDS['bite'] * 30 * rk.TEMPO), False),
+    'take_hit': (rk.pose_take_hit, round(rk.TAKE_HIT_SECONDS * 30 * rk.TEMPO), False),
+    'die': (rk.pose_die, round(rk.DIE_SECONDS * 30 * rk.TEMPO), False),
+}
+actions = []
+for clip in CLIPS.split(','):
+    cname, kind = clip.split('=')[0], clip.split('=')[-1]
+    if kind in POSES:
+        fn, n, loop = POSES[kind]
+        actions.append(rk.bake_clip(rig, C, cname, n, fn, loop=loop, speed=0.0))
+    else:
+        T = rk.gait_timing(kind, leg)
+        actions.append(rk.bake_clip(rig, C, cname, T['frames'], lambda r, c, t, kind=kind, T=T: rk.pose_gait(r, c, kind, t, T), speed=round(T['speed'], 3)))
+print('BAKED', [x.name for x in actions])
+rk.strip_controls(rig, C)
+
+# ---- weights smoothed where the gaits collapse the skin (weights do not change the clips),
+# then the 3k's copied from the 10k at rest, then whiskers and springs
+smooth = [x for x in actions if x.name in os.environ.get('SMOOTH_CLIPS', 'walk,trot,run').split(',')]
+if smooth:
+    print('SMOOTHED', rk.smooth_collapses(low, rig, smooth), 'vertices, from', [x.name for x in smooth])
+low3.hide_viewport = False
+rep3 = rk.transfer_skin(low, low3, rig)
+low3.hide_viewport = True
+print('SKIN 3k: unweighted', rep3['unweighted'])
+if os.environ.get('WHISKERS') == '1':
+    from add_whiskers import add_whiskers
+    for m in (low, low3):
+        m.hide_viewport = False
+        print('WHISKERS', m.name, add_whiskers(rig, m))
+    low3.hide_viewport = True
+rig.data.bones['tail.1']['spring'], rig.data.bones['tail.1']['springDamping'] = TAIL_SPRING
+for s in 'LR':
+    rig.data.bones[f'ear.{s}.1']['spring'], rig.data.bones[f'ear.{s}.1']['springDamping'] = EAR_SPRING
+print('SPRINGS tail', TAIL_SPRING, 'ears', EAR_SPRING)
+
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, f'{name}-baked.blend'))
+
+
+def export(mesh_obj, filename):
+    path = os.path.join(out_dir, filename)
+    if rig.animation_data is None:
+        rig.animation_data_create()
+    rig.animation_data.action = None
+    for tr in list(rig.animation_data.nla_tracks):
+        rig.animation_data.nla_tracks.remove(tr)
+    for x in actions:
+        tr = rig.animation_data.nla_tracks.new(); tr.name = x.name
+        tr.strips.new(x.name, int(x.frame_range[0]), x); tr.mute = True
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in (low, low3):
+        o.hide_set(o != mesh_obj); o.hide_viewport = (o != mesh_obj)
+    if any(len(p.vertices) > 3 for p in mesh_obj.data.polygons):
+        bpy.context.view_layer.objects.active = mesh_obj; mesh_obj.select_set(True)
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.quads_convert_to_tris(quad_method='FIXED', ngon_method='BEAUTY')
+        bpy.ops.object.mode_set(mode='OBJECT'); mesh_obj.select_set(False)
+    rig.hide_set(False); rig.hide_viewport = False
+    rig.select_set(True); mesh_obj.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=path, export_format='GLB', use_selection=True,
+        export_animations=True, export_animation_mode='NLA_TRACKS',
+        export_def_bones=True, export_skins=True, export_extras=True,
+        export_force_sampling=True, export_optimize_animation_size=False,
+        export_tangents=True, export_image_format='JPEG', export_jpeg_quality=88,
+    )
+    extras = {x.name: {kk: (float(x[kk]) if isinstance(x[kk], (int, float)) else str(x[kk])) for kk in x.keys() if not kk.startswith('_')} for x in actions}
+    rk.glb_set_extras(path, {kk: v for kk, v in extras.items() if v})
+    print(f'EXPORTED {filename} ({os.path.getsize(path) / 1e6:.2f} MB) frozen', [kk for kk, v in rk.glb_motion(path).items() if v < 1e-3])
+
+
+export(low, f'{name}-rigged-10k.glb')
+export(low3, f'{name}-rigged-3k.glb')

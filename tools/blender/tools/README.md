@@ -6,6 +6,9 @@ Scripts that run the creature pipeline end to end, taking paths as arguments
 
 | script | does | arguments after `--` |
 |---|---|---|
+| `dense_import.py` | a Meshy dense mesh at real size (scaled by head height, so a raised tail does not count), paw gaps printed | `dense.glb out.blend ear_height [renders_dir]` |
+| `remesh_bake.py` | our own levels with no Meshy remesh: a 10k voxel remesh shrink-wrapped onto the dense surface and a 3k symmetric decimate of it, each baked from the dense mesh | `dense.blend out.blend`; env `QUADS`, `FINE`, `CAGE`, `RAY`, `ROUGH`, `TEX`, `TEX3` |
+| `rig_quadruped_lods.py` | rig, skin, clips, collapse smoothing, the 3k's weights, whiskers, springs and export for those levels | `lods.blend out_dir name`; env `CLIPS`, `TAIL_SPRING`, `EAR_SPRING`, `WHISKERS`, `TRACK_HIND`, `TRACK_FRONT`, `SMOOTH_CLIPS`, `RIGKIT_TAIL_*`. The v2 cat: `WHISKERS=1 TRACK_HIND=0.95 TRACK_FRONT=0.85 RIGKIT_TAIL_ROOT=1.5` |
 | `rebuild_any.py` | mesh → rigged `<name>-controls.blend` (prepare, landmarks, skeleton, skin, leg controls) | see its header |
 | `fix_skin.py` | applies `torso_skin` to a controls file | `src.blend dst.blend` |
 | `fix_tail.py` | puts a tail chain down the middle of the tail (`tube_centreline`) and weights the tail along it; for a controls file rigged before the fit existed | `src.blend dst.blend [fade] [blend]` |
