@@ -110,11 +110,131 @@ def reset(rig):
     for pb in rig.pose.bones:
         pb.scale = (1, 1, 1)
 
+
+# Ground contact, solved on every frame rather than guessed: the first version lowered the
+# pelvis by a fixed 2.8 cm, so the sitting frog stood on its hind toes (sunk 1.3 cm into the
+# ground) with its hands 11 cm in the air, tilted up off the ground.
+def _lowest_tail(names):
+    bpy.context.view_layer.update()
+    W = rig.matrix_world
+    return min((W @ rig.pose.bones[n].tail).z for n in names)
+
+
+def _mesh_lowest():
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    e = m10.evaluated_get(dg); m = e.to_mesh()
+    z = min((m10.matrix_world @ v.co).z for v in m.vertices)
+    e.to_mesh_clear()
+    return z
+
+
+def _shift_pelvis(dz):
+    pb = rig.pose.bones['pelvis']
+    pb.location = pb.location + rig.data.bones['pelvis'].matrix_local.to_3x3().inverted() @ Vector((0, 0, dz))
+
+
+def _world_turn(pb, q):
+    """Turn a pose bone by world rotation `q` exactly, through its current posed frame."""
+    bpy.context.view_layer.update()
+    m = (rig.matrix_world @ pb.matrix).to_quaternion()
+    pb.rotation_mode = 'QUATERNION'
+    pb.rotation_quaternion = pb.rotation_quaternion @ (m.inverted() @ q @ m)
+
+
+def reach_ground(upper, tip, hand, height):
+    """Aim a limb so its tip lands on the ground (at `height`): the line from the upper bone's
+    head to the tip turns to point at the ground in the direction it already points, at its
+    full length; the hand keeps its world orientation (the palm stays as the sit set it). A
+    limb that points forward is not lowered by turning it about the body's long axis (the
+    first try), only by aiming it."""
+    bpy.context.view_layer.update()
+    W = rig.matrix_world
+    pu, ph = rig.pose.bones[upper], rig.pose.bones[hand]
+    sh = W @ pu.head
+    v = (W @ rig.pose.bones[tip].tail) - sh
+    L, h = v.length, sh.z - height
+    hor = Vector((v.x, v.y, 0))
+    hor = hor.normalized() if hor.length > 1e-6 else Vector((0, -1, 0))
+    t = hor * math.sqrt(max(L * L - h * h, 0.0)) + Vector((0, 0, -min(h, L)))
+    q = v.normalized().rotation_difference(t.normalized())
+    hand_before = (W @ ph.matrix).to_quaternion()
+    _world_turn(pu, q)
+    bpy.context.view_layer.update()
+    hand_after = (W @ ph.matrix).to_quaternion()
+    _world_turn(ph, hand_before @ hand_after.inverted())
+
+
+_limb_verts = {}
+
+
+def _skin_below(prefix, tips):
+    """How far the limb's skin hangs below its bone tips in the current pose: the tips' lowest
+    point minus the lowest vertex the limb mostly holds (webbed toes hang 2 cm under the toe
+    bones' tips in the sit, 1 cm in the bind pose, so no single number fits)."""
+    if prefix not in _limb_verts:
+        names = {g.index: g.name for g in m10.vertex_groups}
+        _limb_verts[prefix] = [v.index for v in m10.data.vertices
+                               if v.groups and names[max(v.groups, key=lambda g: g.weight).group].startswith(prefix)]
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    e = m10.evaluated_get(dg); m = e.to_mesh()
+    low = min((m10.matrix_world @ m.vertices[i].co).z for i in _limb_verts[prefix])
+    e.to_mesh_clear()
+    return _lowest_tail(tips) - low
+
+
+def plant(weight=1.0, hands=True):
+    """Put the frog on the ground: hind toes down, then the forelegs dropped (palms kept flat)
+    until the fingers reach the same level, then shifted so the mesh's lowest point is on the
+    ground. `weight` fades the pelvis shift (a hop leaving the ground)."""
+    toes = ['toe.L', 'toe.R']
+    sole = _skin_below(('toe', 'foot'), toes)
+    _shift_pelvis(weight * (sole - _lowest_tail(toes)))
+    if hands:
+        palm = _skin_below(('finger', 'hand'), ['finger.L', 'finger.R'])
+        keep = {n: (rig.pose.bones[n].location.copy(), rig.pose.bones[n].rotation_quaternion.copy())
+                for n in ('pelvis', 'upper_arm.L', 'upper_arm.R', 'hand.L', 'hand.R')}
+
+        def reach(tip_down):
+            """The forelegs aimed at the ground with the body tipped `tip_down` degrees forward
+            about its hind end; how far the fingertips still float."""
+            for n, (loc, rot) in keep.items():
+                rig.pose.bones[n].location = loc.copy(); rig.pose.bones[n].rotation_quaternion = rot.copy()
+            if tip_down:
+                rk.world_rotation(rig.pose.bones['pelvis'], (-1, 0, 0), -tip_down, add=True)
+                # tipping turns the feet too, which changes how far their skin hangs: measure again
+                _shift_pelvis(_skin_below(('toe', 'foot'), toes) - _lowest_tail(toes))
+            for side in 'LR':
+                for _ in range(2):   # the hand's own turn moves the fingertip a little: settle twice
+                    reach_ground(f'upper_arm.{side}', f'finger.{side}', f'hand.{side}', palm)
+            return _lowest_tail(['finger.L', 'finger.R']) - palm
+        # the forelegs are shorter than the shoulders are high at the sit's pitch: tip the body
+        # forward just until the fingertips reach the ground
+        if reach(0.0) > 0.002:
+            lo, hi = 0.0, 40.0
+            for _ in range(12):
+                mid = (lo + hi) / 2
+                if reach(mid) > 0.002:
+                    lo = mid
+                else:
+                    hi = mid
+            reach(hi)
+    low = _mesh_lowest()
+    _shift_pelvis(-weight * low)
+    if os.environ.get('FROG_DEBUG') and hands:
+        dg = bpy.context.evaluated_depsgraph_get(); e = m10.evaluated_get(dg); mm = e.to_mesh()
+        zs = sorted(((m10.matrix_world @ v.co).z, v.index) for v in mm.vertices)[:30]; e.to_mesh_clear()
+        from collections import Counter
+        names = {g.index: g.name for g in m10.vertex_groups}
+        who = Counter(names[max(m10.data.vertices[i].groups, key=lambda g: g.weight).group] for _, i in zs)
+        print('PLANT mesh_low %.4f fingers %.4f toes %.4f lowest 30 by bone %s' % (low, _lowest_tail(['finger.L', 'finger.R']), _lowest_tail(['toe.L', 'toe.R']), dict(who)))
+
 # Base resting frog sit (natural grounded frog crouch from our open splayed bind pose!)
 def apply_sit_base(rig, depth=1.0):
     """Settle the floating bind pose gently onto a natural grounded frog posture."""
     # Lower pelvis gently toward ground and pitch torso slightly upward (alert frog sit)
-    set_pelvis(rig, loc=(0, 0, -0.028 * depth), pitch=8.0 * depth)
+    set_pelvis(rig, loc=(0, 0, -0.028 * depth), pitch=4.0 * depth)
     wrot(rig, 'spine.1', (-1, 0, 0), 3.0 * depth)
     wrot(rig, 'spine.2', (-1, 0, 0), 3.0 * depth)
     wrot(rig, 'chest',   (-1, 0, 0), 2.0 * depth)
@@ -148,6 +268,7 @@ def pose_idle(rig, controls, t):
     reset(rig)
     apply_sit_base(rig, 1.0)
     apply_throat_breath(rig, t, freq=3.0, amp=1.0)
+    plant()
 
 def pose_idle_look(rig, controls, t):
     reset(rig)
@@ -166,6 +287,7 @@ def pose_idle_look(rig, controls, t):
     wrot(rig, 'chest',   (0, 0, 1), yaw * 0.30)
     wrot(rig, 'head',    (0, 0, 1), yaw * 0.50)
     wrot(rig, 'head',    (-1, 0, 0), tilt * 0.5)
+    plant()
 
 def pose_hop(rig, controls, t):
     """Full frog hop cycle (in place):
@@ -188,7 +310,7 @@ def pose_hop(rig, controls, t):
 
     # Vertical jump arc (0.24 m leap on a 0.40 m frog!) + pitch
     dz = -0.025 + 0.24 * air - 0.032 * gather
-    pitch = 10.0 + 22.0 * gather + 28.0 * ext - 30.0 * reach
+    pitch = 4.0 + 10.0 * gather + 28.0 * ext - 30.0 * reach   # it reared almost upright on the ground (10 + 22 at the gather)
     set_pelvis(rig, loc=(0, 0, dz), pitch=pitch)
 
     # Spine stretches long during launch, curls slightly on gather/landing
@@ -219,6 +341,17 @@ def pose_hop(rig, controls, t):
     mirror_rot(rig, 'foot',  (0, 0, 1),  68.0 * ext - 12.0 * gather)
     mirror_rot(rig, 'foot',  (0, 1, 0), -25.0 * ext)
     mirror_rot(rig, 'toe',   (0, 0, 1),  22.0 * ext)
+    # on the ground (start, gather, landing) it stands like the sit, hands down; the planted pose
+    # is blended out as it leaves the ground, so take-off does not pop
+    g = max(0.0, 1.0 - 4.0 * air)
+    if g > 0:
+        bones = ('pelvis', 'upper_arm.L', 'upper_arm.R', 'forearm.L', 'forearm.R', 'hand.L', 'hand.R')
+        hop = {n: (rig.pose.bones[n].location.copy(), rig.pose.bones[n].rotation_quaternion.copy()) for n in bones}
+        plant()
+        for n in bones:
+            pb = rig.pose.bones[n]
+            pb.location = hop[n][0].lerp(pb.location, g)
+            pb.rotation_quaternion = hop[n][1].slerp(pb.rotation_quaternion, g)
 
 def pose_swim(rig, controls, t):
     """Classic frog breaststroke kick (horizontal streamlined body):
@@ -235,11 +368,13 @@ def pose_swim(rig, controls, t):
     bob_z = 0.012 * math.sin(phase)
     set_pelvis(rig, loc=(0, surge_y, bob_z), pitch=-4.0 + 6.0 * kick)
 
-    # Streamlined forelegs tucked neatly back against the flanks
-    mirror_rot(rig, 'upper_arm', (0, 0, 1), 54.0 + 8.0 * kick)
-    mirror_rot(rig, 'upper_arm', (0, 1, 0), 8.0)
-    mirror_rot(rig, 'forearm',   (0, 0, 1), 22.0 + 6.0 * kick)
-    mirror_rot(rig, 'hand',      (0, 0, 1), 15.0)
+    # Forelegs stroke: reach forward while the legs draw up, sweep back with the kick (they
+    # were held still against the flanks and read as dead)
+    stroke = 0.5 - 0.5 * math.cos(phase + 0.45 * math.sin(phase) + 0.6)   # leads the kick a little
+    mirror_rot(rig, 'upper_arm', (0, 0, 1), 18.0 + 46.0 * stroke)          # forward -> back along the flank
+    mirror_rot(rig, 'upper_arm', (0, 1, 0), 14.0 * math.sin(phase + 0.6))  # down on the pull, up on the reach
+    mirror_rot(rig, 'forearm',   (0, 0, 1), 34.0 * (1 - stroke))           # elbow bends on the reach
+    mirror_rot(rig, 'hand',      (0, 0, 1), 10.0 + 20.0 * stroke)          # palm turns back to push
 
     # Hind legs: sweep from wide open frog draw (kick=0) to straight streamlined push (kick=1)
     mirror_rot(rig, 'thigh', (0, 0, 1), -10.0 + 70.0 * kick)
