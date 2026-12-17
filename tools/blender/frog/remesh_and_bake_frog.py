@@ -52,7 +52,7 @@ me0 = low.data.copy()
 low.data.remesh_voxel_size = probe
 bpy.ops.object.voxel_remesh()
 n0 = len(low.data.polygons)
-target_quads = 5000
+target_quads = int(os.environ.get('FROG_QUADS', 5000))   # the larger level: 5000 quads, about 10k triangles
 low.data = me0
 low.data.remesh_voxel_size = probe * math.sqrt(n0 / target_quads)
 bpy.ops.object.voxel_remesh()
@@ -157,7 +157,7 @@ bpy.context.view_layer.objects.active = low3
 
 dec = low3.modifiers.new('sym_decimate', 'DECIMATE')
 dec.decimate_type = 'COLLAPSE'
-dec.ratio = 3000.0 / tris10
+dec.ratio = float(os.environ.get('FROG_TRIS3', 3000)) / tris10   # the smaller level's triangles
 dec.use_symmetry = True
 dec.symmetry_axis = 'X'
 dec.use_collapse_triangulate = True

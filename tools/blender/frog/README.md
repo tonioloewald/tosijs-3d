@@ -23,3 +23,11 @@ that finds them, as `quadruped_landmarks` does for four-legged animals.
 
 The frog stands 0.40 m long, about ten times a real tree frog: scale it at use, or change
 `inspect_dense.py`'s `length` (the joint positions would then need rescaling too).
+
+**Lower polygon counts** (`FROG_QUADS`, default 5000 quads, about 10k triangles; `FROG_TRIS3`,
+default 3000, for `remesh_and_bake_frog.py`): make the smaller levels by DECIMATING the clean
+10k, not by a coarser voxel. A 5k voxel cut the thin toes and left the toe pads floating as
+separate pieces; a 5k or 1.5k decimated from the 10k stays in one piece, looks nearly the same
+and deformed as well or better (5k: 0.10 / 0.23 / 0.01% crushed / stretched / folded, against
+the 10k's 0.14 / 0.25 / 0.05%). The files barely shrink (10k 1.22 MB, 5k 0.82, 1.5k 0.60): the
+textures are most of each file.
