@@ -1,10 +1,14 @@
 # Our own levels of detail from the dense mesh, with no Meshy remesh: a ~10k watertight
 # voxel remesh shrink-wrapped and relaxed onto the dense surface (`Dog`, the rigkit name
-# whatever the creature), and a ~3k symmetric collapse-decimate of it (`Body3k`) with any
+# whatever the creature), and smaller symmetric collapse-decimates of it (`Body3k`, or the
+# TRIS_LEVELS given) with any
 # faces between the feet cut (rigkit.unfuse_midline); each is UV-unwrapped and gets its own
 # colour and tangent-normal maps baked straight from the dense mesh (1024 and 512 pixels).
 # usage: Blender -b -P remesh_bake.py -- dense.blend out.blend
 # The dense file comes from dense_import.py (mesh `Dense`). Environment:
+#   TRIS_LEVELS (3000: the smaller levels' triangles, comma-separated, each decimated from the
+#   10k and named Body<n>k, e.g. 5000,1500 gives Body5k and Body1.5k; a coarser VOXEL at those
+#   counts cut a frog's toes and left the toe pads floating, decimation keeps them),
 #   QUADS (5200; the frog used 5000), FINE (200: the shrink-wrap target's voxel is the
 #   longest side / FINE; the frog used 220), CAGE / RAY (0.006 / 0.022 of the longest side;
 #   tighter, 0.005 / 0.018, keeps narrow gaps such as a frog's inner thighs from baking
@@ -111,19 +115,24 @@ print(f'10K: {len(low.data.polygons)} polys ({tris10} tris), topology {rk.topolo
 bake_maps(low, TEX, 'body', 0.005)
 print('BAKED 10k')
 
-# 2. ~3k: symmetric collapse-decimate of the 10k, feet unfused, its own bake
-low3 = low.copy(); low3.data = low.data.copy(); low3.name = 'Body3k'
-bpy.context.collection.objects.link(low3)
-select_only(low3)
-dec = low3.modifiers.new('sym_dec', 'DECIMATE')
-dec.decimate_type = 'COLLAPSE'; dec.ratio = 3000.0 / tris10
-dec.use_symmetry = True; dec.symmetry_axis = 'X'; dec.use_collapse_triangulate = True
-bpy.ops.object.modifier_apply(modifier='sym_dec')
-bpy.ops.object.shade_smooth()
-fused = rk.unfuse_midline(low3)
-print(f'3K: {sum(len(p.vertices) - 2 for p in low3.data.polygons)} tris, faces cut between the feet {fused}')
-bake_maps(low3, TEX3, 'body3k', 0.008)
-print('BAKED 3k')
+# 2. the smaller levels: symmetric collapse-decimates of the 10k, feet unfused, each its own bake
+def label(n):
+    return f'{n / 1000:g}k'
+
+
+for n in [int(x) for x in os.environ.get('TRIS_LEVELS', '3000').split(',') if x.strip()]:
+    low3 = low.copy(); low3.data = low.data.copy(); low3.name = f'Body{label(n)}'
+    bpy.context.collection.objects.link(low3)
+    select_only(low3)
+    dec = low3.modifiers.new('sym_dec', 'DECIMATE')
+    dec.decimate_type = 'COLLAPSE'; dec.ratio = n / tris10
+    dec.use_symmetry = True; dec.symmetry_axis = 'X'; dec.use_collapse_triangulate = True
+    bpy.ops.object.modifier_apply(modifier='sym_dec')
+    bpy.ops.object.shade_smooth()
+    fused = rk.unfuse_midline(low3)
+    print(f'{label(n).upper()}: {sum(len(p.vertices) - 2 for p in low3.data.polygons)} tris, {rk.topology(low3)["pieces"].__len__()} pieces, faces cut between the feet {fused}')
+    bake_maps(low3, TEX3, f'body{label(n)}', 0.008)
+    print(f'BAKED {label(n)}')
 
 bpy.data.objects.remove(fine, do_unlink=True)
 bpy.data.objects.remove(high, do_unlink=True)

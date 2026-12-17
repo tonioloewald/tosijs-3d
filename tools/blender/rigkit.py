@@ -2012,7 +2012,7 @@ def strip_controls(rig, controls):
     reset_pose(rig)
 
 
-def export_glb(path, rig, meshes, actions):
+def export_glb(path, rig, meshes, actions, jpeg=False):
     """A skinned GLB: the meshes, the deforming bones, one glTF animation per action."""
     if rig.animation_data is None:
         rig.animation_data_create()
@@ -2033,7 +2033,9 @@ def export_glb(path, rig, meshes, actions):
                               export_animations=True, export_animation_mode='NLA_TRACKS',
                               export_def_bones=True, export_skins=True, export_extras=True,
                               export_force_sampling=True, export_optimize_animation_size=False,
-                              export_tangents=True)
+                              export_tangents=True,
+                              # baked colour and normal maps as JPEG: a 512 pair as PNG tripled a 1.5k level's file
+                              **({'export_image_format': 'JPEG', 'export_jpeg_quality': 88} if jpeg else {}))
     # the exporter drops the actions' custom properties: write them as animation extras
     extras = {a.name: {k: (float(a[k]) if isinstance(a[k], (int, float)) else str(a[k])) for k in a.keys()
                        if not k.startswith('_')} for a in actions}

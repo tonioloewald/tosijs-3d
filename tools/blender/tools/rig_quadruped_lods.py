@@ -4,7 +4,8 @@
 # bone custom properties (exported as node extras, which tosijs-3d reads), the clips baked,
 # and both levels exported.
 # usage: Blender -b -P rig_quadruped_lods.py -- lods.blend out_dir name
-# writes <out_dir>/<name>-rig-<view>.png, <name>-baked.blend, <name>-rigged-10k.glb, -3k.glb
+# writes <out_dir>/<name>-rig-<view>.png, <name>-baked.blend, <name>-rigged-10k.glb and one GLB
+# per smaller level (<name>-rigged-3k.glb, or -5k and -1.5k, ...)
 #
 # The landmarks are rigkit's four-legged ones with two fixes for a stocky body and a raised
 # tail (from Antigravity's cat rebuild, Dec 2026, run_cat_ab_clean.py): leg traces capped
@@ -19,6 +20,7 @@
 #                read as floppy and 0.95,0.95 a little springy at the tip)
 #   EAR_SPRING   stiffness,damping on each ear (default 0.97,0.93)
 #   WHISKERS     1 adds thin whisker rows to both levels (experiments/add_whiskers.py)
+#   TAIL_TIP     highest (default: a raised tail) or rearmost (a hanging tail curling up at the end)
 #   TRACK_HIND   no gait sets the hind feet narrower than this share of their width
 #   TRACK_FRONT  the same for the forefeet (a plump body: the walk's 0.6 behind drove the far
 #                thigh into the cat's belly)
@@ -50,8 +52,11 @@ for key, which in (('TRACK_HIND', 'track_hind'), ('TRACK_FRONT', 'track')):
         print('TRACK floor', which, floor)
 
 bpy.ops.wm.open_mainfile(filepath=src)
-low, low3 = bpy.data.objects['Dog'], bpy.data.objects['Body3k']
-low3.hide_viewport = True; low3.hide_render = True
+low = bpy.data.objects['Dog']
+# the smaller levels remesh_bake made (Body3k, or Body5k and Body1.5k, ...), largest first
+smaller = sorted((o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('Body')), key=lambda o: -len(o.data.polygons))
+for o in smaller:
+    o.hide_viewport = True; o.hide_render = True
 
 # ---- landmarks (rigkit's four-legged, with the stocky-body and raised-tail fixes)
 S = rk.Surface(low)
@@ -109,8 +114,13 @@ for side in 'LR':
     P[f'hip.{side}'] = Vector((s.x * 0.82, s.y + 0.09 * L_body, s.z + 0.78 * (croup[1] - s.z)))
 P['pelvis'] = spine_at(hind_y + 0.04 * L_body)
 P['chest'] = spine_at(front_y + 0.08 * L_body)
-# the tail: its tip is the highest point behind the rump (a raised tail), traced down the tube
-tail_tip_idx = S.highest(lambda p: abs(p.x) < 0.04 * k and p.y > rump_y - 0.02 * k)
+# the tail: its tip is the highest point behind the rump (a raised tail, the cat v2's), or with
+# TAIL_TIP=rearmost the rearmost point near the midline (a hanging tail that curls up at the end,
+# a tiger's: the highest point behind the rump is then its root), traced down the tube
+if os.environ.get('TAIL_TIP') == 'rearmost':
+    tail_tip_idx = S.extreme(1, 1, lambda p: abs(p.x) < 0.25 * (hi.x - lo.x))
+else:
+    tail_tip_idx = S.highest(lambda p: abs(p.x) < 0.04 * k and p.y > rump_y - 0.02 * k)
 tline, _ = S.limb(tail_tip_idx, stop_growth=2.2, max_len=0.45 * k)
 tline = [c for c, r in tline]
 tail_root_target = Vector((0, rump_y - 0.02 * k, croup[1] * 0.92))
@@ -180,16 +190,17 @@ rk.strip_controls(rig, C)
 smooth = [x for x in actions if x.name in os.environ.get('SMOOTH_CLIPS', 'walk,trot,run').split(',')]
 if smooth:
     print('SMOOTHED', rk.smooth_collapses(low, rig, smooth), 'vertices, from', [x.name for x in smooth])
-low3.hide_viewport = False
-rep3 = rk.transfer_skin(low, low3, rig)
-low3.hide_viewport = True
-print('SKIN 3k: unweighted', rep3['unweighted'])
+for o in smaller:
+    o.hide_viewport = False
+    print('SKIN', o.name, 'unweighted', rk.transfer_skin(low, o, rig)['unweighted'])
+    o.hide_viewport = True
 if os.environ.get('WHISKERS') == '1':
     from add_whiskers import add_whiskers
-    for m in (low, low3):
+    for m in [low] + smaller:
         m.hide_viewport = False
         print('WHISKERS', m.name, add_whiskers(rig, m))
-    low3.hide_viewport = True
+    for o in smaller:
+        o.hide_viewport = True
 rig.data.bones['tail.1']['spring'], rig.data.bones['tail.1']['springDamping'] = TAIL_SPRING
 for s in 'LR':
     rig.data.bones[f'ear.{s}.1']['spring'], rig.data.bones[f'ear.{s}.1']['springDamping'] = EAR_SPRING
@@ -209,7 +220,7 @@ def export(mesh_obj, filename):
         tr = rig.animation_data.nla_tracks.new(); tr.name = x.name
         tr.strips.new(x.name, int(x.frame_range[0]), x); tr.mute = True
     bpy.ops.object.select_all(action='DESELECT')
-    for o in (low, low3):
+    for o in [low] + smaller:
         o.hide_set(o != mesh_obj); o.hide_viewport = (o != mesh_obj)
     if any(len(p.vertices) > 3 for p in mesh_obj.data.polygons):
         bpy.context.view_layer.objects.active = mesh_obj; mesh_obj.select_set(True)
@@ -231,4 +242,5 @@ def export(mesh_obj, filename):
 
 
 export(low, f'{name}-rigged-10k.glb')
-export(low3, f'{name}-rigged-3k.glb')
+for o in smaller:
+    export(o, f'{name}-rigged-{o.name[4:]}.glb')
