@@ -15,8 +15,8 @@
 # Environment:
 #   CLIPS        clip list (default the cat's: walk,trot,run,sneak=sneak_cat,idle,idle_look,
 #                attack=attack_swipe,take_hit,die)
-#   TAIL_SPRING  stiffness,damping on tail.1 (whole chain) (default 0.95,0.95: 0.9,0.93 read
-#                as floppy on the cat)
+#   TAIL_SPRING  stiffness,damping on tail.1 (whole chain) (default 0.97,0.97: on cat v2 0.9,0.93
+#                read as floppy and 0.95,0.95 a little springy at the tip)
 #   EAR_SPRING   stiffness,damping on each ear (default 0.97,0.93)
 #   WHISKERS     1 adds thin whisker rows to both levels (experiments/add_whiskers.py)
 #   TRACK_HIND   no gait sets the hind feet narrower than this share of their width
@@ -37,7 +37,7 @@ a = sys.argv[sys.argv.index('--') + 1:]
 src, out_dir, name = a[0], a[1], a[2]
 os.makedirs(out_dir, exist_ok=True)
 pair = lambda k, d: tuple(float(x) for x in os.environ.get(k, d).split(','))
-TAIL_SPRING, EAR_SPRING = pair('TAIL_SPRING', '0.95,0.95'), pair('EAR_SPRING', '0.97,0.93')
+TAIL_SPRING, EAR_SPRING = pair('TAIL_SPRING', '0.97,0.97'), pair('EAR_SPRING', '0.97,0.93')
 CLIPS = os.environ.get('CLIPS', 'walk,trot,run,sneak=sneak_cat,idle,idle_look,attack=attack_swipe,take_hit,die')
 for key, which in (('TRACK_HIND', 'track_hind'), ('TRACK_FRONT', 'track')):
     if os.environ.get(key):

@@ -166,6 +166,7 @@ Stage 1 proxy → rig → local 10k/3k remesh + Cycles dense bake):
      remains in one frame.
    - Whiskers added after the remesh and bake (`experiments/add_whiskers.py`,
      now sized from the head so a raised tail does not stretch them).
-   - Tail spring 0.95 / 0.95 (0.9 / 0.93 read as floppy on v1).
+   - Tail spring 0.97 / 0.97 (0.9 / 0.93 read as floppy on v1; on v2, 0.95 / 0.95 was a
+     little springy at the tip and stiffness, not damping, calmed it: tip lag 25° → 18–20° at worst).
    - **10k: 1.318% crushed / 0.898% stretched / 0.091% folded; 3k: 1.368% /
      0.862% / 0.125%** (v1: 2.198 / 1.583 / 0.165 and 2.347 / 1.547 / 0.288).

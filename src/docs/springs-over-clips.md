@@ -47,13 +47,17 @@ seconds of the cat's walk (an unsprung foreleg, as a check, read 0 every time):
 | stiffness 0.4, damping 0.5, gravity 2 | 11° | 26° | 53° (up to 121°) |
 | stiffness 0.85, damping 0.7, no gravity | 4° | 7° | 17° (up to 37°) |
 | stiffness 0.95, damping 0.8, no gravity | 2° | 4° | 9° (up to 18°) |
-| stiffness 0.9, damping 0.93, no gravity (the cat now) | 2° | 4° | 7° (up to 24°) |
+| stiffness 0.9, damping 0.93, no gravity (cat v1, passed) | 2° | 4° | 7° (up to 24°) |
+| stiffness 0.97, damping 0.97, no gravity (cat v2, raised tail) | 2° | 4° | 9° (up to 20°) |
 
 At 0.4 the tail was a wet noodle that curled over the cat's back. At 0.85 the
 numbers looked right, but watched in the viewer the tail was far too jiggly:
 the tip whipped. Sprung on its first four bones only, stiff and well damped, it
-read as "completely stiff for half its length". The cat now springs the whole
-tail at 0.9, damped 0.93.
+read as "completely stiff for half its length". The whole tail at 0.9, damped
+0.93, passed. The rebuilt cat (v2) holds its tail raised, and there 0.95 / 0.95
+was a little springy at the tip: more damping barely changed the tip, more
+stiffness did, so it springs at 0.97 / 0.97 (the tip's worst lag 25° to 18–20°,
+the root unchanged).
 
 But the stiffness was never what made the first half look rigid. Three things
 under the spring did:
