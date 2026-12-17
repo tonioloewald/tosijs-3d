@@ -367,12 +367,14 @@ export function libraryBrowser(
     shadowTextureSize: 2048,
   }) as B3dSun
   // who made it and its licence, over the view: a system panel, open at the start, so
-  // the bar's button puts it away and brings it back
+  // the bar's button puts it away and brings it back. On a phone it covered half the model,
+  // so there it starts closed and the credit is a line under the view
+  const narrow = matchMedia('(max-width: 720px)').matches
   const creditPanel = b3dPanel({
     icon: 'bookOpen',
     title: 'Credit',
     exclusive: 'off',
-    open: true,
+    open: !narrow,
   }) as B3dPanel
   creditPanel.screenAnchor = { left: '2vmin', bottom: '2vmin' }
   function showCredit(e: LibraryEntry): void {
@@ -611,7 +613,13 @@ export function libraryBrowser(
             class: 'lib-row',
             role: 'option',
             'aria-current': String(e === selected),
-            onClick: () => choose(e),
+            onClick: () => {
+              choose(e)
+              // on a phone the list fills the screen and the subject is below it, so a tap seemed
+              // to do nothing: bring the subject (name, view, sheet) up
+              if (matchMedia('(max-width: 720px)').matches)
+                detail.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            },
           },
           img({
             src: e.thumb
@@ -663,6 +671,22 @@ export function libraryBrowser(
       ),
       p(statusText(e)),
       view,
+      // with a view, the credit panel over it says this (not on a phone: see creditPanel)
+      mesh && !narrow
+        ? ''
+        : p(
+            { class: 'lib-license' },
+            `By ${
+              (e.section && catalogues[e.section]?.credit) || 'Tonio Loewald'
+            }, `,
+            a(
+              { href: e.licenseUrl, target: '_blank', rel: 'noopener' },
+              e.license
+            ),
+            e.license.startsWith('CC BY')
+              ? ': free to use, share and adapt, with credit.'
+              : ': public domain, no conditions.'
+          ),
       // the sheet straight after the view: it is what you look at; the downloads are reference
       ...(e.reference
         ? [
@@ -704,22 +728,6 @@ export function libraryBrowser(
               : '',
           ]
         : []),
-      // with a view, the credit panel over it says this
-      mesh
-        ? ''
-        : p(
-            { class: 'lib-license' },
-            `By ${
-              (e.section && catalogues[e.section]?.credit) || 'Tonio Loewald'
-            }, `,
-            a(
-              { href: e.licenseUrl, target: '_blank', rel: 'noopener' },
-              e.license
-            ),
-            e.license.startsWith('CC BY')
-              ? ': free to use, share and adapt, with credit.'
-              : ': public domain, no conditions.'
-          ),
       ...(items.length
         ? [
             h3('Download'),
