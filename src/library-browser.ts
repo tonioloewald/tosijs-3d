@@ -206,7 +206,9 @@ StyleSheet('tosi-library-browser', {
   },
   '.tosi-library .lib-view': {
     position: 'relative',
-    height: '380px',
+    // never the whole screen: on a phone turned sideways (390 px tall) a 380 px view pushed
+    // the sheet three screens down a narrow column
+    height: 'min(380px, 62vh)',
     flex: 'none',
     borderRadius: '8px',
     overflow: 'hidden',
@@ -612,7 +614,11 @@ export function libraryBrowser(
             onClick: () => choose(e),
           },
           img({
-            src: e.thumb ? fileUrl(e, e.thumb, base) : e.reference ? fileUrl(e, e.reference, base) : '',
+            src: e.thumb
+              ? fileUrl(e, e.thumb, base)
+              : e.reference
+              ? fileUrl(e, e.reference, base)
+              : '',
             alt: '',
             loading: 'lazy',
           }),
@@ -631,7 +637,9 @@ export function libraryBrowser(
     renderList()
     const mesh = previewMesh(e)
     const rigged = e.rigged?.meshes ?? []
-    levels = [...(rigged.length ? rigged : e.meshes)].sort((a, b) => b.triangles - a.triangles)
+    levels = [...(rigged.length ? rigged : e.meshes)].sort(
+      (a, b) => b.triangles - a.triangles
+    )
     shownMesh = mesh
     // no mesh to show: no view, the status line says so and the sheet takes the space
     view.hidden = !mesh
@@ -655,6 +663,47 @@ export function libraryBrowser(
       ),
       p(statusText(e)),
       view,
+      // the sheet straight after the view: it is what you look at; the downloads are reference
+      ...(e.reference
+        ? [
+            h3('Reference'),
+            a(
+              {
+                href: fileUrl(e, e.reference, base),
+                target: '_blank',
+                rel: 'noopener',
+              },
+              img({
+                class: 'lib-sheet',
+                src: fileUrl(e, e.reference, base),
+                alt: `${e.name}: reference sheet`,
+              })
+            ),
+            e.references.length > 1
+              ? div(
+                  { class: 'lib-sheets' },
+                  ...e.references
+                    .filter(
+                      (r) => r !== e.reference && !r.endsWith('-thumb.jpg')
+                    )
+                    .map((r) =>
+                      a(
+                        {
+                          href: fileUrl(e, r, base),
+                          target: '_blank',
+                          rel: 'noopener',
+                        },
+                        img({
+                          src: fileUrl(e, r, base),
+                          alt: r.split('/').pop()!,
+                          loading: 'lazy',
+                        })
+                      )
+                    )
+                )
+              : '',
+          ]
+        : []),
       // with a view, the credit panel over it says this
       mesh
         ? ''
@@ -698,39 +747,7 @@ export function libraryBrowser(
             )}) is kept, not served: too big for the CDN.`
           )
         : '',
-      e.note ? p({ class: 'lib-meta' }, e.note) : '',
-      ...(e.reference
-        ? [
-            h3('Reference'),
-            a(
-              { href: fileUrl(e, e.reference, base), target: '_blank', rel: 'noopener' },
-              img({
-                class: 'lib-sheet',
-                src: fileUrl(e, e.reference, base),
-                alt: `${e.name}: reference sheet`,
-              })
-            ),
-            e.references.length > 1
-              ? div(
-                  { class: 'lib-sheets' },
-                  ...e.references
-                    .filter(
-                      (r) => r !== e.reference && !r.endsWith('-thumb.jpg')
-                    )
-                    .map((r) =>
-                      a(
-                        { href: fileUrl(e, r, base), target: '_blank', rel: 'noopener' },
-                        img({
-                          src: fileUrl(e, r, base),
-                          alt: r.split('/').pop()!,
-                          loading: 'lazy',
-                        })
-                      )
-                    )
-                )
-              : '',
-          ]
-        : [])
+      e.note ? p({ class: 'lib-meta' }, e.note) : ''
     )
     void show(mesh)
   }

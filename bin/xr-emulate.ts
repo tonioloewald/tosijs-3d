@@ -18,6 +18,7 @@ two controllers can be posed and their triggers pulled from script.
   --phone    with --flat: an iPhone's screen (390×844 at 3×, touch, its user
              agent), and `window.__taps = [[x, y], …]` from the script are
              real touches, `window.__afterTap(i)` read after each
+  --landscape with --phone: the phone turned sideways (844×390)
   --cpu N    slow the page's CPU N times while the scripts run (a headset is
              several times slower than a laptop: timing bugs show here)
   --counters print documents / DOM nodes / listeners / JS heap before and after
@@ -210,8 +211,8 @@ try {
   })
   if (has('phone')) {
     await send('Emulation.setDeviceMetricsOverride', {
-      width: 390,
-      height: 844,
+      width: has('landscape') ? 844 : 390,
+      height: has('landscape') ? 390 : 844,
       deviceScaleFactor: 3,
       mobile: true,
     })
