@@ -3,7 +3,8 @@ and clips, on rigkit's tools.
 
 The mesh stands on its legs, nose to -Y, up +Z. The legs are found where they touch the
 ground, clustered round the body by angle (`n` a side: 4 for a spider, scorpion or crab,
-3 for an insect; a tarantula's palps touch the ground and count as a fifth, `palps`),
+3 for an insect; a tarantula's palps count as a fifth, `palps`: from the ground if they reach it,
+else the front-most limb no leg runs through),
 and each is traced from its tip back to the body by rings (rigkit.Surface.limb): the
 highest point of the trace is the knee, where the trace meets the body the hip.
 
@@ -63,8 +64,9 @@ def ground_tips(S, n, palps=False, ground_share=0.05, extra=0):
     return tips, C, H
 
 
-def trace_leg(S, tip, C):
-    """A leg's points from its tip: (tip, ankle, knee, hip) by the trace's rings."""
+def trace_leg(S, tip, C, info=None):
+    """A leg's points from its tip: (tip, ankle, knee, hip) by the trace's rings. `info`, a
+    dict, gets the trace's centres ('line') and its median ring radius ('radius')."""
     reach = Vector((S.co[tip].x, S.co[tip].y - C.y, 0)).length
     line, _ = S.limb(tip, stop_growth=1.8, max_len=1.3 * reach)
     if len(line) < 8:
@@ -74,12 +76,43 @@ def trace_leg(S, tip, C):
     cs = [c for c, r in line]
     if len(cs) < 5:
         raise RuntimeError('leg trace too short')
+    if info is not None:
+        rs = sorted(r for c, r in line)
+        info['line'], info['radius'] = [S.co[tip].copy()] + cs, rs[len(rs) // 2]
     hip_i = len(cs) - 1
     knee_i = max(range(1, hip_i), key=lambda i: cs[i].z)
     if knee_i > 0.85 * hip_i or knee_i < 0.2 * hip_i:
         knee_i = round(0.55 * hip_i)
     ankle = rk.along(cs[:knee_i + 1], 0.45)
     return S.co[tip].copy(), ankle, cs[knee_i], cs[hip_i]
+
+
+def _off_line(p, line):
+    """How far a point is from a polyline."""
+    from mathutils.geometry import intersect_point_line
+    best = None
+    for a, b in zip(line, line[1:]):
+        q, f = intersect_point_line(p, a, b)
+        d = (p - a.lerp(b, max(0.0, min(1.0, f)))).length
+        best = d if best is None or d < best else best
+    return best if best is not None else (p - line[0]).length
+
+
+def free_tip(S, lines, radius, side, width, before_y):
+    """The front-most point on one side that no traced leg runs through: a tarantula's
+    palps, which reach forward beside the head and stop short of the ground. Points within
+    three leg radii of a leg's trace belong to that leg; the head's middle (fangs,
+    mandibles) is left out."""
+    sx = 1 if side == 'L' else -1
+    best = None
+    for i, p in enumerate(S.co):
+        if p.x * sx < 0.08 * width or p.y > before_y:
+            continue
+        if best is not None and p.y >= S.co[best].y:
+            continue
+        if all(_off_line(p, ln) > 3 * radius for ln in lines):
+            best = i
+    return best
 
 
 def arthro_landmarks(S, n=4, palps=False, claws=False, sting=False, ground=0.05):
@@ -91,18 +124,46 @@ def arthro_landmarks(S, n=4, palps=False, claws=False, sting=False, ground=0.05)
     hips = []
     want = n + (1 if palps else 0)
     sides = {}
+    width0 = max(p.x for p in co) - min(p.x for p in co)
+    radii = []
     for side in 'LR':
         found = []
         for (sd, k), t in sorted(tips.items()):
             if sd != side:
                 continue
+            info = {}
             try:
-                tip, ankle, knee, hip = trace_leg(S, t, C)
+                tip, ankle, knee, hip = trace_leg(S, t, C, info)
             except RuntimeError:
                 continue
             length = (knee - tip).length + (hip - knee).length
-            found.append((k, length, (tip, ankle, knee, hip)))
-        sides[side] = sorted(sorted(found, key=lambda f: -f[1])[:want], key=lambda f: f[0])
+            found.append((k, length, (tip, ankle, knee, hip), info))
+            radii.append(info['radius'])
+        # one leg touching the ground twice (a tarantula's long foot) traces twice: keep the
+        # longer trace, and drop a shorter one whose tip lies on it
+        found.sort(key=lambda f: -f[1])
+        kept = []
+        for f in found:
+            if not any(_off_line(f[2][0], g[3]['line']) < 2.5 * g[3]['radius'] for g in kept):
+                kept.append(f)
+        sides[side] = kept
+    radius = sorted(radii)[len(radii) // 2] if radii else 0.01 * width0
+    for side in 'LR':
+        kept = sides[side]
+        if palps and len(kept) < want:
+            # the palps stop short of the ground: the front-most limb no leg runs through
+            lines = [f[3]['line'] for f in kept]
+            before = min(f[2][3].y for f in kept) if kept else C.y
+            t = free_tip(S, lines, radius, side, width0, before)
+            if t is not None:
+                info = {}
+                try:
+                    tip, ankle, knee, hip = trace_leg(S, t, C, info)
+                    kept.append((-1, (knee - tip).length + (hip - knee).length, (tip, ankle, knee, hip), info))
+                    print(f'PALP {side} found off the ground at {tuple(round(v, 3) for v in tip)}')
+                except RuntimeError:
+                    pass
+        sides[side] = sorted(sorted(kept, key=lambda f: -f[1])[:want], key=lambda f: f[0])
     # symmetry first: for each leg take the side that traced it further and mirror it
     if max(len(v) for v in sides.values()) < want:
         raise RuntimeError(f'found {[len(v) for v in sides.values()]} legs a side, want {want}')
@@ -112,7 +173,7 @@ def arthro_landmarks(S, n=4, palps=False, claws=False, sting=False, ground=0.05)
         cands = [(sd, sides[sd][j]) for sd in 'LR' if len(sides[sd]) == want]
         if not cands:
             cands = [(sd, sides[sd][j]) for sd in 'LR' if j < len(sides[sd])]
-        sd, (k, length, pts) = max(cands, key=lambda c: c[1][1])
+        sd, (k, length, pts, _info) = max(cands, key=lambda c: c[1][1])
         i = j + (0 if palps else 1)   # palps are leg 0
         for side in 'LR':
             q = pts if side == sd else mirror(pts)
@@ -428,26 +489,16 @@ def pose_die(rig, controls, t, timing=None):
 
 
 def rigid_weights(obj, rig, blur=1):
-    """Each vertex to its nearest deforming bone (by distance to the bone's segment), then
-    a light blur across the joints: an exoskeleton's segments are rigid. The fallback when
-    bone heat fails (the tarantula's hairy legs: 4,900 of 5,000 vertices left unweighted)."""
-    from mathutils.geometry import intersect_point_line
-    mw = rig.matrix_world
-    segs = [(b.name, mw @ b.head_local, mw @ b.tail_local) for b in rig.data.bones if b.use_deform]
+    """Each vertex to its nearest deforming bone (by distance to the bone's segment, in the
+    bone's own thickness: rk.nearest_bones), then a light blur across the joints: an
+    exoskeleton's segments are rigid. The fallback when bone heat fails (the tarantula's
+    hairy legs: 4,900 of 5,000 vertices left unweighted)."""
+    names = [b.name for b in rig.data.bones if b.use_deform]
     for g in list(obj.vertex_groups):
         obj.vertex_groups.remove(g)
-    groups = {n: obj.vertex_groups.new(name=n) for n, _, _ in segs}
-    om = obj.matrix_world
+    groups = {n: obj.vertex_groups.new(name=n) for n in names}
     by = {n: [] for n in groups}
-    for v in obj.data.vertices:
-        p = om @ v.co
-        best, bn = None, None
-        for n, h, t in segs:
-            q, f = intersect_point_line(p, h, t)
-            f = max(0.0, min(1.0, f))
-            d = (p - h.lerp(t, f)).length
-            if best is None or d < best:
-                best, bn = d, n
+    for v, bn in zip(obj.data.vertices, rk.nearest_bones(obj, rig)):
         by[bn].append(v.index)
     for n, idx in by.items():
         if idx:

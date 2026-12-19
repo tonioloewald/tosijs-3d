@@ -2246,7 +2246,8 @@ def part_of(name):
         return 'body'
     if kind == 'T':
         return 'T'
-    side = bits[-1] if bits[-1] in ('L', 'R') else ''
+    # the side is anywhere after the kind: thigh.L, pri.1.L, an arthropod's leg.0.L.coxa or claw.L.1
+    side = next((b for b in bits[1:] if b in ('L', 'R')), '')
     if kind == 'L' and len(bits) > 1:
         return f'L{bits[1]}.{side}'
     if bits[0] == 'wing' and len(bits) > 1 and bits[1] == '0':
@@ -2254,34 +2255,56 @@ def part_of(name):
     return f'{kind}.{side}'
 
 
-def label_parts(obj, rig, junction=False):
+def label_parts(obj, rig, junction=False, scaled=True):
     """Each vertex's part: the part of its nearest deforming bone (by distance to the bone's
     segment, at rest). With `junction`, each limb's first bone counts as body: where a thigh
     meets the groin, or the tail's root the rump, the parts really are joined, and cutting
-    there left patched holes (the stag). Returns a list parallel to the vertices."""
+    there left patched holes (the stag). With `scaled`, distance is measured in each bone's
+    own thickness (the median distance of the vertices nearest it): a fat abdomen's sides lie
+    nearer a hind leg's bone than the abdomen's, which runs down its middle (the tarantula's
+    went to its back legs). Returns a list parallel to the vertices."""
     from mathutils.geometry import intersect_point_line
     mw = rig.matrix_world
 
     def part(n):
-        if junction and (n.split('.')[0] in ('thigh', 'upper_arm') or n.startswith('tail.1') or
-                         n.endswith('.1.L') and n.split('.')[0] in ('ear', 'claw', 'wing') or
-                         n.endswith('.1.R') and n.split('.')[0] in ('ear', 'claw', 'wing') or
-                         (n.startswith('leg.') and ('coxa' in n or 'femur' in n))):
+        bits = n.split('.')
+        # an arthropod's leg joins the body at its coxa; its femur is free (the tarantula's palps
+        # and front legs fuse along their femurs)
+        if junction and (bits[0] in ('thigh', 'upper_arm') or n == 'tail.1' or
+                         bits[0] in ('ear', 'claw', 'wing') and '1' in bits[1:] or
+                         bits[0] == 'leg' and bits[-1] == 'coxa'):
             return 'body'
         return part_of(n)
-    segs = [(part(b.name), mw @ b.head_local, mw @ b.tail_local) for b in rig.data.bones if b.use_deform]
-    out = []
-    for v in obj.data.vertices:
-        p = obj.matrix_world @ v.co
-        best, part = None, 'body'
+    return [part(n) for n in nearest_bones(obj, rig, scaled)]
+
+
+def nearest_bones(obj, rig, scaled=True):
+    """Each vertex's nearest deforming bone at rest, by distance to the bone's segment; with
+    `scaled`, in the bone's own thickness (see label_parts). A list of bone names parallel to
+    the vertices."""
+    from mathutils.geometry import intersect_point_line
+    mw = rig.matrix_world
+    segs = [(b.name, mw @ b.head_local, mw @ b.tail_local) for b in rig.data.bones if b.use_deform]
+    pts = [obj.matrix_world @ v.co for v in obj.data.vertices]
+    dist = []
+    for p in pts:
+        row = []
         for pt, h, t in segs:
             q, f = intersect_point_line(p, h, t)
-            f = max(0.0, min(1.0, f))
-            d = (p - h.lerp(t, f)).length
-            if best is None or d < best:
-                best, part = d, pt
-        out.append(part)
-    return out
+            row.append((p - h.lerp(t, max(0.0, min(1.0, f)))).length)
+        dist.append(row)
+    near = [min(range(len(segs)), key=row.__getitem__) for row in dist]
+    scale = [1.0] * len(segs)
+    if scaled:
+        mine = [[] for _ in segs]
+        for row, k in zip(dist, near):
+            mine[k].append(row[k])
+        allr = sorted(d for m in mine for d in m)
+        floor = allr[len(allr) // 10] if allr else 1e-6
+        # a bone with few vertices (a coxa inside the body) is no thinner than a tenth of all
+        scale = [max(floor, sorted(m)[len(m) // 2]) if m else floor for m in mine]
+        near = [min(range(len(segs)), key=lambda k: row[k] / scale[k]) for row in dist]
+    return [segs[k][0] for k in near]
 
 
 def unfuse_parts(obj, rig, labels=None):

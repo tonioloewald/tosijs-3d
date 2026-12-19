@@ -5,12 +5,16 @@
 #
 # Environment:
 #   LEGS      legs a side (default 4; an insect 3)
-#   PALPS     1: the palps touch the ground and are rigged as leg 0 (a tarantula's)
+#   PALPS     1: the palps are rigged as leg 0 (a tarantula's), found on the ground or, short of
+#             it, as the front-most limb no leg runs through
 #   CLAWS     1: pincers out front (a crab's, a scorpion's)
 #   STING     1: a tail raised over the back, traced from the sting (a scorpion's)
 #   SIDEWAYS  1: it walks sideways (a crab)
 #   GROUND    how high a leg tip may be and still touch the ground, a share of the height
 #             (default 0.05; a beetle's raised mandibles make its height large)
+#   PARTS     1: the rig guides the mesh: faces joining two limbs (the palps fused to the front
+#             legs) are cut and each side closed, and each vertex weighted only by its own
+#             limb's bones and the body's (rk.unfuse_parts, rk.part_weights)
 #   STOP      skeleton: stop after the skeleton renders
 #   CLIPS     default idle,walk,attack,die
 import sys, os, math
@@ -43,11 +47,15 @@ print('BONES', len(rig.data.bones))
 if os.environ.get('STOP') == 'skeleton':
     sys.exit(0)
 
+if env('PARTS'):
+    print('PARTS cut', rk.unfuse_parts(body, rig), 'faces joining two limbs')
 rep = rk.skin(body, rig)
 print('SKIN unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
 if rep['unweighted']:
     rep = ak.rigid_weights(body, rig)
     print('SKIN rigid (bone heat failed): unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
+if env('PARTS'):
+    print('PARTS weights', rk.part_weights(body, rig), 'vertices kept to their own limb')
 C = ak.leg_controls(rig, P)
 print('POLE errors (mm)', {n: round(1000 * c['pole_err'], 1) for n, c in C.items()})
 T = ak.walk_timing(P, C, sideways=env('SIDEWAYS'))

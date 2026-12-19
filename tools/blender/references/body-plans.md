@@ -101,7 +101,14 @@ Leg tips are the ground contacts clustered round the body by angle (two clusters
 than there are legs, keeping the longest traces: antennae, mandibles and a resting claw
 touch the ground too). Each leg is traced from its tip by rings; its highest point is
 the knee. Each leg is taken from the side that traced it further and mirrored, since
-a foot's claws can stop one side's trace at the foot (the beetle's).
+a foot's claws can stop one side's trace at the foot (the beetle's). A leg touching the
+ground twice (the tarantula's long feet) traces twice: a shorter trace whose tip lies on a
+longer one is the same leg and is dropped. Palps (`PALPS=1`, leg 0) come from the ground
+when they reach it, else as the front-most point on each side that no leg's trace runs
+through (three leg radii clear), ahead of the front hips and off the head's middle.
+
+Known gaps: a scorpion's claw chain covers only the pincer's hand (the trace from the
+finger stops where the hand widens), so the arm behind it takes the nearest leg's weights.
 
 ## Fish (built: `fishkit.build_fish`)
 
@@ -131,6 +138,28 @@ Tonio: do we need a proper neck rig for the crane? Almost certainly for the brac
 - **The clips bend the whole neck.** They were written for two neck bones; `rk.spread_neck`
   shares the turn they give neck.1 and neck.2 evenly down every neck bone after each pose, so
   a look or a reach curves the neck instead of hinging it at the base.
+
+## The rig guides the mesh: parts (2026-12-19)
+
+Tonio: the rigging problems are usually vertices left behind or weird conjoining, and the
+rig also guides remeshing. `PARTS=1` (four-legged and legs-round-a-body pipelines) fits the
+skeleton first and lets it decide the mesh's parts before skinning:
+
+1. **Labels** (`rk.label_parts`): each vertex takes its nearest bone's part (`rk.part_of`:
+   the body, one leg, a wing, the tail, an ear, a claw), measured in each bone's own
+   thickness (the median distance of the vertices nearest it), so a fat abdomen's sides go
+   to the abdomen, not the hind legs beside it.
+2. **Cuts** (`rk.unfuse_parts`): a face joining two limbs is cut and each side closed. A
+   limb's first bone counts as body here (thigh, upper arm, tail.1, an arthropod's coxa),
+   since that is where parts really join; cutting there left patched holes.
+3. **Weights** (`rk.part_weights`): each vertex keeps only its own part's bones and the
+   body's.
+
+It fixed the stag's conjoined hind hooves, the giraffe's tail tuft against its hocks (with
+`TAIL_TIP=straight`) and the tarantula's palps against its front legs. It is opt-in: where
+the labels are wrong it tears skin instead (the scorpion's tail label crept onto its
+abdomen beside the hind legs), so render the labels (colour faces by part) before using it
+on a new plan.
 
 ## Planned
 
