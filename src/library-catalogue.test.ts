@@ -203,6 +203,16 @@ describe('library-catalogue', () => {
     expect(formatTriangles(1_112_000)).toBe('1.1M')
   })
 
+  test('a level under 10k triangles keeps a decimal, so 1.5k is not called 2k', () => {
+    expect(formatTriangles(1500)).toBe('1.5k')
+    expect(formatTriangles(2186)).toBe('2.2k')
+    expect(formatTriangles(5000)).toBe('5k')
+    expect(formatTriangles(5686)).toBe('5.7k')
+    expect(formatTriangles(10000)).toBe('10k')
+    expect(formatTriangles(11458)).toBe('11k')
+    expect(formatTriangles(800)).toBe('800')
+  })
+
   test('a mesh is fetched under its version, so one replaced at the same name is fetched again', () => {
     const mesh = {
       path: 'tonio/creatures/cat/rigged/cat-rigged-10k.glb',

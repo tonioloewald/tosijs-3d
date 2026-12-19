@@ -311,9 +311,12 @@ export function formatBytes(n: number): string {
 }
 
 export function formatTriangles(n: number): string {
+  // under 10k a level's count keeps a decimal: rounded, 1,500 read as "2k"
   return n >= 1e6
     ? `${(n / 1e6).toFixed(1)}M`
-    : n >= 1000
+    : n >= 1e4
     ? `${Math.round(n / 1000)}k`
+    : n >= 1000
+    ? `${Number((n / 1000).toFixed(1))}k`
     : String(n)
 }
