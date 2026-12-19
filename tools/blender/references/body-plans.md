@@ -40,6 +40,28 @@ those:
 - **hip:** 8% of length behind the stifle, 80% of the way from the stifle up to the croup;
 - **skull joint:** 15% of head length behind the ear bases, 45% of head length below them.
 
+## Bird (built: `birdkit.build_bird`)
+
+29 bones: the four-legged names where the part is the same.
+
+```
+root (no deform, on the ground)
+└ pelvis (hips to the tail's root)
+  ├ spine.1 → spine.2 → chest (hips to the shoulders, then the neck's root)
+  │   ├ neck.1 … neck.4 → head (skull to beak tip)
+  │   │   └ jaw (lower beak)
+  │   └ upper_arm.L → forearm.L → hand.L → finger.L  (and .R; finger is the primaries)
+  ├ thigh.L → shin.L → foot.L → toe.L  (and .R)
+  └ tail.1 → tail.2
+```
+
+The legs are the four-legged hind legs: knee forward inside the belly, ankle back (the
+joint you see), the foot the bare tarsus, so `rk.leg_controls(rig, birdkit.BIRD_LEGS)`
+drives them. The wrist is the forward-most point of the spread wing's leading edge; the
+wing bones run along the front third of the chord. A folded wing is a Z (arm back,
+forearm forward, hand back) turned down against the side about the upper arm's length;
+folded flat it lay over the back with the feathers standing up.
+
 ## Planned
 
 | plan | creatures | notes |

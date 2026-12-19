@@ -71,6 +71,38 @@ def weld(obj, dist=1e-6):
     return before - len(obj.data.vertices)
 
 
+def drop_islands(obj, min_verts=20):
+    """Delete loose pieces with fewer than `min_verts` vertices (a remesh's stray
+    specks). A lone vertex has no edges, so a surface trace from it divides by zero.
+    Returns how many vertices went."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.verts.ensure_lookup_table()
+    seen, doomed = set(), []
+    for v in bm.verts:
+        if v.index in seen:
+            continue
+        piece, stack = [], [v]
+        seen.add(v.index)
+        while stack:
+            u = stack.pop()
+            piece.append(u)
+            for e in u.link_edges:
+                w = e.other_vert(u)
+                if w.index not in seen:
+                    seen.add(w.index)
+                    stack.append(w)
+        if len(piece) < min_verts:
+            doomed += piece
+    if doomed:
+        bmesh.ops.delete(bm, geom=doomed, context='VERTS')
+        bm.to_mesh(obj.data)
+        obj.data.update()
+    bm.free()
+    return len(doomed)
+
+
 def bounds(obj):
     vs = [obj.matrix_world @ v.co for v in obj.data.vertices]
     lo = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))

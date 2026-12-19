@@ -20,7 +20,14 @@
 #                read as floppy and 0.95,0.95 a little springy at the tip)
 #   EAR_SPRING   stiffness,damping on each ear (default 0.97,0.93)
 #   WHISKERS     1 adds thin whisker rows to both levels (experiments/add_whiskers.py)
-#   TAIL_TIP     highest (default: a raised tail) or rearmost (a hanging tail curling up at the end)
+#   TAIL_TIP     highest (default: a raised tail), rearmost (a hanging tail curling up at the end)
+#                or lowest (a tail hanging straight down behind the hind legs, a giraffe's: the
+#                lowest point on the midline behind the stifles), or short (a stub from the rump:
+#                a tail too small to trace, or one fused to the hind legs in the mesh; the red
+#                deer stag's and the giraffe's)
+#   EAR_ZMAX     metres: the ears are looked for below this height, and the creature's size
+#                measured below it (antlers: the red deer stag's ears end at 1.62 m); with it,
+#                everything above it in front of the neck is weighted to the head alone
 #   TRACK_HIND   no gait sets the hind feet narrower than this share of their width
 #   TRACK_FRONT  the same for the forefeet (a plump body: the walk's 0.6 behind drove the far
 #                thigh into the cat's belly)
@@ -57,13 +64,18 @@ low = bpy.data.objects['Dog']
 smaller = sorted((o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('Body')), key=lambda o: -len(o.data.polygons))
 for o in smaller:
     o.hide_viewport = True; o.hide_render = True
+for o in [low] + smaller:
+    gone = rk.drop_islands(o)
+    if gone:
+        print('ISLANDS dropped', o.name, gone, 'vertices')
 
 # ---- landmarks (rigkit's four-legged, with the stocky-body and raised-tail fixes)
 S = rk.Surface(low)
+EAR_ZMAX = float(os.environ['EAR_ZMAX']) if os.environ.get('EAR_ZMAX') else float('inf')
 lo = Vector((min(p.x for p in S.co), min(p.y for p in S.co), 0))
 hi = Vector((max(p.x for p in S.co), max(p.y for p in S.co), max(p.z for p in S.co)))
-k = max(p.z for p in S.co if p.y < (lo.y + hi.y) / 2) / 0.335   # 1 for a cat 0.335 m to the ear
-body_hi_z = max(p.z for p in S.co if p.y < 0.12 * k)              # ear-top height, the tail left out
+k = max(p.z for p in S.co if p.y < (lo.y + hi.y) / 2 and p.z < EAR_ZMAX) / 0.335   # 1 for a cat 0.335 m to the ear
+body_hi_z = max(p.z for p in S.co if p.y < 0.12 * k and p.z < EAR_ZMAX)              # ear-top height, the tail left out
 rump_y = max(p.y for p in S.co if abs(p.x) < 0.04 * k and 0.10 * k < p.z < 0.22 * k)
 nose_pt = S.co[S.extreme(1, -1)]
 L_body = rump_y - nose_pt.y
@@ -119,11 +131,22 @@ P['chest'] = spine_at(front_y + 0.08 * L_body)
 # a tiger's: the highest point behind the rump is then its root), traced down the tube
 if os.environ.get('TAIL_TIP') == 'rearmost':
     tail_tip_idx = S.extreme(1, 1, lambda p: abs(p.x) < 0.25 * (hi.x - lo.x))
+elif os.environ.get('TAIL_TIP') == 'lowest':
+    # on the midline (well inside the hind legs) behind the stifles, off the ground
+    sx = 0.35 * min(abs(P['stifle.L'].x), abs(P['stifle.R'].x))
+    tail_tip_idx = S.lowest(lambda p: abs(p.x) < sx and p.y > hind_y and p.z > 0.05 * body_hi_z)
 else:
     tail_tip_idx = S.highest(lambda p: abs(p.x) < 0.04 * k and p.y > rump_y - 0.02 * k)
 tline, _ = S.limb(tail_tip_idx, stop_growth=2.2, max_len=0.45 * k)
 tline = [c for c, r in tline]
 tail_root_target = Vector((0, rump_y - 0.02 * k, croup[1] * 0.92))
+if os.environ.get('TAIL_TIP') == 'short':
+    # a short stub down and back from the rump, for a tail too small to trace (a deer's) or
+    # one that touches the hind legs in the mesh (a giraffe's): a traced chain wandered into
+    # the legs and the walk tore sheets of skin between them; what hangs below the stub
+    # follows the legs instead
+    stub = 0.10 * L_body
+    tline = [tail_root_target + Vector((0, 0.7 * stub, -0.7 * stub)), tail_root_target]
 if tline:
     j = min(range(len(tline)), key=lambda i: (tline[i] - tail_root_target).length)
     tline = tline[:j + 1]
@@ -133,7 +156,7 @@ P['tail_tip'] = tline[0] if tline else S.co[tail_tip_idx]
 P['tail_base'] = tline[-1] if tline else tail_root_target
 P['_tail'] = tline
 for side, sx in (('L', 1), ('R', -1)):
-    tip = S.highest(lambda p: p.x * sx > 0.005 * k and p.y < front_y)
+    tip = S.highest(lambda p: p.x * sx > 0.005 * k and p.y < front_y and p.z < EAR_ZMAX)
     eline, _ = S.limb(tip, max_len=0.3 * body_hi_z)
     P[f'ear_tip.{side}'] = S.co[tip]
     P[f'ear_base.{side}'] = eline[-1][0]
@@ -159,6 +182,18 @@ bpy.context.scene.display.shading.show_xray = False
 # ---- skin the 10k (the 3k copies it after the clips and the smoothing)
 rep = rk.skin(low, rig)
 rk.torso_skin(low, rig)
+if EAR_ZMAX < float('inf'):
+    # antlers (or anything else above the ears, in front of the neck) ride on the head alone:
+    # bone heat hands them to the ears and the neck, and they flop with an ear's twitch
+    vg = low.vertex_groups
+    head = vg['head']
+    rigid = [v.index for v in low.data.vertices
+             if (low.matrix_world @ v.co).z > EAR_ZMAX and (low.matrix_world @ v.co).y < P['neck_base'].y]
+    for g in vg:
+        if g.name != 'head':
+            g.remove(rigid)
+    head.add(rigid, 1.0, 'REPLACE')
+    print('RIGID head above', EAR_ZMAX, len(rigid), 'vertices')
 rk.add_helpers(rig, low)
 C = rk.leg_controls(rig)
 print('SKIN 10k: unweighted', rep['unweighted'], 'max influences', rep['max_influences'])

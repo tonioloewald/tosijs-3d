@@ -1,0 +1,67 @@
+# Rig, skin, animate and export a bird (birdkit's plan) from one mesh, standing with its
+# wings spread (as Meshy makes ours from their reference sheets).
+# usage: Blender -b -P rig_bird.py -- mesh.glb out_dir name height|length value
+# writes <out_dir>/<name>-marks-<view>.png, <name>-rig-<view>.png, <name>-baked.blend and
+# <name>-rigged.glb
+#
+# Environment:
+#   STOP   skeleton: stop after the landmarks and the skeleton renders (to check the fit)
+#   CLIPS  clip list (default idle,walk,flap,glide)
+import sys, os, math
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.environ.get('RIGKIT_DIR') or os.path.join(HERE, '..'))
+import bpy
+from mathutils import Vector
+import rigkit as rk
+import birdkit as bk
+
+a = sys.argv[sys.argv.index('--') + 1:]
+src, out_dir, name, measure, value = a[0], a[1], a[2], a[3], float(a[4])
+os.makedirs(out_dir, exist_ok=True)
+CLIPS = os.environ.get('CLIPS', 'idle,walk,flap,glide').split(',')
+
+bpy.ops.wm.read_homefile(use_empty=True)
+body = rk.prepare(src, **{measure: value})
+body.name = 'Dog'  # the pipeline's name for the body, whatever the creature
+print('ISLANDS dropped', rk.drop_islands(body))
+lo, hi = rk.bounds(body)
+print('SIZE', tuple(round(v, 3) for v in (hi - lo)), 'TOPOLOGY', rk.topology(body))
+S = rk.Surface(body)
+P = bk.bird_landmarks(S)
+marks = [(v, (1, 0.2, 0.1) if k.endswith('.L') else (0.1, 0.4, 1) if k.endswith('.R') else (1, 0.9, 0))
+         for k, v in P.items() if isinstance(v, Vector) and not k.startswith('_')]
+for view in ('front', 'side', 'top'):
+    rk.look(os.path.join(out_dir, f'{name}-marks-{view}.png'), view, size=640, marks=marks, xray=True)
+rig = bk.build_bird(P)
+for view in ('front', 'side', 'top'):
+    rk.look(os.path.join(out_dir, f'{name}-rig-{view}.png'), view, size=640, xray=True, armature=rig)
+bpy.context.scene.display.shading.show_xray = False
+print('BONES', len(rig.data.bones))
+if os.environ.get('STOP') == 'skeleton':
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, f'{name}-skeleton.blend'))
+    sys.exit(0)
+
+rep = rk.skin(body, rig)
+print('SKIN unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
+C = rk.leg_controls(rig, bk.BIRD_LEGS)
+leg = sum(c['length'] for c in C.values()) / len(C)
+span = P['_span']
+beat = bk.flap_hz(span)
+WT = bk.walk_timing(leg)
+print(f'LEG {leg:.3f} m  SPAN {span:.3f} m  FLAP {beat:.2f} Hz  WALK {WT["speed"]:.2f} m/s, {WT["frames"]} frames')
+POSES = {
+    'idle': (bk.pose_idle_bird, 120, True, {}),
+    'walk': (lambda r, c, t: bk.pose_walk_bird(r, c, t, WT), WT['frames'], True, {'speed': round(WT['speed'], 3)}),
+    'flap': (bk.pose_flap, max(6, round(30 / beat)), True, {'speed': round(math.sqrt(9.81 * span) * 1.6, 2)}),
+    'glide': (bk.pose_glide, 180, True, {'speed': round(math.sqrt(9.81 * span) * 2.0, 2)}),
+}
+actions = []
+for clip in CLIPS:
+    fn, n, loop, props = POSES[clip]
+    actions.append(rk.bake_clip(rig, C, clip, n, fn, loop=loop, **props))
+print('BAKED', [x.name for x in actions], [int(x.frame_range[1] - x.frame_range[0]) for x in actions])
+rk.strip_controls(rig, C, ) if False else rk.strip_controls(rig, C)
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, f'{name}-baked.blend'))
+path = rk.export_glb(os.path.join(out_dir, f'{name}-rigged.glb'), rig, [body], actions, jpeg=True)
+print('EXPORTED', path, rk.glb_summary(path))
+print('MOTION', {k: round(v, 3) for k, v in rk.glb_motion(path).items()})

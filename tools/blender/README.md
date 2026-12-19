@@ -20,6 +20,7 @@ blender -b --factory-startup --python <script.py> -- <arguments>
 | path | |
 | --- | --- |
 | `rigkit.py` | the library: import and weld a mesh, find landmarks, build a four-legged skeleton, skin it (bone heat, torso weights, helper bones, armpit blend), the gaits and poses, baking clips, export |
+| `birdkit.py` | the bird plan on rigkit's tools: landmarks from a standing bird with spread wings, a 29-bone skeleton (legs are the four-legged plan's hind legs; wings upper_arm, forearm, hand, finger), wing poses (fold, flap, sweep, wrist), and idle, walk (head held then thrust), flap and glide; `tools/rig_bird.py` runs it |
 | `probe_motion.py` | a gait's peak acceleration and jerk |
 | `tests/test_rigkit.py` | rigkit's tests: `blender -b --factory-startup -P tests/test_rigkit.py -- mesh.glb` (any four-legged GLB; ours use the shepherd, `https://cdn.tosijs.net/tonio/creatures/german-shepherd/german-shepherd-10k.glb`) |
 | `tools/` | the pipeline end to end: rebuild, bake, levels of detail, renders; see its README |
