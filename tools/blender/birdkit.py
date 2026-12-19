@@ -85,7 +85,14 @@ def bird_landmarks(S, arms='wings'):
     after = range(skull_i + 1, n)
     neck_min = min((rs[i] for i in after), default=rs[skull_i])
     neck_i = next((i for i in after if rs[i] > 1.7 * neck_min and i > skull_i + 2), min(n - 1, skull_i + 3))
-    P['skull'] = Vector((0, cs[skull_i].y, cs[skull_i].z))
+    # the skull's joint at the back of the head, not its middle: from the middle, the back of
+    # the cranium was weighted to the neck and the crown pinched as the neck bent (the crane)
+    back_dir = (cs[min(skull_i + 2, n - 1)] - cs[skull_i])
+    back_dir = back_dir.normalized() if back_dir.length > 1e-9 else Vector((0, 1, 0))
+    sk = cs[skull_i] + back_dir * 0.6 * rs[skull_i]
+    P['skull'] = Vector((0, sk.y, sk.z))
+    P['_head_r'] = rs[skull_i]
+    P['_head_c'] = Vector((0, cs[skull_i].y, cs[skull_i].z))
     beak_base = Vector((0, cs[base_i].y, cs[base_i].z))
     P['neck_base'] = Vector((0, cs[neck_i].y, cs[neck_i].z))
     P['_neck'] = [Vector((0, c.y, c.z)) for c in cs[skull_i:neck_i + 1]]
@@ -341,56 +348,139 @@ def flap_hz(span):
     return 3.5 * (1.3 / max(span, 0.1)) ** 0.7
 
 
-def pose_flap(rig, controls, t, timing=None):
-    """A flapping loop: a full, spread downstroke (55% of the beat), then an upstroke with
-    the wrist bent back and the wing half folded; the body lifts on the downstroke, the
-    head stays level (a bird holds its head steady), the legs tucked, the tail fanned a
-    little and pitching against the body."""
+def _stroke_phase(t, down=0.55):
+    """The beat's phase angle: 0 at the top, pi at the bottom; the downstroke takes `down` of
+    the cycle. A cosine of it has zero speed at both turns, so nothing snaps."""
+    t = t % 1.0
+    return math.pi * t / down if t < down else math.pi + math.pi * (t - down) / (1 - down)
+
+
+def _shoulder(t):
+    return -2.5 - 42.5 * math.cos(_stroke_phase(t))  # -45 (up) at the top, +40 (down) at the bottom
+
+
+def pose_flap(rig, controls, t, timing=None, bones=WING_BONES):
+    """Flapping, not a hinge (Tonio: the first was super mechanical). The shoulder beats on a
+    smooth curve (downstroke 55% of the cycle); the forearm, hand and primaries trail it, so
+    the wing bends through each turn and the tip whips; on the upstroke the elbow and wrist
+    fold and the hand sweeps back; the wing pronates (leading edge down) on the downstroke.
+    The body rises on each downstroke, the tail answers, and the head is held steady."""
     rk.reset_pose(rig)
     tuck_legs(controls, 1.0)
     pb = rig.pose.bones
-    down = 0.55
-    if t < down:
-        u = rk.smooth(t / down)
-        flap = -48 + 88 * u          # from high to low
-        bend = 0.0
-        sweep = -6 * math.sin(math.pi * u)  # the wing reaches forward through the stroke
-    else:
-        u = rk.smooth((t - down) / (1 - down))
-        flap = 40 - 88 * u
-        bend = math.sin(math.pi * u)
-        sweep = 10 * bend
-    for s in 'LR':
-        pose_wing(rig, s, fold=0.28 * bend, flap=flap, sweep=sweep, wrist=55 * bend, twist=6 * (1 if t < down else -1))
-    lift = math.sin(2 * math.pi * (t - 0.1))
-    rk.world_offset(pb['pelvis'], (0, 0, 0.004 * lift * rig.dimensions.z))
-    rk.world_rotation(pb['spine.1'], (1, 0, 0), 2 * lift, add=True)
-    # the head held level against the body's pitch
-    for i in range(1, NECK_BONES + 1):
-        rk.world_rotation(pb[f'neck.{i}'], (1, 0, 0), -2 * lift / NECK_BONES, add=True)
-    rk.world_rotation(pb['tail.1'], (1, 0, 0), -4 * lift, add=True)
+    phi = _stroke_phase(t)
+    up = max(0.0, -math.sin(phi)) ** 1.5      # 0 through the downstroke, peaks mid-upstroke
+    a0 = _shoulder(t)
+    for s, m in (('L', 1), ('R', -1)):
+        ua, fa, ha, fi = (f'{b}.{s}' for b in bones)
+        rk.world_rotation(pb[ua], (0, 0, 1), m * (-5 * math.sin(phi) + 12 * up), add=True)
+        rk.world_rotation(pb[ua], (0, 1, 0), m * a0, add=True)
+        rk.world_rotation(pb[ua], (1, 0, 0), -8 * math.sin(phi), add=True)
+        for n, lag, g in ((fa, 0.05, 0.3), (ha, 0.1, 0.45), (fi, 0.16, 0.6)):
+            rk.world_rotation(pb[n], (0, 1, 0), m * g * (_shoulder(t - lag) - a0), add=True)
+        rk.world_rotation(pb[fa], (0, 0, 1), -m * 28 * up, add=True)
+        rk.world_rotation(pb[ha], (0, 0, 1), m * 52 * up, add=True)
+        rk.world_rotation(pb[fi], (0, 0, 1), m * 14 * up, add=True)
+    lift = -math.cos(phi)                     # +1 at the bottom of the downstroke
+    h = rig.dimensions.z
+    if 'spine.1' in pb:
+        rk.world_offset(pb['pelvis'], (0, 0, 0.006 * lift * h))
+        rk.world_rotation(pb['spine.1'], (1, 0, 0), 2.5 * lift, add=True)
+        for i in range(1, NECK_BONES + 1):
+            rk.world_rotation(pb[f'neck.{i}'], (1, 0, 0), -2.5 * lift / NECK_BONES, add=True)
+        rk.world_rotation(pb['tail.1'], (1, 0, 0), -5 * math.cos(phi - 0.6), add=True)
 
 
-def pose_glide(rig, controls, t, timing=None):
-    """Soaring: wings spread with a slight dihedral, small slow corrections, the tail
-    steering, the head turning to look down now and then; legs tucked."""
+def pose_glide(rig, controls, t, timing=None, bones=WING_BONES):
+    """Soaring with the wings stretched out (Tonio: wings should stretch for flight, especially
+    glide): the elbow and wrist opened past the rest pose, the primaries reaching forward, a
+    slight dihedral, small slow corrections, the tail steering, the head looking down now
+    and then; legs tucked."""
     rk.reset_pose(rig)
     tuck_legs(controls, 1.0)
     pb = rig.pose.bones
     s1 = math.sin(2 * math.pi * t)
     s2 = math.sin(2 * math.pi * 2 * t + 1.0)
     for s, sg in (('L', 1), ('R', -1)):
-        pose_wing(rig, s, flap=-7 + 2.5 * s2 * sg, sweep=-2 + 1.5 * s1, wrist=4)
-    rk.world_rotation(pb['tail.1'], (0, 0, 1), 4 * s1, add=True)
-    rk.world_rotation(pb['tail.1'], (1, 0, 0), 2 * s2, add=True)
+        m = sg
+        ua, fa, ha, fi = (f'{b}.{s}' for b in bones)
+        pose_wing(rig, s, flap=-6 + 2 * s2 * sg, sweep=-5 + 1.5 * s1, wrist=-12, bones=bones)
+        rk.world_rotation(pb[fa], (0, 0, 1), m * 8, add=True)      # the elbow opened
+        rk.world_rotation(pb[fi], (0, 0, 1), -m * 6, add=True)     # primaries reaching forward
+        rk.world_rotation(pb[fi], (0, 1, 0), -m * 3 * s2, add=True)  # the tips flex in the air
+    if 'tail.1' in pb:
+        rk.world_rotation(pb['tail.1'], (0, 0, 1), 4 * s1, add=True)
+        rk.world_rotation(pb['tail.1'], (1, 0, 0), 2 * s2, add=True)
     look = rk.keys(t, [(0, 0), (0.2, 0), (0.35, 22), (0.55, 22), (0.7, -10), (0.85, -10), (1, 0)])
     rk.world_rotation(pb['head'], (0, 0, 1), look, add=True)
     rk.world_rotation(pb[f'neck.{NECK_BONES}'], (1, 0, 0), -0.3 * abs(look), add=True)
 
 
-def fold_wings(rig, amount=1.0, droop=65, bones=WING_BONES):
+# where each wing bone points when folded (for the left wing; x mirrored for the right):
+# the arm back and down the flank, the forearm forward under it, the hand back, the
+# primaries back over the tail
+# (aimed steeply down the flank, the feathers' width hung below the bones to the ground: a
+# folded wing's feathers stack, which a skin cannot do, so the bones run along the top)
+FOLD_DIRS = ((0.15, 0.97, -0.12), (0.1, -0.99, -0.05), (0.0, 0.995, -0.05), (-0.06, 0.995, -0.02))
+
+
+def fold_wings(rig, amount=1.0, droop=65, bones=WING_BONES, tilt=0.3):
+    """Fold both wings against the body (amount 0 spread .. 1 folded). Each bone is AIMED,
+    not turned by a chain of relative angles (which left the primaries fanned up over the
+    back, Tonio: 'not folded properly'): it points along FOLD_DIRS with its leading edge up
+    (tilted out by `tilt`), so the feathers hang against the flank. A partial fold eases each
+    bone's turn from rest. `droop` is kept for callers and no longer used."""
+    from mathutils import Matrix, Quaternion
+    pb = rig.pose.bones
+    full = {}
     for s in 'LR':
-        pose_wing(rig, s, fold=amount, droop=droop, bones=bones)
+        m = 1 if s == 'L' else -1
+        names = [f'{b}.{s}' for b in bones]
+        for n in names:
+            pb[n].rotation_mode = 'QUATERNION'
+            pb[n].rotation_quaternion = (1, 0, 0, 0)
+        bpy.context.view_layer.update()
+        for n, d in zip(names, FOLD_DIRS):
+            y = Vector((m * d[0], d[1], d[2])).normalized()
+            up = Vector((-m * tilt, 0, 1))
+            z = (up - y * up.dot(y)).normalized()
+            x = y.cross(z)
+            M = Matrix((x, y, z)).transposed().to_4x4()
+            M.translation = pb[n].head
+            pb[n].matrix = M
+            bpy.context.view_layer.update()
+            full[n] = pb[n].rotation_quaternion.copy()
+    if amount < 1.0:
+        for n, q in full.items():
+            pb[n].rotation_quaternion = Quaternion((1, 0, 0, 0)).slerp(q, amount)
+
+
+def rigid_head(obj, rig, P):
+    """The head is rigid in a bird: every vertex near the head bone and ahead of the skull's
+    joint goes to the head alone (the jaw keeps its own)."""
+    from mathutils.geometry import intersect_point_line
+    mw = rig.matrix_world
+    hb = rig.data.bones['head']
+    h, t = mw @ hb.head_local, mw @ hb.tail_local
+    r = 1.3 * P.get('_head_r', 0.05)
+    vg = obj.vertex_groups
+    head = vg['head']
+    jaw = vg.get('jaw')
+    jaw_i = jaw.index if jaw else -1
+    rigid = []
+    for v in obj.data.vertices:
+        p = obj.matrix_world @ v.co
+        if p.y > h.y:
+            continue
+        q, f = intersect_point_line(p, h, t)
+        f = max(0.0, min(1.0, f))
+        if (p - h.lerp(t, f)).length < r and not any(g.group == jaw_i and g.weight > 0.5 for g in v.groups):
+            rigid.append(v.index)
+    for g in vg:
+        if g.name not in ('head', 'jaw'):
+            g.remove(rigid)
+    head.add(rigid, 1.0, 'REPLACE')
+    return len(rigid)
 
 
 # ---------------------------------------------------------------- wings on another plan
@@ -573,7 +663,14 @@ def pose_walk_bird(rig, controls, t, timing):
         rk.world_rotation(pb['tail.1'], (0, 0, 1), -3 * sway, add=True)
         return
     # the head bob: per step, held (moving back in the body's frame) then thrust forward
-    v = T['speed'] * T['cycle'] / 2  # distance the body walks in one step
+    # the folded wings shift a little with each step, for balance (Tonio)
+    for sd, mm in (('L', 1), ('R', -1)):
+        n = f'upper_arm.{sd}'
+        if n in pb:
+            rk.world_rotation(pb[n], (0, 1, 0), mm * 3 * math.cos(4 * math.pi * t + (0 if sd == 'L' else math.pi)), add=True)
+    # a third of the step: a full step's hold and thrust moved the head too much (Tonio: the
+    # raven and the hawk)
+    v = 0.35 * T['speed'] * T['cycle'] / 2  # how far the head holds back per step
     step_u = (2 * t) % 1.0
     hold = 0.72
     if step_u < hold:

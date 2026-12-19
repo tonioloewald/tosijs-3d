@@ -51,6 +51,7 @@ if os.environ.get('STOP') == 'skeleton':
 
 rep = rk.skin(body, rig)
 print('SKIN unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
+print('HEAD rigid', bk.rigid_head(body, rig, P), 'vertices')
 C = rk.leg_controls(rig, bk.BIRD_LEGS)
 leg = sum(c['length'] for c in C.values()) / len(C)
 span = P['_span']
