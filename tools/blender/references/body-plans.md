@@ -80,6 +80,20 @@ touch the ground too). Each leg is traced from its tip by rings; its highest poi
 the knee. Each leg is taken from the side that traced it further and mirrored, since
 a foot's claws can stop one side's trace at the foot (the beetle's).
 
+## Fish (built: `fishkit.build_fish`)
+
+```
+root (no deform)
+└ head (gills to nose)          └ spine.1 … spine.6 (gills to the peduncle)
+  ├ jaw                            ├ caudal.A, caudal.B (the tail fin's lobes or flukes)
+  └ fin.L.1 → fin.L.2 (and .R)     └ dorsal (on spine.2)
+```
+
+The wave runs sideways when the tail fin is taller than wide (shark, tuna) and up and
+down otherwise (dolphin, whale). The root does not deform, so it is not exported: a
+whole-body roll or lunge goes on head and spine.1, which meet at the gills. Tail fin
+bones are not named `tail.`: rigkit's tail lift reads those as a numbered chain.
+
 ## Planned
 
 | plan | creatures | notes |
