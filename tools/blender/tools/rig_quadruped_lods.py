@@ -29,6 +29,11 @@
 #                0.45: a stocky body's thick legs then stop short of its belly); a long-legged
 #                animal's hock is higher than that reaches (the stag and giraffe take 0.65; at
 #                0.45 their hocks sat at the fetlock and the walk bent the cannon bone)
+#   WINGS        1: a four-legged body with wings (a pegasus, a dragon, a manticore): wing chains
+#                wing.0 (shoulder blade to where the wing leaves the body) … wing.4 (birdkit's
+#                leading-edge fit); ground clips keep them folded by WING_FOLD (1 a feathered
+#                wing's Z, about 0.5 for a bat's membrane) and WING_DROOP; clips flap and glide
+#                tuck the legs
 #   EAR_ZMAX     metres: the ears are looked for below this height, and the creature's size
 #                measured below it (antlers: the red deer stag's ears end at 1.62 m); with it,
 #                everything above it in front of the neck is weighted to the head alone
@@ -45,6 +50,7 @@ sys.path.insert(0, os.path.join(HERE, '..', 'experiments'))
 import bpy
 from mathutils import Vector
 import rigkit as rk
+import birdkit as bk
 
 a = sys.argv[sys.argv.index('--') + 1:]
 src, out_dir, name = a[0], a[1], a[2]
@@ -52,6 +58,9 @@ os.makedirs(out_dir, exist_ok=True)
 pair = lambda k, d: tuple(float(x) for x in os.environ.get(k, d).split(','))
 TAIL_SPRING, EAR_SPRING = pair('TAIL_SPRING', '0.97,0.97'), pair('EAR_SPRING', '0.97,0.93')
 CLIPS = os.environ.get('CLIPS', 'walk,trot,run,sneak=sneak_cat,idle,idle_look,attack=attack_swipe,take_hit,die')
+WINGS = os.environ.get('WINGS') == '1'
+WING_FOLD = float(os.environ.get('WING_FOLD', '1.0'))
+WING_DROOP = float(os.environ.get('WING_DROOP', '65'))
 for key, which in (('TRACK_HIND', 'track_hind'), ('TRACK_FRONT', 'track')):
     if os.environ.get(key):
         floor = float(os.environ[key])
@@ -162,7 +171,9 @@ P['tail_tip'] = tline[0] if tline else S.co[tail_tip_idx]
 P['tail_base'] = tline[-1] if tline else tail_root_target
 P['_tail'] = tline
 for side, sx in (('L', 1), ('R', -1)):
-    tip = S.highest(lambda p: p.x * sx > 0.005 * k and p.y < front_y and p.z < EAR_ZMAX)
+    # with wings, the ears are well ahead of the shoulders, where a raised wing is not
+    ear_y = front_y - (0.1 * L_body if WINGS else 0.0)
+    tip = S.highest(lambda p: p.x * sx > 0.005 * k and p.y < ear_y and p.z < EAR_ZMAX)
     eline, _ = S.limb(tip, max_len=0.3 * body_hi_z)
     P[f'ear_tip.{side}'] = S.co[tip]
     P[f'ear_base.{side}'] = eline[-1][0]
@@ -178,6 +189,9 @@ P['neck_mid'] = (P['neck_base'] + P['skull']) / 2
 P = rk.symmetrise(P)
 
 rig = rk.build_quadruped(P)
+if WINGS:
+    WINGP = bk.quad_wing_points(S, P, front_y, W, brisket, L_body)
+    print('WINGS', bk.add_wing_bones(rig, WINGP, P))
 tb = [rig.data.bones[f'tail.{i}'] for i in range(1, 7)]
 turns = [round(math.degrees((x.tail_local - x.head_local).angle(y.tail_local - y.head_local)), 1) for x, y in zip(tb, tb[1:])]
 print('TAIL turns between bones (deg):', turns)
@@ -215,14 +229,37 @@ POSES = {
     'die': (rk.pose_die, round(rk.DIE_SECONDS * 30 * rk.TEMPO), False),
 }
 actions = []
+WING_NAMES = [f'wing.{i}.{s}' for i in range(5) for s in 'LR'] if WINGS else []
+
+
+def folded(fn):
+    """On the ground a winged body keeps its wings folded (WING_FOLD: 1 a feathered wing's
+    Z against the side, less for a bat's membrane, which crumples folded flat)."""
+    if not WINGS:
+        return fn
+    def f(r, c, t):
+        fn(r, c, t)
+        for nm in WING_NAMES:
+            r.pose.bones[nm].rotation_mode = 'QUATERNION'
+            r.pose.bones[nm].rotation_quaternion = (1, 0, 0, 0)
+        bk.fold_wings(r, WING_FOLD, WING_DROOP, bones=bk.QUAD_WING)
+    return f
+
+
+span = (max(p.x for p in S.co) - min(p.x for p in S.co))
 for clip in CLIPS.split(','):
     cname, kind = clip.split('=')[0], clip.split('=')[-1]
-    if kind in POSES:
+    if kind == 'flap':
+        beat = bk.flap_hz(span)
+        actions.append(rk.bake_clip(rig, C, cname, max(8, round(30 / beat)), bk.pose_quad_flap, speed=round(1.6 * math.sqrt(9.81 * span), 2)))
+    elif kind == 'glide':
+        actions.append(rk.bake_clip(rig, C, cname, 180, bk.pose_quad_glide, speed=round(2.0 * math.sqrt(9.81 * span), 2)))
+    elif kind in POSES:
         fn, n, loop = POSES[kind]
-        actions.append(rk.bake_clip(rig, C, cname, n, fn, loop=loop, speed=0.0))
+        actions.append(rk.bake_clip(rig, C, cname, n, folded(fn), loop=loop, speed=0.0))
     else:
         T = rk.gait_timing(kind, leg)
-        actions.append(rk.bake_clip(rig, C, cname, T['frames'], lambda r, c, t, kind=kind, T=T: rk.pose_gait(r, c, kind, t, T), speed=round(T['speed'], 3)))
+        actions.append(rk.bake_clip(rig, C, cname, T['frames'], folded(lambda r, c, t, kind=kind, T=T: rk.pose_gait(r, c, kind, t, T)), speed=round(T['speed'], 3)))
 print('BAKED', [x.name for x in actions])
 rk.strip_controls(rig, C)
 

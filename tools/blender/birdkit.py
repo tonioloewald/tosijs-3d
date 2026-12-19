@@ -262,7 +262,10 @@ def _chain_rest_dirs(rig, names):
     return {n: (rig.data.bones[n].tail_local - rig.data.bones[n].head_local).normalized() for n in names}
 
 
-def pose_wing(rig, side, fold=0.0, flap=0.0, sweep=0.0, wrist=0.0, droop=0.0, twist=0.0):
+WING_BONES = ('upper_arm', 'forearm', 'hand', 'finger')
+
+
+def pose_wing(rig, side, fold=0.0, flap=0.0, sweep=0.0, wrist=0.0, droop=0.0, twist=0.0, bones=WING_BONES):
     """One wing's pose, in degrees, added to whatever the bones already have:
     fold 0 spread .. 1 folded against the body (a Z: arm back, forearm forward, hand back),
     flap + down / - up (about the forward axis, at the shoulder),
@@ -270,7 +273,7 @@ def pose_wing(rig, side, fold=0.0, flap=0.0, sweep=0.0, wrist=0.0, droop=0.0, tw
     bend), droop + the folded wing let down along the side, twist + leading edge down."""
     pb = rig.pose.bones
     m = 1 if side == 'L' else -1
-    ua, fa, ha, fi = (f'{b}.{side}' for b in ('upper_arm', 'forearm', 'hand', 'finger'))
+    ua, fa, ha, fi = (f'{b}.{side}' for b in bones)
     # fold first (about the vertical), then flap and droop about the forward axis, then twist
     rk.world_rotation(pb[ua], (0, 0, 1), m * (sweep + 78 * fold), add=True)
     rk.world_rotation(pb[ua], (0, 1, 0), m * flap, add=True)
@@ -350,9 +353,104 @@ def pose_glide(rig, controls, t, timing=None):
     rk.world_rotation(pb[f'neck.{NECK_BONES}'], (1, 0, 0), -0.3 * abs(look), add=True)
 
 
-def fold_wings(rig, amount=1.0, droop=65):
+def fold_wings(rig, amount=1.0, droop=65, bones=WING_BONES):
     for s in 'LR':
-        pose_wing(rig, s, fold=amount, droop=droop)
+        pose_wing(rig, s, fold=amount, droop=droop, bones=bones)
+
+
+# ---------------------------------------------------------------- wings on another plan
+
+QUAD_WING = ('wing.1', 'wing.2', 'wing.3', 'wing.4')  # on a four-legged body, whose front legs have the bird's names
+
+
+def quad_wing_points(S, P, front_y, withers_z, brisket_z, L_body):
+    """Wing points on a four-legged body with wings (a pegasus, a dragon, a manticore):
+    where each wing leaves the body, the elbow, the wrist (the leading edge's forward-most
+    point), the hand's end and the tip, along the front third of the chord."""
+    co = S.co
+    band = [p for p in co if abs(p.y - front_y) < 0.08 * L_body and brisket_z < p.z < withers_z]
+    half = max(abs(p.x) for p in band) if band else 0.15 * L_body
+    out = {}
+    for side, sx in (('L', 1), ('R', -1)):
+        tip = co[S.extreme(0, sx)]
+        semi = abs(tip.x)
+        edge = wing_edge(S, sx, 1.05 * half, semi, n=28)
+        span = semi - 1.05 * half
+        def at(f):
+            return min(edge, key=lambda e: abs(abs(e[0]) - (1.05 * half + f * span)))
+        outer = [e for e in edge if 0.3 * span < abs(e[0]) - 1.05 * half < 0.7 * span]
+        w = min(outer, key=lambda e: e[1]) if outer else at(0.5)
+        fw = (abs(w[0]) - 1.05 * half) / span
+        def onbone(e, back):
+            return Vector((e[0], e[1] + back * (e[2] - e[1]), e[3]))
+        out[side] = [onbone(at(0.02), 0.25), onbone(at(fw / 2), 0.22), onbone(w, 0.10),
+                     onbone(at((fw + 1) / 2), 0.08), tip.copy()]
+    # symmetry: mirror the average of the two sides
+    L, R = out['L'], out['R']
+    avg = [Vector(((abs(a.x) + abs(b.x)) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)) for a, b in zip(L, R)]
+    return {'L': avg, 'R': [Vector((-p.x, p.y, p.z)) for p in avg]}
+
+
+def add_wing_bones(rig, W, P, parent='chest'):
+    """wing.<side>.0 from the shoulder blade's top to where the wing leaves the body, then
+    wing.1 … wing.4 out to the tip (QUAD_WING), rolled as limbs."""
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = rig.data.edit_bones
+    made = []
+    for s in 'LR':
+        pts = W[s]
+        sc = P[f'scapula.{s}']
+        b = eb.new(f'wing.0.{s}'); b.head, b.tail = sc, pts[0]; b.parent = eb[parent]; made.append(b.name)
+        prev = b.name
+        for i in range(4):
+            b = eb.new(f'wing.{i + 1}.{s}'); b.head, b.tail = pts[i], pts[i + 1]
+            b.parent = eb[prev]; b.use_connect = True; made.append(b.name); prev = b.name
+    for b in eb:
+        b.select = b.name in made
+    bpy.ops.armature.calculate_roll(type='GLOBAL_NEG_Y')
+    for b in eb:
+        b.select = False
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return made
+
+
+def tuck_quad_legs(controls, amount):
+    """A four-legged flyer's legs: the forelegs folded back under the chest, the hind
+    legs trailing."""
+    for leg, c in controls.items():
+        Lg = c['length']
+        front = leg.startswith('F')
+        off = Vector((0, (0.25 if front else 0.55) * amount * Lg, (0.5 if front else 0.35) * amount * Lg))
+        for k in ('joint', 'paw', 'toe'):
+            extra = Vector((0, 0.15 * amount * Lg, 0.1 * amount * Lg)) if k != 'joint' else Vector()
+            c[k].location = c['rest'][k] + off + extra
+
+
+def pose_quad_flap(rig, controls, t, timing=None):
+    rk.reset_pose(rig)
+    tuck_quad_legs(controls, 1.0)
+    pb = rig.pose.bones
+    down = 0.55
+    if t < down:
+        u = rk.smooth(t / down); flap = -45 + 80 * u; bend = 0.0
+    else:
+        u = rk.smooth((t - down) / (1 - down)); flap = 35 - 80 * u; bend = math.sin(math.pi * u)
+    for s in 'LR':
+        pose_wing(rig, s, fold=0.25 * bend, flap=flap, sweep=8 * bend, wrist=45 * bend, bones=QUAD_WING)
+    lift = math.sin(2 * math.pi * (t - 0.1))
+    rk.world_offset(pb['pelvis'], (0, 0, 0.01 * lift * rig.dimensions.z))
+    rk.world_rotation(pb['neck.1'], (1, 0, 0), -2 * lift, add=True)
+
+
+def pose_quad_glide(rig, controls, t, timing=None):
+    rk.reset_pose(rig)
+    tuck_quad_legs(controls, 1.0)
+    pb = rig.pose.bones
+    s1 = math.sin(2 * math.pi * t)
+    for s, sg in (('L', 1), ('R', -1)):
+        pose_wing(rig, s, flap=-6 + 2 * math.sin(2 * math.pi * 2 * t + 1) * sg, sweep=1.5 * s1, wrist=4, bones=QUAD_WING)
+    rk.world_rotation(pb['head'], (0, 0, 1), 15 * rk.keys(t, [(0, 0), (0.3, 0), (0.45, 1), (0.6, 1), (0.75, -0.5), (0.9, -0.5), (1, 0)]), add=True)
 
 
 def head_saccades(rig, t, size=1.0):
