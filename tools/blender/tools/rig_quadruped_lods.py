@@ -197,6 +197,15 @@ if abs(hl.z - hr.z) > 0.25 * max(hl.z, hr.z):
     P[f'hock.{other}'] = rk.along(op, share)
     ASYM_HIND = True
     print(f'HOCK sides disagreed ({hl.z:.3f}, {hr.z:.3f}): {good} taken, {share:.2f} up each leg\'s own trace; hind feet not mirrored')
+# the hind ball of the foot just above the sole: 12% of the way up to the hock. A share of the
+# body's height put the brachiosaurus's left ball a metre off the ground (its sparse trace's
+# first point above 0.035 of 12 m), and its toe bone ran diagonally down to the ground
+for side in 'LR':
+    pts = P[f'_htrace.{side}']
+    hz, pz = P[f'hock.{side}'].z, pts[0].z
+    want_z = pz + 0.12 * (hz - pz)
+    below = [c for c in pts if c.z < hz] or pts
+    P[f'paw.H.{side}'] = min(below, key=lambda c: abs(c.z - want_z)).copy()
 P['pelvis'] = spine_at(hind_y + 0.04 * L_body)
 P['chest'] = spine_at(front_y + 0.08 * L_body)
 # the tail: its tip is the highest point behind the rump (a raised tail, the cat v2's), or with
@@ -244,7 +253,11 @@ P['chin'] = S.co[chin]
 P['jaw_hinge'] = Vector((0, ear_mid.y - 0.1 * hl, P['chin'].z + 0.35 * (P['nose'].z - P['chin'].z)))
 P['neck_base'] = Vector((0, front_y - 0.03 * L_body, spine_at(front_y).z + 0.04 * W))
 P['neck_mid'] = (P['neck_base'] + P['skull']) / 2
-HIND_OWN = {k: P[k].copy() for k in P if ASYM_HIND and isinstance(P[k], Vector) and (k.startswith('hock.') or k.startswith('paw.H.') or k.startswith('toe_tip.H.'))}
+# a hind leg posed unlike the other keeps its whole chain (stifle, hock, ball, toe) from its own
+# trace; only the hips are shared. Mirroring the stifle while keeping the foot left the
+# elephant's left shin running back from a mirrored knee to its own hock, fitting neither
+HIND_OWN = {k: P[k].copy() for k in P if ASYM_HIND and isinstance(P[k], Vector) and k.split('.')[0] in ('hock', 'stifle', 'toe_tip') and (k.startswith('toe_tip.H.') or not k.startswith('toe_tip'))}
+HIND_OWN.update({k: P[k].copy() for k in P if ASYM_HIND and k.startswith('paw.H.')})
 P = rk.symmetrise(P)
 P.update(HIND_OWN)
 

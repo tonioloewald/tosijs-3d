@@ -73,12 +73,24 @@ def bird_landmarks(S, arms='wings'):
     # and the neck's root (where the rings jump: the body)
     beak = S.extreme(1, -1, lambda p: abs(p.x) < 0.08 * span)
     P['nose'] = co[beak]
-    line, _ = S.limb(beak, stop_growth=1e9, max_len=0.9 * (hi.y - lo.y))
+    line, _ = S.limb(beak, stop_growth=1e9, max_len=0.9 * (hi.y - lo.y), min_band=3)
     cs = [c for c, r in line]
     rs = [r for c, r in line]
     n = len(rs)
-    head_end = max(3, n // 4)
-    skull_i = max(range(1, head_end), key=lambda i: rs[i])
+    # the skull: the first bulge in the rings that the neck then narrows from (a crane's long
+    # beak filled the first quarter of the trace, so "the widest ring in the first quarter"
+    # landed partway down the beak and the head was weighted to the neck); a bird with no
+    # visible neck (an owl) falls back to the widest ring in the first quarter
+    sm = [sum(rs[max(0, i - 1):i + 2]) / len(rs[max(0, i - 1):i + 2]) for i in range(n)]
+    skull_i = None
+    for i in range(2, max(3, int(0.6 * n) - 3)):
+        ahead = sm[i + 1:i + 7]
+        if ahead and sm[i] > 2.0 * sm[0] and sm[i] >= max(sm[max(0, i - 2):i + 3]) and min(ahead) < 0.8 * sm[i]:
+            skull_i = i
+            break
+    if skull_i is None:
+        head_end = max(3, n // 4)
+        skull_i = max(range(1, head_end), key=lambda i: rs[i])
     # beak base: the ring before the skull's where the radius has climbed most of the way
     base_i = next((i for i in range(skull_i) if rs[i] > 0.6 * rs[skull_i]), max(0, skull_i - 1))
     # the neck: narrowest ring after the skull; its root where the ring passes 1.7x that
@@ -875,9 +887,8 @@ def pose_walk_bird(rig, controls, t, timing):
         n = f'upper_arm.{sd}'
         if n in pb:
             rk.world_rotation(pb[n], (0, 1, 0), mm * 3 * math.cos(4 * math.pi * t + (0 if sd == 'L' else math.pi)), add=True)
-    # a third of the step: a full step's hold and thrust moved the head too much (Tonio: the
-    # raven and the hawk)
-    v = 0.35 * T['speed'] * T['cycle'] / 2  # how far the head holds back per step
+    v = 0.1 * T['speed'] * T['cycle'] / 2  # how far the head holds back per step (a tenth: a
+    # third still read as a pigeon's or a chicken's, Tonio; crows and hawks barely bob)
     step_u = (2 * t) % 1.0
     hold = 0.72
     if step_u < hold:

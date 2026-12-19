@@ -271,7 +271,7 @@ class Surface:
         key = lambda i: self.co[i][axis] * sign
         return max((i for i, p in enumerate(self.co) if where(p)), key=key)
 
-    def limb(self, tip, step=None, stop_growth=1.8, max_len=None):
+    def limb(self, tip, step=None, stop_growth=1.8, max_len=None, min_band=1):
         """The centreline of the limb ending at vertex `tip`, from the tip inward.
 
         Vertices are banded by surface distance from the tip; each band is a ring round
@@ -290,6 +290,10 @@ class Surface:
             bands.setdefault(int(d / step), []).append(i)
         out, prev = [], None
         for k in sorted(bands):
+            if len(bands[k]) < min_band:
+                # a band of one or two vertices has no ring: its zero spread read as a narrowing
+                # (a crane's beak taken for its head) and dragged the running spread down
+                continue
             pts = [self.co[i] for i in bands[k]]
             c = sum(pts, Vector()) / len(pts)
             # the median, not the mean: fur cards and spikes (a fluffy tail) throw
