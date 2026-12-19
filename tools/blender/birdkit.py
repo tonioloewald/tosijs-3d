@@ -60,7 +60,7 @@ def wing_edge(S, side, x0, x1, n=24):
     return out
 
 
-def bird_landmarks(S):
+def bird_landmarks(S, arms='wings'):
     """Landmarks for a standing bird with spread wings. Returns P as rigkit's
     quadruped_landmarks does (the keys build_bird reads)."""
     co = S.co
@@ -100,6 +100,7 @@ def bird_landmarks(S):
     P['tail_tip'] = Vector((0, co[tail_tip].y, co[tail_tip].z))
     P['tail_base'] = Vector((0, tcs[-1].y, tcs[-1].z)) if len(tcs) > 2 else P['tail_tip'].lerp(P['neck_base'], 0.3)
     P['tail_mid'] = P['tail_base'].lerp(P['tail_tip'], 0.5)
+    P['_tailpts'] = [Vector((0, c.y, c.z)) for c in reversed(tcs)] if len(tcs) > 2 else []
     # ---- the body between them, on the midline
     body_y0, body_y1 = P['neck_base'].y, P['tail_base'].y
     L = body_y1 - body_y0
@@ -151,6 +152,34 @@ def bird_landmarks(S):
     P['pelvis'] = Vector((0, hip_y, hb + 0.55 * (ht - hb)))
     cb, ct = profile(0.2)
     P['chest'] = Vector((0, body_y0 + 0.2 * L, cb + 0.6 * (ct - cb)))
+    # a long tail that widens smoothly into the body never jumps: keep its root behind
+    # the hips (a dinosaur's)
+    if P['tail_base'].y < P['pelvis'].y + 0.06 * L and P['_tailpts']:
+        keep = [q for q in P['_tailpts'] if q.y >= P['pelvis'].y + 0.08 * L]
+        if len(keep) > 2:
+            P['_tailpts'] = keep
+            P['tail_base'] = keep[0]
+            P['tail_mid'] = P['tail_base'].lerp(P['tail_tip'], 0.5)
+    if arms == 'small':
+        # small arms (a T. rex's): the front-most points out to the side of the chest, below
+        # the neck and above the belly, traced back to the body
+        for side, sx in (('L', 1), ('R', -1)):
+            cand = [i for i, p in enumerate(co) if p.x * sx > 0.18 * span and P['neck_base'].y - 0.05 * L < p.y < P['pelvis'].y
+                    and belly - 0.3 * trunk_h < p.z < back - 0.2 * trunk_h]
+            t = min(cand, key=lambda i: co[i].y)
+            line, _ = S.limb(t, stop_growth=1.8, max_len=0.3 * L)
+            cs = [c for c, r in line]
+            tip = co[t].copy()
+            sh = cs[-1] if len(cs) > 3 else tip.lerp(P['chest'], 0.6)
+            arm = list(reversed(cs)) if len(cs) > 3 else [sh, tip]
+            P[f'shoulder.{side}'] = sh
+            P[f'elbow.{side}'] = rk.along(arm, 0.45)
+            P[f'wrist.{side}'] = rk.along(arm, 0.8)
+            P[f'hand_tip.{side}'] = rk.along(arm, 0.92)
+            P[f'wing_tip.{side}'] = tip
+        P['_span'] = span
+        P['_trunk'] = (belly, back)
+        return symmetrise_bird(P)
     # ---- the wings: wing tips are the outermost points; the wrist the front-most point
     # of the leading edge out past a third of the span
     for side, sx in (('L', 1), ('R', -1)):
@@ -193,7 +222,7 @@ def symmetrise_bird(P):
     return out
 
 
-def build_bird(P, name='Rig'):
+def build_bird(P, name='Rig', tail_bones=2):
     arm = bpy.data.armatures.new(name)
     rig = bpy.data.objects.new(name, arm)
     bpy.context.scene.collection.objects.link(rig)
@@ -235,8 +264,14 @@ def build_bird(P, name='Rig'):
         bone(f'shin.{s}', P[f'stifle.{s}'], P[f'hock.{s}'], f'thigh.{s}', connect=True)
         bone(f'foot.{s}', P[f'hock.{s}'], P[f'paw.{s}'], f'shin.{s}', connect=True)
         bone(f'toe.{s}', P[f'paw.{s}'], P[f'toe_tip.{s}'], f'foot.{s}', connect=True)
-    bone('tail.1', P['tail_base'], P['tail_mid'], 'pelvis', connect=True)
-    bone('tail.2', P['tail_mid'], P['tail_tip'], 'tail.1', connect=True)
+    if tail_bones > 2 and len(P.get('_tailpts', [])) > 2:
+        pts = rk.resample([P['tail_base']] + P['_tailpts'][1:-1] + [P['tail_tip']], tail_bones)
+    else:
+        pts = [P['tail_base'], P['tail_mid'], P['tail_tip']]
+    prev = 'pelvis'
+    for i in range(len(pts) - 1):
+        bone(f'tail.{i + 1}', pts[i], pts[i + 1], prev, connect=True)
+        prev = f'tail.{i + 1}' 
     for b in eb:
         b.select = False
 
@@ -473,7 +508,8 @@ def pose_idle_bird(rig, controls, t, timing=None):
     rk.reset_pose(rig)
     rk.stand_still(controls)
     pb = rig.pose.bones
-    fold_wings(rig)
+    if rig.get('fold_arms', 1):
+        fold_wings(rig)
     b = math.sin(2 * math.pi * 3 * t)
     rk.world_rotation(pb['spine.2'], (1, 0, 0), 1.2 * b, add=True)
     pb['chest'].scale = (1 + 0.015 * (b + 1) / 2,) * 3
@@ -481,13 +517,13 @@ def pose_idle_bird(rig, controls, t, timing=None):
     head_saccades(rig, t)
 
 
-def walk_timing(leg_length, fps=30):
+def walk_timing(leg_length, fps=30, fr=0.04, stride_k=0.8):
     """A bird's walk: about 1.6 steps a second for a raven-sized leg (0.15 m), slower for
     longer legs (Froude scaling, as rigkit.GAITS)."""
     g = 9.81
-    fr = 0.04  # a raven: 0.3 m/s, about three steps a second
+    # fr 0.04 is a raven: 0.3 m/s, about three steps a second
     speed = math.sqrt(fr * g * leg_length)
-    stride = 0.8 * leg_length  # per foot per cycle: short steps (1.6 was a lunge)
+    stride = stride_k * leg_length  # per foot per cycle: a bird's short steps 0.8 (1.6 was a lunge)
     cycle = stride / speed
     frames = max(12, round(cycle * fps))
     return {'speed': speed, 'stride': stride, 'frames': frames, 'cycle': frames / fps}
@@ -500,7 +536,8 @@ def pose_walk_bird(rig, controls, t, timing):
     thrusts forward: two bobs a cycle, one per step."""
     rk.reset_pose(rig)
     pb = rig.pose.bones
-    fold_wings(rig)
+    if rig.get('fold_arms', 1):
+        fold_wings(rig)
     T = timing
     stride = T['stride']
     duty = 0.6
@@ -531,6 +568,10 @@ def pose_walk_bird(rig, controls, t, timing):
     rk.world_offset(pb['pelvis'], (0.015 * sway * rig.dimensions.x * 0.2, 0, 0.006 * bob * h))
     rk.world_rotation(pb['pelvis'], (0, 1, 0), 3 * sway, add=True)
     rk.world_rotation(pb['tail.1'], (0, 0, 1), -4 * sway, add=True)
+    if not rig.get('head_bob', 1):
+        # a dinosaur carries its head steady over a swinging tail instead
+        rk.world_rotation(pb['tail.1'], (0, 0, 1), -3 * sway, add=True)
+        return
     # the head bob: per step, held (moving back in the body's frame) then thrust forward
     v = T['speed'] * T['cycle'] / 2  # distance the body walks in one step
     step_u = (2 * t) % 1.0
@@ -545,3 +586,47 @@ def pose_walk_bird(rig, controls, t, timing):
     ang = math.degrees(math.asin(max(-0.9, min(0.9, back / max(neck_len, 1e-6)))))
     rk.world_rotation(pb['neck.1'], (1, 0, 0), ang, add=True)
     rk.world_rotation(pb[f'neck.{NECK_BONES}'], (1, 0, 0), -ang, add=True)
+
+
+def pose_bite(rig, controls, t, timing=None):
+    """A lunge and bite: the body leans forward over planted feet, the neck reaches, the
+    jaw opens wide and snaps shut, and it recovers."""
+    rk.reset_pose(rig)
+    rk.stand_still(controls)
+    pb = rig.pose.bones
+    if rig.get('fold_arms', 1):
+        fold_wings(rig)
+    reach = rk.keys(t, [(0, 0), (0.25, -0.3), (0.45, 1), (0.65, 0.8), (1, 0)])
+    jaw = rk.keys(t, [(0, 0), (0.3, 0.6), (0.45, 1), (0.52, 0), (1, 0)])
+    rk.world_rotation(pb['pelvis'], (1, 0, 0), 6 * reach, add=True)
+    rk.world_rotation(pb['neck.1'], (1, 0, 0), 12 * reach, add=True)
+    rk.world_rotation(pb[f'neck.{NECK_BONES}'], (1, 0, 0), -8 * reach, add=True)
+    rk.world_rotation(pb['jaw'], (1, 0, 0), 32 * jaw, add=True)
+    rk.world_rotation(pb['head'], (1, 0, 0), -6 * jaw, add=True)
+    for i in range(1, 7):
+        n = f'tail.{i}'
+        if n in pb:
+            rk.world_rotation(pb[n], (1, 0, 0), -2 * reach, add=True)
+
+
+def pose_fall_die(rig, controls, t, timing=None):
+    """Staggers and falls onto its side: the body rolls about its length and drops, the legs
+    going with it (their targets turned about the hips), then the head and tail settle."""
+    from mathutils import Matrix
+    rk.reset_pose(rig)
+    pb = rig.pose.bones
+    u = rk.smooth(min(1.0, t / 0.65))
+    pivot = rig.matrix_world @ rig.data.bones['pelvis'].head_local
+    drop = pivot.z * 0.7
+    R = Matrix.Rotation(math.radians(-80 * u), 3, 'Y')
+    for c in controls.values():
+        for k in ('joint', 'paw', 'toe'):
+            c[k].location = pivot + R @ (c['rest'][k] - pivot) - Vector((0, 0, drop * u))
+        if c.get('pole') is not None:
+            c['pole'].location = pivot + R @ (c['rest']['pole'] - pivot) - Vector((0, 0, drop * u))
+    rk.world_rotation(pb['pelvis'], (0, 1, 0), -80 * u, add=True)
+    rk.world_offset(pb['pelvis'], (0, 0, -drop * u))
+    late = rk.smooth(max(0.0, (t - 0.5) / 0.5))
+    rk.world_rotation(pb['neck.1'], (1, 0, 0), 15 * late, add=True)
+    if rig.get('fold_arms', 1):
+        fold_wings(rig, 0.6)

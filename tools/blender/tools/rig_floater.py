@@ -5,7 +5,8 @@
 #
 # Environment:
 #   KIND   jellyfish (a bell over hanging tentacles), beholder (a ball with eye stalks and
-#          a mouth) or ghost (a figure with its arms out over hanging tatters)
+#          a mouth), ghost (a figure with its arms out over hanging tatters) or octopus
+#          (a mantle over eight arms spread on the ground; idle, crawl, swim, attack, die)
 #   N      how many tentacles, stalks or tatters (defaults 8, 10, 6)
 #   STOP   skeleton: stop after the skeleton renders
 import sys, os, math
@@ -20,7 +21,7 @@ a = sys.argv[sys.argv.index('--') + 1:]
 src, out_dir, name, measure, value = a[0], a[1], a[2], a[3], float(a[4])
 os.makedirs(out_dir, exist_ok=True)
 KIND = os.environ.get('KIND', 'jellyfish')
-N = int(os.environ.get('N', {'jellyfish': 8, 'beholder': 10, 'ghost': 6}[KIND]))
+N = int(os.environ.get('N', {'jellyfish': 8, 'beholder': 10, 'ghost': 6, 'octopus': 8}[KIND]))
 
 bpy.ops.wm.read_homefile(use_empty=True)
 body = rk.prepare(src, **{measure: value})
@@ -52,6 +53,17 @@ elif KIND == 'beholder':
     chains = {'stalk': fk.floater_landmarks(S, 'radial', N, chain_bones=4, centre=C)}
     clips = [('idle', fk.pose_drift, 120, True, {}), ('attack', fk.pose_attack, 36, False, {}),
              ('die', fk.pose_die, 60, False, {})]
+elif KIND == 'octopus':
+    # the arms meet under the head: the low vertices' middle, at a third of the height;
+    # the mantle rises back and up from there to the highest point
+    lowv = [p for p in co if p.z < lo.z + 0.25 * H]
+    C = Vector((0, sum(p.y for p in lowv) / len(lowv), lo.z + 0.3 * H))
+    t = max(co, key=lambda p: p.z)
+    top = Vector((0, t.y, t.z))
+    chains = {'arm': fk.floater_landmarks(S, 'radial', N, chain_bones=6, centre=C)}
+    clips = [('idle', fk.pose_drift, 120, True, {}), ('crawl', fk.pose_crawl, 60, True, {'speed': round(0.25 * H, 3)}),
+             ('swim', fk.pose_pulse, 40, True, {'speed': round(0.6 * H, 3)}),
+             ('attack', fk.pose_attack, 36, False, {}), ('die', fk.pose_die, 60, False, {})]
 else:  # ghost
     C = Vector((0, my, lo.z + 0.72 * H))
     top = Vector((0, my, lo.z + 0.86 * H))

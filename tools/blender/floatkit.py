@@ -199,3 +199,24 @@ def pose_die(rig, controls, t, timing=None):
     rk.world_rotation(pb['body'], (0, 1, 0), 35 * u, add=True)
     for kind in {b.name.split('.')[0] for b in rig.data.bones if b.name.count('.') == 2}:
         wave(rig, kind, t, 6 * (1 - u), cycles=1)
+
+
+def pose_crawl(rig, controls, t, timing=None):
+    """An octopus crawling: the arms ripple in waves round the body (neighbours out of step)
+    and the body glides and rocks over them."""
+    rk.reset_pose(rig)
+    pb = rig.pose.bones
+    h = rig.dimensions.z
+    rk.world_offset(pb['body'], (0.02 * h * math.sin(2 * math.pi * t), 0, 0.03 * h * math.sin(4 * math.pi * t)))
+    rk.world_rotation(pb['body'], (1, 0, 0), 4 * math.sin(2 * math.pi * t), add=True)
+    for j, ch in enumerate(chains_of(rig, 'arm')):
+        for k, n in enumerate(ch):
+            b = rig.data.bones[n]
+            d = (b.tail_local - b.head_local).normalized()
+            side = d.cross(Vector((0, 0, 1)))
+            if side.length < 1e-4:
+                side = Vector((1, 0, 0))
+            ph = 2 * math.pi * (t - 0.1 * k + 0.5 * (j % 2))
+            # lift and curl (about the arm's side axis), and sweep (about the vertical)
+            rk.world_rotation(pb[n], tuple(side.normalized()), 10 * (0.3 + k / len(ch)) * math.sin(ph), add=True)
+            rk.world_rotation(pb[n], (0, 0, 1), 6 * math.sin(ph + 1.0), add=True)

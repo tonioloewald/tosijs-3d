@@ -6,7 +6,11 @@
 #
 # Environment:
 #   STOP   skeleton: stop after the landmarks and the skeleton renders (to check the fit)
-#   CLIPS  clip list (default idle,walk,flap,glide)
+#   CLIPS  clip list (default idle,walk,flap,glide; also run, attack, die)
+#   DINO   1: a two-legged dinosaur (T. rex, raptor): a six-bone tail, no head bob, longer
+#          and faster strides
+#   ARMS   wings (default: arms spread like wings, a bird's or a raptor's feathered arms) or
+#          small (a T. rex's: the front-most points beside the chest, traced back)
 import sys, os, math
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.environ.get('RIGKIT_DIR') or os.path.join(HERE, '..'))
@@ -27,12 +31,16 @@ print('ISLANDS dropped', rk.drop_islands(body))
 lo, hi = rk.bounds(body)
 print('SIZE', tuple(round(v, 3) for v in (hi - lo)), 'TOPOLOGY', rk.topology(body))
 S = rk.Surface(body)
-P = bk.bird_landmarks(S)
+DINO = os.environ.get('DINO') == '1'
+P = bk.bird_landmarks(S, arms=os.environ.get('ARMS', 'wings'))
 marks = [(v, (1, 0.2, 0.1) if k.endswith('.L') else (0.1, 0.4, 1) if k.endswith('.R') else (1, 0.9, 0))
          for k, v in P.items() if isinstance(v, Vector) and not k.startswith('_')]
 for view in ('front', 'side', 'top'):
     rk.look(os.path.join(out_dir, f'{name}-marks-{view}.png'), view, size=640, marks=marks, xray=True)
-rig = bk.build_bird(P)
+rig = bk.build_bird(P, tail_bones=6 if DINO else 2)
+if DINO:
+    rig['head_bob'] = 0
+    rig['fold_arms'] = 1 if os.environ.get('ARMS', 'wings') == 'wings' else 0
 for view in ('front', 'side', 'top'):
     rk.look(os.path.join(out_dir, f'{name}-rig-{view}.png'), view, size=640, xray=True, armature=rig)
 bpy.context.scene.display.shading.show_xray = False
@@ -47,13 +55,17 @@ C = rk.leg_controls(rig, bk.BIRD_LEGS)
 leg = sum(c['length'] for c in C.values()) / len(C)
 span = P['_span']
 beat = bk.flap_hz(span)
-WT = bk.walk_timing(leg)
+WT = bk.walk_timing(leg, fr=0.12, stride_k=1.3) if DINO else bk.walk_timing(leg)
+RT = bk.walk_timing(leg, fr=0.5, stride_k=2.0)
 print(f'LEG {leg:.3f} m  SPAN {span:.3f} m  FLAP {beat:.2f} Hz  WALK {WT["speed"]:.2f} m/s, {WT["frames"]} frames')
 POSES = {
     'idle': (bk.pose_idle_bird, 120, True, {}),
     'walk': (lambda r, c, t: bk.pose_walk_bird(r, c, t, WT), WT['frames'], True, {'speed': round(WT['speed'], 3)}),
     'flap': (bk.pose_flap, max(6, round(30 / beat)), True, {'speed': round(math.sqrt(9.81 * span) * 1.6, 2)}),
     'glide': (bk.pose_glide, 180, True, {'speed': round(math.sqrt(9.81 * span) * 2.0, 2)}),
+    'run': (lambda r, c, t: bk.pose_walk_bird(r, c, t, RT), RT['frames'], True, {'speed': round(RT['speed'], 3)}),
+    'attack': (bk.pose_bite, 36, False, {}),
+    'die': (bk.pose_fall_die, 50, False, {}),
 }
 actions = []
 for clip in CLIPS:
