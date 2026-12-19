@@ -557,6 +557,66 @@ def tube_centreline(co, line, n, samples=24, iters=4, fix_root=True, normals=Non
     return resample(pts, n)
 
 
+def chain_centreline(co, line, n, iters=5):
+    """n + 1 points down the middle of a tube between two FIXED ends (a neck: its root and the
+    skull), from a rough `line`: each inner sample moves to the mean of the mesh points in a
+    slab across the line there, then the line is smoothed; the ends never move. The tail fit
+    (tube_centreline) runs its tip out to the tube's end, which on a neck would pull it
+    through the head to the nose. A ring trace cut the corner of a crane's S-curved neck."""
+    samples = max(12, 3 * n)
+    pts = resample(line, samples)
+    total = sum((b - a).length for a, b in zip(pts, pts[1:])) or 1e-6
+    step = total / samples
+    near = [v for v in co if min((v - c).length for c in pts[::3]) < 0.45 * total]
+
+    def slab(i, reach):
+        d = (pts[min(i + 1, samples)] - pts[max(i - 1, 0)]).normalized()
+        out = []
+        for v in near:
+            w = v - pts[i]
+            t = w.dot(d)
+            if abs(t) < 0.75 * step:
+                r = (w - d * t).length
+                if r < reach:
+                    out.append((v, r))
+        return out
+    rs = sorted(r for i in range(samples // 3, 2 * samples // 3 + 1) for _, r in slab(i, 0.3 * total))
+    radius = 1.3 * rs[int(0.9 * (len(rs) - 1))] if rs else 0.1 * total
+    for _ in range(iters):
+        new = [pts[0]]
+        for i in range(1, samples):
+            got = [v for v, _ in slab(i, radius)]
+            new.append(sum(got, Vector()) / len(got) if len(got) >= 6 else pts[i])
+        new.append(pts[-1])
+        for _ in range(2):
+            new = [new[0]] + [0.25 * new[i - 1] + 0.5 * new[i] + 0.25 * new[i + 1] for i in range(1, samples)] + [new[-1]]
+        pts = new
+    return resample(pts, n)
+
+
+def neck_bones(rig):
+    """The neck chain's bones, root first: neck.1 … neck.N."""
+    return sorted((b.name for b in rig.data.bones if b.name.startswith('neck.')), key=lambda n: int(n.split('.')[1]))
+
+
+def spread_neck(rig):
+    """A long neck bends along its length, not at two hinges. The clips were written for two
+    neck bones; after a pose, the turn they gave neck.1 and neck.2 together is shared evenly
+    down every neck bone (each takes the 1/N power of it), so a look or a reach curves the
+    whole neck. Nothing happens with two neck bones or fewer."""
+    from mathutils import Quaternion
+    names = neck_bones(rig)
+    if len(names) <= 2:
+        return
+    pb = rig.pose.bones
+    q = pb['neck.1'].rotation_quaternion @ pb['neck.2'].rotation_quaternion
+    axis, angle = q.to_axis_angle()
+    part = Quaternion(axis, angle / len(names))
+    for n in names:
+        pb[n].rotation_mode = 'QUATERNION'
+        pb[n].rotation_quaternion = part
+
+
 QUADRUPED_CHAINS = """
 root        -          (deform off) on the ground under the body, for moving it about
 pelvis      root       from over the hips back to the tail's root
@@ -608,9 +668,14 @@ def build_quadruped(P, name='Rig', tail_bones=6):
         bone(f'spine.{i + 1}', back[i], back[i + 1], prev if i else 'pelvis', connect=i > 0)
         prev = f'spine.{i + 1}'
     bone('chest', P['chest'], P['neck_base'], 'spine.3', connect=True)
-    bone('neck.1', P['neck_base'], P['neck_mid'], 'chest', connect=True)
-    bone('neck.2', P['neck_mid'], P['skull'], 'neck.1', connect=True)
-    bone('head', P['skull'], P['nose'], 'neck.2', connect=True)
+    # a long neck (P['_neck_pts'], root to skull) gets as many bones as it has points less one;
+    # otherwise the usual two
+    npts = P.get('_neck_pts') or [P['neck_base'], P['neck_mid'], P['skull']]
+    prev = 'chest'
+    for i in range(len(npts) - 1):
+        bone(f'neck.{i + 1}', npts[i], npts[i + 1], prev, connect=True)
+        prev = f'neck.{i + 1}'
+    bone('head', P['skull'], P['nose'], prev, connect=True)
     bone('jaw', P['jaw_hinge'], P['chin'], 'head')
     for s in 'LR':
         mid = P[f'ear_base.{s}'].lerp(P[f'ear_tip.{s}'], 0.5)

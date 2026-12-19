@@ -117,6 +117,21 @@ down otherwise (dolphin, whale). The root does not deform, so it is not exported
 whole-body roll or lunge goes on head and spine.1, which meet at the gills. Tail fin
 bones are not named `tail.`: rigkit's tail lift reads those as a numbered chain.
 
+## Long necks (2026-12-19)
+
+Tonio: do we need a proper neck rig for the crane? Almost certainly for the brachiosaurus.
+
+- **As many bones as the neck asks for**, laid down its own middle by `rk.chain_centreline`
+  (slabs across the tube, both ends fixed: the root and the skull). Four-legged: `NECK_BONES`,
+  or by length when the neck is over 40% of the body (the giraffe 7; the brachiosaurus 10, set,
+  since its tail makes its body measure long). Birds: 4 to 9 by the neck's length against the
+  trunk (the crane 9).
+- **A bird's neck ends at its shoulders**, level with the wing's root. Rings along the head
+  could not find it: a raven's or gull's head merges into a thick neck with no narrowing.
+- **The clips bend the whole neck.** They were written for two neck bones; `rk.spread_neck`
+  shares the turn they give neck.1 and neck.2 evenly down every neck bone after each pose, so
+  a look or a reach curves the neck instead of hinging it at the base.
+
 ## Planned
 
 | plan | creatures | notes |

@@ -94,9 +94,15 @@ def bird_landmarks(S, arms='wings'):
     # beak base: the ring before the skull's where the radius has climbed most of the way
     base_i = next((i for i in range(skull_i) if rs[i] > 0.6 * rs[skull_i]), max(0, skull_i - 1))
     # the neck: narrowest ring after the skull; its root where the ring passes 1.7x that
-    after = range(skull_i + 1, n)
-    neck_min = min((rs[i] for i in after), default=rs[skull_i])
-    neck_i = next((i for i in after if rs[i] > 1.7 * neck_min and i > skull_i + 2), min(n - 1, skull_i + 3))
+    # the neck ends where the rings reach 40% of the body's (the median of the trace's
+    # last third). Against the neck's own narrowest ring, one thin band in a crane's S-bend
+    # set the bar so low that the neck "ended" just under the head
+    # (the body measured through its middle, top to bottom: the trace's later rings run out
+    # over the spread wings and came out wing-sized, the gull's)
+    tb_mid = rk.midline_profile(S, (lo.y + hi.y) / 2)
+    body_r = 0.5 * (tb_mid[1] - tb_mid[0]) if tb_mid else max(sm)
+    # and wider than the head by a third: a gull's head is already 40% of its body
+    neck_i = next((i for i in range(skull_i + 2, n) if sm[i] > max(0.4 * body_r, 1.3 * sm[skull_i])), min(n - 1, skull_i + 3))
     # the skull's joint at the back of the head, not its middle: from the middle, the back of
     # the cranium was weighted to the neck and the crown pinched as the neck bent (the crane)
     back_dir = (cs[min(skull_i + 2, n - 1)] - cs[skull_i])
@@ -108,6 +114,26 @@ def bird_landmarks(S, arms='wings'):
     beak_base = Vector((0, cs[base_i].y, cs[base_i].z))
     P['neck_base'] = Vector((0, cs[neck_i].y, cs[neck_i].z))
     P['_neck'] = [Vector((0, c.y, c.z)) for c in cs[skull_i:neck_i + 1]]
+    if arms == 'wings':
+        # a bird's neck ends at its shoulders, where the wings join the body: from the rings, a
+        # raven's or a gull's head merges into a thick neck with no narrowing, and the "neck"
+        # ended just under the head. The neck base goes level with the wing's root, 70% of
+        # the way up the body there; the neck runs from the skull down the trace to it
+        tip = co[S.extreme(0, 1)]
+        semi = abs(tip.x)
+        ed = wing_edge(S, 1, 0.08 * semi, semi)
+        if ed:
+            root = min(ed, key=lambda e: abs(abs(e[0]) - 0.14 * semi))
+            sh_y = root[1] + 0.18 * (root[2] - root[1])
+            tb = rk.midline_profile(S, sh_y)
+            if tb and sh_y > P['skull'].y:
+                P['neck_base'] = Vector((0, sh_y, tb[0] + 0.7 * (tb[1] - tb[0])))
+                path = []
+                for c in cs[skull_i:]:
+                    if c.y >= sh_y:
+                        break
+                    path.append(Vector((0, c.y, c.z)))
+                P['_neck'] = path + [P['neck_base']]
     beak_len = (P['nose'] - beak_base).length
     P['jaw_hinge'] = beak_base + Vector((0, 0.15 * beak_len, -0.25 * rs[base_i]))
     P['chin'] = P['nose'] + Vector((0, 0.12 * beak_len, -0.3 * rs[base_i]))

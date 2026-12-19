@@ -47,6 +47,11 @@
 #   LOOK         head: idle_look turns only the upper neck and the head (a short neck's lower bones
 #                sit in the shoulders: the elephant's look swung its shoulders and twisted the
 #                planted forelegs)
+#   NECK_BONES   neck bones (default 2, or by length when the neck is over 40% of the body: a
+#                giraffe's or a sauropod's), laid down the neck's middle (rk.chain_centreline); every
+#                clip's neck turn is then shared along them (rk.spread_neck)
+#   WALK_PHASES  when each foot lands in the walk (HL:0,FL:0.25,HR:0.5,FR:0.75 is the dog's lateral walk;
+#                a giraffe's nearly a pace, HL:0,FL:0.12,HR:0.5,FR:0.62)
 #   EAR_ZMAX     metres: the ears are looked for below this height, and the creature's size
 #                measured below it (antlers: the red deer stag's ears end at 1.62 m); with it,
 #                everything above it in front of the neck is weighted to the head alone
@@ -74,6 +79,12 @@ CLIPS = os.environ.get('CLIPS', 'walk,trot,run,sneak=sneak_cat,idle,idle_look,at
 WINGS = os.environ.get('WINGS') == '1'
 WING_FOLD = float(os.environ.get('WING_FOLD', '1.0'))
 WING_DROOP = float(os.environ.get('WING_DROOP', '65'))
+if os.environ.get('WALK_PHASES'):
+    # when each foot lands in the walk, as a share of the cycle: a giraffe walks nearly as a
+    # pace (each hind foot lands just before the front foot on its side lifts); the dog's
+    # lateral walk sent its long hind legs into its front legs (Tonio: rear legs too far forward)
+    rk.GAITS['walk']['phases'] = {k: float(v) for k, v in (kv.split(':') for kv in os.environ['WALK_PHASES'].split(','))}
+    print('WALK phases', rk.GAITS['walk']['phases'])
 if os.environ.get('TAIL_SWAY'):
     # a long thin tail (a rat's) thrashed at the dog's sway
     for g in rk.GAITS.values():
@@ -261,6 +272,14 @@ HIND_OWN.update({k: P[k].copy() for k in P if ASYM_HIND and k.startswith('paw.H.
 P = rk.symmetrise(P)
 P.update(HIND_OWN)
 
+# a long neck (a giraffe's, a sauropod's) gets a chain down its own middle: NECK_BONES, or by its
+# length when it is over 40% of the body; two bones bent it at two hinges
+neck_len = (P['skull'] - P['neck_base']).length
+ratio = neck_len / max(L_body, 1e-6)
+NECK_N = int(os.environ['NECK_BONES']) if os.environ.get('NECK_BONES') else (2 if ratio < 0.4 else max(4, min(10, round(16 * ratio))))
+if NECK_N > 2:
+    P['_neck_pts'] = rk.chain_centreline(S.co, [P['neck_base'], P['neck_mid'], P['skull']], NECK_N)
+print(f'NECK {neck_len:.3f} m ({ratio:.2f} of the body): {NECK_N} bones')
 rig = rk.build_quadruped(P)
 if WINGS:
     WINGP = bk.quad_wing_points(S, P, front_y, W, brisket, L_body)
@@ -326,6 +345,15 @@ def folded(fn):
 
 
 span = (max(p.x for p in S.co) - min(p.x for p in S.co))
+_bake = rk.bake_clip
+
+
+def _spread_bake(rig_, C_, name_, n_, fn_, **kw):
+    """every clip's neck turn shared down a long neck (rk.spread_neck) after its pose"""
+    return _bake(rig_, C_, name_, n_, lambda r, c, t: (fn_(r, c, t), rk.spread_neck(r)), **kw)
+
+
+rk.bake_clip = _spread_bake
 for clip in CLIPS.split(','):
     cname, kind = clip.split('=')[0], clip.split('=')[-1]
     if kind in ('fold', 'unfold') and WINGS:

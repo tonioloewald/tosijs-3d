@@ -7,6 +7,8 @@
 # Environment:
 #   STOP   skeleton: stop after the landmarks and the skeleton renders (to check the fit)
 #   CLIPS  clip list (default idle,walk,flap,glide,fold,unfold,take_off,land; also run, attack, die)
+#   NECK_BONES  neck bones (default by the neck's length against the trunk: 4 to 9), laid down the
+#          neck's middle (rk.chain_centreline)
 #   DINO   1: a two-legged dinosaur (T. rex, raptor): a six-bone tail, no head bob, longer
 #          and faster strides
 #   ARMS   wings (default: arms spread like wings, a bird's or a raptor's feathered arms) or
@@ -37,6 +39,14 @@ marks = [(v, (1, 0.2, 0.1) if k.endswith('.L') else (0.1, 0.4, 1) if k.endswith(
          for k, v in P.items() if isinstance(v, Vector) and not k.startswith('_')]
 for view in ('front', 'side', 'top'):
     rk.look(os.path.join(out_dir, f'{name}-marks-{view}.png'), view, size=640, marks=marks, xray=True)
+# a long neck (a crane's) gets a chain down its own middle, as many bones as its length asks
+# for against the trunk; a ring trace cut the corner of the crane's S-curve
+neck_guide = [P['neck_base']] + list(reversed(P['_neck']))[1:-1] + [P['skull']]
+neck_len = sum((b - a).length for a, b in zip(neck_guide, neck_guide[1:]))
+trunk = (P['neck_base'] - P['pelvis']).length
+bk.NECK_BONES = int(os.environ['NECK_BONES']) if os.environ.get('NECK_BONES') else max(4, min(9, round(4 + 4 * (neck_len / max(trunk, 1e-6) - 0.5) / 0.7)))
+P['_neck'] = list(reversed(rk.chain_centreline(S.co, neck_guide, bk.NECK_BONES)))
+print(f'NECK {neck_len:.3f} m ({neck_len / max(trunk, 1e-6):.2f} of the trunk): {bk.NECK_BONES} bones')
 rig = bk.build_bird(P, tail_bones=6 if DINO else 2)
 if DINO:
     rig['head_bob'] = 0
