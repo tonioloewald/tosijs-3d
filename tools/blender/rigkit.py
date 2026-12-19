@@ -3472,6 +3472,14 @@ def pose_attack(rig, controls, t, timing=None, side=1, style='bite'):
                     world_rotation(pb[n], (0, 0, 1), w * sh, add=True)
             if 'chest' in pb:
                 world_rotation(pb['chest'], (0, 1, 0), 4 * sh, add=True)
+        # it steps back from the bite (atk_land to stand): the forepaws lift as they go, or
+        # they slid back along the ground and the whole thing read as a slide (Tonio, the rat)
+        u = (sec - 1.12) / 0.54
+        if 0.0 < u < 1.0:
+            for leg, c in controls.items():
+                h = math.sin(math.pi * u) * (0.18 if leg.startswith('F') else 0.06) * c['length']
+                for k in ('joint', 'paw', 'toe'):
+                    c[k].location = c[k].location + Vector((0, 0, h * (1.2 if k == 'joint' else 1.0)))
         # the tail goes up, stiff, while it gathers and strikes
         tails = tail_bones(rig)
         if tails:

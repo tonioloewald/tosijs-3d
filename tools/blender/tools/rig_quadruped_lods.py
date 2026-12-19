@@ -40,6 +40,9 @@
 #                the rearmost point of the leg, put the hock there)
 #   HIND_FOLD    scales every gait's hind fold and lift (a hoofed hind leg swings with its hoof low
 #                under the hock; the dog's kicked the horse's cannon bone back level: 0.4)
+#   SPINE_HEIGHT where the spine runs between the belly and the back on the midline (default 0.72; a
+#                bear's belly and the ridge behind its shoulders bent better higher, 0.82)
+#   TAIL_SWAY    scales every gait's tail sway (a rat's long tail thrashed at 1; 0.4)
 #   EAR_ZMAX     metres: the ears are looked for below this height, and the creature's size
 #                measured below it (antlers: the red deer stag's ears end at 1.62 m); with it,
 #                everything above it in front of the neck is weighted to the head alone
@@ -67,6 +70,11 @@ CLIPS = os.environ.get('CLIPS', 'walk,trot,run,sneak=sneak_cat,idle,idle_look,at
 WINGS = os.environ.get('WINGS') == '1'
 WING_FOLD = float(os.environ.get('WING_FOLD', '1.0'))
 WING_DROOP = float(os.environ.get('WING_DROOP', '65'))
+if os.environ.get('TAIL_SWAY'):
+    # a long thin tail (a rat's) thrashed at the dog's sway
+    for g in rk.GAITS.values():
+        if 'tail' in g:
+            g['tail'] = g['tail'] * float(os.environ['TAIL_SWAY'])
 if os.environ.get('HIND_FOLD'):
     # a hoofed hind leg swings with its hoof low under the hock (Muybridge's walking horse);
     # the dog's fold and lift kicked the cannon bone back level
@@ -103,6 +111,7 @@ S = rk.Surface(low)
 EAR_ZMAX = float(os.environ['EAR_ZMAX']) if os.environ.get('EAR_ZMAX') else float('inf')
 HIND_TRACE = float(os.environ.get('HIND_TRACE', '0.45'))
 HOCK = os.environ.get('HOCK', 'rearmost')
+SPINE_HEIGHT = float(os.environ.get('SPINE_HEIGHT', '0.72'))
 lo = Vector((min(p.x for p in S.co), min(p.y for p in S.co), 0))
 hi = Vector((max(p.x for p in S.co), max(p.y for p in S.co), max(p.z for p in S.co)))
 k = max(p.z for p in S.co if p.y < (lo.y + hi.y) / 2 and p.z < EAR_ZMAX) / 0.335   # 1 for a cat 0.335 m to the ear
@@ -157,7 +166,7 @@ hind_y = (P['stifle.L'].y + P['stifle.R'].y) / 2
 
 def spine_at(y):
     tb = rk.midline_profile(S, y)
-    return Vector((0, y, tb[0] + 0.72 * (tb[1] - tb[0]))) if tb else None
+    return Vector((0, y, tb[0] + SPINE_HEIGHT * (tb[1] - tb[0]))) if tb else None
 
 
 withers = rk.midline_profile(S, front_y)
