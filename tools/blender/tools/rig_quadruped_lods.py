@@ -34,6 +34,12 @@
 #                leading-edge fit); ground clips keep them folded by WING_FOLD (1 a feathered
 #                wing's Z, about 0.5 for a bat's membrane) and WING_DROOP; clips flap and glide
 #                tuck the legs
+#   HOCK         top: the hock is the end of the hind leg's trace (where the leg widens above it);
+#                upper: the hock is the rearmost point of the upper half of the hind leg's trace
+#                (a horse's or deer's fetlock sticks out behind the cannon bone, and the default,
+#                the rearmost point of the leg, put the hock there)
+#   HIND_FOLD    scales every gait's hind fold and lift (a hoofed hind leg swings with its hoof low
+#                under the hock; the dog's kicked the horse's cannon bone back level: 0.4)
 #   EAR_ZMAX     metres: the ears are looked for below this height, and the creature's size
 #                measured below it (antlers: the red deer stag's ears end at 1.62 m); with it,
 #                everything above it in front of the neck is weighted to the head alone
@@ -61,6 +67,16 @@ CLIPS = os.environ.get('CLIPS', 'walk,trot,run,sneak=sneak_cat,idle,idle_look,at
 WINGS = os.environ.get('WINGS') == '1'
 WING_FOLD = float(os.environ.get('WING_FOLD', '1.0'))
 WING_DROOP = float(os.environ.get('WING_DROOP', '65'))
+if os.environ.get('HIND_FOLD'):
+    # a hoofed hind leg swings with its hoof low under the hock (Muybridge's walking horse);
+    # the dog's fold and lift kicked the cannon bone back level
+    hf = float(os.environ['HIND_FOLD'])
+    for g in rk.GAITS.values():
+        if 'fold' in g:
+            g['fold'] = (g['fold'][0], g['fold'][1] * hf)
+        if 'lift' in g:
+            g['lift'] = (g['lift'][0], g['lift'][1] * hf)
+    print('HIND_FOLD', hf)
 for key, which in (('TRACK_HIND', 'track_hind'), ('TRACK_FRONT', 'track')):
     if os.environ.get(key):
         floor = float(os.environ[key])
@@ -86,6 +102,7 @@ for o in [low] + smaller:
 S = rk.Surface(low)
 EAR_ZMAX = float(os.environ['EAR_ZMAX']) if os.environ.get('EAR_ZMAX') else float('inf')
 HIND_TRACE = float(os.environ.get('HIND_TRACE', '0.45'))
+HOCK = os.environ.get('HOCK', 'rearmost')
 lo = Vector((min(p.x for p in S.co), min(p.y for p in S.co), 0))
 hi = Vector((max(p.x for p in S.co), max(p.y for p in S.co), max(p.z for p in S.co)))
 k = max(p.z for p in S.co if p.y < (lo.y + hi.y) / 2 and p.z < EAR_ZMAX) / 0.335   # 1 for a cat 0.335 m to the ear
@@ -100,7 +117,7 @@ for side in 'LR':
     for end in ('front', 'hind'):
         tip = paws[end, side]
         cap = HIND_TRACE if end == 'hind' else 0.45
-        line, _ = S.limb(tip, max_len=cap * body_hi_z, stop_growth=1.6)   # capped: stop at the elbow/stifle, not the belly
+        line, _stop = S.limb(tip, max_len=cap * body_hi_z, stop_growth=1.6)   # capped: stop at the elbow/stifle, not the belly
         pts = [c for c, r in line]
         paw = pts[0]
         toe = S.co[S.extreme(1, -1, lambda p: (p - paw).length < 0.12 * body_hi_z and p.z < 0.04 * body_hi_z)]
@@ -113,10 +130,27 @@ for side in 'LR':
             P[f'elbow.{side}'] = Vector((top.x, min(top.y, paw.y + 0.035 * k), top.z))
         else:
             low_pts = [c for c in pts if 0.12 * top.z < c.z < 0.85 * top.z] or pts
+            if HOCK == 'upper':
+                # a hoofed leg's fetlock sticks out behind the cannon bone: look for the hock
+                # (the leg's rearmost bend) only in the upper half of the trace
+                low_pts = [c for c in pts if c.z > 0.45 * top.z] or low_pts
             P[f'toe_tip.H.{side}'] = toe
             P[f'paw.H.{side}'] = ball
             P[f'hock.{side}'] = max(low_pts, key=lambda c: c.y)
+            if HOCK == 'top':
+                # the trace stopped where the leg widens above the hock: its end is the hock
+                P[f'hock.{side}'] = pts[-1]
+            print(f'HIND {side}: trace {len(pts)} rings to z {top.z:.3f} (stop {_stop}), hock z {P[f"hock.{side}"].z:.3f}, paw z {paw.z:.3f}')
             P[f'stifle.{side}'] = Vector((top.x, max(top.y, paw.y - 0.045 * k), top.z))
+# a hind leg rested or cocked in the mesh puts that side's "rearmost point" on its fetlock
+# (the saddled horse's left: 0.23 m against the right's 0.49); averaging the pair then puts
+# both hocks between, matching neither. A fetlock is always lower than a hock: when the two
+# disagree, both take the higher, mirrored
+hl, hr = P['hock.L'], P['hock.R']
+if abs(hl.z - hr.z) > 0.25 * max(hl.z, hr.z):
+    good = hl if hl.z > hr.z else hr
+    P['hock.L'], P['hock.R'] = Vector((abs(good.x), good.y, good.z)), Vector((-abs(good.x), good.y, good.z))
+    print('HOCK sides disagreed: both take', round(good.z, 3))
 front_y = (P['elbow.L'].y + P['elbow.R'].y) / 2
 hind_y = (P['stifle.L'].y + P['stifle.R'].y) / 2
 
