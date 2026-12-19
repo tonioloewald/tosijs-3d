@@ -62,6 +62,24 @@ wing bones run along the front third of the chord. A folded wing is a Z (arm bac
 forearm forward, hand back) turned down against the side about the upper arm's length;
 folded flat it lay over the back with the feathers standing up.
 
+## Legs round a body (built: `arthrokit.build_arthro`)
+
+```
+root (no deform, on the ground)
+└ body (the thorax, across the hips)
+  ├ head (to the front-most point at about the body's height: fangs, mandibles)
+  ├ abdomen.1 → abdomen.2
+  │   └ tail.1 … tail.6 (a scorpion's, traced back from the sting)
+  ├ leg.<i>.L.coxa → .femur → .tibia → .tarsus  (and .R; i from 1 at the front, 0 for palps)
+  └ claw.L.1 → claw.L.2 → claw.L.3  (pincers, and .R)
+```
+
+Leg tips are the ground contacts clustered round the body by angle (two clusters more
+than there are legs, keeping the longest traces: antennae, mandibles and a resting claw
+touch the ground too). Each leg is traced from its tip by rings; its highest point is
+the knee. Each leg is taken from the side that traced it further and mirrored, since
+a foot's claws can stop one side's trace at the foot (the beetle's).
+
 ## Planned
 
 | plan | creatures | notes |
