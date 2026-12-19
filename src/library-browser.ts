@@ -230,9 +230,35 @@ StyleSheet('tosi-library-browser', {
     cursor: 'pointer',
   },
   '.tosi-library .lib-downloads': { margin: 0, paddingLeft: '18px' },
+  // only on a narrow screen (below), where the subject replaces the list
+  '.tosi-library .lib-back': {
+    display: 'none',
+    alignSelf: 'flex-start',
+    padding: '6px 10px',
+    border: '1px solid rgba(127,127,127,0.4)',
+    borderRadius: '6px',
+    background: 'transparent',
+    color: 'inherit',
+    font: 'inherit',
+    cursor: 'pointer',
+  },
+  /*
+  A NARROW SCREEN SHOWS ONE COLUMN AT A TIME, as a phone app does: the list, or a
+  subject with a way back to it, each filling the library and scrolling inside it.
+  Stacked, the library outgrew the box it sits in (a doc page's example has a fixed
+  height and hides what overflows), and scrolling that box to the subject left the
+  list above it, out of a finger's reach. Both stay laid out (visibility, not
+  display), so the view keeps its size and the list its place.
+  */
   '@media (max-width: 720px)': {
-    '.tosi-library': { gridTemplateColumns: '1fr', height: 'auto' },
-    '.tosi-library .lib-list': { maxHeight: '320px' },
+    '.tosi-library': {
+      gridTemplateColumns: '1fr',
+      gridTemplateRows: 'minmax(0, 1fr)',
+    },
+    '.tosi-library > *': { gridArea: '1 / 1' },
+    '.tosi-library[data-showing="detail"] .lib-side, .tosi-library:not([data-showing="detail"]) .lib-detail':
+      { visibility: 'hidden' },
+    '.tosi-library .lib-back': { display: 'inline-block' },
   },
 })
 
@@ -593,6 +619,21 @@ export function libraryBrowser(
   const list = div({ class: 'lib-list', role: 'listbox' })
   const detail = div({ class: 'lib-detail' })
   search.addEventListener('input', () => renderList())
+  // Which column a narrow screen shows; a wide one shows both and ignores it. Never
+  // scrollIntoView here: it scrolls ancestors that hide their overflow, which a
+  // person then cannot scroll back.
+  function showing(which: 'list' | 'detail'): void {
+    detail.parentElement?.setAttribute('data-showing', which)
+    if (which === 'detail') detail.scrollTop = 0
+  }
+  const back = button(
+    {
+      class: 'lib-back',
+      title: 'Back to the list',
+      onClick: () => showing('list'),
+    },
+    '‹ Library'
+  )
 
   function renderList(): void {
     if (!entries) {
@@ -615,10 +656,8 @@ export function libraryBrowser(
             'aria-current': String(e === selected),
             onClick: () => {
               choose(e)
-              // on a phone the list fills the screen and the subject is below it, so a tap seemed
-              // to do nothing: bring the subject (name, view, sheet) up
-              if (matchMedia('(max-width: 720px)').matches)
-                detail.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              // on a narrow screen the subject takes the list's place (see the styles)
+              showing('detail')
             },
           },
           img({
@@ -654,6 +693,7 @@ export function libraryBrowser(
     showCredit(e)
     const items = downloads(e)
     detail.replaceChildren(
+      back,
       h3(e.name),
       p(
         { class: 'lib-meta' },
@@ -778,7 +818,7 @@ export function libraryBrowser(
   }
 
   const el = div(
-    { class: 'tosi-library' },
+    { class: 'tosi-library', 'data-showing': 'list' },
     div(
       { class: 'lib-side' },
       search,
