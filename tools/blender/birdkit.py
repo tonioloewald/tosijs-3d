@@ -45,19 +45,36 @@ def _side_mean(points):
 def wing_edge(S, side, x0, x1, n=24):
     """The spread wing between |x| = x0 and x1 in n slabs: for each, the leading edge's
     y (front-most), the trailing edge's y and the mean z of the front third of the chord
-    (where the bones run). Returns a list of (x, lead_y, trail_y, z)."""
-    out = []
+    (where the bones run). Returns a list of (x, lead_y, trail_y, z).
+
+    Traced from the tip inward, so that where the wing meets the body the slab is the wing's
+    root, not the whole flank: the leading edge and the bones' height come from the points
+    within half a chord of the height the slab outside found, the trailing edge from the
+    points within the height range the wing had there (its feathers may hang well below its
+    bones). A crane holds its wings high over its back, and the body's slab (legs and all)
+    put its shoulder down by its knee: a 0.68 m upper arm ran up through the body and the
+    folded wing dragged the flank to the ground."""
     w = (x1 - x0) / n
-    for i in range(n):
+    out, prev = [], None
+    for i in reversed(range(n)):
         a, b = x0 + i * w, x0 + (i + 1) * w
         pts = [p for p in S.co if a <= p.x * side < b]
+        bone = wing = pts
+        if prev:
+            zf, half, lo, hi = prev
+            bone = [p for p in pts if abs(p.z - zf) <= half]
+            wing = [p for p in pts if lo - half / 2 <= p.z <= hi + half / 2]
+            if len(bone) < 3 or len(wing) < 3:
+                bone = wing = pts
         if len(pts) < 3:
             continue
-        lead = min(p.y for p in pts)
-        trail = max(p.y for p in pts)
-        front = [p for p in pts if p.y < lead + 0.33 * (trail - lead)] or pts
-        out.append(((a + b) / 2 * side, lead, trail, sum(p.z for p in front) / len(front)))
-    return out
+        lead = min(p.y for p in bone)
+        trail = max(p.y for p in wing)
+        front = [p for p in bone if p.y < lead + 0.33 * (trail - lead)] or bone
+        z = sum(p.z for p in front) / len(front)
+        prev = (z, 0.5 * (trail - lead), min(p.z for p in wing), max(p.z for p in wing))
+        out.append(((a + b) / 2 * side, lead, trail, z))
+    return out[::-1]
 
 
 def bird_landmarks(S, arms='wings'):
@@ -256,8 +273,7 @@ def bird_landmarks(S, arms='wings'):
         fans = [('ter.1', onbone(at(0.22), 0.2), trail(at(0.22)), 'upper_arm')]
         for k, f in enumerate((fe + (fw - fe) * q for q in (0.15, 0.5, 0.85)), 1):
             fans.append((f'sec.{k}', onbone(at(f), 0.2), trail(at(f)), 'forearm'))
-        for k, f in enumerate((fw + (1 - fw) * q for q in (0.1, 0.35, 0.6)), 1):
-            fans.append((f'pri.{k}', onbone(at(f), 0.12), trail(at(min(0.98, f + 0.12 * (1 - fw)))), 'hand'))
+        fans += primary_fans(at, trail, P[f'wrist.{side}'], P[f'hand_tip.{side}'], fw, 'hand')
         P[f'_fans.{side}'] = fans
     # symmetry first: the right wing's fans are the left's, mirrored
     mir = lambda v: Vector((-v.x, v.y, v.z))
@@ -265,6 +281,32 @@ def bird_landmarks(S, arms='wings'):
     P['_span'] = span
     P['_trunk'] = (belly, back)
     return symmetrise_bird(P)
+
+
+PRIMARIES = 3
+
+
+def primary_fans(at, trail, wrist, hand_tip, fw, parent, n=None):
+    """The primaries radiate from the hand, as a bird's (or a bat's fingers) do: n of them
+    (PRIMARIES), heads spaced along the hand bone, tails round the trailing edge from behind
+    the wrist out toward the tip, so the outer ones lie nearly along the span. Laid chordwise
+    like the secondaries, they kept the spread fan's angle when the hand folded back, and the
+    slotted tips splayed out behind like fingers."""
+    n = n or PRIMARIES
+    out = []
+    for k in range(n):
+        t = k / max(1, n - 1)
+        u, q = 0.15 + 0.75 * t, 0.2 + 0.65 * t
+        out.append((f'pri.{k + 1}', wrist.lerp(hand_tip, u), trail(at(fw + (1 - fw) * q)), parent))
+    return out
+
+
+def _pris(pb, s):
+    """The primaries' fan bones on one side, in order, with each one's share of the fan (1 at
+    the outermost of three, so the angles written for three keep their size)."""
+    names = sorted((n for n in pb.keys() if n.startswith('pri.') and n.endswith(f'.{s}')),
+                   key=lambda n: int(n.split('.')[1]))
+    return [(n, 3 * (i + 1) / len(names)) for i, n in enumerate(names)]
 
 
 def symmetrise_bird(P):
@@ -479,6 +521,7 @@ def pose_glide(rig, controls, t, timing=None, bones=WING_BONES):
 # the ground; the fans now close the blade instead.)
 FOLD_DIRS = ((0.15, 0.97, -0.12), (0.1, -0.99, -0.05), (0.0, 0.995, -0.05), (-0.06, 0.995, -0.02))
 FAN_GROUPS = {'ter': 'arm', 'sec': 'forearm', 'pri': 'hand'}
+FAN_STEP = 0.02  # how much lower (z, of a unit direction) each folded fan bone lies than the one outside it
 
 
 def _aim(pb, n, d, m, tilt):
@@ -514,8 +557,12 @@ def fold_wings(rig, amount=1.0, droop=65, bones=WING_BONES, tilt=0.3, stages=Non
         for n, d, g in zip(names, FOLD_DIRS, groups):
             _aim(pb, n, d, m, tilt)
             full[n], group[n] = pb[n].rotation_quaternion.copy(), g
-        for k, n in enumerate(sorted(fans)):
-            _aim(pb, n, (-0.04, 0.99, -0.1 - 0.025 * k), m, tilt)
+        # stacked from the tip inward, each a little lower than the one outside it: the
+        # outermost primary just under the finger, the tertial lowest. (Stacked in name order,
+        # the primaries pointed 6 to 9 degrees under the finger and the tip fanned open.)
+        order = {'pri': 0, 'sec': 1, 'ter': 2}
+        for k, n in enumerate(sorted(fans, key=lambda n: (order[n.split('.')[0]], -int(n.split('.')[1]))), 1):
+            _aim(pb, n, (-0.04, 0.99, -0.02 - FAN_STEP * k), m, tilt)
             full[n], group[n] = pb[n].rotation_quaternion.copy(), 'fan'
     st = stages or {}
     for n, q in full.items():
@@ -535,10 +582,9 @@ def stretch_wings(rig, amount=1.0, bones=WING_BONES):
         rk.world_rotation(pb[fa], (0, 0, 1), m * 9 * amount, add=True)
         rk.world_rotation(pb[ha], (0, 0, 1), -m * 12 * amount, add=True)
         rk.world_rotation(pb[fi], (0, 0, 1), -m * 6 * amount, add=True)
+        for n, k in _pris(pb, s):
+            rk.world_rotation(pb[n], (0, 0, 1), -m * 4 * k * amount, add=True)
         for k in (1, 2, 3):
-            n = f'pri.{k}.{s}'
-            if n in pb:
-                rk.world_rotation(pb[n], (0, 0, 1), -m * 4 * k * amount, add=True)
             n = f'sec.{k}.{s}'
             if n in pb:
                 rk.world_rotation(pb[n], (0, 0, 1), -m * 2 * (k - 2) * amount, add=True)
@@ -549,10 +595,9 @@ def close_fans(rig, amount):
     secondary toward the forearm's root."""
     pb = rig.pose.bones
     for s, m in (('L', 1), ('R', -1)):
+        for n, k in _pris(pb, s):
+            rk.world_rotation(pb[n], (0, 0, 1), -m * 10 * k * amount, add=True)
         for k in (1, 2, 3):
-            n = f'pri.{k}.{s}'
-            if n in pb:
-                rk.world_rotation(pb[n], (0, 0, 1), -m * 10 * k * amount, add=True)
             n = f'sec.{k}.{s}'
             if n in pb:
                 rk.world_rotation(pb[n], (0, 0, 1), m * 8 * amount, add=True)
@@ -728,6 +773,44 @@ def root_blend(obj, half, zmin, band=0.5, repeat=4, factor=0.5, wing=WING_BONES)
     return len(zone)
 
 
+def fan_blend(obj, rig, bases=('finger', 'pri'), power=2):
+    """Feathers between two of the hand's fan bones (the finger and the primaries) take a share
+    of each, by inverse distance to the two nearest, out of the weight the fan bones had: each
+    fan bone turns by a different amount to lie back along the body, and a feather that
+    followed only its nearest kept its spread angle to it (the slotted tips fanned open).
+    Returns how many vertices were blended."""
+    from mathutils.geometry import intersect_point_line
+
+    def seg_d(p, h, t):
+        q, f = intersect_point_line(p, h, t)
+        return (p - h.lerp(t, max(0.0, min(1.0, f)))).length
+    mw = rig.matrix_world
+    vg = obj.vertex_groups
+    idx = {g.index: g.name for g in vg}
+    changed = 0
+    for s in 'LR':
+        fan = [b.name for b in rig.data.bones if b.name.endswith(f'.{s}') and b.name.split('.')[0] in bases]
+        if len(fan) < 2:
+            continue
+        segs = {n: (mw @ rig.data.bones[n].head_local, mw @ rig.data.bones[n].tail_local) for n in fan}
+        for v in obj.data.vertices:
+            ws = {idx[g.group]: g.weight for g in v.groups if g.weight > 0}
+            if not ws or max(ws, key=ws.get) not in segs:
+                continue
+            share = sum(w for n, w in ws.items() if n in segs)
+            p = obj.matrix_world @ v.co
+            near = sorted((seg_d(p, *segs[n]), n) for n in fan)[:2]
+            inv = [(1 / max(d, 1e-6) ** power, n) for d, n in near]
+            tot = sum(x for x, _ in inv)
+            for n in ws:
+                if n in segs:
+                    vg[n].remove([v.index])
+            for x, n in inv:
+                vg[n].add([v.index], share * x / tot, 'REPLACE')
+            changed += 1
+    return changed
+
+
 def rigid_head(obj, rig, P):
     """The head is rigid in a bird: every vertex near the head bone and ahead of the skull's
     joint goes to the head alone (the jaw keeps its own)."""
@@ -793,8 +876,7 @@ def quad_wing_points(S, P, front_y, withers_z, brisket_z, L_body):
         fans = [('ter.1', onbone(at(0.1), 0.2), trail(at(0.1)), 'wing.1')]
         for k, f in enumerate((fe + (fw - fe) * q for q in (0.15, 0.5, 0.85)), 1):
             fans.append((f'sec.{k}', onbone(at(f), 0.2), trail(at(f)), 'wing.2'))
-        for k, f in enumerate((fw + (1 - fw) * q for q in (0.1, 0.35, 0.6)), 1):
-            fans.append((f'pri.{k}', onbone(at(f), 0.12), trail(at(min(0.98, f + 0.12 * (1 - fw)))), 'wing.3'))
+        fans += primary_fans(at, trail, out[side][2], out[side][3], fw, 'wing.3')
         out[f'fans.{side}'] = fans
     # symmetry: mirror the average of the two sides
     L, R = out['L'], out['R']

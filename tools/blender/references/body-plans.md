@@ -134,6 +134,40 @@ and on winged four-legged bodies. Over the eight bird-plan flyers (share of the 
 all clips): stretch down 3 to 25%, folds down in seven (the crane's up 4%), crushing up 1 to
 8%; on the pegasus, dragon and manticore stretch down 4 to 12%, the rest flat.
 
+## The folded wing's primaries, and where the wing starts (2026-12-19)
+
+Coloured by heaviest bone, the folded hawk showed the primaries' splay: the primary fan bones
+ran chordwise like the secondaries, so folding the hand turned each one barely at all, and the
+slotted feathers kept the spread fan's angle. Three changes, all in birdkit:
+
+- **Primaries radiate from the hand** (`bk.primary_fans`, `PRIMARIES`, default 3): heads spaced
+  along the hand bone, tails round the trailing edge toward the tip, the outer ones nearly
+  along the span, as a bird's primaries (and a bat's fingers) are. Five bought nothing over three;
+  reaching further toward the tip widened the folded fan.
+- **The wing is traced from the tip inward** (`bk.wing_edge`): each slab's leading edge and bone
+  height come from points within half a chord of the height the slab outside found, its
+  trailing edge from the wing's height range there (feathers hang well below the bones). A
+  crane holds its wings high, and the slab through its body (legs and all) put its shoulder by
+  its knee: the upper arm ran 0.68 m up through the body and the folded wing hung to the
+  ground. The shoulder is now on the wing's root (crane 0.52 → 1.02 m, wyvern 0.64 → 1.02 m,
+  raven 0.13 → 0.22 m; the others unchanged).
+- **The folded fans stack from the tip inward** (finger, outer to inner primaries,
+  secondaries, tertial), each `FAN_STEP` lower. In name order the tertial pointed 14° down and
+  the primaries 6 to 9° under the finger, so the tip fanned open upward.
+
+The folded hand's width across: raven 0.082 → 0.051 m, hawk 0.069 → 0.053, gull 0.061 → 0.052,
+crane 0.267 → 0.195, pteranodon 0.128 → 0.084, wyvern 0.879 → 0.606, bat 0.018 → 0.015, owl
+0.075 → 0.073. Skin over all clips: the raven, hawk and owl better on every count (the hawk's
+stretch 4.3% → 2.1%); crane, wyvern, pegasus and dragon stretch down 19 to 44% with crushing up
+4 to 24% (the crane's broad wing now folds tight on its back). The eight bird-plan flyers are
+republished; the pegasus, dragon and manticore came out about the same to the eye and keep
+their rigs. `FAN_BLEND=1` (rig_bird) shares each hand vertex between its two nearest fan bones:
+the fan a little narrower, half the stretch gain given back, so off by default.
+
+Still open: the finger bone's long feathers keep a small fan of their own, which opens upward
+once the hand's plane turns upright; the crane's cambered wing rises a little over its back;
+a dragon's or manticore's folded membrane still stands out wide.
+
 ## Long necks (2026-12-19)
 
 Tonio: do we need a proper neck rig for the crane? Almost certainly for the brachiosaurus.

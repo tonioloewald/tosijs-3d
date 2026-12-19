@@ -16,6 +16,7 @@
 #   ROOT_BLEND  the band (a share of the body's half width; default 0.5, 0 for none) either
 #          side of the wing's root where the weights are blended, so the folded wing's root
 #          stretches instead of tearing into sheets down the flank (bk.root_blend)
+#   PRIMARIES  how many primaries fan out from the hand (default 3, bk.PRIMARIES)
 #   ARMS   wings (default: arms spread like wings, a bird's or a raptor's feathered arms) or
 #          small (a T. rex's: the front-most points beside the chest, traced back)
 import sys, os, math
@@ -39,6 +40,7 @@ lo, hi = rk.bounds(body)
 print('SIZE', tuple(round(v, 3) for v in (hi - lo)), 'TOPOLOGY', rk.topology(body))
 S = rk.Surface(body)
 DINO = os.environ.get('DINO') == '1'
+bk.PRIMARIES = int(os.environ.get('PRIMARIES', bk.PRIMARIES))
 P = bk.bird_landmarks(S, arms=os.environ.get('ARMS', 'wings'))
 marks = [(v, (1, 0.2, 0.1) if k.endswith('.L') else (0.1, 0.4, 1) if k.endswith('.R') else (1, 0.9, 0))
          for k, v in P.items() if isinstance(v, Vector) and not k.startswith('_')]
@@ -74,6 +76,8 @@ half = 0.9 * abs(P['shoulder.L'].x)
 print('WING weights', bk.wing_weights(body, rig, half, P['_trunk'][0]), 'vertices given to the wings alone')
 if float(os.environ.get('ROOT_BLEND', '0.5')) > 0:
     print('WING root blended', bk.root_blend(body, half, P['_trunk'][0], band=float(os.environ.get('ROOT_BLEND', '0.5'))), 'vertices')
+if os.environ.get('FAN_BLEND', '0') == '1':
+    print('WING fan blended', bk.fan_blend(body, rig), 'vertices')
 C = rk.leg_controls(rig, bk.BIRD_LEGS)
 leg = sum(c['length'] for c in C.values()) / len(C)
 span = P['_span']

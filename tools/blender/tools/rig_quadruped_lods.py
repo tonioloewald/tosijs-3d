@@ -30,6 +30,7 @@
 #                0.45: a stocky body's thick legs then stop short of its belly); a long-legged
 #                animal's hock is higher than that reaches (the stag and giraffe take 0.65; at
 #                0.45 their hocks sat at the fetlock and the walk bent the cannon bone)
+#   PRIMARIES    with WINGS: how many primaries fan out from the hand (default 3)
 #   ROOT_BLEND   with WINGS: the band either side of the wing's root where weights are blended
 #                (bk.root_blend; default 0.5 of the body's half width, 0 for none)
 #   WINGS        1: a four-legged body with wings (a pegasus, a dragon, a manticore): wing chains
@@ -298,6 +299,7 @@ if NECK_N > 2:
 print(f'NECK {neck_len:.3f} m ({ratio:.2f} of the body): {NECK_N} bones')
 rig = rk.build_quadruped(P)
 if WINGS:
+    bk.PRIMARIES = int(os.environ.get('PRIMARIES', bk.PRIMARIES))
     WINGP = bk.quad_wing_points(S, P, front_y, W, brisket, L_body)
     print('WINGS', bk.add_wing_bones(rig, WINGP, P))
 tb = [rig.data.bones[f'tail.{i}'] for i in range(1, 7)]
