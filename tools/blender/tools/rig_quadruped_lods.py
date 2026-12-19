@@ -25,6 +25,10 @@
 #                lowest point on the midline behind the stifles), or short (a stub from the rump:
 #                a tail too small to trace, or one fused to the hind legs in the mesh; the red
 #                deer stag's and the giraffe's)
+#   HIND_TRACE   how far up a hind leg its trace may run, as a share of the ear height (default
+#                0.45: a stocky body's thick legs then stop short of its belly); a long-legged
+#                animal's hock is higher than that reaches (the stag and giraffe take 0.65; at
+#                0.45 their hocks sat at the fetlock and the walk bent the cannon bone)
 #   EAR_ZMAX     metres: the ears are looked for below this height, and the creature's size
 #                measured below it (antlers: the red deer stag's ears end at 1.62 m); with it,
 #                everything above it in front of the neck is weighted to the head alone
@@ -72,6 +76,7 @@ for o in [low] + smaller:
 # ---- landmarks (rigkit's four-legged, with the stocky-body and raised-tail fixes)
 S = rk.Surface(low)
 EAR_ZMAX = float(os.environ['EAR_ZMAX']) if os.environ.get('EAR_ZMAX') else float('inf')
+HIND_TRACE = float(os.environ.get('HIND_TRACE', '0.45'))
 lo = Vector((min(p.x for p in S.co), min(p.y for p in S.co), 0))
 hi = Vector((max(p.x for p in S.co), max(p.y for p in S.co), max(p.z for p in S.co)))
 k = max(p.z for p in S.co if p.y < (lo.y + hi.y) / 2 and p.z < EAR_ZMAX) / 0.335   # 1 for a cat 0.335 m to the ear
@@ -85,7 +90,8 @@ paws = rk.find_paws(S, lo, Vector((hi.x, hi.y, body_hi_z)))
 for side in 'LR':
     for end in ('front', 'hind'):
         tip = paws[end, side]
-        line, _ = S.limb(tip, max_len=0.45 * body_hi_z, stop_growth=1.6)   # capped: stop at the elbow/stifle, not the belly
+        cap = HIND_TRACE if end == 'hind' else 0.45
+        line, _ = S.limb(tip, max_len=cap * body_hi_z, stop_growth=1.6)   # capped: stop at the elbow/stifle, not the belly
         pts = [c for c, r in line]
         paw = pts[0]
         toe = S.co[S.extreme(1, -1, lambda p: (p - paw).length < 0.12 * body_hi_z and p.z < 0.04 * body_hi_z)]
