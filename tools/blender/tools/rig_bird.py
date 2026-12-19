@@ -11,6 +11,8 @@
 #          neck's middle (rk.chain_centreline)
 #   DINO   1: a two-legged dinosaur (T. rex, raptor): a six-bone tail, no head bob, longer
 #          and faster strides
+#   RINGS  1: three cuts at every joint the rig has, before skinning (rk.joint_rings): necks,
+#          legs, tail and wings (across the whole wing, its fold lines)
 #   ARMS   wings (default: arms spread like wings, a bird's or a raptor's feathered arms) or
 #          small (a T. rex's: the front-most points beside the chest, traced back)
 import sys, os, math
@@ -59,6 +61,9 @@ if os.environ.get('STOP') == 'skeleton':
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, f'{name}-skeleton.blend'))
     sys.exit(0)
 
+if os.environ.get('RINGS') == '1':
+    n0 = len(body.data.polygons)
+    print('RINGS', rk.joint_rings(body, rig), 'planes at', len(rk.rig_joints(rig)), 'joints;', n0, '->', len(body.data.polygons), 'faces')
 rep = rk.skin(body, rig)
 print('SKIN unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
 print('HEAD rigid', bk.rigid_head(body, rig, P), 'vertices')

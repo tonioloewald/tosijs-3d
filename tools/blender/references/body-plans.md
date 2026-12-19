@@ -161,6 +161,15 @@ the labels are wrong it tears skin instead (the scorpion's tail label crept onto
 abdomen beside the hind legs), so render the labels (colour faces by part) before using it
 on a new plan.
 
+**Joint rings from the rig** (`rk.joint_rings`, `rig_bird.py` `RINGS=1`): Tonio's three cuts
+a joint, at every joint the skeleton has (`rk.rig_joints`: each bone whose head sits on its
+parent's tail, so necks of any length, legs, tails and wings), with a wing's feather fans
+counted as their arm bone's so the rings run across the whole wing. On the red-tailed hawk
+(Meshy's 10k, all eight clips, share of the skin's area): folded 2.70% to 2.36%, crushed
+7.86% to 7.77%, stretched 4.43% to 4.49%, for 25% more triangles (10,000 to 12,552), and no
+difference to see in the folded wing. As before (Mesh reduction for rigging): rings help a
+poor mesh a little. Not on by default.
+
 ## Planned
 
 | plan | creatures | notes |

@@ -3781,3 +3781,98 @@ def c_len(rig):
     """The neck and head's length: from the neck's root to the nose."""
     b = rig.data.bones
     return (b['neck.1'].head_local - b['head'].tail_local).length
+
+
+# ---------------------------------------------------------------- joint rings from the rig
+
+FAN_PREFIXES = ('ter', 'sec', 'pri')
+
+
+def rig_joints(rig, tol=0.02):
+    """The rig's joints: (parent, child) for every deforming bone whose head sits on its
+    deforming parent's tail (within `tol` of the child's length). Necks of any length,
+    wings and tails come from the skeleton itself; side branches (a wing's feather fans,
+    a shoulder blade off the chest) are not joints."""
+    out = []
+    for b in rig.data.bones:
+        p = b.parent
+        if not (b.use_deform and p and p.use_deform) or '_half' in b.name:
+            continue
+        if (b.head_local - p.tail_local).length <= tol * max(b.length, 1e-6):
+            out.append((p.name, b.name))
+    return out
+
+
+def joint_rings(obj, rig, delta=0.5, snap=0.3, reach=2.5, joints=None):
+    """Tonio's three cuts a joint, placed by the rig: at every joint (rig_joints) a plane
+    across the joint (normal to the bisector of the two bones) and one each side at `delta`
+    of the limb's radius, each cut only through faces all of whose points belong to the
+    joint's two bones (rk.nearest_bones; a wing's feather fans count as their arm bone's, so
+    the rings run across the whole wing, its fold lines) within `reach` radii of the joint.
+    Points within `snap` of the median edge from a plane go onto it first, so the cut leaves
+    no slivers. Triangulates after. Returns the planes cut."""
+    import bmesh
+    mw = rig.matrix_world
+    B = rig.data.bones
+    head = lambda n: mw @ B[n].head_local
+    tail = lambda n: mw @ B[n].tail_local
+    joints = joints if joints is not None else rig_joints(rig)
+    names = nearest_bones(obj, rig)
+    fans = {}
+    for b in B:
+        if b.name.split('.')[0] in FAN_PREFIXES and b.parent:
+            fans.setdefault(b.parent.name, set()).add(b.name)
+
+    def seg_d(p, h, t):
+        d = t - h
+        f = max(0.0, min(1.0, (p - h).dot(d) / max(d.length_squared, 1e-12)))
+        return (p - h - d * f).length
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.verts.ensure_lookup_table()
+    bm.transform(obj.matrix_world)
+    label = {v: names[v.index] for v in bm.verts}
+    el = sorted(e.calc_length() for e in bm.edges)
+    med = el[len(el) // 2]
+    cuts = 0
+    for b_in, b_out in joints:
+        p = head(b_out)
+        n = ((head(b_out) - head(b_in)).normalized() + (tail(b_out) - head(b_out)).normalized())
+        if n.length < 1e-6:
+            continue
+        n.normalize()
+        own = {b_in, b_out} | fans.get(b_in, set()) | fans.get(b_out, set())
+        core = sorted(seg_d(v.co, head(b_out), tail(b_out)) for v, l in label.items() if l == b_out and v.is_valid)
+        wide = sorted(seg_d(v.co, head(b_out), tail(b_out)) for v, l in label.items() if l in own and v.is_valid)
+        if not core:
+            continue
+        r = core[len(core) // 2]
+        R = reach * max(r, wide[len(wide) // 2] if wide else r)
+        for d in (-delta * r, 0.0, delta * r):
+            q = p + n * d
+            region = [f for f in bm.faces if (f.calc_center_median() - q).length < R and
+                      all(label.get(v) in own for v in f.verts)]
+            if not region:
+                continue
+            # a plane only through faces it crosses: a ring, not a slice of everything near
+            region = [f for f in region if min((v.co - q).dot(n) for v in f.verts) < 0 < max((v.co - q).dot(n) for v in f.verts)
+                      or any(abs((v.co - q).dot(n)) < snap * med for v in f.verts)]
+            if not region:
+                continue
+            vs = {v for f in region for v in f.verts}
+            for v in vs:
+                off = (v.co - q).dot(n)
+                if abs(off) < snap * med:
+                    v.co = v.co - n * off
+            es = {e for f in region for e in f.edges}
+            res = bmesh.ops.bisect_plane(bm, geom=list(region) + list(es) + list(vs), plane_co=q, plane_no=n, dist=1e-6)
+            for x in res['geom']:
+                if isinstance(x, bmesh.types.BMVert) and x not in label:
+                    label[x] = b_out if (x.co - p).dot(n) >= 0 else b_in
+            cuts += 1
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    bm.transform(obj.matrix_world.inverted())
+    bm.to_mesh(obj.data)
+    obj.data.update()
+    bm.free()
+    return cuts
