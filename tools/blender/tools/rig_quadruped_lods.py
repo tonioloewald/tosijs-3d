@@ -146,20 +146,12 @@ for side in 'LR':
             P[f'toe_tip.H.{side}'] = toe
             P[f'paw.H.{side}'] = ball
             P[f'hock.{side}'] = max(low_pts, key=lambda c: c.y)
+            P[f'_htrace.{side}'] = pts
             if HOCK == 'top':
                 # the trace stopped where the leg widens above the hock: its end is the hock
                 P[f'hock.{side}'] = pts[-1]
             print(f'HIND {side}: trace {len(pts)} rings to z {top.z:.3f} (stop {_stop}), hock z {P[f"hock.{side}"].z:.3f}, paw z {paw.z:.3f}')
             P[f'stifle.{side}'] = Vector((top.x, max(top.y, paw.y - 0.045 * k), top.z))
-# a hind leg rested or cocked in the mesh puts that side's "rearmost point" on its fetlock
-# (the saddled horse's left: 0.23 m against the right's 0.49); averaging the pair then puts
-# both hocks between, matching neither. A fetlock is always lower than a hock: when the two
-# disagree, both take the higher, mirrored
-hl, hr = P['hock.L'], P['hock.R']
-if abs(hl.z - hr.z) > 0.25 * max(hl.z, hr.z):
-    good = hl if hl.z > hr.z else hr
-    P['hock.L'], P['hock.R'] = Vector((abs(good.x), good.y, good.z)), Vector((-abs(good.x), good.y, good.z))
-    print('HOCK sides disagreed: both take', round(good.z, 3))
 front_y = (P['elbow.L'].y + P['elbow.R'].y) / 2
 hind_y = (P['stifle.L'].y + P['stifle.R'].y) / 2
 
@@ -182,6 +174,25 @@ for side in 'LR':
     P[f'shoulder.{side}'] = Vector((e.x * 0.90, e.y - 0.07 * L_body, e.z + 0.55 * (W - e.z)))
     P[f'scapula.{side}'] = Vector((e.x * 0.48, e.y + 0.04 * L_body, 0.94 * W))
     P[f'hip.{side}'] = Vector((s.x * 0.82, s.y + 0.09 * L_body, s.z + 0.78 * (croup[1] - s.z)))
+# a hind leg rested or cocked in the mesh (one side unlike the other) put that side's
+# "rearmost point" elsewhere (the saddled horse's left on its fetlock, 0.23 m against the
+# right's 0.49; the elephant's and brachiosaurus's left hocks lower than their right), and
+# mirroring then fitted neither leg: the mirrored bones missed the cocked leg's own mesh
+# (Tonio: "left rear foot rig issue"). When the two disagree, the higher hock is taken as
+# the anatomy (a fetlock is lower than a hock), placed the same share up the other leg's own
+# trace, and the hind feet are NOT mirrored, so each leg's bones follow its own mesh
+ASYM_HIND = False
+hl, hr = P['hock.L'], P['hock.R']
+if abs(hl.z - hr.z) > 0.25 * max(hl.z, hr.z):
+    good = 'L' if hl.z > hr.z else 'R'
+    other = 'R' if good == 'L' else 'L'
+    gp, op = P[f'_htrace.{good}'], P[f'_htrace.{other}']
+    seg = lambda q: sum((q[i + 1] - q[i]).length for i in range(len(q) - 1))
+    gi = min(range(len(gp)), key=lambda i: (gp[i] - P[f'hock.{good}']).length)
+    share = seg(gp[:gi + 1]) / max(seg(gp), 1e-9)
+    P[f'hock.{other}'] = rk.along(op, share)
+    ASYM_HIND = True
+    print(f'HOCK sides disagreed ({hl.z:.3f}, {hr.z:.3f}): {good} taken, {share:.2f} up each leg\'s own trace; hind feet not mirrored')
 P['pelvis'] = spine_at(hind_y + 0.04 * L_body)
 P['chest'] = spine_at(front_y + 0.08 * L_body)
 # the tail: its tip is the highest point behind the rump (a raised tail, the cat v2's), or with
@@ -229,7 +240,9 @@ P['chin'] = S.co[chin]
 P['jaw_hinge'] = Vector((0, ear_mid.y - 0.1 * hl, P['chin'].z + 0.35 * (P['nose'].z - P['chin'].z)))
 P['neck_base'] = Vector((0, front_y - 0.03 * L_body, spine_at(front_y).z + 0.04 * W))
 P['neck_mid'] = (P['neck_base'] + P['skull']) / 2
+HIND_OWN = {k: P[k].copy() for k in P if ASYM_HIND and isinstance(P[k], Vector) and (k.startswith('hock.') or k.startswith('paw.H.') or k.startswith('toe_tip.H.'))}
 P = rk.symmetrise(P)
+P.update(HIND_OWN)
 
 rig = rk.build_quadruped(P)
 if WINGS:
