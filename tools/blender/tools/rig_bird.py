@@ -17,6 +17,11 @@
 #          side of the wing's root where the weights are blended, so the folded wing's root
 #          stretches instead of tearing into sheets down the flank (bk.root_blend)
 #   PRIMARIES  how many primaries fan out from the hand (default 3, bk.PRIMARIES)
+#   BODY_KEEP  0: leave bone heat's weights inside the body (default 1: the wing owns only the thin
+#          sheet past the body's half width, and the body keeps its own skin, wing bones only near
+#          the wing's own skin, bk.body_weights: heat gave a bird's breast to its upper arms)
+#   BODY_REACH  how far into the body the wing's weight fades out, a share of the body's half width
+#          (default 1.0: at 0.5 the wyvern's membrane tore along its flank, stretch 1.1% to 3.8%)
 #   FOLD   perched (default): the folded wing as a perched bird holds it, the tips crossing over
 #          the tail and the feathers closed into one blade (bk.fold_targets); old: the hand and
 #          its feathers straight back beside the tail
@@ -76,7 +81,13 @@ rep = rk.skin(body, rig)
 print('SKIN unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
 print('HEAD rigid', bk.rigid_head(body, rig, P), 'vertices')
 half = 0.9 * abs(P['shoulder.L'].x)
-print('WING weights', bk.wing_weights(body, rig, half, P['_trunk'][0]), 'vertices given to the wings alone')
+# the wing is the thin sheet past the body's half width; the body keeps the rest of its skin,
+# wing bones only near the shoulder joint (bk.body_weights)
+BODY_KEEP = os.environ.get('BODY_KEEP', '1') == '1'
+thin = bk.sheet_thickness(body) if BODY_KEEP else None
+print('WING weights', bk.wing_weights(body, rig, half, P['_trunk'][0], thin=thin), 'vertices given to the wings alone')
+if BODY_KEEP:
+    print('BODY kept', bk.body_weights(body, rig, half, P['_trunk'][0], thin, reach=float(os.environ.get('BODY_REACH', '1.0'))), 'vertices: wing weight off the body')
 if float(os.environ.get('ROOT_BLEND', '0.5')) > 0:
     print('WING root blended', bk.root_blend(body, half, P['_trunk'][0], band=float(os.environ.get('ROOT_BLEND', '0.5'))), 'vertices')
 if os.environ.get('FAN_BLEND', '0') == '1':

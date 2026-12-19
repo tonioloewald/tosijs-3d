@@ -524,15 +524,18 @@ FAN_GROUPS = {'ter': 'arm', 'sec': 'forearm', 'pri': 'hand'}
 FAN_STEP = 0.02  # how much lower (z, of a unit direction) each folded fan bone lies than the one outside it
 
 
-def _aim(pb, n, d, m, tilt, feather=None):
+def _aim(pb, n, d, m, tilt, feather=None, normal=False):
     """Aim bone `n` along `d` (the left wing's direction; x mirrored by `m`), its z (the leading
-    edge) up and leaning in toward the body's middle by `tilt`. With `feather` (a direction in
-    the bone's rest frame: where its own feathers point), the FEATHERS are aimed along `d`
-    instead of the bone: a fan bone running from the hand to the trailing edge is not the
-    direction of the feathers it carries."""
+    edge) up and leaning in toward the body's middle by `tilt`. With `normal`, its z is instead
+    the folded wing's outward face, leaning the same way: a feather fan bone's z is the spread
+    wing's upper face, not its leading edge, and aimed up it held each feather out flat from
+    the flank like a shelf (the hawk's folded wings flared into a skirt, seen from in front).
+    With `feather` (a direction in the bone's rest frame: where its own feathers point), the
+    FEATHERS are aimed along `d` instead of the bone: a fan bone running from the hand to the
+    trailing edge is not the direction of the feathers it carries."""
     from mathutils import Matrix
     y = Vector((m * d[0], d[1], d[2])).normalized()
-    up = Vector((-m * tilt, 0, 1))
+    up = Vector((m, 0, tilt)) if normal else Vector((-m * tilt, 0, 1))
     z = (up - y * up.dot(y)).normalized()
     x = y.cross(z)
     T = Matrix((x, y, z)).transposed()
@@ -622,13 +625,13 @@ def _fold_new(rig, pb, s, m, names, fans, tilt, full, group):
     stack = [fi] + sorted((n for n in fans if n.startswith('pri.')), key=num)
     back = Vector((0.0, 0.99, -0.12)).normalized()
     for k, n in enumerate(stack):
-        _aim(pb, n, dh + Vector((FOLD_DEPTH * k, 0, 0)), m, FOLD_ROOF, feather(n))
+        _aim(pb, n, dh + Vector((FOLD_DEPTH * k, 0, 0)), m, FOLD_ROOF, feather(n), normal=n != fi)
     k0 = len(stack)
     rest = sorted((n for n in fans if n.startswith('sec.')), key=num) + [n for n in fans if n.startswith('ter.')]
     for k, n in enumerate(rest, k0):
         sec = n.startswith('sec.')
         d = back.lerp(dh, FOLD_SEC if sec else FOLD_TER) + Vector((FOLD_DEPTH * k, 0, 0))
-        _aim(pb, n, d, m, tilt + (FOLD_ROOF - tilt) * (0.5 if sec else 0.2), feather(n))
+        _aim(pb, n, d, m, tilt + (FOLD_ROOF - tilt) * (0.5 if sec else 0.2), feather(n), normal=True)
     for n, g in zip(names[:4], groups):
         full[n], group[n] = pb[n].rotation_quaternion.copy(), g
     for n in fans:
@@ -777,12 +780,14 @@ def pose_land(rig, controls, t, timing=None):
                                 'forearm': _ramp(t, 0.65, 0.95), 'arm': _ramp(t, 0.7, 1.0)})
 
 
-def wing_weights(obj, rig, half, zmin, chain=WING_BONES, extra=()):
+def wing_weights(obj, rig, half, zmin, chain=WING_BONES, extra=(), thin=None):
     """Every vertex out beyond the body's half width and above `zmin` belongs to its side's
     wing alone: its weights on any other bone are dropped (renormalised over the wing's), and
     a vertex with none goes to the nearest wing bone. Bone heat handed a membrane's inner part
     to the chest and shoulders, and it stayed behind when the wing folded (Tonio: 'vertices
-    being left behind'; the manticore). Returns how many vertices changed."""
+    being left behind'; the manticore). With `thin` (sheet_thickness's per-vertex flags), only
+    vertices where the mesh is a thin sheet count: a fat bird's belly bulges past its shoulders
+    and went to the wings with it. Returns how many vertices changed."""
     from mathutils.geometry import intersect_point_line
     mw = rig.matrix_world
     allowed = {}
@@ -803,7 +808,7 @@ def wing_weights(obj, rig, half, zmin, chain=WING_BONES, extra=()):
     changed = 0
     for v in obj.data.vertices:
         p = obj.matrix_world @ v.co
-        if abs(p.x) < half or p.z < zmin:
+        if abs(p.x) < half or p.z < zmin or (thin is not None and not thin[v.index]):
             continue
         side = 'L' if p.x > 0 else 'R'
         ok = set(allowed[side])
@@ -824,6 +829,88 @@ def wing_weights(obj, rig, half, zmin, chain=WING_BONES, extra=()):
                 vg[n].remove([v.index])
         for n, w in keep.items():
             vg[n].add([v.index], w / tot, 'REPLACE')
+        changed += 1
+    return changed
+
+
+def sheet_thickness(obj, share=0.35, cells=60):
+    """Which vertices lie where the mesh is a thin sheet: the vertical extent of the vertices
+    in each vertex's column (a grid over x and y, `cells` across the larger side) under `share`
+    of the thickest column's. A wing spread at rest is thin; the body, and the flank under a
+    wing's root, are not. Returns a list of flags parallel to the vertices."""
+    co = [obj.matrix_world @ v.co for v in obj.data.vertices]
+    x0, x1 = min(p.x for p in co), max(p.x for p in co)
+    y0, y1 = min(p.y for p in co), max(p.y for p in co)
+    c = max(x1 - x0, y1 - y0) / cells
+    key = lambda p: (int((p.x - x0) / c), int((p.y - y0) / c))
+    span = {}
+    for p in co:
+        k = key(p)
+        lo, hi = span.get(k, (p.z, p.z))
+        span[k] = (min(lo, p.z), max(hi, p.z))
+    top = max(hi - lo for lo, hi in span.values())
+    return [(span[key(p)][1] - span[key(p)][0]) < share * top for p in co]
+
+
+def body_weights(obj, rig, half, zmin, thin, reach=1.0, chain=WING_BONES):
+    """The body keeps its own skin: a vertex the wing does not own (inside the body's half width,
+    below `zmin`, or where the mesh is not a thin sheet) keeps its wing bones' weight only near
+    the wing's own skin, fading to none `reach` of the half width from it; the rest goes to its
+    body bones (the nearest one, if it had none). Bone heat gave a bird's whole breast and belly
+    to its upper arms (the snowy owl's, the raven's: they run near the surface, the spine deep
+    inside), and folding the wing swung the chest back with it (Tonio: the chest is completely
+    collapsed). Returns how many vertices changed."""
+    from mathutils.geometry import intersect_point_line
+    mw = rig.matrix_world
+    wing = {b.name for b in rig.data.bones if (b.name.endswith('.L') or b.name.endswith('.R'))
+            and (b.name.split('.')[0] in chain or b.name.split('.')[0] in FAN_GROUPS)}
+    body = [(b.name, mw @ b.head_local, mw @ b.tail_local) for b in rig.data.bones
+            if b.use_deform and b.name not in wing and not b.name.split('.')[0] in ('thigh', 'shin', 'foot', 'toe')]
+    from mathutils import kdtree
+    co = [obj.matrix_world @ v.co for v in obj.data.vertices]
+    own = [i for i, p in enumerate(co) if abs(p.x) >= half and p.z >= zmin and thin[i]]
+    if not own:
+        return 0
+    kd = kdtree.KDTree(len(own))
+    for i in own:
+        kd.insert(co[i], i)
+    kd.balance()
+    r = reach * half
+    vg = obj.vertex_groups
+    idx = {g.index: g.name for g in vg}
+    changed = 0
+    owned = set(own)
+    for v in obj.data.vertices:
+        if v.index in owned:
+            continue  # the wing's own (wing_weights)
+        p = co[v.index]
+        ws = {idx[g.group]: g.weight for g in v.groups if g.weight > 0}
+        ww = {n: w for n, w in ws.items() if n in wing}
+        if not ww:
+            continue
+        # measured from the wing's own skin, all along its root (the front of the shoulder to the
+        # back of the arm, and down a membrane's flank), not from the shoulder joint: from the
+        # joint, the root's far end let go and tore as the wing moved (the wyvern's stretch 1.1%
+        # to 6.3% of its skin over all clips)
+        d = kd.find(p)[2]
+        t = max(0.0, 1.0 - d / r)
+        keep = t * t * (3 - 2 * t)
+        lost = sum(ww.values()) * (1 - keep)
+        if lost <= 1e-6:
+            continue
+        for n, w in ww.items():
+            vg[n].add([v.index], w * keep, 'REPLACE')
+        own = {n: w for n, w in ws.items() if n not in wing and any(n == b[0] for b in body)}
+        if own:
+            tot = sum(own.values())
+            for n, w in own.items():
+                vg[n].add([v.index], w + lost * w / tot, 'REPLACE')
+        else:
+            def sd(h, t2):
+                q, f = intersect_point_line(p, h, t2)
+                return (p - h.lerp(t2, max(0.0, min(1.0, f)))).length
+            n = min(body, key=lambda b: sd(b[1], b[2]))[0]
+            vg[n].add([v.index], ws.get(n, 0.0) + lost, 'REPLACE')
         changed += 1
     return changed
 

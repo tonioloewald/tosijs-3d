@@ -205,8 +205,33 @@ Over all clips against the published rigs (crushed / stretched / folded, share o
 area): raven 6.51 / 2.06 / 1.97 → 6.63 / 2.24 / 2.02, hawk 7.03 / 1.61 / 1.62 → 6.57 / 1.72 /
 1.53, gull 6.84 / 2.26 / 2.51 → 6.68 / 2.28 / 2.20, crane 6.92 / 1.47 / 2.91 → 6.41 / 1.62 /
 2.46, owl 7.51 / 2.87 / 1.51 → 6.52 / 3.01 / 1.45, wyvern 8.55 / 1.15 / 1.83 → 8.90 / 1.15 / 1.61.
-Not published: the same checklist found the chest collapsing and the wings tangled, which
-the fold alone does not answer.
+Not published on its own: the same checklist found the chest collapsing and the wings
+tangled, which the fold alone does not answer. Two more causes, found by rendering the published
+birds textured (a grey render hid the chest) and colouring faces by heaviest bone:
+
+- **Bone heat gave the breast and belly to the upper arms.** On the snowy owl the whole front,
+  neck to legs, and on the raven the breast: the upper arm runs near the surface over the
+  shoulders, the spine deep inside a fat bird. Folding the wing swung the chest back with it.
+  `bk.sheet_thickness` marks where the mesh is a thin sheet (each vertex's column, under 35% of
+  the thickest); the wing owns only thin skin past the body's half width (`wing_weights(thin=)`,
+  so a belly bulging past the shoulders stays body), and `bk.body_weights` (rig_bird
+  `BODY_KEEP`, default on) takes the wing bones' weight off the rest, fading out within the
+  body's half width of the wing's own skin (`BODY_REACH` 1.0). Measured from the shoulder
+  joint instead, the root's far end let go and tore (the wyvern's membrane along its flank:
+  stretch 1.1% → 6.3% of its skin); at a reach of 0.5, 3.8%.
+- **Every feather fan bone was aimed with its z up**, but a fan bone's z is the spread wing's
+  upper face (the arm bones' z is the leading edge, which should go up): each feather stood
+  out flat from the flank, and from the front the folded wings flared into a skirt. `_aim`'s
+  `normal` turns a fan bone's upper face outward, leaning with the wing's roof; from behind the
+  body and wings are now a teardrop, as the pigeon's.
+
+Over all clips against the published rigs (crushed / stretched / folded): raven 6.51 / 2.06 /
+1.97 → 5.58 / 1.94 / 2.04, hawk 7.03 / 1.61 / 1.62 → 7.04 / 1.65 / 1.69, gull 6.84 / 2.26 / 2.51
+→ 7.59 / 2.21 / 2.22, crane 6.92 / 1.47 / 2.91 → 13.05 / 1.39 / 3.72, owl 7.51 / 2.87 / 1.51 →
+7.72 / 3.62 / 1.62, wyvern 8.55 / 1.15 / 1.83 → 12.15 / 1.43 / 2.36: the crane's and wyvern's
+crushing is their fans and membrane closing. The six are republished (the bat and pteranodon,
+with no tail to aim at and no visible change, keep theirs). Still to do: the crane's folded tips
+still fan at the back; the bat should hang upside down at idle; the pteranodon's idle.
 
 ## Checking a rig without a person: `experiments/rig_audit.py`
 
