@@ -168,6 +168,64 @@ Still open: the finger bone's long feathers keep a small fan of their own, which
 once the hand's plane turns upright; the crane's cambered wing rises a little over its back;
 a dragon's or manticore's folded membrane still stands out wide.
 
+## The perched fold: a pigeon's folded wing (2026-12-19)
+
+Tonio's checklist answer on the raven, hawk, gull and owl: the folded wings are a tangled
+mess; go look at what a bird's folded wings look like. Reference: an ultra slow-motion
+pigeon (Tonio's link, frames 0:17 to 0:22 from behind and 1:13 to 1:22 from the side).
+
+- **Folded, the wing is the body's side.** From behind, body and wings are one teardrop:
+  nothing stands out past the flank. The tertials cover the back, the primaries lie under
+  the secondaries as one closed blade, and the two wings' tips cross on top of the tail, about
+  two-thirds of the way down it. From the side, the bend of the wing is at the front of the
+  breast and the blade's top edge is the line of the back.
+- **Unfolding**, the whole folded wing lifts off the back first, still folded (the shoulder
+  only), up over the back; then the elbow and wrist open together and the primaries fan as the
+  hand straightens. Folding is the reverse. It takes a few frames at full speed, so (Tonio)
+  get the folded pose right and the transition only has to be not terrible.
+
+Ours, measured in the idle against those: the folded wing stood 30% of the body's half width
+proud of the flank (the raven 3.6 cm; the crane 24 cm), the primaries ran straight back at the
+hand's width, beside the tail rather than over it, and they fanned in the wing's own plane
+(each fan bone a step lower), which read as spread fingers.
+
+`bk.fold_targets` (rig_bird `FOLD=perched`, the default) measures a point over the tail's
+middle (`FOLD_TIP`) once at rig time and keeps it on the rig; `fold_wings` then aims the hand
+from the wrist at that point and stacks its feathers by DEPTH (the finger nearest the body,
+then the primaries tip first, the secondaries, the tertials on top), each a little further out
+(`FOLD_DEPTH`), the hand's blade leaning in over the rump like a roof (`FOLD_ROOF`). The raven's
+wing max x went from 0.165 to 0.108 m (body half width 0.124) and its tips from 8 to 13 cm off
+the middle to 1 to 3 cm. Aiming each fan bone by its own feathers' direction (`FOLD_FEATHER`)
+closed the blade tighter still but crushed the skin between the feathers (the raven's folded
+pose 13% to 18% of its area) and turned the crane's drooping secondaries inside out, so the
+bones are aimed, not the feathers. A creature with no tail bones carrying vertices (the bat,
+the pteranodon) keeps the old fold.
+
+Over all clips against the published rigs (crushed / stretched / folded, share of the skin's
+area): raven 6.51 / 2.06 / 1.97 → 6.63 / 2.24 / 2.02, hawk 7.03 / 1.61 / 1.62 → 6.57 / 1.72 /
+1.53, gull 6.84 / 2.26 / 2.51 → 6.68 / 2.28 / 2.20, crane 6.92 / 1.47 / 2.91 → 6.41 / 1.62 /
+2.46, owl 7.51 / 2.87 / 1.51 → 6.52 / 3.01 / 1.45, wyvern 8.55 / 1.15 / 1.83 → 8.90 / 1.15 / 1.61.
+Not published: the same checklist found the chest collapsing and the wings tangled, which
+the fold alone does not answer.
+
+## Checking a rig without a person: `experiments/rig_audit.py`
+
+Tonio, of a hoof pulled into a sheet: this seems like something we should be able to check
+programmatically. `rig_audit.py file.blend|glb [clip]` prints four checks:
+
+- **MIRROR**: each vertex off the middle against its mirror twin; their heaviest bones should
+  be each other's mirror. A twin on another PART is one side rigged differently.
+- **CROSS**: vertices weighted to two limbs at once (both front feet: the sheet between hooves).
+- **STRETCH**: each part's edges over the clip, p99 and worst against rest, left beside right;
+  an edge over three times its length is a vertex left behind.
+- **GAIT**: each foot's fore-aft travel and lift over the walk, left beside right.
+
+First run, on the published four-legged rigs' walks: 8 to 11% of mirror twins on another part
+on the giraffe, stag and horse (5% on the elephant and brachiosaurus, 2% on the rat); 70 giraffe
+vertices weighted to both front legs and 50 stag vertices to both hind legs; edges over 3x on
+every one of them (the elephant's right hind 14.8x, its left 3.3x); the stag's hind toes lift
+3.6 cm on the left and 10.6 cm on the right. Tonio had seen each of these.
+
 ## Long necks (2026-12-19)
 
 Tonio: do we need a proper neck rig for the crane? Almost certainly for the brachiosaurus.

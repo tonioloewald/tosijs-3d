@@ -17,6 +17,9 @@
 #          side of the wing's root where the weights are blended, so the folded wing's root
 #          stretches instead of tearing into sheets down the flank (bk.root_blend)
 #   PRIMARIES  how many primaries fan out from the hand (default 3, bk.PRIMARIES)
+#   FOLD   perched (default): the folded wing as a perched bird holds it, the tips crossing over
+#          the tail and the feathers closed into one blade (bk.fold_targets); old: the hand and
+#          its feathers straight back beside the tail
 #   ARMS   wings (default: arms spread like wings, a bird's or a raptor's feathered arms) or
 #          small (a T. rex's: the front-most points beside the chest, traced back)
 import sys, os, math
@@ -78,6 +81,8 @@ if float(os.environ.get('ROOT_BLEND', '0.5')) > 0:
     print('WING root blended', bk.root_blend(body, half, P['_trunk'][0], band=float(os.environ.get('ROOT_BLEND', '0.5'))), 'vertices')
 if os.environ.get('FAN_BLEND', '0') == '1':
     print('WING fan blended', bk.fan_blend(body, rig), 'vertices')
+if os.environ.get('FOLD', 'perched') == 'perched':
+    print('FOLD perched', bk.fold_targets(body=body, rig=rig))
 C = rk.leg_controls(rig, bk.BIRD_LEGS)
 leg = sum(c['length'] for c in C.values()) / len(C)
 span = P['_span']

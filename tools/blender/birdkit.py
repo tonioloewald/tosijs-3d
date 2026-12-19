@@ -524,24 +524,125 @@ FAN_GROUPS = {'ter': 'arm', 'sec': 'forearm', 'pri': 'hand'}
 FAN_STEP = 0.02  # how much lower (z, of a unit direction) each folded fan bone lies than the one outside it
 
 
-def _aim(pb, n, d, m, tilt):
+def _aim(pb, n, d, m, tilt, feather=None):
+    """Aim bone `n` along `d` (the left wing's direction; x mirrored by `m`), its z (the leading
+    edge) up and leaning in toward the body's middle by `tilt`. With `feather` (a direction in
+    the bone's rest frame: where its own feathers point), the FEATHERS are aimed along `d`
+    instead of the bone: a fan bone running from the hand to the trailing edge is not the
+    direction of the feathers it carries."""
     from mathutils import Matrix
     y = Vector((m * d[0], d[1], d[2])).normalized()
     up = Vector((-m * tilt, 0, 1))
     z = (up - y * up.dot(y)).normalized()
     x = y.cross(z)
-    M = Matrix((x, y, z)).transposed().to_4x4()
+    T = Matrix((x, y, z)).transposed()
+    if feather is not None:
+        fy = Vector(feather).normalized()
+        fz = Vector((0, 0, 1)) - fy * fy[2]
+        fz = fz.normalized() if fz.length > 1e-6 else Vector((1, 0, 0))
+        F = Matrix((fy.cross(fz), fy, fz)).transposed()
+        T = T @ F.transposed()
+    M = T.to_4x4()
     M.translation = pb[n].head
     pb[n].matrix = M
     bpy.context.view_layer.update()
 
 
+# the folded wing as a perched bird holds it (a pigeon in slow motion, side and rear): the hand
+# and its feathers aimed at a point over the tail's middle, so the tips cross on top of the
+# tail; the stack closed into one blade, a feather further out from the body each (FOLD_DEPTH),
+# the finger innermost and the tertials on top; the hand's blade leaning in over the rump like
+# a roof (FOLD_ROOF), the arm's standing against the flank (the old fold's tilt).
+FOLD_TIP = (0.25, 0.7, 0.02)  # the tips' point: x a share of the tail's half width there, y a share along the tail, z above its top (body lengths)
+FOLD_ROOF = 1.6   # the hand's feathers' lean in toward the middle (tilt: 1.6 is about 58 degrees)
+FOLD_HAND = 1.0   # the hand bone's own lean
+FOLD_DEPTH = 0.015  # how much further out from the body (x, of a unit direction) each feather in the stack lies
+FOLD_SEC, FOLD_TER = 0.5, 0.25  # how far the secondaries and the tertials turn from straight back toward the hand's direction
+# the bones aimed by their feathers' direction rather than their own (bone['feather']): none. Tried
+# on all the fans, it closed the blade tighter and crushed the skin between the feathers (the
+# raven's folded pose 13% to 18% of its area, the hawk's 12% to 22%) and turned the crane's drooping
+# secondaries inside out; aimed by their bones, the converging hand and the roof already close it
+FOLD_FEATHER = ()
+
+
+def fold_targets(rig, body, wing=WING_BONES):
+    """What the folded wing needs from the mesh, measured once at rest and kept on the rig (so a
+    clip needs no mesh): each wing and fan bone's FEATHER direction in its own rest frame (from
+    its head to the far half of the vertices it carries), as bone['feather'], and the point the
+    folded tips aim at, over the tail's middle, as rig['fold_tip'] (the left wing's; x mirrored).
+    Without a tail (no 'tail' bones carrying vertices), nothing is kept and the old fold is used."""
+    names = {g.index: g.name for g in body.vertex_groups}
+    own = []
+    for v in body.data.vertices:
+        gs = [(g.weight, names[g.group]) for g in v.groups if g.weight > 0]
+        own.append(max(gs)[1] if gs else '')
+    inv = rig.matrix_world.inverted() @ body.matrix_world
+    co = [inv @ v.co for v in body.data.vertices]
+    L = max(p.y for p in co) - min(p.y for p in co)
+    tail = [p for p, o in zip(co, own) if o.startswith('tail')]
+    if len(tail) < 10:
+        return None
+    ty0, ty1 = min(p.y for p in tail), max(p.y for p in tail)
+    yk = ty0 + FOLD_TIP[1] * (ty1 - ty0)
+    slab = [p for p in tail if abs(p.y - yk) < 0.08 * (ty1 - ty0)] or tail
+    tip = (FOLD_TIP[0] * max(abs(p.x) for p in slab), yk, max(p.z for p in slab) + FOLD_TIP[2] * L)
+    rig['fold_tip'] = tip
+    kept = 0
+    for b in rig.data.bones:
+        base = b.name.split('.')[0]
+        if not (b.name.endswith('.L') or b.name.endswith('.R')) or not (base in FAN_GROUPS or base in wing):
+            continue
+        h = b.head_local
+        pts = [p for p, o in zip(co, own) if o == b.name]
+        if len(pts) < 4:
+            continue
+        ds = sorted((p - h).length for p in pts)
+        far = [p for p in pts if (p - h).length >= ds[len(ds) // 2]]
+        f = b.matrix_local.to_3x3().inverted() @ (sum((p - h for p in far), Vector()) / len(far))
+        if f.length > 1e-6:
+            b['feather'] = list(f.normalized())
+            kept += 1
+    return {'tip': tuple(round(v, 3) for v in tip), 'feathers': kept}
+
+
+def _fold_new(rig, pb, s, m, names, fans, tilt, full, group):
+    """The perched fold (FOLD_TIP and friends): see fold_targets."""
+    ua, fa, ha, fi = names[:4]
+    groups = ('arm', 'forearm', 'hand', 'hand')
+    _aim(pb, ua, FOLD_DIRS[0], m, tilt)
+    _aim(pb, fa, FOLD_DIRS[1], m, tilt)
+    tx, ty, tz = rig['fold_tip']
+    dh = Vector((tx, ty, tz)) - Vector((m * pb[fa].tail.x, pb[fa].tail.y, pb[fa].tail.z))
+    dh.normalize()  # the left wing's direction, from its wrist to the tips' point
+    _aim(pb, ha, dh, m, FOLD_HAND)
+    feather = lambda n: rig.data.bones[n].get('feather') if n.split('.')[0] in FOLD_FEATHER else None
+    # the stack from the body outward: the finger (the wing's point), the primaries from the tip
+    # in, the secondaries, the tertials on top
+    num = lambda n: -int(n.split('.')[1])
+    stack = [fi] + sorted((n for n in fans if n.startswith('pri.')), key=num)
+    back = Vector((0.0, 0.99, -0.12)).normalized()
+    for k, n in enumerate(stack):
+        _aim(pb, n, dh + Vector((FOLD_DEPTH * k, 0, 0)), m, FOLD_ROOF, feather(n))
+    k0 = len(stack)
+    rest = sorted((n for n in fans if n.startswith('sec.')), key=num) + [n for n in fans if n.startswith('ter.')]
+    for k, n in enumerate(rest, k0):
+        sec = n.startswith('sec.')
+        d = back.lerp(dh, FOLD_SEC if sec else FOLD_TER) + Vector((FOLD_DEPTH * k, 0, 0))
+        _aim(pb, n, d, m, tilt + (FOLD_ROOF - tilt) * (0.5 if sec else 0.2), feather(n))
+    for n, g in zip(names[:4], groups):
+        full[n], group[n] = pb[n].rotation_quaternion.copy(), g
+    for n in fans:
+        full[n], group[n] = pb[n].rotation_quaternion.copy(), 'fan'
+
+
 def fold_wings(rig, amount=1.0, droop=65, bones=WING_BONES, tilt=0.3, stages=None):
-    """Fold both wings against the body (amount 0 spread .. 1 folded). Each bone is AIMED
-    (FOLD_DIRS), leading edge up, so the wing lies against the flank; every feather fan bone
-    (ter, sec, pri) points back along the body, stacked a little lower each, so the blade
-    closes. A partial fold eases each bone from rest; `stages` gives a group its own amount
-    ('arm', 'forearm', 'hand', 'fan'), for folding in order. `droop` is unused (kept for callers)."""
+    """Fold both wings against the body (amount 0 spread .. 1 folded). Each bone is AIMED,
+    leading edge up, so the wing lies against the flank. With rig['fold_tip'] (fold_targets),
+    the perched fold: the hand and every feather aimed at a point over the tail's middle, the
+    stack closed into one blade. Without, the old fold (FOLD_DIRS): every feather fan bone
+    (ter, sec, pri) points back along the body, stacked a little lower each. A partial fold
+    eases each bone from rest; `stages` gives a group its own amount ('arm', 'forearm', 'hand',
+    'fan'), for folding in order. `droop` is unused (kept for callers)."""
     from mathutils import Quaternion
     pb = rig.pose.bones
     groups = ('arm', 'forearm', 'hand', 'hand')
@@ -554,6 +655,9 @@ def fold_wings(rig, amount=1.0, droop=65, bones=WING_BONES, tilt=0.3, stages=Non
             pb[n].rotation_mode = 'QUATERNION'
             pb[n].rotation_quaternion = (1, 0, 0, 0)
         bpy.context.view_layer.update()
+        if rig.get('fold_tip') is not None and len(names) >= 4:
+            _fold_new(rig, pb, s, m, names, fans, tilt, full, group)
+            continue
         for n, d, g in zip(names, FOLD_DIRS, groups):
             _aim(pb, n, d, m, tilt)
             full[n], group[n] = pb[n].rotation_quaternion.copy(), g
