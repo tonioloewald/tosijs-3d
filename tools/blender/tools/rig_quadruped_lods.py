@@ -43,6 +43,9 @@
 #   SPINE_HEIGHT where the spine runs between the belly and the back on the midline (default 0.72; a
 #                bear's belly and the ridge behind its shoulders bent better higher, 0.82)
 #   TAIL_SWAY    scales every gait's tail sway (a rat's long tail thrashed at 1; 0.4)
+#   LOOK         head: idle_look turns only the upper neck and the head (a short neck's lower bones
+#                sit in the shoulders: the elephant's look swung its shoulders and twisted the
+#                planted forelegs)
 #   EAR_ZMAX     metres: the ears are looked for below this height, and the creature's size
 #                measured below it (antlers: the red deer stag's ears end at 1.62 m); with it,
 #                everything above it in front of the neck is weighted to the head alone
@@ -278,7 +281,8 @@ print('SKIN 10k: unweighted', rep['unweighted'], 'max influences', rep['max_infl
 leg = sum(c['length'] for c in C.values()) / 4
 POSES = {
     'idle': (rk.pose_idle, round(120 * rk.TEMPO), True),
-    'idle_look': (rk.pose_idle_look, round(180 * rk.TEMPO), True),
+    'idle_look': ((lambda r, c, t: (rk.pose_idle(r, c, (t * 1.5) % 1.0), rk.layer_look(r, t, size=1.0)))
+                  if os.environ.get('LOOK') == 'head' else rk.pose_idle_look, round(180 * rk.TEMPO), True),
     'attack_swipe': (rk.pose_attack_swipe, round(rk.ATTACK_SECONDS['swipe'] * 30 * rk.TEMPO), False),
     'attack': (rk.pose_attack, round(rk.ATTACK_SECONDS['bite'] * 30 * rk.TEMPO), False),
     'take_hit': (rk.pose_take_hit, round(rk.TAKE_HIT_SECONDS * 30 * rk.TEMPO), False),
