@@ -62,6 +62,29 @@ wing bones run along the front third of the chord. A folded wing is a Z (arm bac
 forearm forward, hand back) turned down against the side about the upper arm's length;
 folded flat it lay over the back with the feathers standing up.
 
+**Wings that fold** (2026-12-19, after Tonio: wings must fold, with a good folded pose,
+folding and unfolding clips, and in flight stretch a little past the mesh's pose):
+
+- Feather fans: `ter.1` off the upper arm, `sec.1-3` off the forearm, `pri.1-3` off the
+  hand, each from its arm bone back to the trailing edge (the finger bone is the outermost
+  primary). Folding aims every fan back along the body, stacked, so the blade closes like a
+  fan. A single blade on the arm bones alone cannot stack feathers, and hung to the ground.
+  A membrane wing (bat, pteranodon, wyvern, dragon, manticore) uses the same bones as its
+  fingers.
+- The folded pose is AIMED, not chained: each arm bone points along `FOLD_DIRS` (arm back
+  along the top of the flank, forearm forward under it, hand and primaries back over the
+  tail), leading edge up. Staged amounts per group give the fold and unfold clips their
+  order (fans first folding, arm first unfolding).
+- The reference pose is the mesh's, with the elbow behind and the wrist ahead of the line,
+  so the chain is a little folded and `stretch_wings` opens past it in the glide, the
+  downstroke and the end of the unfold.
+- After skinning, `wing_weights` gives every vertex out past the body's width (and nearer a
+  wing bone than any other) to its wing alone. Bone heat handed membranes to the chest,
+  and they stayed behind when the wing folded.
+- On a four-legged body the same fans hang off `wing.1-3`, and the body's half width comes
+  from the elbows: a slice near the shoulders takes in the wing roots and crammed the
+  whole chain into the outer wing.
+
 ## Legs round a body (built: `arthrokit.build_arthro`)
 
 ```

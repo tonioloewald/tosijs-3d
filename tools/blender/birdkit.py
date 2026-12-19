@@ -208,6 +208,22 @@ def bird_landmarks(S, arms='wings'):
         P[f'wrist.{side}'] = onbone(w, 0.10)
         P[f'hand_tip.{side}'] = onbone(ht_, 0.08)
         P[f'wing_tip.{side}'] = tip.copy()
+        # the flight feathers' fans, each from the arm bone it grows on back to the trailing
+        # edge: a tertial off the upper arm, three secondaries off the forearm, three primaries
+        # off the hand (the finger bone is the outermost). Folding swings them all to lie back
+        # along the body, so the blade closes like a fan rather than hanging off the arm
+        fe, fw = abs(el[0]) / semi, abs(w[0]) / semi
+        def trail(e):
+            return Vector((e[0], e[2], e[3]))
+        fans = [('ter.1', onbone(at(0.22), 0.2), trail(at(0.22)), 'upper_arm')]
+        for k, f in enumerate((fe + (fw - fe) * q for q in (0.15, 0.5, 0.85)), 1):
+            fans.append((f'sec.{k}', onbone(at(f), 0.2), trail(at(f)), 'forearm'))
+        for k, f in enumerate((fw + (1 - fw) * q for q in (0.1, 0.35, 0.6)), 1):
+            fans.append((f'pri.{k}', onbone(at(f), 0.12), trail(at(min(0.98, f + 0.12 * (1 - fw)))), 'hand'))
+        P[f'_fans.{side}'] = fans
+    # symmetry first: the right wing's fans are the left's, mirrored
+    mir = lambda v: Vector((-v.x, v.y, v.z))
+    P['_fans.R'] = [(n, mir(b), mir(t), par) for n, b, t, par in P['_fans.L']]
     P['_span'] = span
     P['_trunk'] = (belly, back)
     return symmetrise_bird(P)
@@ -267,6 +283,8 @@ def build_bird(P, name='Rig', tail_bones=2):
         bone(f'forearm.{s}', P[f'elbow.{s}'], P[f'wrist.{s}'], f'upper_arm.{s}', connect=True)
         bone(f'hand.{s}', P[f'wrist.{s}'], P[f'hand_tip.{s}'], f'forearm.{s}', connect=True)
         bone(f'finger.{s}', P[f'hand_tip.{s}'], P[f'wing_tip.{s}'], f'hand.{s}', connect=True)
+        for n, base, tip, par in P.get(f'_fans.{s}', []):
+            bone(f'{n}.{s}', base, tip, f'{par}.{s}')
         bone(f'thigh.{s}', P[f'hip.{s}'], P[f'stifle.{s}'], 'pelvis')
         bone(f'shin.{s}', P[f'stifle.{s}'], P[f'hock.{s}'], f'thigh.{s}', connect=True)
         bone(f'foot.{s}', P[f'hock.{s}'], P[f'paw.{s}'], f'shin.{s}', connect=True)
@@ -381,6 +399,8 @@ def pose_flap(rig, controls, t, timing=None, bones=WING_BONES):
         rk.world_rotation(pb[fa], (0, 0, 1), -m * 28 * up, add=True)
         rk.world_rotation(pb[ha], (0, 0, 1), m * 52 * up, add=True)
         rk.world_rotation(pb[fi], (0, 0, 1), m * 14 * up, add=True)
+    stretch_wings(rig, 0.7 * max(0.0, math.sin(phi)), bones=bones)
+    close_fans(rig, up)
     lift = -math.cos(phi)                     # +1 at the bottom of the downstroke
     h = rig.dimensions.z
     if 'spine.1' in pb:
@@ -404,10 +424,9 @@ def pose_glide(rig, controls, t, timing=None, bones=WING_BONES):
     for s, sg in (('L', 1), ('R', -1)):
         m = sg
         ua, fa, ha, fi = (f'{b}.{s}' for b in bones)
-        pose_wing(rig, s, flap=-6 + 2 * s2 * sg, sweep=-5 + 1.5 * s1, wrist=-12, bones=bones)
-        rk.world_rotation(pb[fa], (0, 0, 1), m * 8, add=True)      # the elbow opened
-        rk.world_rotation(pb[fi], (0, 0, 1), -m * 6, add=True)     # primaries reaching forward
+        pose_wing(rig, s, flap=-6 + 2 * s2 * sg, sweep=1.5 * s1, bones=bones)
         rk.world_rotation(pb[fi], (0, 1, 0), -m * 3 * s2, add=True)  # the tips flex in the air
+    stretch_wings(rig, 1.0, bones=bones)
     if 'tail.1' in pb:
         rk.world_rotation(pb['tail.1'], (0, 0, 1), 4 * s1, add=True)
         rk.world_rotation(pb['tail.1'], (1, 0, 0), 2 * s2, add=True)
@@ -417,42 +436,209 @@ def pose_glide(rig, controls, t, timing=None, bones=WING_BONES):
 
 
 # where each wing bone points when folded (for the left wing; x mirrored for the right):
-# the arm back and down the flank, the forearm forward under it, the hand back, the
-# primaries back over the tail
-# (aimed steeply down the flank, the feathers' width hung below the bones to the ground: a
-# folded wing's feathers stack, which a skin cannot do, so the bones run along the top)
+# the arm back along the top of the flank, the forearm forward under it, the hand back, the
+# primaries back over the tail. (Aimed steeply down the flank, the feathers' width hung to
+# the ground; the fans now close the blade instead.)
 FOLD_DIRS = ((0.15, 0.97, -0.12), (0.1, -0.99, -0.05), (0.0, 0.995, -0.05), (-0.06, 0.995, -0.02))
+FAN_GROUPS = {'ter': 'arm', 'sec': 'forearm', 'pri': 'hand'}
 
 
-def fold_wings(rig, amount=1.0, droop=65, bones=WING_BONES, tilt=0.3):
-    """Fold both wings against the body (amount 0 spread .. 1 folded). Each bone is AIMED,
-    not turned by a chain of relative angles (which left the primaries fanned up over the
-    back, Tonio: 'not folded properly'): it points along FOLD_DIRS with its leading edge up
-    (tilted out by `tilt`), so the feathers hang against the flank. A partial fold eases each
-    bone's turn from rest. `droop` is kept for callers and no longer used."""
-    from mathutils import Matrix, Quaternion
+def _aim(pb, n, d, m, tilt):
+    from mathutils import Matrix
+    y = Vector((m * d[0], d[1], d[2])).normalized()
+    up = Vector((-m * tilt, 0, 1))
+    z = (up - y * up.dot(y)).normalized()
+    x = y.cross(z)
+    M = Matrix((x, y, z)).transposed().to_4x4()
+    M.translation = pb[n].head
+    pb[n].matrix = M
+    bpy.context.view_layer.update()
+
+
+def fold_wings(rig, amount=1.0, droop=65, bones=WING_BONES, tilt=0.3, stages=None):
+    """Fold both wings against the body (amount 0 spread .. 1 folded). Each bone is AIMED
+    (FOLD_DIRS), leading edge up, so the wing lies against the flank; every feather fan bone
+    (ter, sec, pri) points back along the body, stacked a little lower each, so the blade
+    closes. A partial fold eases each bone from rest; `stages` gives a group its own amount
+    ('arm', 'forearm', 'hand', 'fan'), for folding in order. `droop` is unused (kept for callers)."""
+    from mathutils import Quaternion
     pb = rig.pose.bones
-    full = {}
+    groups = ('arm', 'forearm', 'hand', 'hand')
+    full, group = {}, {}
     for s in 'LR':
         m = 1 if s == 'L' else -1
         names = [f'{b}.{s}' for b in bones]
-        for n in names:
+        fans = [b.name for b in rig.data.bones if b.name.endswith(f'.{s}') and b.name.split('.')[0] in FAN_GROUPS]
+        for n in names + fans:
             pb[n].rotation_mode = 'QUATERNION'
             pb[n].rotation_quaternion = (1, 0, 0, 0)
         bpy.context.view_layer.update()
-        for n, d in zip(names, FOLD_DIRS):
-            y = Vector((m * d[0], d[1], d[2])).normalized()
-            up = Vector((-m * tilt, 0, 1))
-            z = (up - y * up.dot(y)).normalized()
-            x = y.cross(z)
-            M = Matrix((x, y, z)).transposed().to_4x4()
-            M.translation = pb[n].head
-            pb[n].matrix = M
-            bpy.context.view_layer.update()
-            full[n] = pb[n].rotation_quaternion.copy()
-    if amount < 1.0:
-        for n, q in full.items():
-            pb[n].rotation_quaternion = Quaternion((1, 0, 0, 0)).slerp(q, amount)
+        for n, d, g in zip(names, FOLD_DIRS, groups):
+            _aim(pb, n, d, m, tilt)
+            full[n], group[n] = pb[n].rotation_quaternion.copy(), g
+        for k, n in enumerate(sorted(fans)):
+            _aim(pb, n, (-0.04, 0.99, -0.1 - 0.025 * k), m, tilt)
+            full[n], group[n] = pb[n].rotation_quaternion.copy(), 'fan'
+    st = stages or {}
+    for n, q in full.items():
+        f = st.get(group[n], amount)
+        if f < 1.0:
+            pb[n].rotation_quaternion = Quaternion((1, 0, 0, 0)).slerp(q, max(0.0, f))
+
+
+def stretch_wings(rig, amount=1.0, bones=WING_BONES):
+    """Beyond the mesh's spread pose (Tonio: in flight the wings stretch a bit past it): the
+    elbow and wrist opened, the primaries reaching out and fanned apart, the secondaries
+    spread. The rig's reference pose is the mesh's, a little folded, so there is room."""
+    pb = rig.pose.bones
+    for s, m in (('L', 1), ('R', -1)):
+        ua, fa, ha, fi = (f'{b}.{s}' for b in bones)
+        rk.world_rotation(pb[ua], (0, 0, 1), -m * 5 * amount, add=True)
+        rk.world_rotation(pb[fa], (0, 0, 1), m * 9 * amount, add=True)
+        rk.world_rotation(pb[ha], (0, 0, 1), -m * 12 * amount, add=True)
+        rk.world_rotation(pb[fi], (0, 0, 1), -m * 6 * amount, add=True)
+        for k in (1, 2, 3):
+            n = f'pri.{k}.{s}'
+            if n in pb:
+                rk.world_rotation(pb[n], (0, 0, 1), -m * 4 * k * amount, add=True)
+            n = f'sec.{k}.{s}'
+            if n in pb:
+                rk.world_rotation(pb[n], (0, 0, 1), -m * 2 * (k - 2) * amount, add=True)
+
+
+def close_fans(rig, amount):
+    """The feathers' fans partly closed (an upstroke): each primary swung toward the hand, each
+    secondary toward the forearm's root."""
+    pb = rig.pose.bones
+    for s, m in (('L', 1), ('R', -1)):
+        for k in (1, 2, 3):
+            n = f'pri.{k}.{s}'
+            if n in pb:
+                rk.world_rotation(pb[n], (0, 0, 1), -m * 10 * k * amount, add=True)
+            n = f'sec.{k}.{s}'
+            if n in pb:
+                rk.world_rotation(pb[n], (0, 0, 1), m * 8 * amount, add=True)
+
+
+def _ramp(t, a, b):
+    return rk.smooth(min(1.0, max(0.0, (t - a) / (b - a))))
+
+
+def pose_fold(rig, controls, t, timing=None, bones=WING_BONES):
+    """Folding, once: the feathers' fans close first, then the hand comes back, the elbow
+    folds and the arm sweeps back last; the body settles a little."""
+    rk.reset_pose(rig)
+    rk.stand_still(controls)
+    fold_wings(rig, bones=bones, stages={'fan': _ramp(t, 0.0, 0.55), 'hand': _ramp(t, 0.1, 0.65),
+                                         'forearm': _ramp(t, 0.2, 0.75), 'arm': _ramp(t, 0.3, 1.0)})
+    pb = rig.pose.bones
+    rk.world_offset(pb['pelvis'], (0, 0, -0.01 * rig.dimensions.z * math.sin(math.pi * t)))
+
+
+def pose_unfold(rig, controls, t, timing=None, bones=WING_BONES):
+    """Unfolding, once: the arm swings out first, then the elbow and the hand open, the fans
+    spread last; the wings stretch past the spread pose and settle into it."""
+    rk.reset_pose(rig)
+    rk.stand_still(controls)
+    fold_wings(rig, bones=bones, stages={'arm': 1 - _ramp(t, 0.0, 0.5), 'forearm': 1 - _ramp(t, 0.1, 0.6),
+                                         'hand': 1 - _ramp(t, 0.2, 0.7), 'fan': 1 - _ramp(t, 0.3, 0.75)})
+    stretch_wings(rig, math.sin(math.pi * min(1.0, max(0.0, (t - 0.55) / 0.45))), bones=bones)
+
+
+def pose_take_off(rig, controls, t, timing=None):
+    """Taking off, once: a crouch with the wings opening, a spring off both feet into a big
+    downstroke with the wings stretched, the legs tucking up; ends in the flap's first pose."""
+    rk.reset_pose(rig)
+    pb = rig.pose.bones
+    h = rig.dimensions.z
+    crouch = _ramp(t, 0.0, 0.25) * (1 - _ramp(t, 0.3, 0.42))
+    spring = _ramp(t, 0.3, 0.55)
+    for c in controls.values():
+        Lg = c['length']
+        for k in ('joint', 'paw', 'toe'):
+            c[k].location = c['rest'][k] + Vector((0, 0, 0))
+    tuck_legs(controls, _ramp(t, 0.5, 0.9))
+    rk.world_offset(pb['pelvis'], (0, 0, h * (-0.08 * crouch + 0.25 * spring)))
+    rk.world_rotation(pb['spine.1'], (1, 0, 0), -10 * crouch + 6 * spring, add=True)
+    fold_wings(rig, stages={'arm': 1 - _ramp(t, 0.0, 0.3), 'forearm': 1 - _ramp(t, 0.05, 0.35),
+                            'hand': 1 - _ramp(t, 0.1, 0.4), 'fan': 1 - _ramp(t, 0.15, 0.45)})
+    beat = _ramp(t, 0.3, 0.6)
+    up = (1 - _ramp(t, 0.6, 1.0))
+    for s, m in (('L', 1), ('R', -1)):
+        n = f'upper_arm.{s}'
+        rk.world_rotation(pb[n], (0, 1, 0), m * (-50 * (1 - beat) * _ramp(t, 0.15, 0.3) + 40 * beat * up - 45 * _ramp(t, 0.75, 1.0)), add=True)
+    stretch_wings(rig, _ramp(t, 0.3, 0.5))
+
+
+def pose_land(rig, controls, t, timing=None):
+    """Landing, once: wings high and stretched to brake, the body pitched up, the legs
+    reaching down and forward, a touch-down with the knees giving, then the wings fold."""
+    rk.reset_pose(rig)
+    pb = rig.pose.bones
+    h = rig.dimensions.z
+    air = 1 - _ramp(t, 0.35, 0.5)
+    tuck_legs(controls, 0.4 * (1 - _ramp(t, 0.0, 0.3)))
+    give = math.sin(math.pi * min(1.0, max(0.0, (t - 0.45) / 0.25)))
+    rk.world_offset(pb['pelvis'], (0, 0, h * (0.2 * air - 0.06 * give)))
+    rk.world_rotation(pb['spine.1'], (1, 0, 0), -14 * air, add=True)
+    for s, m in (('L', 1), ('R', -1)):
+        rk.world_rotation(pb[f'upper_arm.{s}'], (0, 1, 0), m * (-35 * air), add=True)
+        rk.world_rotation(pb[f'upper_arm.{s}'], (0, 0, 1), m * (-10 * air), add=True)
+    stretch_wings(rig, air)
+    if t > 0.55:
+        fold_wings(rig, stages={'fan': _ramp(t, 0.55, 0.85), 'hand': _ramp(t, 0.6, 0.9),
+                                'forearm': _ramp(t, 0.65, 0.95), 'arm': _ramp(t, 0.7, 1.0)})
+
+
+def wing_weights(obj, rig, half, zmin, chain=WING_BONES, extra=()):
+    """Every vertex out beyond the body's half width and above `zmin` belongs to its side's
+    wing alone: its weights on any other bone are dropped (renormalised over the wing's), and
+    a vertex with none goes to the nearest wing bone. Bone heat handed a membrane's inner part
+    to the chest and shoulders, and it stayed behind when the wing folded (Tonio: 'vertices
+    being left behind'; the manticore). Returns how many vertices changed."""
+    from mathutils.geometry import intersect_point_line
+    mw = rig.matrix_world
+    allowed = {}
+    for s in 'LR':
+        names = [f'{b}.{s}' for b in tuple(chain) + tuple(extra)]
+        names += [b.name for b in rig.data.bones if b.name.endswith(f'.{s}') and b.name.split('.')[0] in FAN_GROUPS]
+        allowed[s] = [n for n in names if n in rig.data.bones]
+    segs = {n: (mw @ rig.data.bones[n].head_local, mw @ rig.data.bones[n].tail_local) for s in 'LR' for n in allowed[s]}
+    others = [(b.name, mw @ b.head_local, mw @ b.tail_local) for b in rig.data.bones
+              if b.use_deform and b.name not in segs]
+
+    def seg_d(p, h, t):
+        q, f = intersect_point_line(p, h, t)
+        f = max(0.0, min(1.0, f))
+        return (p - h.lerp(t, f)).length
+    vg = obj.vertex_groups
+    idx = {g.index: g.name for g in vg}
+    changed = 0
+    for v in obj.data.vertices:
+        p = obj.matrix_world @ v.co
+        if abs(p.x) < half or p.z < zmin:
+            continue
+        side = 'L' if p.x > 0 else 'R'
+        ok = set(allowed[side])
+        # only what is nearer a wing bone than any other: a tail curling out sideways or a horn
+        # past the body's width is not wing (the dragon's flew off as spikes)
+        dw = min(seg_d(p, *segs[n]) for n in ok)
+        if any(seg_d(p, h, t) < dw for _, h, t in others):
+            continue
+        ws = {idx[g.group]: g.weight for g in v.groups if g.weight > 0}
+        keep = {n: w for n, w in ws.items() if n in ok}
+        if keep and len(keep) == len(ws):
+            continue
+        if not keep:
+            keep = {min(ok, key=lambda n: seg_d(p, *segs[n])): 1.0}
+        tot = sum(keep.values())
+        for n in ws:
+            if n not in keep:
+                vg[n].remove([v.index])
+        for n, w in keep.items():
+            vg[n].add([v.index], w / tot, 'REPLACE')
+        changed += 1
+    return changed
 
 
 def rigid_head(obj, rig, P):
@@ -493,8 +679,10 @@ def quad_wing_points(S, P, front_y, withers_z, brisket_z, L_body):
     where each wing leaves the body, the elbow, the wrist (the leading edge's forward-most
     point), the hand's end and the tip, along the front third of the chord."""
     co = S.co
-    band = [p for p in co if abs(p.y - front_y) < 0.08 * L_body and brisket_z < p.z < withers_z]
-    half = max(abs(p.x) for p in band) if band else 0.15 * L_body
+    # the body's half width from the elbows: a slice near the shoulders takes in the wing roots
+    # and came out as wide as the wings, which crammed the whole wing chain into the outer
+    # part of the wing and left the inner membrane on one long bone (the manticore)
+    half = 1.25 * abs(P['elbow.L'].x) if 'elbow.L' in P else 0.15 * L_body
     out = {}
     for side, sx in (('L', 1), ('R', -1)):
         tip = co[S.extreme(0, sx)]
@@ -510,10 +698,23 @@ def quad_wing_points(S, P, front_y, withers_z, brisket_z, L_body):
             return Vector((e[0], e[1] + back * (e[2] - e[1]), e[3]))
         out[side] = [onbone(at(0.02), 0.25), onbone(at(fw / 2), 0.22), onbone(w, 0.10),
                      onbone(at((fw + 1) / 2), 0.08), tip.copy()]
+        # the feathers' (or the membrane's fingers') fans, as birdkit's: from the arm bone they
+        # grow on back to the trailing edge
+        def trail(e):
+            return Vector((e[0], e[2], e[3]))
+        fe = fw / 2
+        fans = [('ter.1', onbone(at(0.1), 0.2), trail(at(0.1)), 'wing.1')]
+        for k, f in enumerate((fe + (fw - fe) * q for q in (0.15, 0.5, 0.85)), 1):
+            fans.append((f'sec.{k}', onbone(at(f), 0.2), trail(at(f)), 'wing.2'))
+        for k, f in enumerate((fw + (1 - fw) * q for q in (0.1, 0.35, 0.6)), 1):
+            fans.append((f'pri.{k}', onbone(at(f), 0.12), trail(at(min(0.98, f + 0.12 * (1 - fw)))), 'wing.3'))
+        out[f'fans.{side}'] = fans
     # symmetry: mirror the average of the two sides
     L, R = out['L'], out['R']
     avg = [Vector(((abs(a.x) + abs(b.x)) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)) for a, b in zip(L, R)]
-    return {'L': avg, 'R': [Vector((-p.x, p.y, p.z)) for p in avg]}
+    mir = lambda v: Vector((-v.x, v.y, v.z))
+    return {'half': half, 'L': avg, 'R': [mir(p) for p in avg], 'fans.L': out['fans.L'],
+            'fans.R': [(n, mir(b), mir(t), par) for n, b, t, par in out['fans.L']]}
 
 
 def add_wing_bones(rig, W, P, parent='chest'):
@@ -531,6 +732,9 @@ def add_wing_bones(rig, W, P, parent='chest'):
         for i in range(4):
             b = eb.new(f'wing.{i + 1}.{s}'); b.head, b.tail = pts[i], pts[i + 1]
             b.parent = eb[prev]; b.use_connect = True; made.append(b.name); prev = b.name
+        for n, base, tip, par in W.get(f'fans.{s}', []):
+            b = eb.new(f'{n}.{s}'); b.head, b.tail = base, tip
+            b.parent = eb[f'{par}.{s}']; made.append(b.name)
     for b in eb:
         b.select = b.name in made
     bpy.ops.armature.calculate_roll(type='GLOBAL_NEG_Y')
@@ -563,6 +767,8 @@ def pose_quad_flap(rig, controls, t, timing=None):
         u = rk.smooth((t - down) / (1 - down)); flap = 35 - 80 * u; bend = math.sin(math.pi * u)
     for s in 'LR':
         pose_wing(rig, s, fold=0.25 * bend, flap=flap, sweep=8 * bend, wrist=45 * bend, bones=QUAD_WING)
+    stretch_wings(rig, 0.7 * (1 - bend) * (1 if t < down else 0), bones=QUAD_WING)
+    close_fans(rig, bend)
     lift = math.sin(2 * math.pi * (t - 0.1))
     rk.world_offset(pb['pelvis'], (0, 0, 0.01 * lift * rig.dimensions.z))
     rk.world_rotation(pb['neck.1'], (1, 0, 0), -2 * lift, add=True)
@@ -574,7 +780,8 @@ def pose_quad_glide(rig, controls, t, timing=None):
     pb = rig.pose.bones
     s1 = math.sin(2 * math.pi * t)
     for s, sg in (('L', 1), ('R', -1)):
-        pose_wing(rig, s, flap=-6 + 2 * math.sin(2 * math.pi * 2 * t + 1) * sg, sweep=1.5 * s1, wrist=4, bones=QUAD_WING)
+        pose_wing(rig, s, flap=-6 + 2 * math.sin(2 * math.pi * 2 * t + 1) * sg, sweep=1.5 * s1, bones=QUAD_WING)
+    stretch_wings(rig, 1.0, bones=QUAD_WING)
     rk.world_rotation(pb['head'], (0, 0, 1), 15 * rk.keys(t, [(0, 0), (0.3, 0), (0.45, 1), (0.6, 1), (0.75, -0.5), (0.9, -0.5), (1, 0)]), add=True)
 
 

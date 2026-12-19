@@ -33,7 +33,8 @@
 #                wing.0 (shoulder blade to where the wing leaves the body) … wing.4 (birdkit's
 #                leading-edge fit); ground clips keep them folded by WING_FOLD (1 a feathered
 #                wing's Z, about 0.5 for a bat's membrane) and WING_DROOP; clips flap and glide
-#                tuck the legs
+#                tuck the legs; fold and unfold (once) stage the wings in and out (feather or finger
+#                fans close the blade, birdkit)
 #   HOCK         top: the hock is the end of the hind leg's trace (where the leg widens above it);
 #                upper: the hock is the rearmost point of the upper half of the hind leg's trace
 #                (a horse's or deer's fetlock sticks out behind the cannon bone, and the default,
@@ -273,6 +274,11 @@ if EAR_ZMAX < float('inf'):
             g.remove(rigid)
     head.add(rigid, 1.0, 'REPLACE')
     print('RIGID head above', EAR_ZMAX, len(rigid), 'vertices')
+if WINGS:
+    # the body's half width from the elbows (the measured slice near the shoulders takes in the
+    # wing roots, so it was as wide as the wings and nothing counted as wing)
+    wing_half = 1.25 * abs(P['elbow.L'].x)
+    print('WING weights', bk.wing_weights(low, rig, wing_half, brisket, chain=('wing.0',) + bk.QUAD_WING), 'vertices given to the wings alone (half width', round(wing_half, 3), ')')
 rk.add_helpers(rig, low)
 C = rk.leg_controls(rig)
 print('SKIN 10k: unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
@@ -309,7 +315,10 @@ def folded(fn):
 span = (max(p.x for p in S.co) - min(p.x for p in S.co))
 for clip in CLIPS.split(','):
     cname, kind = clip.split('=')[0], clip.split('=')[-1]
-    if kind == 'flap':
+    if kind in ('fold', 'unfold') and WINGS:
+        fn = bk.pose_fold if kind == 'fold' else bk.pose_unfold
+        actions.append(rk.bake_clip(rig, C, cname, 30, lambda r, c, t, fn=fn: fn(r, c, t, bones=bk.QUAD_WING), loop=False, speed=0.0))
+    elif kind == 'flap':
         beat = bk.flap_hz(span)
         actions.append(rk.bake_clip(rig, C, cname, max(8, round(30 / beat)), bk.pose_quad_flap, speed=round(1.6 * math.sqrt(9.81 * span), 2)))
     elif kind == 'glide':

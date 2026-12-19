@@ -6,7 +6,7 @@
 #
 # Environment:
 #   STOP   skeleton: stop after the landmarks and the skeleton renders (to check the fit)
-#   CLIPS  clip list (default idle,walk,flap,glide; also run, attack, die)
+#   CLIPS  clip list (default idle,walk,flap,glide,fold,unfold,take_off,land; also run, attack, die)
 #   DINO   1: a two-legged dinosaur (T. rex, raptor): a six-bone tail, no head bob, longer
 #          and faster strides
 #   ARMS   wings (default: arms spread like wings, a bird's or a raptor's feathered arms) or
@@ -22,7 +22,7 @@ import birdkit as bk
 a = sys.argv[sys.argv.index('--') + 1:]
 src, out_dir, name, measure, value = a[0], a[1], a[2], a[3], float(a[4])
 os.makedirs(out_dir, exist_ok=True)
-CLIPS = os.environ.get('CLIPS', 'idle,walk,flap,glide').split(',')
+CLIPS = os.environ.get('CLIPS', 'idle,walk,flap,glide,fold,unfold,take_off,land').split(',')
 
 bpy.ops.wm.read_homefile(use_empty=True)
 body = rk.prepare(src, **{measure: value})
@@ -52,6 +52,8 @@ if os.environ.get('STOP') == 'skeleton':
 rep = rk.skin(body, rig)
 print('SKIN unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
 print('HEAD rigid', bk.rigid_head(body, rig, P), 'vertices')
+half = 0.9 * abs(P['shoulder.L'].x)
+print('WING weights', bk.wing_weights(body, rig, half, P['_trunk'][0]), 'vertices given to the wings alone')
 C = rk.leg_controls(rig, bk.BIRD_LEGS)
 leg = sum(c['length'] for c in C.values()) / len(C)
 span = P['_span']
@@ -66,6 +68,10 @@ POSES = {
     'glide': (bk.pose_glide, 180, True, {'speed': round(math.sqrt(9.81 * span) * 2.0, 2)}),
     'run': (lambda r, c, t: bk.pose_walk_bird(r, c, t, RT), RT['frames'], True, {'speed': round(RT['speed'], 3)}),
     'attack': (bk.pose_bite, 36, False, {}),
+    'fold': (bk.pose_fold, 30, False, {}),
+    'unfold': (bk.pose_unfold, 30, False, {}),
+    'take_off': (bk.pose_take_off, 40, False, {}),
+    'land': (bk.pose_land, 40, False, {}),
     'die': (bk.pose_fall_die, 50, False, {}),
 }
 actions = []
