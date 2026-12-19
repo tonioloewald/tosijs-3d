@@ -54,12 +54,23 @@
 #   NECK_BONES   neck bones (default 2, or by length when the neck is over 40% of the body: a
 #                giraffe's or a sauropod's), laid down the neck's middle (rk.chain_centreline); every
 #                clip's neck turn is then shared along them (rk.spread_neck)
+#   WALK_FR      the walk's Froude number (default 0.25, a horse's own walk; its stride 2.3 Fr^0.3 leg
+#                lengths): 0.1 for an elephant, which keeps its weight over its feet
+#   WALK_DUTY    the share of the walk's cycle a foot is down (default 0.5; 0.6 for a heavy animal)
 #   WALK_PHASES  when each foot lands in the walk (HL:0,FL:0.25,HR:0.5,FR:0.75 is the dog's lateral walk;
 #                a giraffe's nearly a pace, HL:0,FL:0.12,HR:0.5,FR:0.62)
 #   PARTS        1: the rig guides the mesh: each vertex labelled by its nearest bone's part (body, a
 #                leg, a wing, the tail, an ear), faces joining two limbs cut (rk.unfuse_parts: a
 #                remesh fuses parts standing close), and each vertex weighted only by its own
 #                part's bones and the body's (rk.part_weights)
+#   LEG_OWN      0: mirror the legs below the girdles too (default 1: each leg's wrist or hock, ball and
+#                toe from its own trace, its elbow or stifle its own place fore and aft, so a mesh
+#                made mid-stride has every foot bone in its own hoof)
+#   SQUARE       0: the clips start from the mesh's own stance (default 1: each pair of legs stood
+#                square, the mirror average of the two, rk.square_stance)
+#   GROIN        share of the knee's distance from the middle within which the skin between a pair of
+#                legs hangs from the body, by a smoothstep (rk.groin_skin; default 0.7, 0 for none):
+#                the giraffe's fused inner thighs stretched 22 times their length in the walk
 #   RUMP         cap on a thigh's weight behind the hip and above the knee, the rest to the pelvis
 #                (rk.rump_skin; 0.35): the buttock dragged into a sheet when a hind leg swung back
 #   EAR_ZMAX     metres: the ears are looked for below this height, and the creature's size
@@ -95,6 +106,13 @@ if os.environ.get('WALK_PHASES'):
     # lateral walk sent its long hind legs into its front legs (Tonio: rear legs too far forward)
     rk.GAITS['walk']['phases'] = {k: float(v) for k, v in (kv.split(':') for kv in os.environ['WALK_PHASES'].split(','))}
     print('WALK phases', rk.GAITS['walk']['phases'])
+if os.environ.get('WALK_FR') or os.environ.get('WALK_DUTY'):
+    # a heavy animal walks slower for its size, with shorter strides and more of its feet down
+    # (Tonio on the elephant: they keep their weight over their feet; the brachiosaurus would
+    # collapse under its weight): the walk's Froude number (stride 2.3 Fr^0.3 legs) and duty
+    rk.GAITS['walk'] = dict(rk.GAITS['walk'], fr=float(os.environ.get('WALK_FR', rk.GAITS['walk']['fr'])),
+                            duty=float(os.environ.get('WALK_DUTY', rk.GAITS['walk']['duty'])))
+    print('WALK fr', rk.GAITS['walk']['fr'], 'duty', rk.GAITS['walk']['duty'])
 if os.environ.get('TAIL_SWAY'):
     # a long thin tail (a rat's) thrashed at the dog's sway
     for g in rk.GAITS.values():
@@ -286,8 +304,24 @@ P['neck_mid'] = (P['neck_base'] + P['skull']) / 2
 # elephant's left shin running back from a mirrored knee to its own hock, fitting neither
 HIND_OWN = {k: P[k].copy() for k in P if ASYM_HIND and isinstance(P[k], Vector) and k.split('.')[0] in ('hock', 'stifle', 'toe_tip') and (k.startswith('toe_tip.H.') or not k.startswith('toe_tip'))}
 HIND_OWN.update({k: P[k].copy() for k in P if ASYM_HIND and k.startswith('paw.H.')})
+# every leg keeps its own chain below the girdle (wrist or hock, ball, toe), and its elbow or
+# stifle its own place fore and aft: a mesh made mid-stride had its front legs mirrored into
+# one place between the two, and the right front foot bone stood 27 cm from its hoof on the
+# giraffe, 13 on the stag, 15 on the horse, 1.35 m on the brachiosaurus (Tonio: the right
+# front hoof not attached). The shoulders, shoulder blades and hips stay mirrored (symmetry
+# first; the feet are contacts, taken from the mesh). LEG_OWN=0 mirrors as before.
+LEG_OWN = os.environ.get('LEG_OWN', '1') == '1'
+OWN_LOW = {k: P[k].copy() for k in P if LEG_OWN and isinstance(P[k], Vector) and k.rsplit('.', 1)[0] in ('wrist', 'hock', 'paw.F', 'paw.H', 'toe_tip.F', 'toe_tip.H')}
+OWN_Y = {k: P[k].y for k in P if LEG_OWN and isinstance(P[k], Vector) and k.rsplit('.', 1)[0] in ('elbow', 'stifle')}
 P = rk.symmetrise(P)
+P.update(OWN_LOW)
+for k, y in OWN_Y.items():
+    P[k] = Vector((P[k].x, y, P[k].z))
 P.update(HIND_OWN)
+# one set of bone lengths a pair, each leg on its own hoof (rk.even_legs); the hind lengths from
+# the leg whose hock was found, when the two disagreed
+if LEG_OWN:
+    print('EVEN legs: lengths', rk.even_legs(P, {'H': good} if ASYM_HIND else None))
 
 # a long neck (a giraffe's, a sauropod's) gets a chain down its own middle: NECK_BONES, or by its
 # length when it is over 40% of the body; two bones bent it at two hinges
@@ -341,10 +375,18 @@ if WINGS:
         print('WING root blended', bk.root_blend(low, wing_half, brisket, band=float(os.environ.get('ROOT_BLEND', '0.5')), wing=('wing',)), 'vertices')
 if PARTS:
     print('PARTS weights', rk.part_weights(low, rig), 'vertices kept to their own part')
+# the skin between each pair of legs, near the middle, hangs from the body (rk.groin_skin);
+# GROIN=0 for none
+if float(os.environ.get('GROIN', '0.7')) > 0:
+    print('GROIN', rk.groin_skin(low, rig, share=float(os.environ.get('GROIN', '0.7'))), 'vertices between the legs eased onto the body')
 if os.environ.get('RUMP'):
     print('RUMP', rk.rump_skin(low, rig, cap=float(os.environ['RUMP'])), 'vertices behind the hips eased onto the pelvis')
 rk.add_helpers(rig, low)
 C = rk.leg_controls(rig)
+# every clip starts from and steps about a square stance, the pairs' mirror average, not a
+# mesh's mid-stride pose (rk.square_stance); SQUARE=0 keeps the mesh's own
+if os.environ.get('SQUARE', '1') == '1':
+    print('SQUARE stance: the left legs moved', rk.square_stance(C))
 print('SKIN 10k: unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
 
 # ---- clips
@@ -410,6 +452,13 @@ rk.strip_controls(rig, C)
 smooth = [x for x in actions if x.name in os.environ.get('SMOOTH_CLIPS', 'walk,trot,run').split(',')]
 if smooth:
     print('SMOOTHED', rk.smooth_collapses(low, rig, smooth), 'vertices, from', [x.name for x in smooth])
+    if PARTS:
+        # smoothing blurs weights across the crotch from one leg to the other: the stag's 10k came
+        # out with 122 vertices weighted to both hind legs (rig_audit CROSS), the sheet between
+        # its hooves; the parts are kept again after it, as the smaller levels' already were
+        print('PARTS weights after smoothing', rk.part_weights(low, rig))
+    if float(os.environ.get('GROIN', '0.7')) > 0:
+        print('GROIN after smoothing', rk.groin_skin(low, rig, share=float(os.environ.get('GROIN', '0.7'))))
 for o in smaller:
     o.hide_viewport = False
     print('SKIN', o.name, 'unweighted', rk.transfer_skin(low, o, rig)['unweighted'])

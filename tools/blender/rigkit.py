@@ -474,6 +474,49 @@ def quadruped_landmarks(S):
     return symmetrise(P)
 
 
+def even_legs(P, ref=None):
+    """Give each pair of legs one set of bone lengths, each leg still standing on its own hoof
+    (symmetry first; the contacts from the mesh). A leg traced on its own picked its joints by
+    height, so a leg reaching back in a mesh made mid-stride got other lengths than its twin
+    (the stag's shins 0.17 and 0.42 m, the giraffe's front cannons 0.50 and 0.35), and the two
+    walked differently. Each leg keeps its paw and toe tip; its wrist or hock goes along its
+    own line up from the paw, the pair's length away; its elbow or stifle is solved between the
+    girdle (shoulder, hip: already mirrored) and that joint, bending the way its own does.
+    `ref` names the side whose lengths are right for a kind ({'H': 'R'}: the hind leg whose
+    hock was found); otherwise the pair's average. Returns the lengths used."""
+    import math
+    chains = {'F': ('shoulder', 'elbow', 'wrist', 'paw.F'), 'H': ('hip', 'stifle', 'hock', 'paw.H')}
+    used = {}
+    for kind, names in chains.items():
+        if not all(f'{n}.{s}' in P for n in names for s in 'LR'):
+            continue
+        seg = lambda s: [(P[f'{names[i + 1]}.{s}'] - P[f'{names[i]}.{s}']).length for i in range(3)]
+        sl, sr = seg('L'), seg('R')
+        r = (ref or {}).get(kind)
+        lens = sl if r == 'L' else sr if r == 'R' else [(x + y) / 2 for x, y in zip(sl, sr)]
+        used[kind] = [round(v, 3) for v in lens]
+        a, b, c = lens
+        for s in 'LR':
+            girdle, mid, low, paw = (P[f'{n}.{s}'] for n in names)
+            line = low - paw
+            low2 = paw + (line.normalized() if line.length > 1e-9 else Vector((0, 0, 1))) * c
+            d = low2 - girdle
+            n = d.normalized()
+            if d.length >= a + b:
+                mid2 = girdle + n * a  # out of reach: straight
+            else:
+                cos_a = (a * a + d.length ** 2 - b * b) / (2 * a * d.length)
+                sin_a = math.sqrt(max(0.0, 1 - cos_a * cos_a))
+                h = mid - girdle
+                p = h - n * h.dot(n)
+                if p.length < 1e-9:  # no bend to copy: the elbow back, the stifle forward
+                    h = Vector((0, 1 if kind == 'F' else -1, 0))
+                    p = h - n * h.dot(n)
+                mid2 = girdle + n * (a * cos_a) + p.normalized() * (a * sin_a)
+            P[f'{names[1]}.{s}'], P[f'{names[2]}.{s}'] = mid2, low2
+    return used
+
+
 def symmetrise(P):
     """Average each .L/.R pair and mirror it, and put unpaired points on x = 0. A trace
     up a leg drifts into the chest on one side and not the other; the mesh is
@@ -1052,6 +1095,34 @@ def leg_controls(rig, legs=QUADRUPED_LEGS):
     return controls
 
 
+def square_stance(controls):
+    """Stand each pair of legs square: their rest controls (joint, paw, toe, knee, pole), which
+    every clip starts from and steps about, moved to the mirror average of the two. A mesh made
+    mid-stride (the stag's hind hooves 35 cm apart fore and aft, the giraffe's 60) otherwise
+    idled mid-stride and walked each foot about its own spot with its own slant, a leg posed
+    reaching back still reaching back at every step (Tonio: the left leg extends like crazy, the
+    right does not). Returns how far each left leg's controls moved, at most."""
+    moved = {}
+    for leg, c in controls.items():
+        if len(leg) < 2 or leg[1] != 'L':
+            continue
+        twin = leg[0] + 'R' + leg[2:]
+        if twin not in controls:
+            continue
+        a, b = c['rest'], controls[twin]['rest']
+        for k in ('joint', 'paw', 'toe', 'knee', 'pole'):
+            if k not in a or k not in b:
+                continue
+            m = Vector(((abs(a[k].x) + abs(b[k].x)) / 2, (a[k].y + b[k].y) / 2, (a[k].z + b[k].z) / 2))
+            moved[leg] = round(max(moved.get(leg, 0.0), (a[k] - m).length), 3)
+            a[k], b[k] = m, Vector((-m.x, m.y, m.z))
+        for cc in (c, controls[twin]):
+            for k in ('joint', 'paw', 'toe', 'pole'):
+                if k in cc and k in cc['rest']:
+                    cc[k].location = cc['rest'][k]
+    return moved
+
+
 def find_controls(rig, legs=QUADRUPED_LEGS):
     """The controls leg_controls made, found again by name in a saved file."""
     o = bpy.data.objects
@@ -1470,9 +1541,28 @@ def foot_state(c, g, phi, sweep, cycle_speed, front, centre=0.0):
     return joint, paw, toe, y - r['joint'].y - centre
 
 
-def stance_centre(rig, c, sweep, drop, reach=0.9):
+def pair_centre(rig, controls, leg, sweep, drop):
+    """stance_centre for a leg with a twin (FL and FR, HL and HR), worked out from the pair's
+    middle: both legs are centred on the same spot fore and aft (each as a shift from its own
+    rest spot). A mesh made mid-stride (the stag's hind hooves 35 cm apart, the giraffe's 60)
+    otherwise walked each foot about its own rest spot, the stride baked into every step, and
+    the leg already reaching back had its stance pushed further back as out of reach (Tonio:
+    the left leg extends like crazy, the right does not)."""
+    twin = leg[0] + {'L': 'R', 'R': 'L'}.get(leg[1], leg[1]) + leg[2:]
+    c = controls[leg]
+    if twin == leg or twin not in controls:
+        return stance_centre(rig, c, sweep, drop)
+    pair = (c, controls[twin])
+    mid = sum(x['rest']['joint'].y for x in pair) / 2
+    # each leg's centre in absolute terms, judged from the middle, then the two averaged
+    at = [x['rest']['joint'].y + stance_centre(rig, x, sweep, drop, offset=mid - x['rest']['joint'].y) for x in pair]
+    return sum(at) / 2 - c['rest']['joint'].y
+
+
+def stance_centre(rig, c, sweep, drop, reach=0.9, offset=0.0):
     """Where along the ground a leg's stance should be centred, as a shift from the
-    paw's rest spot (+ = back). A rest pose is a show stance: a cat's hind paws stand
+    paw's rest spot (+ = back), judged from `offset` along from it (pair_centre: the middle
+    of the leg's pair). A rest pose is a show stance: a cat's hind paws stand
     under its belly, a German Shepherd's forelegs are nearly straight, so a stance
     centred on the rest spot asked the leg to land further ahead than it reaches, and
     the paw hovered as it came down. Left alone where the whole stance is in reach;
@@ -1485,13 +1575,13 @@ def stance_centre(rig, c, sweep, drop, reach=0.9):
     hip = rig.matrix_world @ b[up].head_local
     L = c['length']
     ok = [i / 100 * L for i in range(-150, 151)
-          if (c['rest']['joint'] + Vector((0, i / 100 * L, drop)) - hip).length <= reach * Lc]
+          if (c['rest']['joint'] + Vector((0, offset + i / 100 * L, drop)) - hip).length <= reach * Lc]
     if not ok:
-        return 0.0
+        return offset
     lo, hi = min(ok), max(ok)
     if hi - lo >= sweep:
-        return max(lo + sweep / 2, min(hi - sweep / 2, 0.0))
-    return (lo + hi) / 2 + 0.3 * (sweep - (hi - lo))
+        return offset + max(lo + sweep / 2, min(hi - sweep / 2, 0.0))
+    return offset + (lo + hi) / 2 + 0.3 * (sweep - (hi - lo))
 
 
 FRONT_DEBUG = {}
@@ -1731,7 +1821,7 @@ def pose_gait(rig, controls, kind, t, timing):
         key = (kind, round(sweep, 6))
         cache = c.setdefault('centres', {})
         if key not in cache:
-            cache[key] = stance_centre(rig, c, sweep, g.get('crouch', 0.0) * L)
+            cache[key] = pair_centre(rig, controls, leg, sweep, g.get('crouch', 0.0) * L)
         centres[leg] = cache[key]
     for leg, c in controls.items():
         front = leg[0] == 'F'
@@ -2038,17 +2128,28 @@ def bake_clip(rig, controls, name, frames, pose, fps=30, loop=True, **props):
     carried = {}
     lifts = {} if name in CARRIAGE_SKIP else tail_lifts(rig)
 
+    # Blender prints an exception raised in a frame handler and carries on, so a pose that
+    # throws baked a frozen or half-posed clip and the rig still came out "ok": the first one is
+    # kept and raised once the bake is done
+    failed = []
+
     def handler(sc, *args):
-        for n, (q, lifted) in carried.items():
-            pb = rig.pose.bones[n]
-            if pb.rotation_quaternion == lifted:
-                pb.rotation_quaternion = q
-        pose(rig, controls, (sc.frame_current - 1) / frames)
-        for n, deg in lifts.items():
-            pb = rig.pose.bones[n]
-            q = pb.rotation_quaternion.copy()
-            world_rotation(pb, (1, 0, 0), deg, add=True)
-            carried[n] = (q, pb.rotation_quaternion.copy())
+        try:
+            for n, (q, lifted) in carried.items():
+                pb = rig.pose.bones[n]
+                if pb.rotation_quaternion == lifted:
+                    pb.rotation_quaternion = q
+            pose(rig, controls, (sc.frame_current - 1) / frames)
+            for n, deg in lifts.items():
+                pb = rig.pose.bones[n]
+                q = pb.rotation_quaternion.copy()
+                world_rotation(pb, (1, 0, 0), deg, add=True)
+                carried[n] = (q, pb.rotation_quaternion.copy())
+        except Exception:
+            if not failed:
+                import traceback
+                failed.append(traceback.format_exc())
+            raise
 
     bpy.app.handlers.frame_change_pre.append(handler)
     try:
@@ -2064,6 +2165,8 @@ def bake_clip(rig, controls, name, frames, pose, fps=30, loop=True, **props):
         bpy.ops.object.mode_set(mode='OBJECT')
     finally:
         bpy.app.handlers.frame_change_pre.remove(handler)
+    if failed:
+        raise RuntimeError(f'clip {name}: the pose raised while baking\n{failed[0]}')
     action = rig.animation_data.action
     action.name = name
     action.use_fake_user = True
@@ -2264,20 +2367,28 @@ def label_parts(obj, rig, junction=False, scaled=True):
     there left patched holes (the stag). With `scaled`, distance is measured in each bone's
     own thickness (the median distance of the vertices nearest it): a fat abdomen's sides lie
     nearer a hind leg's bone than the abdomen's, which runs down its middle (the tarantula's
-    went to its back legs). Returns a list parallel to the vertices."""
+    went to its back legs). A thigh or upper arm is body only over its upper half: below that,
+    toward the knee or elbow, the skin between two legs is a web the remesh fused (the giraffe's
+    inner thighs down to its stifles), and left uncut it stretched 22 times its length as the
+    legs swung apart (rig_audit STRETCH). Returns a list parallel to the vertices."""
     from mathutils.geometry import intersect_point_line
     mw = rig.matrix_world
+    bones = rig.data.bones
 
-    def part(n):
+    def part(n, p):
         bits = n.split('.')
+        if junction and bits[0] in ('thigh', 'upper_arm'):
+            h, t = mw @ bones[n].head_local, mw @ bones[n].tail_local
+            return 'body' if intersect_point_line(p, h, t)[1] < 0.5 else part_of(n)
         # an arthropod's leg joins the body at its coxa; its femur is free (the tarantula's palps
         # and front legs fuse along their femurs)
-        if junction and (bits[0] in ('thigh', 'upper_arm') or n == 'tail.1' or
+        if junction and (n == 'tail.1' or
                          bits[0] in ('ear', 'claw', 'wing') and '1' in bits[1:] or
                          bits[0] == 'leg' and bits[-1] == 'coxa'):
             return 'body'
         return part_of(n)
-    return [part(n) for n in nearest_bones(obj, rig, scaled)]
+    pts = [obj.matrix_world @ v.co for v in obj.data.vertices]
+    return [part(n, p) for n, p in zip(nearest_bones(obj, rig, scaled), pts)]
 
 
 def nearest_bones(obj, rig, scaled=True):
@@ -2376,6 +2487,49 @@ def part_weights(obj, rig, labels=None):
         for n, w in ok.items():
             vg[n].add([v.index], w / tot, 'REPLACE')
         changed += 1
+    return changed
+
+
+def groin_skin(obj, rig, share=0.7):
+    """The skin between a pair of legs, near the middle, hangs from the body: a remesh fuses
+    the inner thighs into a web (the giraffe's down to its stifles), bone heat gives each side
+    of it to its own leg, and as the legs swing apart the edges across the middle stretched 22
+    times their length (rig_audit STRETCH). Between the hips (the shoulders for the forelegs)
+    and below them, a vertex within `share` of the knee's (elbow's) distance from the middle
+    keeps its legs' weight by a smoothstep of that distance, the rest going to the pelvis
+    (chest): all body at the middle, all leg at the knee's line. Cutting the web instead filled
+    it again (one hole spanning both legs, closed whole). Returns how many vertices changed."""
+    mw = rig.matrix_world
+    vg = obj.vertex_groups
+    idx = {g.index: g.name for g in vg}
+    girdles = (('pelvis', ('thigh', 'shin', 'foot', 'toe')), ('chest', ('upper_arm', 'forearm', 'hand', 'finger')))
+    changed = 0
+    for body_bone, limb in girdles:
+        tops = [rig.data.bones.get(f'{limb[0]}.{s}') for s in 'LR']
+        if body_bone not in vg or not all(tops):
+            continue
+        heads = [mw @ b.head_local for b in tops]
+        knees = [mw @ b.tail_local for b in tops]
+        x0 = share * sum(abs(k.x) for k in knees) / 2
+        top_z = sum(h.z for h in heads) / 2
+        reach = sum((h - k).length for h, k in zip(heads, knees)) / 2
+        yc = sum(h.y + k.y for h, k in zip(heads, knees)) / 4
+        names = {f'{b}.{s}' for b in limb for s in 'LR'}
+        for v in obj.data.vertices:
+            p = obj.matrix_world @ v.co
+            if abs(p.x) >= x0 or p.z > top_z or abs(p.y - yc) > 0.6 * reach:
+                continue
+            t = abs(p.x) / x0
+            keep = t * t * (3 - 2 * t)
+            ws = {idx[g.group]: g.weight for g in v.groups if g.weight > 0}
+            legw = sum(w for n, w in ws.items() if n in names)
+            if legw <= 0:
+                continue
+            for n, w in ws.items():
+                if n in names:
+                    vg[n].add([v.index], w * keep, 'REPLACE')
+            vg[body_bone].add([v.index], ws.get(body_bone, 0.0) + legw * (1 - keep), 'REPLACE')
+            changed += 1
     return changed
 
 

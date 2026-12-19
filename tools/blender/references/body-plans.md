@@ -211,20 +211,62 @@ the fold alone does not answer.
 ## Checking a rig without a person: `experiments/rig_audit.py`
 
 Tonio, of a hoof pulled into a sheet: this seems like something we should be able to check
-programmatically. `rig_audit.py file.blend|glb [clip]` prints four checks:
+programmatically. `rig_audit.py file.blend|glb [clip]` prints five checks:
 
 - **MIRROR**: each vertex off the middle against its mirror twin; their heaviest bones should
-  be each other's mirror. A twin on another PART is one side rigged differently.
+  be each other's mirror. A twin on another PART is one side rigged differently. (Confounded
+  by a mesh made mid-stride, whose twins are not twins: read it beside FEET.)
+- **FEET**: each foot on the ground against its own foot bone, seen from above.
 - **CROSS**: vertices weighted to two limbs at once (both front feet: the sheet between hooves).
 - **STRETCH**: each part's edges over the clip, p99 and worst against rest, left beside right;
   an edge over three times its length is a vertex left behind.
-- **GAIT**: each foot's fore-aft travel and lift over the walk, left beside right.
+- **GAIT**: each foot's fore-aft travel, lift and the middle of its cycle over the walk, left
+  beside right.
 
-First run, on the published four-legged rigs' walks: 8 to 11% of mirror twins on another part
-on the giraffe, stag and horse (5% on the elephant and brachiosaurus, 2% on the rat); 70 giraffe
-vertices weighted to both front legs and 50 stag vertices to both hind legs; edges over 3x on
-every one of them (the elephant's right hind 14.8x, its left 3.3x); the stag's hind toes lift
-3.6 cm on the left and 10.6 cm on the right. Tonio had seen each of these.
+First run, on the published four-legged rigs' walks: 70 giraffe vertices weighted to both
+front legs and 50 stag vertices to both hind legs; edges over 3x on every one of them (the
+elephant's right hind 14.8x, its left 3.3x); the right front foot bone 27 cm from its hoof on
+the giraffe, 13 on the stag, 15 on the horse, 1.35 m on the brachiosaurus; the stag's hind feet
+walking about places 53 cm apart. Tonio had seen each of these.
+
+## Legs on a mesh made mid-stride (2026-12-19)
+
+Meshy's four-legged meshes often stand mid-stride (the stag's hind hooves 35 cm apart fore and
+aft, the giraffe's 60). Six faults came of it, each found by the audit, each fixed in
+`rig_quadruped_lods.py`:
+
+1. **The front legs were mirrored** (`rk.symmetrise`) into one place between the two, so the
+   right front foot bone stood outside its hoof and the hoof was dragged into a sheet. Every
+   leg now keeps its own lower chain (wrist or hock, ball, toe) and its elbow or stifle its
+   own place fore and aft; the girdles stay mirrored (`LEG_OWN`, default on). Symmetry first,
+   the contacts from the mesh.
+2. **The two legs of a pair had different lengths**: a joint picked by height on a slanted
+   trace (the stag's shins 0.17 and 0.42 m). `rk.even_legs` gives a pair one set of lengths:
+   each leg keeps its paw and its lower leg's line, and its elbow or stifle is solved between
+   the girdle and that joint, bending its own way.
+3. **Each foot walked about its own rest spot**, the stride baked into every step, a leg
+   reaching back at rest pushed further back as out of reach. `rk.square_stance` stands each
+   pair square (the mirror average) before any clip, and `rk.pair_centre` judges each stance
+   from the pair's middle. The stag's hind feet now swing about places 5 cm apart (53 before),
+   the elephant's 0.4 cm (35); travel and lift match left and right.
+4. **Smoothing after the bake undid the parts**: `smooth_collapses` blurred weights across the
+   crotch from one leg to the other, and only the smaller levels had the parts put back. The
+   10k now gets them again (the stag's vertices on both hind legs 50 → 1).
+5. **The skin fused between the hind legs** (the giraffe's inner thighs, down to its stifles)
+   took each side from its own leg and stretched up to 22x as the legs swung apart.
+   `rk.groin_skin` (`GROIN`, default 0.7) hangs it from the body by a smoothstep of its
+   distance from the middle; the giraffe's worst body edge 15.3x → 8.0x. Cutting it instead
+   (`unfuse_parts` with weight labels) did nothing: deleting a strip of a web leaves one hole
+   spanning both legs, and `holes_fill` closes it again whole. A cut only separates a bridge.
+6. **A pose that raised while baking was swallowed**: Blender prints an exception in a frame
+   handler and carries on, so a clip came out frozen and the rig "ok". `rk.bake_clip` now
+   raises it.
+
+The elephant and brachiosaurus walk slower for their size, with more feet down (`WALK_FR`
+0.1 and 0.08, `WALK_DUTY` 0.6; the default 0.25 is a horse's own walk): their feet's travel
+1.69 → 1.50 m and 4.4 → 3.7 m. The five Tonio flagged are republished. Across every published
+rig the audit still finds vertices weighted to both legs of a pair on the cat, bear, shepherd,
+tiger, snowpup, manticore, T. rex and velociraptor (60 to 185 each), rigged before these fixes.
 
 ## Long necks (2026-12-19)
 

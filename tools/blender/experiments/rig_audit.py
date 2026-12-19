@@ -7,12 +7,15 @@
 #           reflection): their heaviest bones should be each other's mirror (thigh.L against
 #           thigh.R). A twin on another bone, or on another PART (a hoof on the body, a front
 #           foot on a hind leg), is one side rigged differently from the other.
+#   FEET    each foot on the ground against its own foot bone, seen from above: a mesh made
+#           mid-stride with its legs mirrored put the right front foot bone 27 cm from its hoof
+#           (the giraffe), and the hoof was dragged into a sheet
 #   CROSS   vertices weighted to two limbs at once (a front foot and the other front foot):
 #           in a clip they are pulled between the two, the sheet between two hooves.
 #   STRETCH each limb's edges over the clip, against rest: the 99th percentile and the worst
 #           (an edge three times its length is a vertex left behind), left beside right.
-#   GAIT    each foot's travel over the walk (fore-aft and lift), left beside right: a walk
-#           should be the same both sides, half a cycle apart.
+#   GAIT    each foot's travel over the walk (fore-aft and lift) and where its cycle is centred,
+#           left beside right: a walk should be the same both sides, half a cycle apart.
 import sys, os, math
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import bpy
@@ -80,6 +83,31 @@ for i, p in enumerate(co):
 print(f'MIRROR {twins} twins; {bad_bone} on another bone ({100 * bad_bone / max(1, twins):.1f}%), {bad_part} on another PART ({100 * bad_part / max(1, twins):.1f}%)')
 for k, n in sorted(by.items(), key=lambda kv: -kv[1])[:8]:
     print(f'   {n:5d}  {k}')
+
+# ---- FEET: each foot on the ground (the lowest vertices, by side and front or back) against
+# its own foot bone: the tip of the last bone of that leg should be in the hoof
+z0 = lo.z; hgt = hi.z - lo.z
+ground = [i for i, p in enumerate(co) if p.z < z0 + 0.05 * hgt]
+ym = sum(p.y for p in co) / len(co)
+ends = {'F': ('finger', 'hand'), 'H': ('toe', 'foot')}
+print('FEET each foot on the ground against its own foot bone (seen from above, the hoof\'s middle to the bone, share of the height)')
+for leg in ('F', 'H'):
+    for side, sx in (('L', 1), ('R', -1)):
+        ids = [i for i in ground if co[i].x * sx > 0 and ((co[i].y < ym) == (leg == 'F'))]
+        bone = next((f'{b}.{side}' for b in ends[leg] if f'{b}.{side}' in rig.data.bones), None)
+        if not ids or not bone:
+            continue
+        c = sum((co[i] for i in ids), Vector()) / len(ids)
+        from mathutils.geometry import intersect_point_line
+        h = rig.matrix_world @ rig.data.bones[bone].head_local
+        tip = rig.matrix_world @ rig.data.bones[bone].tail_local
+        flat = lambda v: Vector((v.x, v.y, 0))
+        q, t = intersect_point_line(flat(c), flat(h), flat(tip))
+        q = flat(h).lerp(flat(tip), min(1.0, max(0.0, t)))
+        d = (flat(c) - q).length
+        own = sum(1 for i in ids if top[i] and rk.part_of(top[i]) == f'{leg}.{side}')
+        flag = '   <- NOT IN ITS HOOF' if d > 0.04 * hgt else ''
+        print(f'   {leg}.{side}: hoof at y {c.y:+.3f}, {bone} tip at y {tip.y:+.3f}: {d:.3f} m ({100 * d / hgt:.1f}%); {100 * own / len(ids):.0f}% of the hoof on its own leg{flag}')
 
 # ---- CROSS
 cross = {}
@@ -150,5 +178,9 @@ if feet:
         span = lambda ps, k: max(p[k] for p in ps) - min(p[k] for p in ps)
         fl, fr = span(l, 1), span(r, 1)
         ll, lr = span(l, 2), span(r, 2)
-        flag = '   <- ASYMMETRIC' if max(fl, fr) > 1.25 * max(1e-6, min(fl, fr)) or max(ll, lr) > 1.35 * max(1e-6, min(ll, lr)) else ''
-        print(f'   {base:5s} fore-aft L {fl:.3f} R {fr:.3f}   lift L {ll:.3f} R {lr:.3f}{flag}')
+        # where each foot's cycle is centred fore and aft: a stride left in the rest pose shows
+        # as the two feet swinging about different places
+        mid = lambda ps: (max(p[1] for p in ps) + min(p[1] for p in ps)) / 2
+        cl, cr = mid(l), mid(r)
+        flag = '   <- ASYMMETRIC' if max(fl, fr) > 1.25 * max(1e-6, min(fl, fr)) or max(ll, lr) > 1.35 * max(1e-6, min(ll, lr)) or abs(cl - cr) > 0.15 * max(fl, fr) else ''
+        print(f'   {base:5s} fore-aft L {fl:.3f} R {fr:.3f}   lift L {ll:.3f} R {lr:.3f}   centred at y L {cl:+.3f} R {cr:+.3f}{flag}')
