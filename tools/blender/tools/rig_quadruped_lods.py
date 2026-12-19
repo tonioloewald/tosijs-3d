@@ -20,7 +20,8 @@
 #                read as floppy and 0.95,0.95 a little springy at the tip)
 #   EAR_SPRING   stiffness,damping on each ear (default 0.97,0.93)
 #   WHISKERS     1 adds thin whisker rows to both levels (experiments/add_whiskers.py)
-#   TAIL_TIP     highest (default: a raised tail), rearmost (a hanging tail curling up at the end)
+#   TAIL_TIP     highest (default: a raised tail), straight (a straight chain from the rump to the lowest
+#                point behind the hind legs: a giraffe's tail hanging to its tuft), rearmost (a hanging tail curling up at the end)
 #                or lowest (a tail hanging straight down behind the hind legs, a giraffe's: the
 #                lowest point on the midline behind the stifles), or short (a stub from the rump:
 #                a tail too small to trace, or one fused to the hind legs in the mesh; the red
@@ -52,6 +53,12 @@
 #                clip's neck turn is then shared along them (rk.spread_neck)
 #   WALK_PHASES  when each foot lands in the walk (HL:0,FL:0.25,HR:0.5,FR:0.75 is the dog's lateral walk;
 #                a giraffe's nearly a pace, HL:0,FL:0.12,HR:0.5,FR:0.62)
+#   PARTS        1: the rig guides the mesh: each vertex labelled by its nearest bone's part (body, a
+#                leg, a wing, the tail, an ear), faces joining two limbs cut (rk.unfuse_parts: a
+#                remesh fuses parts standing close), and each vertex weighted only by its own
+#                part's bones and the body's (rk.part_weights)
+#   RUMP         cap on a thigh's weight behind the hip and above the knee, the rest to the pelvis
+#                (rk.rump_skin; 0.35): the buttock dragged into a sheet when a hind leg swung back
 #   EAR_ZMAX     metres: the ears are looked for below this height, and the creature's size
 #                measured below it (antlers: the red deer stag's ears end at 1.62 m); with it,
 #                everything above it in front of the neck is weighted to the head alone
@@ -233,7 +240,14 @@ else:
 tline, _ = S.limb(tail_tip_idx, stop_growth=2.2, max_len=0.45 * k)
 tline = [c for c, r in tline]
 tail_root_target = Vector((0, rump_y - 0.02 * k, croup[1] * 0.92))
-if os.environ.get('TAIL_TIP') == 'short':
+if os.environ.get('TAIL_TIP') == 'straight':
+    # a tail that hangs straight to a tuft by the hocks (a giraffe's): a straight chain from
+    # the rump to the lowest point behind the hind legs, not traced (the fused mesh led a trace
+    # into the legs); with PARTS the tuft is then the tail's, cut free of the legs
+    sx = 0.35 * min(abs(P['stifle.L'].x), abs(P['stifle.R'].x))
+    tip_i = S.lowest(lambda p: abs(p.x) < sx and p.y > hind_y and p.z > 0.05 * body_hi_z)
+    tline = [S.co[tip_i].copy(), tail_root_target]
+elif os.environ.get('TAIL_TIP') == 'short':
     # a short stub down and back from the rump, for a tail too small to trace (a deer's) or
     # one that touches the hind legs in the mesh (a giraffe's): a traced chain wandered into
     # the legs and the walk tore sheets of skin between them; what hangs below the stub
@@ -291,6 +305,14 @@ for view in ('front', 'side', 'top'):
     rk.look(os.path.join(out_dir, f'{name}-rig-{view}.png'), view=view, size=720, xray=True, armature=rig)
 bpy.context.scene.display.shading.show_xray = False
 
+# ---- parts from the rig (PARTS=1): faces joining two limbs cut, so the skin is not conjoined
+PARTS = os.environ.get('PARTS') == '1'
+if PARTS:
+    for o in [low] + smaller:
+        o.hide_viewport = False
+        print('PARTS unfused', o.name, rk.unfuse_parts(o, rig), 'faces')
+        if o is not low:
+            o.hide_viewport = True
 # ---- skin the 10k (the 3k copies it after the clips and the smoothing)
 rep = rk.skin(low, rig)
 rk.torso_skin(low, rig)
@@ -311,6 +333,10 @@ if WINGS:
     # wing roots, so it was as wide as the wings and nothing counted as wing)
     wing_half = 1.25 * abs(P['elbow.L'].x)
     print('WING weights', bk.wing_weights(low, rig, wing_half, brisket, chain=('wing.0',) + bk.QUAD_WING), 'vertices given to the wings alone (half width', round(wing_half, 3), ')')
+if PARTS:
+    print('PARTS weights', rk.part_weights(low, rig), 'vertices kept to their own part')
+if os.environ.get('RUMP'):
+    print('RUMP', rk.rump_skin(low, rig, cap=float(os.environ['RUMP'])), 'vertices behind the hips eased onto the pelvis')
 rk.add_helpers(rig, low)
 C = rk.leg_controls(rig)
 print('SKIN 10k: unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
@@ -381,6 +407,8 @@ if smooth:
 for o in smaller:
     o.hide_viewport = False
     print('SKIN', o.name, 'unweighted', rk.transfer_skin(low, o, rig)['unweighted'])
+    if PARTS:
+        print('PARTS weights', o.name, rk.part_weights(o, rig))
     o.hide_viewport = True
 if os.environ.get('WHISKERS') == '1':
     from add_whiskers import add_whiskers

@@ -2226,6 +2226,177 @@ def unfuse_midline(obj, band=0.12, eps=0.0005):
     return len(cut)
 
 
+# ---------------------------------------------------------------- parts from the rig
+
+LIMB_PREFIXES = {
+    'upper_arm': 'F', 'forearm': 'F', 'hand': 'F', 'finger': 'F',
+    'thigh': 'H', 'shin': 'H', 'foot': 'H', 'toe': 'H',
+    'wing': 'W', 'ter': 'W', 'sec': 'W', 'pri': 'W',
+    'ear': 'E', 'claw': 'C', 'leg': 'L', 'tail': 'T',
+}
+
+
+def part_of(name):
+    """The part a bone belongs to: a limb (its kind and side, e.g. 'H.L' a hind leg, 'W.R' a
+    wing, 'L3.L' a third leg, 'T' the tail) or 'body' (spine, neck, head, jaw, shoulder blades,
+    helpers). Shoulder blades and the half-turn helpers are body: they carry the junction."""
+    bits = name.split('.')
+    kind = LIMB_PREFIXES.get(bits[0])
+    if not kind or name.endswith('_half') or bits[0] == 'shoulder':
+        return 'body'
+    if kind == 'T':
+        return 'T'
+    side = bits[-1] if bits[-1] in ('L', 'R') else ''
+    if kind == 'L' and len(bits) > 1:
+        return f'L{bits[1]}.{side}'
+    if bits[0] == 'wing' and len(bits) > 1 and bits[1] == '0':
+        return 'body'  # wing.0 runs from the shoulder blade into the body
+    return f'{kind}.{side}'
+
+
+def label_parts(obj, rig, junction=False):
+    """Each vertex's part: the part of its nearest deforming bone (by distance to the bone's
+    segment, at rest). With `junction`, each limb's first bone counts as body: where a thigh
+    meets the groin, or the tail's root the rump, the parts really are joined, and cutting
+    there left patched holes (the stag). Returns a list parallel to the vertices."""
+    from mathutils.geometry import intersect_point_line
+    mw = rig.matrix_world
+
+    def part(n):
+        if junction and (n.split('.')[0] in ('thigh', 'upper_arm') or n.startswith('tail.1') or
+                         n.endswith('.1.L') and n.split('.')[0] in ('ear', 'claw', 'wing') or
+                         n.endswith('.1.R') and n.split('.')[0] in ('ear', 'claw', 'wing') or
+                         (n.startswith('leg.') and ('coxa' in n or 'femur' in n))):
+            return 'body'
+        return part_of(n)
+    segs = [(part(b.name), mw @ b.head_local, mw @ b.tail_local) for b in rig.data.bones if b.use_deform]
+    out = []
+    for v in obj.data.vertices:
+        p = obj.matrix_world @ v.co
+        best, part = None, 'body'
+        for pt, h, t in segs:
+            q, f = intersect_point_line(p, h, t)
+            f = max(0.0, min(1.0, f))
+            d = (p - h.lerp(t, f)).length
+            if best is None or d < best:
+                best, part = d, pt
+        out.append(part)
+    return out
+
+
+def unfuse_parts(obj, rig, labels=None):
+    """Cut the faces that join two different limbs and close each side: a remesh fuses parts
+    standing close together (a stag's hind hooves, a giraffe's tail tuft against its hocks, a
+    tarantula's palps against its front legs), and the rig then tore the skin between them
+    (Tonio: 'weird conjoining'). A face between a limb and the body is a junction and stays.
+    The generalisation of unfuse_midline. Returns the faces cut."""
+    import bmesh
+    labels = labels or label_parts(obj, rig, junction=True)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.verts.ensure_lookup_table()
+    cut = []
+    for f in bm.faces:
+        parts = {labels[v.index] for v in f.verts} - {'body'}
+        if len(parts) > 1:
+            cut.append(f)
+    if cut:
+        bmesh.ops.delete(bm, geom=cut, context='FACES_ONLY')
+        loose = [v for v in bm.verts if not v.link_faces]
+        bmesh.ops.delete(bm, geom=loose, context='VERTS')
+        edges = [e for e in bm.edges if e.is_boundary]
+        bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(obj.data)
+        obj.data.update()
+    bm.free()
+    return len(cut)
+
+
+def part_weights(obj, rig, labels=None):
+    """A vertex takes weights only from its own part's bones and the body's: a limb vertex
+    weighted to the other leg, or the tail to a hock, moved with the wrong limb and was left
+    behind or dragged (Tonio: 'vertices being left behind'). A vertex left with no weight goes
+    to its own part's nearest bone. The generalisation of birdkit.wing_weights. Returns how
+    many vertices changed."""
+    from mathutils.geometry import intersect_point_line
+    labels = labels or label_parts(obj, rig)
+    mw = rig.matrix_world
+    bpart = {b.name: part_of(b.name) for b in rig.data.bones if b.use_deform}
+    segs = {b.name: (mw @ b.head_local, mw @ b.tail_local) for b in rig.data.bones if b.use_deform}
+    vg = obj.vertex_groups
+    idx = {g.index: g.name for g in vg}
+    changed = 0
+    for v, part in zip(obj.data.vertices, labels):
+        ws = {idx[g.group]: g.weight for g in v.groups if g.weight > 0 and idx[g.group] in bpart}
+        ok = {n: w for n, w in ws.items() if bpart[n] in (part, 'body')}
+        if part == 'body':
+            # a body vertex keeps the limbs' first bones (the junction) but no deeper ones
+            ok = {n: w for n, w in ws.items() if bpart[n] == 'body' or n.split('.')[0] in ('upper_arm', 'thigh', 'tail', 'ear', 'wing', 'claw') or (n.startswith('leg.') and 'coxa' in n)}
+        if len(ok) == len(ws) and ok:
+            continue
+        if not ok:
+            own = [n for n, pt in bpart.items() if pt == part] or list(bpart)
+            p = obj.matrix_world @ v.co
+            def d(n):
+                h, t = segs[n]
+                q, f = intersect_point_line(p, h, t)
+                f = max(0.0, min(1.0, f))
+                return (p - h.lerp(t, f)).length
+            ok = {min(own, key=d): 1.0}
+        tot = sum(ok.values())
+        for n in ws:
+            if n not in ok:
+                vg[n].remove([v.index])
+        for n, w in ok.items():
+            vg[n].add([v.index], w / tot, 'REPLACE')
+        changed += 1
+    return changed
+
+
+def rump_skin(obj, rig, cap=0.35, smooth_repeat=2):
+    """Skin behind the hip joint and above the knee rides mostly on the pelvis: a thigh weight
+    there is capped at `cap` and the rest goes to the pelvis (falling off toward the hip, so
+    the junction stays smooth). Bone heat gave the buttock to the thigh, and a hind leg
+    swinging back dragged it into a sheet (the bear, the stag, the elephant). Returns how many
+    vertices changed."""
+    mw = rig.matrix_world
+    vg = obj.vertex_groups
+    if 'pelvis' not in vg:
+        return 0
+    changed = 0
+    for side in 'LR':
+        th = rig.data.bones.get(f'thigh.{side}')
+        if not th or f'thigh.{side}' not in vg:
+            continue
+        hip, knee = mw @ th.head_local, mw @ th.tail_local
+        reach = (hip - knee).length
+        g = vg[f'thigh.{side}']
+        for v in obj.data.vertices:
+            p = obj.matrix_world @ v.co
+            if p.y <= hip.y or p.z < knee.z or (p.x > 0) != (hip.x > 0) and abs(p.x) > 0.02 * reach:
+                continue
+            w = next((x.weight for x in v.groups if x.group == g.index), 0.0)
+            # the cap tightens with distance behind the hip: none at the hip, `cap` a third of
+            # the thigh's length behind it
+            f = min(1.0, (p.y - hip.y) / (0.33 * reach))
+            lim = 1.0 - f * (1.0 - cap)
+            if w <= lim:
+                continue
+            g.add([v.index], lim, 'REPLACE')
+            pv = next((x.weight for x in v.groups if x.group == vg['pelvis'].index), 0.0)
+            vg['pelvis'].add([v.index], pv + (w - lim), 'REPLACE')
+            changed += 1
+    if changed and smooth_repeat:
+        smooth_weights(obj, repeat=smooth_repeat, factor=0.4)
+        bpy.ops.object.select_all(action='DESELECT')
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
+        bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL', lock_active=False)
+    return changed
+
+
 def smooth_collapses(body, rig, actions, factor=0.5, repeat=8, rings=2, frames=16, crushed=0.3, seen=3):
     """Smooth the weights where the skin collapses: the vertices of faces whose area falls under
     `crushed` of rest in at least `seen` of `frames` samples of any of `actions`, plus `rings`
