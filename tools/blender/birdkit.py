@@ -679,6 +679,55 @@ def wing_weights(obj, rig, half, zmin, chain=WING_BONES, extra=()):
     return changed
 
 
+def root_blend(obj, half, zmin, band=0.5, repeat=4, factor=0.5, wing=WING_BONES):
+    """Blend the weights across the wing's root: vertices within `band` of the body's half
+    width either side of it, above `zmin` and along the root's own span of the body (where
+    the wing's bones, `wing` and the feather fans, lead just outside the half width), are
+    blurred over their neighbours, the rest held. wing_weights gives everything past the half
+    width to the wing alone and leaves the body's skin just inside it on the body, and
+    folding the wing tore that step into sheets down the flank (the hawk's folded wing).
+    Returns how many vertices were blended."""
+    import rigkit as rk
+    S = rk.Surface(obj)
+    lo, hi = half * (1 - band), half * (1 + band)
+    names = {g.index: g.name for g in obj.vertex_groups}
+    W = [{names[g.group]: g.weight for g in v.groups if g.weight > 0} for v in obj.data.vertices]
+    bases = set(wing) | set(FAN_GROUPS)
+    root = [p.y for p, w in zip(S.co, W) if half < abs(p.x) < hi and p.z > zmin and w
+            and max(w, key=w.get).split('.')[0] in bases]
+    if not root:
+        return 0
+    m = 0.1 * (max(root) - min(root))
+    y0, y1 = min(root) - m, max(root) + m
+    zone = [i for i, p in enumerate(S.co) if lo < abs(p.x) < hi and p.z > zmin and y0 < p.y < y1]
+    if not zone:
+        return 0
+    for _ in range(repeat):
+        new = {}
+        for i in zone:
+            nb = S.nbr[i]
+            if not nb:
+                continue
+            avg = {}
+            for j, _d in nb:
+                for k, x in W[j].items():
+                    avg[k] = avg.get(k, 0.0) + x / len(nb)
+            w = W[i]
+            new[i] = {k: (1 - factor) * w.get(k, 0.0) + factor * avg.get(k, 0.0) for k in set(w) | set(avg)}
+        for i, w in new.items():
+            W[i] = w
+    vg = obj.vertex_groups
+    for i in zone:
+        for k in [names[g.group] for g in obj.data.vertices[i].groups]:
+            vg[k].remove([i])
+        # keep the four heaviest, renormalised
+        top = sorted(((x, k) for k, x in W[i].items() if x > 1e-4), reverse=True)[:4]
+        tot = sum(x for x, k in top) or 1.0
+        for x, k in top:
+            vg[k].add([i], x / tot, 'REPLACE')
+    return len(zone)
+
+
 def rigid_head(obj, rig, P):
     """The head is rigid in a bird: every vertex near the head bone and ahead of the skull's
     joint goes to the head alone (the jaw keeps its own)."""

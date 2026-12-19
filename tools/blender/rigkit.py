@@ -164,6 +164,8 @@ VIEWS = {  # where the camera sits, as a direction from the subject
     'side': Vector((1, 0, 0)),    # the creature's left side; nose on the left of the picture
     'front': Vector((0, -1, 0)),  # facing the nose
     'top': Vector((0, 0, 1)),     # from above, nose up the page
+    'diag': Vector((0.62, -0.62, 0.48)),  # three quarters from the front left, from a little above
+    'rear': Vector((0.62, 0.62, 0.48)),   # three quarters from behind on the left, from a little above
 }
 
 
@@ -196,7 +198,7 @@ def look(path, view='side', size=800, marks=(), xray=False, armature=None):
     scene.collection.objects.link(cam)
     added.append(cam)
     cam.data.type = 'ORTHO'
-    w = {'side': max(extent.y, extent.z), 'front': max(extent.x, extent.z), 'top': max(extent.x, extent.y)}[view]
+    w = {'side': max(extent.y, extent.z), 'front': max(extent.x, extent.z), 'top': max(extent.x, extent.y)}.get(view, max(extent))
     cam.data.ortho_scale = w * 1.15
     cam.location = centre + d * max(extent) * 3
     if view == 'top':

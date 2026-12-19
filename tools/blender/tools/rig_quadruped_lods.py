@@ -30,6 +30,8 @@
 #                0.45: a stocky body's thick legs then stop short of its belly); a long-legged
 #                animal's hock is higher than that reaches (the stag and giraffe take 0.65; at
 #                0.45 their hocks sat at the fetlock and the walk bent the cannon bone)
+#   ROOT_BLEND   with WINGS: the band either side of the wing's root where weights are blended
+#                (bk.root_blend; default 0.5 of the body's half width, 0 for none)
 #   WINGS        1: a four-legged body with wings (a pegasus, a dragon, a manticore): wing chains
 #                wing.0 (shoulder blade to where the wing leaves the body) … wing.4 (birdkit's
 #                leading-edge fit); ground clips keep them folded by WING_FOLD (1 a feathered
@@ -333,6 +335,8 @@ if WINGS:
     # wing roots, so it was as wide as the wings and nothing counted as wing)
     wing_half = 1.25 * abs(P['elbow.L'].x)
     print('WING weights', bk.wing_weights(low, rig, wing_half, brisket, chain=('wing.0',) + bk.QUAD_WING), 'vertices given to the wings alone (half width', round(wing_half, 3), ')')
+    if float(os.environ.get('ROOT_BLEND', '0.5')) > 0:
+        print('WING root blended', bk.root_blend(low, wing_half, brisket, band=float(os.environ.get('ROOT_BLEND', '0.5')), wing=('wing',)), 'vertices')
 if PARTS:
     print('PARTS weights', rk.part_weights(low, rig), 'vertices kept to their own part')
 if os.environ.get('RUMP'):

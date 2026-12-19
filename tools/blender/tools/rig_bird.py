@@ -13,6 +13,9 @@
 #          and faster strides
 #   RINGS  1: three cuts at every joint the rig has, before skinning (rk.joint_rings): necks,
 #          legs, tail and wings (across the whole wing, its fold lines)
+#   ROOT_BLEND  the band (a share of the body's half width; default 0.5, 0 for none) either
+#          side of the wing's root where the weights are blended, so the folded wing's root
+#          stretches instead of tearing into sheets down the flank (bk.root_blend)
 #   ARMS   wings (default: arms spread like wings, a bird's or a raptor's feathered arms) or
 #          small (a T. rex's: the front-most points beside the chest, traced back)
 import sys, os, math
@@ -69,6 +72,8 @@ print('SKIN unweighted', rep['unweighted'], 'max influences', rep['max_influence
 print('HEAD rigid', bk.rigid_head(body, rig, P), 'vertices')
 half = 0.9 * abs(P['shoulder.L'].x)
 print('WING weights', bk.wing_weights(body, rig, half, P['_trunk'][0]), 'vertices given to the wings alone')
+if float(os.environ.get('ROOT_BLEND', '0.5')) > 0:
+    print('WING root blended', bk.root_blend(body, half, P['_trunk'][0], band=float(os.environ.get('ROOT_BLEND', '0.5'))), 'vertices')
 C = rk.leg_controls(rig, bk.BIRD_LEGS)
 leg = sum(c['length'] for c in C.values()) / len(C)
 span = P['_span']

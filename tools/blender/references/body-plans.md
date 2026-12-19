@@ -124,6 +124,16 @@ down otherwise (dolphin, whale). The root does not deform, so it is not exported
 whole-body roll or lunge goes on head and spine.1, which meet at the gills. Tail fin
 bones are not named `tail.`: rigkit's tail lift reads those as a numbered chain.
 
+## The wing's root (2026-12-19)
+
+`bk.wing_weights` gives every vertex past the body's half width to its wing alone; the
+skin just inside stays on the body, and folding the wing tore that step into sheets down
+the flank. `bk.root_blend` blurs the weights across a band either side of the root (default
+half the half width, `ROOT_BLEND`, along the root's own span of the body), on the bird plan
+and on winged four-legged bodies. Over the eight bird-plan flyers (share of the skin's area,
+all clips): stretch down 3 to 25%, folds down in seven (the crane's up 4%), crushing up 1 to
+8%; on the pegasus, dragon and manticore stretch down 4 to 12%, the rest flat.
+
 ## Long necks (2026-12-19)
 
 Tonio: do we need a proper neck rig for the crane? Almost certainly for the brachiosaurus.
