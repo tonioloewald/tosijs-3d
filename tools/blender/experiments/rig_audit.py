@@ -21,6 +21,11 @@
 #           worst tearing was and which the per-part rows leave out (the cat's brisket: 9.7x).
 #   GAIT    each foot's travel over the walk (fore-aft and lift) and where its cycle is centred,
 #           left beside right: a walk should be the same both sides, half a cycle apart.
+#   VOLUME  crumpling, which edge lengths miss (a chest caving in can keep every edge): each
+#           triangle's signed tetrahedron to the head of the bone that moves it (divergence
+#           theorem, v0.(v1 x v2)/6), summed per bone, against rest over the clip. A patch moving
+#           rigidly with its bone keeps its volume; one folding in toward it loses it. The whole
+#           mesh's volume too (about the origin: a closed body's true volume). Tonio's idea.
 import sys, os, math
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import bpy
@@ -34,6 +39,7 @@ if path.endswith('.blend'):
     bpy.ops.wm.open_mainfile(filepath=path)
 else:
     bpy.ops.wm.read_homefile(use_empty=True)
+    bpy.context.scene.render.fps = 30  # the clips' rate: at Blender's 24 they are resampled
     bpy.ops.import_scene.gltf(filepath=path)
 rig = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
 meshes = [o for o in bpy.data.objects if o.type == 'MESH' and any(m.type == 'ARMATURE' for m in o.modifiers)]
@@ -158,6 +164,26 @@ worst = {}
 feet = [n for n in ('hand.L', 'hand.R', 'foot.L', 'foot.R', 'toe.L', 'toe.R') if n in rig.pose.bones]
 track = {n: [] for n in feet}
 step = max(1, (f1 - f0) // 24)
+# VOLUME: each triangle's bone (the most common heaviest bone of its corners)
+me.calc_loop_triangles()
+tris = []
+for t in me.loop_triangles:
+    a_, b_, c_ = t.vertices
+    bs = [top[a_], top[b_], top[c_]]
+    bn = max(set(bs), key=bs.count)
+    if bn:
+        tris.append((a_, b_, c_, bn))
+vol_bones = sorted({t[3] for t in tris})
+def tet(p0, p1, p2, h):
+    return (p0 - h).dot((p1 - h).cross(p2 - h)) / 6.0
+heads0 = {n: rig.matrix_world @ rig.data.bones[n].head_local for n in vol_bones}
+vrest, ntri = {}, {}
+for a_, b_, c_, bn in tris:
+    vrest[bn] = vrest.get(bn, 0.0) + tet(co[a_], co[b_], co[c_], heads0[bn])
+    ntri[bn] = ntri.get(bn, 0) + 1
+zero = Vector()
+total0 = sum(tet(co[a_], co[b_], co[c_], zero) for a_, b_, c_, _ in tris)
+vlow, vhigh, total, lost = {}, {}, [], {}
 for f in range(f0, f1 + 1, step):
     bpy.context.scene.frame_set(f)
     dg = bpy.context.evaluated_depsgraph_get()
@@ -172,6 +198,21 @@ for f in range(f0, f1 + 1, step):
         worst.setdefault(pt, []).append(s)
     for n in feet:
         track[n].append(rig.matrix_world @ rig.pose.bones[n].tail)
+    heads = {n: rig.matrix_world @ rig.pose.bones[n].head for n in vol_bones}
+    vnow = {}
+    for a_, b_, c_, bn in tris:
+        vnow[bn] = vnow.get(bn, 0.0) + tet(pc[a_], pc[b_], pc[c_], heads[bn])
+    for bn, v in vnow.items():
+        share = (vrest[bn] - v) / total0
+        if bn not in lost or share > lost[bn][0]:
+            lost[bn] = (share, f)
+        if abs(vrest[bn]) > 1e-12:
+            r = v / vrest[bn]
+            if bn not in vlow or r < vlow[bn][0]:
+                vlow[bn] = (r, f)
+            if bn not in vhigh or r > vhigh[bn][0]:
+                vhigh[bn] = (r, f)
+    total.append(sum(tet(pc[a_], pc[b_], pc[c_], zero) for a_, b_, c_, _ in tris) / total0 if abs(total0) > 1e-12 else 1.0)
 print(f'STRETCH over {act.name} ({f1 - f0} frames): per part, edge length against rest, p99 / worst')
 rows = {}
 for pt, ss in worst.items():
@@ -187,6 +228,23 @@ for pt in sorted(rows):
     if rows[pt][1] > 3:
         mark += '   <- LEFT BEHIND (an edge over 3x)'
     print(f'   {pt:6s} {rows[pt][0]:5.2f} / {rows[pt][1]:5.2f}{mark}')
+# where the volume went: the bones whose triangles lost (or gained) the most, as a share of the
+# whole body. A bone's own ratio says how badly its patch crumpled; a feather's slab turned inside
+# out reads below zero, but holds little of the body
+print(f'VOLUME over {act.name}: the whole mesh {100 * min(total):.1f}% to {100 * max(total):.1f}% of rest'
+      + ('   <- CRUMPLED (over 10% lost)' if min(total) < 0.90 else '') + '; the bones losing the most (share of the whole, its own patch at that moment):')
+groups = {}
+for bn, (l, f) in lost.items():
+    groups.setdefault(rk.part_of(bn), []).append(l)
+for bn in sorted(lost, key=lambda n: -lost[n][0])[:8]:
+    l, f = lost[bn]
+    if l < 0.002:
+        break
+    own = vlow[bn][0] if bn in vlow else 1.0
+    mark = '   <- CRUMPLED (its patch under 85%)' if own < 0.85 and ntri[bn] >= 30 else ''
+    print(f'   {bn:16s} {100 * l:5.1f}% of the whole at frame {f:3d}; its patch down to {100 * own:6.1f}%{mark}')
+# approximate: each bone's volume is about its own head, so these do not add up to the whole
+print('   by part, roughly (each bone at its worst, added up):', ', '.join(f'{k} {100 * sum(v):.1f}%' for k, v in sorted(groups.items(), key=lambda kv: -sum(kv[1]))[:6]))
 if feet:
     print('GAIT foot travel over the clip (fore-aft, lift), left beside right')
     for base in ('hand', 'foot', 'toe'):

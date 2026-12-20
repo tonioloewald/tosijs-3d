@@ -236,7 +236,7 @@ still fan at the back; the bat should hang upside down at idle; the pteranodon's
 ## Checking a rig without a person: `experiments/rig_audit.py`
 
 Tonio, of a hoof pulled into a sheet: this seems like something we should be able to check
-programmatically. `rig_audit.py file.blend|glb [clip]` prints five checks:
+programmatically. `rig_audit.py file.blend|glb [clip]` prints six checks:
 
 - **MIRROR**: each vertex off the middle against its mirror twin; their heaviest bones should
   be each other's mirror. A twin on another PART is one side rigged differently. (Confounded
@@ -250,6 +250,20 @@ programmatically. `rig_audit.py file.blend|glb [clip]` prints five checks:
   tearing was there.
 - **GAIT**: each foot's fore-aft travel, lift and the middle of its cycle over the walk, left
   beside right.
+- **VOLUME** (Tonio's idea): crumpling, which edge lengths miss. The whole mesh's volume by the
+  divergence theorem (each triangle's signed tetrahedron to the origin, v0.(v1 x v2)/6; exact
+  for a closed mesh, and Meshy's are), and per bone: each triangle's tetrahedron to the head of
+  the bone that moves it, summed. A patch moving rigidly with its bone keeps that volume; one
+  folding in toward it loses it, and a slab turned inside out goes below zero. The bones are
+  ranked by how much of the whole they lose.
+
+First volume run (2026-12-20), the share of rest volume kept over a clip: the four-legged walks
+94 to 107% (the giraffe's spine.3 patch loses 3% of the whole). The birds' folded idle: the
+snowy owl Tonio called a complete disaster 58%, its rebuild 73%; the raven 69% before the chest
+fix, 74% after (its upper arm's patch, the breast it had taken, 39% before; gone from the list
+after); the crane 57%. What the birds still lose is their folded wings' slabs: the tertials'
+patch down to 43%, the primaries' turned inside out. The octopus keeps 100% except in its swim,
+where the mantle squeezes to 75% on purpose.
 
 First run, on the published four-legged rigs' walks: 70 giraffe vertices weighted to both
 front legs and 50 stag vertices to both hind legs; edges over 3x on every one of them (the
