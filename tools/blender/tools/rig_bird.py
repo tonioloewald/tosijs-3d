@@ -24,9 +24,17 @@
 #          (default 1.0: at 0.5 the wyvern's membrane tore along its flank, stretch 1.1% to 3.8%)
 #   FOLD   perched (default): the folded wing as a perched bird holds it, the tips crossing over
 #          the tail and the feathers closed into one blade (bk.fold_targets); old: the hand and
-#          its feathers straight back beside the tail
+#          its feathers straight back beside the tail; bat: old, with the finger folded forward
+#          again along the hand (a bat's Z, bk.BAT_FINGER)
 #   ARMS   wings (default: arms spread like wings, a bird's or a raptor's feathered arms) or
 #          small (a T. rex's: the front-most points beside the chest, traced back)
+#   LEGS   down (default: a bird's, under the body) or back (a bat's: splayed out behind it in
+#          the membrane, the feet the rearmost points beside the tail, bk.legs_behind; they
+#          stay as they are in flight)
+#   HANG   1: it rests hanging head down from its feet (a bat): idle, fold and unfold hang;
+#          take_off drops from the perch into flight and land cartwheels up onto it. Their
+#          extras carry `hang`, the grip's height above the origin (bk.hang_measure puts the
+#          hanging head just off the ground), so a game hangs it from a perch at that height
 import sys, os, math
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.environ.get('RIGKIT_DIR') or os.path.join(HERE, '..'))
@@ -49,7 +57,8 @@ print('SIZE', tuple(round(v, 3) for v in (hi - lo)), 'TOPOLOGY', rk.topology(bod
 S = rk.Surface(body)
 DINO = os.environ.get('DINO') == '1'
 bk.PRIMARIES = int(os.environ.get('PRIMARIES', bk.PRIMARIES))
-P = bk.bird_landmarks(S, arms=os.environ.get('ARMS', 'wings'))
+LEGS = os.environ.get('LEGS', 'down')
+P = bk.bird_landmarks(S, arms=os.environ.get('ARMS', 'wings'), legs=LEGS)
 marks = [(v, (1, 0.2, 0.1) if k.endswith('.L') else (0.1, 0.4, 1) if k.endswith('.R') else (1, 0.9, 0))
          for k, v in P.items() if isinstance(v, Vector) and not k.startswith('_')]
 for view in ('front', 'side', 'top'):
@@ -94,7 +103,27 @@ if os.environ.get('FAN_BLEND', '0') == '1':
     print('WING fan blended', bk.fan_blend(body, rig), 'vertices')
 if os.environ.get('FOLD', 'perched') == 'perched':
     print('FOLD perched', bk.fold_targets(body=body, rig=rig))
+elif os.environ.get('FOLD') == 'bat':
+    rig['fold_z'] = 1
 C = rk.leg_controls(rig, bk.BIRD_LEGS)
+if LEGS == 'back':
+    # legs reaching back: the pole in front of the knee lay along the leg; put it on the side the
+    # knee bends to, and keep the legs as they are in flight (they hold the membrane)
+    rig['tail_still'] = 1  # the tail runs through the membrane between the legs
+    for c in C.values():
+        c['tuck'] = 0.0
+        hip = rig.data.bones[c['bones'][0]].head_local
+        knee, joint = c['rest']['knee'], c['rest']['joint']
+        ax = (joint - hip).normalized()
+        bend = (knee - hip) - ax * (knee - hip).dot(ax)
+        size = (joint - knee).length
+        c['rest']['pole'] = knee + (bend.normalized() if bend.length > 1e-9 else Vector((0, 0, 1))) * 2.5 * size
+        c['pole'].location = c['rest']['pole']
+    rk.fit_pole_angles(rig, C)
+HANG = os.environ.get('HANG') == '1'
+if HANG:
+    G = bk.hang_grip(rig, C, body)
+    print(f'HANG grip {tuple(round(v, 4) for v in G)}, lifted {bk.hang_measure(rig, C, body):.4f} m')
 leg = sum(c['length'] for c in C.values()) / len(C)
 span = P['_span']
 beat = bk.flap_hz(span)
@@ -114,12 +143,19 @@ POSES = {
     'land': (bk.pose_land, 40, False, {}),
     'die': (bk.pose_fall_die, 50, False, {}),
 }
+if HANG:
+    grip = {'hang': round(rig['hang_grip'][2] + rig['hang_lift'], 4)}
+    POSES['idle'] = (bk.pose_hang_idle, 120, True, grip)
+    POSES['fold'] = (bk.pose_hang_fold, 30, False, grip)
+    POSES['unfold'] = (bk.pose_hang_unfold, 30, False, grip)
+    POSES['take_off'] = (bk.pose_hang_take_off, 40, False, grip)
+    POSES['land'] = (bk.pose_hang_land, 45, False, grip)
 actions = []
 for clip in CLIPS:
     fn, n, loop, props = POSES[clip]
     actions.append(rk.bake_clip(rig, C, clip, n, fn, loop=loop, **props))
 print('BAKED', [x.name for x in actions], [int(x.frame_range[1] - x.frame_range[0]) for x in actions])
-rk.strip_controls(rig, C, ) if False else rk.strip_controls(rig, C)
+rk.strip_controls(rig, C)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, f'{name}-baked.blend'))
 path = rk.export_glb(os.path.join(out_dir, f'{name}-rigged.glb'), rig, [body], actions, jpeg=True)
 print('EXPORTED', path, rk.glb_summary(path))

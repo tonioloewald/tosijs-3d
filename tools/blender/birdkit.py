@@ -77,9 +77,51 @@ def wing_edge(S, side, x0, x1, n=24):
     return out[::-1]
 
 
-def bird_landmarks(S, arms='wings'):
+def _ray_mid(S, x, y):
+    """The middle of the mesh's thickness at (x, y), by a ray up from below and one down from
+    above; None where either misses."""
+    lo_z, hi_z = S.zrange
+    up = S.bvh.ray_cast(Vector((x, y, lo_z - 1)), Vector((0, 0, 1)))
+    down = S.bvh.ray_cast(Vector((x, y, hi_z + 1)), Vector((0, 0, -1)))
+    if up[0] is None or down[0] is None or down[0].z < up[0].z:
+        return None
+    return (up[0].z + down[0].z) / 2
+
+
+def legs_behind(S, P, span, profile_at):
+    """A bat's legs: not under the body but splayed out behind it in the membrane's plane, the
+    feet the rearmost points either side of the tail (beside it, inside the wing's root). Found
+    as a bird's, from below, the brown bat's two legs landed on the middle of its belly, one bone
+    each running forward from the rump. The joints go by proportion along hip to toe (knee 0.38,
+    ankle 0.72, the ball of the foot 0.88), the knee bowed out to the side; each at the middle of
+    the mesh's thickness there. The hip is level with the body's middle, a third of the way from
+    the toes to the nose."""
+    co = S.co
+    mid_y = (min(p.y for p in co) + max(p.y for p in co)) / 2
+    for side, sx in (('L', 1), ('R', -1)):
+        pts = [p for p in co if 0.08 * span <= p.x * sx <= 0.15 * span and p.y > mid_y]
+        toe = max(pts, key=lambda p: p.y).copy()
+        hip_y = toe.y - 0.3 * (toe.y - P['nose'].y)
+        hb, ht = profile_at(hip_y)
+        hip = Vector((0.35 * toe.x, hip_y, hb + 0.5 * (ht - hb)))
+        leg = toe - hip
+
+        def at(f, bow=0.0):
+            p = hip + leg * f + Vector((sx * bow * leg.length, 0, 0))
+            z = _ray_mid(S, p.x, p.y)
+            return Vector((p.x, p.y, z if z is not None else p.z))
+        P[f'hip.{side}'] = hip
+        P[f'stifle.{side}'] = at(0.38, 0.12)
+        P[f'hock.{side}'] = at(0.72)
+        P[f'paw.{side}'] = at(0.88)
+        P[f'toe_tip.{side}'] = toe
+        P[f'_foot.{side}'] = P[f'paw.{side}']
+
+
+def bird_landmarks(S, arms='wings', legs='down'):
     """Landmarks for a standing bird with spread wings. Returns P as rigkit's
-    quadruped_landmarks does (the keys build_bird reads)."""
+    quadruped_landmarks does (the keys build_bird reads). legs='back': a bat's, splayed out
+    behind the body (legs_behind), the tail starting at the hips."""
     co = S.co
     lo = Vector((min(p.x for p in co), min(p.y for p in co), min(p.z for p in co)))
     hi = Vector((max(p.x for p in co), max(p.y for p in co), max(p.z for p in co)))
@@ -170,9 +212,22 @@ def bird_landmarks(S, arms='wings'):
     def profile(t):
         tb = rk.midline_profile(S, body_y0 + t * L)
         return tb if tb else (P['neck_base'].z - 0.3 * L, P['neck_base'].z)
-    # ---- the feet: ground contacts either side
+    if legs == 'back':
+        legs_behind(S, P, span, lambda y: profile((y - body_y0) / L))
+        hip_y = (P['hip.L'].y + P['hip.R'].y) / 2
+        belly, back = profile((hip_y - body_y0) / L)
+        trunk_h = back - belly
+        # the tail runs from the hips through the membrane between the legs: traced from its tip,
+        # the rings never jumped and it was a stub at the membrane's edge
+        hb, ht = belly, back
+        P['pelvis'] = Vector((0, hip_y, hb + 0.55 * (ht - hb)))
+        P['tail_base'] = P['pelvis'].lerp(P['tail_tip'], 0.2)
+        P['tail_mid'] = P['tail_base'].lerp(P['tail_tip'], 0.5)
+        P['_tailpts'] = []
+        cb, ct = profile(0.2)
+        P['chest'] = Vector((0, body_y0 + 0.2 * L, cb + 0.6 * (ct - cb)))
     ground = 0.035 * (hi.z - lo.z) + lo.z
-    for side, sx in (('L', 1), ('R', -1)):
+    for side, sx in (('L', 1), ('R', -1)) if legs != 'back' else ():
         pts = [p for p in co if p.z < ground and p.x * sx > 0]
         F = _side_mean(pts)
         toe = min(pts, key=lambda p: p.y)
@@ -181,9 +236,10 @@ def bird_landmarks(S, arms='wings'):
         P[f'_foot.{side}'] = F
     feet_y = (P['_foot.L'].y + P['_foot.R'].y) / 2
     t_feet = (feet_y - body_y0) / L
-    belly, back = profile(min(max(t_feet, 0.15), 0.85))
-    trunk_h = back - belly
-    for side in 'LR':
+    if legs != 'back':
+        belly, back = profile(min(max(t_feet, 0.15), 0.85))
+        trunk_h = back - belly
+    for side in 'LR' if legs != 'back' else ():
         F = P[f'_foot.{side}']
         # the bare tarsus: slices up from the foot while the ring stays thin
         z, prev_r, top = F.z, None, None
@@ -210,10 +266,11 @@ def bird_landmarks(S, arms='wings'):
         P[f'stifle.{side}'] = knee
         P[f'hip.{side}'] = Vector((F.x * 0.65, knee.y + 0.22 * L, belly + 0.5 * trunk_h))
     hip_y = (P['hip.L'].y + P['hip.R'].y) / 2
-    hb, ht = profile((hip_y - body_y0) / L)
-    P['pelvis'] = Vector((0, hip_y, hb + 0.55 * (ht - hb)))
-    cb, ct = profile(0.2)
-    P['chest'] = Vector((0, body_y0 + 0.2 * L, cb + 0.6 * (ct - cb)))
+    if legs != 'back':
+        hb, ht = profile((hip_y - body_y0) / L)
+        P['pelvis'] = Vector((0, hip_y, hb + 0.55 * (ht - hb)))
+        cb, ct = profile(0.2)
+        P['chest'] = Vector((0, body_y0 + 0.2 * L, cb + 0.6 * (ct - cb)))
     # a long tail that widens smoothly into the body never jumps: keep its root behind
     # the hips (a dinosaur's)
     if P['tail_base'].y < P['pelvis'].y + 0.06 * L and P['_tailpts']:
@@ -428,16 +485,20 @@ def pose_wing(rig, side, fold=0.0, flap=0.0, sweep=0.0, wrist=0.0, droop=0.0, tw
 
 def tuck_legs(controls, amount, back=0.6):
     """In flight the legs fold up under the body: each leg's three points move up toward
-    the hips and back toward the tail by `amount` (0..1) of the leg's length."""
+    the hips and back toward the tail by `amount` (0..1) of the leg's length. The knee poles go
+    back to rest: left where the clip baked before had them (a bat's hanging idle), the legs
+    bent in twisted planes through the whole flight."""
+    rk.poles_rest(controls)
     for c in controls.values():
         Lg = c['length']
-        off = Vector((0, back * amount * Lg, 0.55 * amount * Lg))
+        a = amount * c.get('tuck', 1.0)  # a bat's legs already trail behind in flight: 0
+        off = Vector((0, back * a * Lg, 0.55 * a * Lg))
         for k in ('joint', 'paw', 'toe'):
             p = c['rest'][k] + off
             if k == 'toe':
-                p = p + Vector((0, 0.35 * amount * Lg, 0.25 * amount * Lg))
+                p = p + Vector((0, 0.35 * a * Lg, 0.25 * a * Lg))
             if k == 'paw':
-                p = p + Vector((0, 0.2 * amount * Lg, 0.15 * amount * Lg))
+                p = p + Vector((0, 0.2 * a * Lg, 0.15 * a * Lg))
             c[k].location = p
 
 
@@ -488,7 +549,9 @@ def pose_flap(rig, controls, t, timing=None, bones=WING_BONES):
         rk.world_rotation(pb['spine.1'], (1, 0, 0), 2.5 * lift, add=True)
         for i in range(1, NECK_BONES + 1):
             rk.world_rotation(pb[f'neck.{i}'], (1, 0, 0), -2.5 * lift / NECK_BONES, add=True)
-        rk.world_rotation(pb['tail.1'], (1, 0, 0), -5 * math.cos(phi - 0.6), add=True)
+        # a bat's tail runs through the membrane between its legs: swung on its own it tore the
+        # membrane (rig['tail_still'], set with LEGS=back)
+        rk.world_rotation(pb['tail.1'], (1, 0, 0), -5 * math.cos(phi - 0.6) * (0 if rig.get('tail_still') else 1), add=True)
 
 
 def pose_glide(rig, controls, t, timing=None, bones=WING_BONES):
@@ -507,7 +570,7 @@ def pose_glide(rig, controls, t, timing=None, bones=WING_BONES):
         pose_wing(rig, s, flap=-6 + 2 * s2 * sg, sweep=1.5 * s1, bones=bones)
         rk.world_rotation(pb[fi], (0, 1, 0), -m * 3 * s2, add=True)  # the tips flex in the air
     stretch_wings(rig, 1.0, bones=bones)
-    if 'tail.1' in pb:
+    if 'tail.1' in pb and not rig.get('tail_still'):
         rk.world_rotation(pb['tail.1'], (0, 0, 1), 4 * s1, add=True)
         rk.world_rotation(pb['tail.1'], (1, 0, 0), 2 * s2, add=True)
     look = rk.keys(t, [(0, 0), (0.2, 0), (0.35, 22), (0.55, 22), (0.7, -10), (0.85, -10), (1, 0)])
@@ -521,6 +584,11 @@ def pose_glide(rig, controls, t, timing=None, bones=WING_BONES):
 # the ground; the fans now close the blade instead.)
 FOLD_DIRS = ((0.15, 0.97, -0.12), (0.1, -0.99, -0.05), (0.0, 0.995, -0.05), (-0.06, 0.995, -0.02))
 FAN_GROUPS = {'ter': 'arm', 'sec': 'forearm', 'pri': 'hand'}
+# a bat folds its wing in a Z of three: the forearm forward, the hand back along it, and the finger
+# (the third digit's outer joints) forward again, so the folded wing is about a forearm long
+# (rig['fold_z']). Folded straight back after the hand, the brown bat's wingtips stood up past its
+# feet as it hung.
+BAT_FINGER = (-0.06, -0.99, -0.1)  # a little in toward the side: tipped out (x 0.08) the fingertip poked down past the head
 FAN_STEP = 0.02  # how much lower (z, of a unit direction) each folded fan bone lies than the one outside it
 
 
@@ -661,15 +729,18 @@ def fold_wings(rig, amount=1.0, droop=65, bones=WING_BONES, tilt=0.3, stages=Non
         if rig.get('fold_tip') is not None and len(names) >= 4:
             _fold_new(rig, pb, s, m, names, fans, tilt, full, group)
             continue
-        for n, d, g in zip(names, FOLD_DIRS, groups):
+        dirs = FOLD_DIRS[:3] + (BAT_FINGER,) if rig.get('fold_z') else FOLD_DIRS
+        for n, d, g in zip(names, dirs, groups):
             _aim(pb, n, d, m, tilt)
             full[n], group[n] = pb[n].rotation_quaternion.copy(), g
         # stacked from the tip inward, each a little lower than the one outside it: the
         # outermost primary just under the finger, the tertial lowest. (Stacked in name order,
         # the primaries pointed 6 to 9 degrees under the finger and the tip fanned open.)
         order = {'pri': 0, 'sec': 1, 'ter': 2}
+        # each aimed with its z the folded wing's outward face (normal): aimed leading edge up, as
+        # the perched fold first had them, every membrane stood out from the flank like a shelf
         for k, n in enumerate(sorted(fans, key=lambda n: (order[n.split('.')[0]], -int(n.split('.')[1]))), 1):
-            _aim(pb, n, (-0.04, 0.99, -0.02 - FAN_STEP * k), m, tilt)
+            _aim(pb, n, (-0.04, 0.99, -0.02 - FAN_STEP * k), m, tilt, normal=True)
             full[n], group[n] = pb[n].rotation_quaternion.copy(), 'fan'
     st = stages or {}
     for n, q in full.items():
@@ -778,6 +849,225 @@ def pose_land(rig, controls, t, timing=None):
     if t > 0.55:
         fold_wings(rig, stages={'fan': _ramp(t, 0.55, 0.85), 'hand': _ramp(t, 0.6, 0.9),
                                 'forearm': _ramp(t, 0.65, 0.95), 'arm': _ramp(t, 0.7, 1.0)})
+
+
+# ---------------------------------------------------------------- hanging (a bat)
+#
+# A bat rests hanging head down from its feet (Tonio: "the idle pose should likely be hanging
+# upside-down"). Each clip poses the body in its own frame first (folded wings, legs), then
+# _hang_place turns the whole of it about the grip, the point between its feet, and lifts it:
+# the pelvis turned and moved, every leg target carried with it. Anything added on the child
+# bones afterwards (breathing, the head) stays in the body's frame, since rk.world_rotation
+# turns about the rest axes.
+
+HANG_HEAD = (14, 10, 10, 10, 16)  # degrees the neck bones and the head bend toward the belly while hanging, so the face looks out
+HANG_FEET = 0.45  # the hanging feet's distance from the middle, a share of the standing feet's
+
+
+def _hang_turn(u, sway=0.0):
+    """The body's turn from its own frame (u 0) to hanging head down (u 1): half a turn about the
+    axis between the tail and up, so the tail ends up, the nose down and the belly forward (-y):
+    it faces the way it flew. Partway it is a cartwheel, as bats land on a ceiling. `sway` (deg)
+    swings the hanging body about the grip, side to side."""
+    from mathutils import Quaternion
+    q = Quaternion(Vector((0, 1, 1)).normalized(), math.pi * u)
+    if sway:
+        q = Quaternion(Vector((0, 1, 0)), math.radians(sway)) @ q
+    return q
+
+
+def hang_grip(rig, controls, body=None):
+    """Where a hanging bat's feet grip, in the body's frame at rest: between the feet, as far back
+    as the toes and level with the body's centre of mass (from `body`'s vertices, else the
+    pelvis), so it hangs plumb. Kept on the rig as rig['hang_grip']; returns it."""
+    toes = [c['rest']['toe'] for c in controls.values()]
+    y = max(t.y for t in toes)
+    if body is not None:
+        mw = body.matrix_world
+        zs = [(mw @ v.co).z for v in body.data.vertices]
+        z = sum(zs) / len(zs)
+    else:
+        z = rig.data.bones['pelvis'].head_local.z
+    rig['hang_grip'] = (0.0, y, z)
+    return Vector(rig['hang_grip'])
+
+
+def _hang_legs(rig, controls, amount=1.0):
+    """The legs of a hanging bat, in the body's frame: drawn in toward the middle and up level
+    with the grip, so they run straight out of the rump along the body's length, the ball of each
+    foot at the grip and the toes hooked over toward the belly. Eased from where the targets are
+    by `amount`."""
+    G = Vector(rig['hang_grip'])
+    b = rig.data.bones
+    for c in controls.values():
+        up, mid, low, dig = c['bones']
+        hip = b[up].head_local
+        foot = b[low].length
+        rest_x = c['rest']['paw'].x
+        paw = Vector((HANG_FEET * rest_x, G.y, G.z))
+        d = (paw - hip).normalized()
+        joint = paw - d * foot
+        toe = paw + (0.4 * d + Vector((0, 0, -0.9))).normalized() * b[dig].length
+        knee = hip.lerp(joint, 0.5)
+        bend = c['rest']['pole'] - c['rest']['knee']
+        pole = knee + bend
+        for k, p in (('joint', joint), ('paw', paw), ('toe', toe), ('pole', pole)):
+            c[k].location = c[k].location.lerp(p, amount)
+
+
+def _hang_place(rig, controls, q, lift):
+    """Carry the posed body from its own frame by the turn q about the grip, raising the grip to
+    `lift` metres: the pelvis turned (on top of any turn it has) and moved so the grip stays put,
+    and every leg target carried the same way."""
+    from mathutils import Quaternion
+    pb = rig.pose.bones
+    G = Vector(rig['hang_grip'])
+    Gp = Vector((G.x, G.y, G.z + lift))
+    R = q.to_matrix()
+    pp = pb['pelvis']
+    B = pp.bone.matrix_local.to_3x3()
+    h = pp.bone.head_local
+    off0 = B @ Vector(pp.location)
+    axis, ang = q.to_axis_angle()
+    pp.rotation_mode = 'QUATERNION'
+    pp.rotation_quaternion = Quaternion((B.inverted() @ axis).normalized(), ang) @ pp.rotation_quaternion
+    off = (Gp - h) - R @ (G - h) + R @ off0
+    pp.location = B.inverted() @ off
+    for c in controls.values():
+        for k in ('joint', 'paw', 'toe', 'pole'):
+            c[k].location = Gp + R @ (c[k].location - G)
+
+
+def _hang_head(rig, amount=1.0):
+    """The neck and head bent toward the belly (HANG_HEAD), shared evenly over the neck bones."""
+    pb = rig.pose.bones
+    neck = sum(HANG_HEAD[:-1])
+    for i in range(1, NECK_BONES + 1):
+        rk.world_rotation(pb[f'neck.{i}'], (1, 0, 0), amount * neck / NECK_BONES, add=True)
+    rk.world_rotation(pb['head'], (1, 0, 0), amount * HANG_HEAD[-1], add=True)
+
+
+def _bat_look(rig, t, size=1.0):
+    """A hanging bat's look: slow turns of the head, not a bird's snaps."""
+    pb = rig.pose.bones
+    yaw = size * rk.keys(t, [(0, 0), (0.15, 0), (0.3, 25), (0.45, 25), (0.6, -20), (0.78, -20), (0.92, 0), (1, 0)])
+    nod = size * rk.keys(t, [(0, 0), (0.3, 6), (0.45, 6), (0.6, -4), (0.78, -4), (1, 0)])
+    rk.world_rotation(pb['head'], (0, 0, 1), 0.7 * yaw, add=True)
+    rk.world_rotation(pb[f'neck.{NECK_BONES}'], (0, 0, 1), 0.3 * yaw, add=True)
+    rk.world_rotation(pb['head'], (1, 0, 0), nod, add=True)
+
+
+def _breathe(rig, t, n=3):
+    pb = rig.pose.bones
+    b = math.sin(2 * math.pi * n * t)
+    rk.world_rotation(pb['spine.2'], (1, 0, 0), 1.2 * b, add=True)
+    pb['chest'].scale = (1 + 0.015 * (b + 1) / 2,) * 3
+    return b
+
+
+def pose_hang_idle(rig, controls, t, timing=None):
+    """Hanging head down from its feet, the wings folded along its sides: breathing, a slow sway
+    about the grip, and the head turning to look about."""
+    rk.reset_pose(rig)
+    rk.stand_still(controls)
+    fold_wings(rig)
+    _hang_legs(rig, controls)
+    sway = 2.5 * math.sin(2 * math.pi * t)
+    _hang_place(rig, controls, _hang_turn(1.0, sway), rig['hang_lift'])
+    _breathe(rig, t)
+    _hang_head(rig)
+    _bat_look(rig, t)
+
+
+def pose_hang_unfold(rig, controls, t, timing=None, bones=WING_BONES):
+    """Hanging, the wings unfold: the arm swings out, then the forearm and the hand open, the
+    fingers spread last; they stretch past the spread pose and settle into it."""
+    rk.reset_pose(rig)
+    rk.stand_still(controls)
+    fold_wings(rig, bones=bones, stages={'arm': 1 - _ramp(t, 0.0, 0.5), 'forearm': 1 - _ramp(t, 0.1, 0.6),
+                                         'hand': 1 - _ramp(t, 0.2, 0.7), 'fan': 1 - _ramp(t, 0.3, 0.75)})
+    stretch_wings(rig, math.sin(math.pi * min(1.0, max(0.0, (t - 0.55) / 0.45))), bones=bones)
+    _hang_legs(rig, controls)
+    _hang_place(rig, controls, _hang_turn(1.0), rig['hang_lift'])
+    _breathe(rig, t, 1)
+    _hang_head(rig)
+
+
+def pose_hang_fold(rig, controls, t, timing=None, bones=WING_BONES):
+    """Hanging, the wings fold: the fingers close first, then the hand comes back, the forearm
+    folds forward along the side and the arm draws in last; a little swing as they settle."""
+    rk.reset_pose(rig)
+    rk.stand_still(controls)
+    fold_wings(rig, bones=bones, stages={'fan': _ramp(t, 0.0, 0.55), 'hand': _ramp(t, 0.1, 0.65),
+                                         'forearm': _ramp(t, 0.2, 0.75), 'arm': _ramp(t, 0.3, 1.0)})
+    _hang_legs(rig, controls)
+    _hang_place(rig, controls, _hang_turn(1.0, 3 * math.sin(math.pi * t) * (1 - t)), rig['hang_lift'])
+    _breathe(rig, t, 1)
+    _hang_head(rig)
+
+
+def pose_hang_take_off(rig, controls, t, timing=None):
+    """From hanging folded into flight, once: the wings open while it still hangs, it lets go and
+    drops, the body turning back out of the hang (the landing's cartwheel undone) with a big
+    downstroke, the legs trailing; it ends in the flap's first pose."""
+    rk.reset_pose(rig)
+    rk.stand_still(controls)
+    pb = rig.pose.bones
+    fold_wings(rig, stages={'arm': 1 - _ramp(t, 0.0, 0.3), 'forearm': 1 - _ramp(t, 0.05, 0.35),
+                            'hand': 1 - _ramp(t, 0.1, 0.4), 'fan': 1 - _ramp(t, 0.15, 0.45)})
+    stretch_wings(rig, _ramp(t, 0.3, 0.5) * (1 - _ramp(t, 0.8, 1.0)))
+    hang = 1 - _ramp(t, 0.4, 0.85)
+    _hang_legs(rig, controls, hang)
+    # a big downstroke as it drops, then up into the flap's first pose (its top)
+    beat = _ramp(t, 0.45, 0.7)
+    up = _ramp(t, 0.7, 1.0)
+    for s, m in (('L', 1), ('R', -1)):
+        rk.world_rotation(pb[f'upper_arm.{s}'], (0, 1, 0), m * (40 * beat * (1 - up) - 45 * up), add=True)
+    # the drop: the grip comes down from the perch to flight height as the body turns level
+    lift = rig['hang_lift'] * (1 - _ramp(t, 0.4, 0.9))
+    _hang_place(rig, controls, _hang_turn(hang), lift)
+    _hang_head(rig, hang)
+
+
+def pose_hang_land(rig, controls, t, timing=None):
+    """From flight up onto the perch, once: wings stretched high to brake, it rises, cartwheels
+    head down (the turn about the tail-and-up axis) with the legs reaching back to the grip,
+    hangs, and folds its wings."""
+    rk.reset_pose(rig)
+    rk.stand_still(controls)
+    pb = rig.pose.bones
+    if t > 0.6:
+        fold_wings(rig, stages={'fan': _ramp(t, 0.6, 0.85), 'hand': _ramp(t, 0.65, 0.9),
+                                'forearm': _ramp(t, 0.7, 0.95), 'arm': _ramp(t, 0.75, 1.0)})
+    air = 1 - _ramp(t, 0.45, 0.65)
+    for s, m in (('L', 1), ('R', -1)):
+        rk.world_rotation(pb[f'upper_arm.{s}'], (0, 1, 0), m * (-35 * air), add=True)
+    stretch_wings(rig, air)
+    turn = _ramp(t, 0.2, 0.6)
+    _hang_legs(rig, controls, _ramp(t, 0.15, 0.5))
+    lift = rig['hang_lift'] * _ramp(t, 0.0, 0.55)
+    swing = 6 * math.sin(math.pi * min(1.0, max(0.0, (t - 0.6) / 0.4))) * (1 - t)
+    _hang_place(rig, controls, _hang_turn(turn, swing), lift)
+    _hang_head(rig, turn)
+
+
+def hang_measure(rig, controls, body, clearance=0.03):
+    """How high the grip goes: high enough that the hanging body's lowest point is `clearance`
+    of its length above the ground at the model's origin. Posed once (the idle's first frame),
+    the mesh evaluated, the lift corrected; kept as rig['hang_lift'] and returned."""
+    L = rig.dimensions.y
+    rig['hang_lift'] = 0.0
+    pose_hang_idle(rig, controls, 0.0)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = body.evaluated_get(dg)
+    m = ev.to_mesh()
+    low = min((ev.matrix_world @ v.co).z for v in m.vertices)
+    ev.to_mesh_clear()
+    rig['hang_lift'] = clearance * L - low
+    rk.reset_pose(rig)
+    rk.stand_still(controls)
+    return rig['hang_lift']
 
 
 def wing_weights(obj, rig, half, zmin, chain=WING_BONES, extra=(), thin=None):

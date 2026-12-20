@@ -231,7 +231,54 @@ Over all clips against the published rigs (crushed / stretched / folded): raven 
 7.72 / 3.62 / 1.62, wyvern 8.55 / 1.15 / 1.83 → 12.15 / 1.43 / 2.36: the crane's and wyvern's
 crushing is their fans and membrane closing. The six are republished (the bat and pteranodon,
 with no tail to aim at and no visible change, keep theirs). Still to do: the crane's folded tips
-still fan at the back; the bat should hang upside down at idle; the pteranodon's idle.
+still fan at the back; the pteranodon's idle. (The bat hangs now: see below.)
+
+## A bat: legs behind, hanging from its feet (2026-12-20)
+
+Tonio on the bat: the same faults as the raven, and "the idle pose should likely be hanging
+upside-down". A bat is a mammal on the bird plan's bones, and three things about it differ from
+a bird:
+
+- **Its legs are not under the body.** They splay out behind it, in the membrane's plane, and the
+  feet are the membrane's back corners. Found as a bird's (the lowest points either side), both
+  brown bat legs landed on the middle of its belly, one bone each running forward from the rump.
+  `LEGS=back` (bk.legs_behind) takes the feet as the rearmost points beside the tail, out to a
+  seventh of the span. The joints go by proportion along hip to toe, and the hip sits a third of
+  the way from the toes to the nose. The tail runs from the hips through the membrane between
+  the legs (traced from its tip, it was a 1 cm stub). The legs stay as they are in flight
+  (`tuck` 0) and the tail stays still (`rig['tail_still']`), since both hold the membrane. The
+  knee poles go on the side the knee bends to: in front of a leg reaching back, they lay along it.
+- **It hangs.** `HANG=1` makes idle, fold and unfold hang head down from the feet. take_off drops
+  from the perch into flight, and land cartwheels up onto it. Each clip poses the body in its own
+  frame (folded wings, legs drawn in and up to the grip), then `bk._hang_place` turns the whole
+  of it about the grip between the feet. The pelvis is turned and moved so the grip stays put,
+  and every leg target is carried with it. The turn is half a turn about the axis between the
+  tail and up: the tail ends up, the nose down, and the belly forward, so it faces the way it
+  flew. Partway, that turn is the cartwheel bats land with. The neck and head bend toward the
+  belly so the face looks out. `bk.hang_measure` sets the grip's height so the hanging head
+  clears the ground at the origin. Those clips carry it as `hang` in their extras (the brown
+  bat's 0.09 m), so a game can hang the bat from a perch at that height. Breathing and the head's
+  look are added after the turn, on the child bones: `rk.world_rotation` turns about the rest
+  axes, so they stay in the body's frame.
+- **Its wing folds in a Z of three.** The forearm points forward, the hand back along it, and
+  the finger (the third digit's outer joints) forward again (`FOLD=bat`, bk.BAT_FINGER). So the
+  folded wing is about a forearm long. Folded straight back after the hand, the wingtips stood up
+  past the hanging feet like leaves. The finger folding over the hand stretches its own patch and
+  its seam with the outermost primary (idle `joins` 3.0 → 6.1). That stretch is inside the
+  bundle; from outside, it is the first fold that looks like a bat's.
+
+Two bugs found on the way, both affecting other creatures:
+
+- **The old fold** (FOLD=old, or no tail to aim at) aimed its fan bones leading edge up, the
+  perched fold's first fault. It now uses `_aim(normal=True)` too, so the membranes lie against
+  the flanks.
+- **`bk.tuck_legs` left the knee poles wherever the previously baked clip put them.** After the
+  hanging idle, every flight clip bent the legs in twisted planes. It now puts them back to rest.
+  The glide's `joins` went 3.7 → 1.4 and the flap's 3.7 → 2.2, better than the published bat.
+
+Republished with `LEGS=back HANG=1 FOLD=bat CLIPS=idle,flap,glide,fold,unfold,take_off,land`.
+Archive: `brown-bat/rigged/archive/hang-2026-12-20/`. Still to try: a bat on the ground crawls on
+its thumbs and feet (it has no walk).
 
 ## Checking a rig without a person: `experiments/rig_audit.py`
 
