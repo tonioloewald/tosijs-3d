@@ -1,0 +1,487 @@
+/*#
+# pose editor
+
+**Drag a skinned model's joints on a paused frame**, three ways
+([[pose-solve]]): **reach** moves a joint and the two bones above it bend to
+follow, **bend** swings a middle joint (an elbow, a knee) round the line
+through the joints either side of it, **turn** turns the bone above a joint
+toward the pointer, what hangs from it coming along. The skeleton is drawn
+over the body: a dot at every joint and at the tip of every last bone, the
+same size on screen however far away the model is.
+
+```javascript
+import { poseEditor } from 'tosijs-3d/pose-editor'
+
+const editor = poseEditor({ scene, camera, joints, model, size })
+editor.drag = 'bend'
+scene.onAfterAnimationsObservable.add(() => editor.apply())
+```
+
+`joints` are the skin's bone nodes (`skeleton.bones.map(b => b.getTransformNode())`),
+`model` the node whose space is the file's (a glTF's `__root__`), `size` the
+model's largest extent.
+
+Every change is a local rotation on a bone's node, kept as an OVERRIDE:
+`apply()` puts them back after a clip has written its frame, so call it from
+`onAfterAnimationsObservable`. `changes()` and `moves()` say what was done in
+the file's own terms (node rotations; points in the model's space), which is
+what a `PoseNote` carries. `clear()` puts the frame back (`clear(false)`
+only forgets: the clip has written another frame), `load()` restores
+changes kept earlier, `undo()` takes back the last drag.
+
+A press on a dot is the editor's and the camera never sees it; a press
+anywhere else orbits as before. Mouse and touch; a headset's controllers do
+not drag yet.
+*/
+/*{ "parent": "aim" }*/
+
+import * as BABYLON from '@babylonjs/core'
+import { pointerClaimedByPanel } from './frame-panel.js'
+import {
+  bendTurn,
+  reachTurn,
+  turnToward,
+  quad,
+  triple,
+  type PoseBoneChange,
+  type PoseDrag,
+  type PoseMove,
+  type Triple,
+} from './pose-solve.js'
+import type { Quat, Vec3 } from './spatial-transform.js'
+
+export interface PoseEditorOptions {
+  scene: BABYLON.Scene
+  /** The camera the person looks through: drags happen on a plane facing it. */
+  camera: BABYLON.Camera
+  /** The skin's bone nodes. */
+  joints: BABYLON.TransformNode[]
+  /** The node whose space is the file's (a glTF's `__root__`): moves are recorded in it. */
+  model: BABYLON.TransformNode
+  /** The model's largest extent. */
+  size: number
+  drag?: PoseDrag
+  /** After each drag (and undo). */
+  handleChange?: () => void
+}
+
+export interface PoseEditor {
+  drag: PoseDrag
+  /** The bones changed on this frame: local rotation before and now. */
+  changes(): Record<string, PoseBoneChange>
+  /** The drags made on this frame, in order. */
+  moves(): PoseMove[]
+  /** Put every override back on its bone (after a clip writes its frame). */
+  apply(): void
+  /**
+   * Forget this frame's changes and put its bones back; `restore` false only
+   * forgets them (the clip has already written another frame over them).
+   */
+  clear(restore?: boolean): void
+  /** Start from changes kept earlier (they replace this frame's). */
+  load(changes: Record<string, PoseBoneChange>, moves: PoseMove[]): void
+  /** Take back the last drag; false when there is none. */
+  undo(): boolean
+  readonly canUndo: boolean
+  /** A point in the model's space (metres, the file's axes). */
+  modelPoint(p: BABYLON.Vector3): Triple
+  /** Remove the handles and listeners, and put the bones back. */
+  dispose(): void
+}
+
+interface Dot {
+  mesh: BABYLON.Mesh
+  node: BABYLON.TransformNode
+  /** The tip of a last bone, not its head. */
+  tip: boolean
+}
+
+interface Override {
+  was: BABYLON.Quaternion
+  now: BABYLON.Quaternion
+}
+
+const V = (p: BABYLON.Vector3): Vec3 => ({ x: p.x, y: p.y, z: p.z })
+const B = (p: Vec3) => new BABYLON.Vector3(p.x, p.y, p.z)
+const Q = (q: Quat) => new BABYLON.Quaternion(q.x, q.y, q.z, q.w)
+
+/** Turning a world matrix about a point: W × T(-p) × R(q) × T(to ?? p). */
+function turned(
+  W: BABYLON.Matrix,
+  p: BABYLON.Vector3,
+  q: Quat | null,
+  to: BABYLON.Vector3 = p
+): BABYLON.Matrix {
+  const R = new BABYLON.Matrix()
+  if (q) BABYLON.Matrix.FromQuaternionToRef(Q(q), R)
+  else R.copyFrom(BABYLON.Matrix.Identity())
+  return W.multiply(BABYLON.Matrix.Translation(-p.x, -p.y, -p.z))
+    .multiply(R)
+    .multiply(BABYLON.Matrix.Translation(to.x, to.y, to.z))
+}
+
+export function poseEditor(options: PoseEditorOptions): PoseEditor {
+  const { scene, camera, model, size } = options
+  const joints = options.joints.filter((n) => n != null)
+  const set = new Set(joints)
+  const parentOf = (n: BABYLON.TransformNode) =>
+    set.has(n.parent as BABYLON.TransformNode)
+      ? (n.parent as BABYLON.TransformNode)
+      : null
+  const childrenOf = new Map<BABYLON.TransformNode, BABYLON.TransformNode[]>()
+  for (const n of joints) {
+    const p = parentOf(n)
+    if (p) childrenOf.set(p, [...(childrenOf.get(p) ?? []), n])
+  }
+  const depth = (n: BABYLON.TransformNode) => {
+    let d = 0
+    for (let p = parentOf(n); p; p = parentOf(p)) d++
+    return d
+  }
+  const ordered = [...joints].sort((a, b) => depth(a) - depth(b))
+  const descendants = (n: BABYLON.TransformNode): number =>
+    (childrenOf.get(n) ?? []).reduce((s, c) => s + 1 + descendants(c), 0)
+
+  function refresh(): void {
+    model.computeWorldMatrix(true)
+    for (const n of ordered) n.computeWorldMatrix(true)
+  }
+  const head = (n: BABYLON.TransformNode) => n.getAbsolutePosition().clone()
+  // A LAST BONE'S TIP: along its own +Y (the axis a Blender bone lies on, which
+  // glTF keeps), a little over half as long as the bone above it.
+  function tipOf(n: BABYLON.TransformNode): BABYLON.Vector3 {
+    const h = head(n)
+    const p = parentOf(n)
+    const len = p ? 0.6 * BABYLON.Vector3.Distance(h, head(p)) : size * 0.05
+    const dir = BABYLON.Vector3.TransformNormal(
+      BABYLON.Axis.Y,
+      n.getWorldMatrix()
+    ).normalize()
+    return h.add(dir.scale(Math.max(len, size * 0.01)))
+  }
+  // where a bone ends: its main child's head (the one most hangs from), or its tip
+  function tailOf(n: BABYLON.TransformNode): BABYLON.Vector3 {
+    const kids = childrenOf.get(n) ?? []
+    if (!kids.length) return tipOf(n)
+    const main = kids.reduce((a, b) =>
+      descendants(b) > descendants(a) ? b : a
+    )
+    return head(main)
+  }
+
+  /** Set a node's rotation so its world matrix's turn is `W`'s (its position stays). */
+  function setWorld(n: BABYLON.TransformNode, W: BABYLON.Matrix): void {
+    const parent = n.parent as BABYLON.TransformNode
+    const PW = parent.computeWorldMatrix(true).clone().invert()
+    const L = W.multiply(PW)
+    const s = new BABYLON.Vector3()
+    const r = new BABYLON.Quaternion()
+    const t = new BABYLON.Vector3()
+    L.decompose(s, r, t)
+    if (n.rotationQuaternion) n.rotationQuaternion.copyFrom(r)
+    else n.rotationQuaternion = r
+    n.computeWorldMatrix(true)
+    touched.add(n)
+  }
+  const worldOf = (n: BABYLON.TransformNode) =>
+    n.computeWorldMatrix(true).clone()
+  // the bones the drag in progress has turned, and their turns: a paused clip still
+  // writes its frame every frame, so these go back on after it, as overrides do
+  const touched = new Set<BABYLON.TransformNode>()
+  let dragRot = new Map<BABYLON.TransformNode, BABYLON.Quaternion>()
+
+  // ---- the handles: dots and lines, over the body (group 1, depth cleared)
+  scene.setRenderingAutoClearDepthStencil(1, true, true, false)
+  const material = (name: string, hex: string) => {
+    const m = new BABYLON.StandardMaterial(name, scene)
+    m.disableLighting = true
+    m.emissiveColor = BABYLON.Color3.FromHexString(hex)
+    return m
+  }
+  const jointMat = material('pose-joint', '#64d2ff')
+  const tipMat = material('pose-tip', '#ff9f0a')
+  const lastMat = material('pose-last', '#ffd60a')
+  const dots: Dot[] = []
+  const byMesh = new Map<BABYLON.AbstractMesh, Dot>()
+  const addDot = (node: BABYLON.TransformNode, tip: boolean) => {
+    const mesh = BABYLON.MeshBuilder.CreateSphere(
+      `pose-${node.name}${tip ? '-tip' : ''}`,
+      { diameter: 1, segments: 8 },
+      scene
+    )
+    mesh.material = tip ? tipMat : jointMat
+    mesh.renderingGroupId = 1
+    mesh.isPickable = true
+    mesh.metadata = { poseHandle: true }
+    const d = { mesh, node, tip }
+    dots.push(d)
+    byMesh.set(mesh, d)
+  }
+  for (const n of joints) {
+    addDot(n, false)
+    if (!childrenOf.get(n)?.length) addDot(n, true)
+  }
+  const linePoints = (): BABYLON.Vector3[][] => {
+    const out: BABYLON.Vector3[][] = []
+    for (const n of joints) {
+      const p = parentOf(n)
+      if (p) out.push([head(p), head(n)])
+      if (!childrenOf.get(n)?.length) out.push([head(n), tipOf(n)])
+    }
+    return out
+  }
+  refresh()
+  let lines = BABYLON.MeshBuilder.CreateLineSystem(
+    'pose-bones',
+    { lines: linePoints(), updatable: true },
+    scene
+  )
+  lines.color = new BABYLON.Color3(0.85, 0.9, 1)
+  lines.alpha = 0.8
+  lines.renderingGroupId = 1
+  lines.isPickable = false
+  // the same size on screen at any distance; bigger under a finger
+  const coarse =
+    typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+  const dotScale = coarse ? 0.035 : 0.02
+  let last: Dot | null = null
+  function drawHandles(): void {
+    refresh()
+    const eye = camera.globalPosition
+    for (const d of dots) {
+      const at = d.tip ? tipOf(d.node) : head(d.node)
+      d.mesh.position.copyFrom(at)
+      d.mesh.scaling.setAll(BABYLON.Vector3.Distance(eye, at) * dotScale)
+      d.mesh.material = d === last ? lastMat : d.tip ? tipMat : jointMat
+    }
+    lines = BABYLON.MeshBuilder.CreateLineSystem('pose-bones', {
+      lines: linePoints(),
+      instance: lines,
+    })
+  }
+  const drawObserver = scene.onBeforeRenderObservable.add(drawHandles)
+
+  // ---- overrides, moves and undo
+  let overrides = new Map<BABYLON.TransformNode, Override>()
+  let moveList: PoseMove[] = []
+  const history: {
+    overrides: Map<BABYLON.TransformNode, Override>
+    moves: number
+  }[] = []
+  const cloneOverrides = (m: Map<BABYLON.TransformNode, Override>) =>
+    new Map(
+      [...m].map(([n, o]) => [n, { was: o.was.clone(), now: o.now.clone() }])
+    )
+  function apply(): void {
+    const put = (n: BABYLON.TransformNode, q: BABYLON.Quaternion) => {
+      if (n.rotationQuaternion) n.rotationQuaternion.copyFrom(q)
+      else n.rotationQuaternion = q.clone()
+    }
+    for (const [n, o] of overrides) put(n, o.now)
+    for (const [n, q] of dragRot) put(n, q)
+  }
+  function putBack(m: Map<BABYLON.TransformNode, Override>): void {
+    for (const [n, o] of m) n.rotationQuaternion?.copyFrom(o.was)
+  }
+
+  // ---- the solve, for a dot dragged to `goal`
+  let drag: PoseDrag = options.drag ?? 'reach'
+  function solve(d: Dot, goal: BABYLON.Vector3): void {
+    const b = d.node
+    const p = parentOf(b)
+    const g = p ? parentOf(p) : null
+    const turnAbout = (n: BABYLON.TransformNode, q: Quat | null) => {
+      if (q) setWorld(n, turned(worldOf(n), head(n), q))
+    }
+    // two bones bend to put a joint at the goal; `keep` (the dragged joint's own
+    // bone) keeps its world turn
+    const reach = (
+      upper: BABYLON.TransformNode,
+      lower: BABYLON.TransformNode,
+      end: BABYLON.Vector3,
+      keep: BABYLON.TransformNode | null
+    ) => {
+      const root = head(upper)
+      const mid = head(lower)
+      const r = reachTurn(V(root), V(mid), V(end), V(goal))
+      if (!r) return
+      const WU = worldOf(upper)
+      const WL = worldOf(lower)
+      const WK = keep ? worldOf(keep) : null
+      setWorld(upper, turned(WU, root, r.first))
+      setWorld(lower, turned(WL, mid, r.second, B(r.mid)))
+      if (keep && WK) setWorld(keep, turned(WK, end, null, B(r.end)))
+    }
+    if (d.tip) {
+      const tip = tipOf(b)
+      if (drag === 'reach' && p) reach(p, b, tip, null)
+      else if (drag !== 'bend')
+        turnAbout(b, turnToward(V(head(b)), V(tip), V(goal)))
+      // a tip is an end, not a middle: there is nothing for it to bend
+      return
+    }
+    // the root bone's head: nothing above it to turn (where the model stands is not a pose)
+    if (!p) return
+    if (drag === 'reach' && g) reach(g, p, head(b), b)
+    else if (drag === 'bend')
+      turnAbout(p, bendTurn(V(head(p)), V(head(b)), V(tailOf(b)), V(goal)))
+    else turnAbout(p, turnToward(V(head(p)), V(head(b)), V(goal)))
+  }
+
+  // ---- dragging, on the canvas's own pointer events, ahead of the camera's
+  const canvas = scene.getEngine().getRenderingCanvas()!
+  const toRender = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect()
+    return { x: e.clientX - r.left, y: e.clientY - r.top }
+  }
+  const modelPoint = (p: BABYLON.Vector3): Triple => {
+    const inv = model.computeWorldMatrix(true).clone().invert()
+    return triple(V(BABYLON.Vector3.TransformCoordinates(p, inv)))
+  }
+  function onPointerDown(e: PointerEvent): void {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (pointerClaimedByPanel(e)) return
+    const at = toRender(e)
+    const hit = scene.pick(at.x, at.y, (m) => byMesh.has(m), false, camera)
+    const d = hit?.pickedMesh ? byMesh.get(hit.pickedMesh) : undefined
+    if (!d) return
+    // the press is the editor's: the camera does not orbit
+    e.stopImmediatePropagation()
+    e.preventDefault()
+    last = d
+    refresh()
+    const start = d.tip ? tipOf(d.node) : head(d.node)
+    const startRot = new Map(
+      joints.map((n) => [
+        n,
+        (n.rotationQuaternion ?? BABYLON.Quaternion.Identity()).clone(),
+      ])
+    )
+    const forward = camera.getForwardRay().direction
+    const plane = BABYLON.Plane.FromPositionAndNormal(start, forward)
+    let goal = start.clone()
+    const move = (ev: PointerEvent) => {
+      ev.stopImmediatePropagation()
+      const p = toRender(ev)
+      const ray = scene.createPickingRay(
+        p.x,
+        p.y,
+        BABYLON.Matrix.Identity(),
+        camera
+      )
+      const t = ray.intersectsPlane(plane)
+      if (t == null) return
+      goal = ray.origin.add(ray.direction.scale(t))
+      for (const n of touched) n.rotationQuaternion?.copyFrom(startRot.get(n)!)
+      touched.clear()
+      refresh()
+      solve(d, goal)
+      dragRot = new Map(
+        [...touched].map((n) => [n, n.rotationQuaternion!.clone()])
+      )
+      refresh()
+    }
+    const up = (ev: PointerEvent) => {
+      ev.stopImmediatePropagation()
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+      const before = cloneOverrides(overrides)
+      let changed = false
+      // only the bones the solve turned: the rest are the clip's
+      for (const [n, now] of dragRot) {
+        const was = startRot.get(n)!
+        if (Math.abs(BABYLON.Quaternion.Dot(was, now)) > 1 - 1e-10) continue
+        changed = true
+        const o = overrides.get(n)
+        overrides.set(n, { was: o ? o.was : was.clone(), now: now.clone() })
+      }
+      dragRot = new Map()
+      touched.clear()
+      if (!changed) return
+      history.push({ overrides: before, moves: moveList.length })
+      refresh()
+      moveList.push({
+        drag,
+        joint: d.tip ? `${d.node.name} tip` : d.node.name,
+        from: modelPoint(start),
+        to: modelPoint(d.tip ? tipOf(d.node) : head(d.node)),
+      })
+      options.handleChange?.()
+    }
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+  }
+  canvas.addEventListener('pointerdown', onPointerDown, true)
+
+  return {
+    get drag() {
+      return drag
+    },
+    set drag(value: PoseDrag) {
+      drag = value
+    },
+    changes() {
+      const out: Record<string, PoseBoneChange> = {}
+      for (const [n, o] of overrides)
+        out[n.name] = { was: quad(o.was), now: quad(o.now) }
+      return out
+    },
+    moves: () => moveList.map((m) => ({ ...m })),
+    apply,
+    clear(restore = true) {
+      if (restore) putBack(overrides)
+      overrides = new Map()
+      moveList = []
+      history.length = 0
+      last = null
+    },
+    load(changes, moves) {
+      putBack(overrides)
+      overrides = new Map()
+      const byName = new Map(joints.map((n) => [n.name, n]))
+      for (const [name, c] of Object.entries(changes)) {
+        const n = byName.get(name)
+        if (!n) continue
+        const [wx, wy, wz, ww] = c.was
+        const [nx, ny, nz, nw] = c.now
+        overrides.set(n, {
+          was: new BABYLON.Quaternion(wx, wy, wz, ww),
+          now: new BABYLON.Quaternion(nx, ny, nz, nw),
+        })
+      }
+      moveList = moves.map((m) => ({ ...m }))
+      history.length = 0
+      last = null
+      apply()
+    },
+    undo() {
+      const h = history.pop()
+      if (!h) return false
+      // bones the last drag touched first go back to the clip's turn
+      for (const [n, o] of overrides)
+        if (!h.overrides.has(n)) n.rotationQuaternion?.copyFrom(o.was)
+      overrides = h.overrides
+      moveList = moveList.slice(0, h.moves)
+      apply()
+      options.handleChange?.()
+      return true
+    },
+    get canUndo() {
+      return history.length > 0
+    },
+    modelPoint,
+    dispose() {
+      canvas.removeEventListener('pointerdown', onPointerDown, true)
+      scene.onBeforeRenderObservable.remove(drawObserver)
+      putBack(overrides)
+      for (const d of dots) d.mesh.dispose()
+      lines.dispose()
+      jointMat.dispose()
+      tipMat.dispose()
+      lastMat.dispose()
+      scene.setRenderingAutoClearDepthStencil(1, true, true, true)
+    },
+  }
+}

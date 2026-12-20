@@ -17,6 +17,16 @@ library does not depend on tosijs-ui), a plain `<select>` without it. To review 
 copy before it is published, put `?library=http://127.0.0.1:8099/assets` in the page's
 address (a loopback or tosijs.net address only). The data is
 [library-catalogue](/library-catalogue/).
+
+**Pose** (the skeleton button on the view's bar, for a rigged subject): show how a
+clip should look instead of describing it. It pauses the clip and draws the
+skeleton, a dot at every joint; drag a dot to correct the frame
+([pose-editor](/pose-editor/)): **reach** moves a joint and the two bones above it
+follow, **bend** swings an elbow or knee with both ends held, **turn** turns the
+bone above the dot. Corrections are kept per frame (scrub away and back and they
+are still there) while the page is open. On the dev site **Send to Claude** posts
+them, with a line of text, to the dev server's debug sink (`bun run pose-notes`
+reads them back); **Copy** gives the same JSON anywhere.
 */
 /*{ "parent": "library", "order": 10, "layout": "full-width" }*/
 
@@ -28,8 +38,20 @@ import { b3dSun, type B3dSun } from './b3d-shadows.js'
 import { studioEnvironment } from './environment.js'
 import { barMenu } from './bar-menu.js'
 import { b3dPanel, type B3dPanel } from './b3d-panel.js'
-import { panel3d, textBlock3d } from './widgets3d.js'
+import { button3d, panel3d, row3d, textBlock3d } from './widgets3d.js'
 import { playback3d } from './playback-field.js'
+import { iconGrid3d } from './icon-grid.js'
+import { inputField } from './keyboard.js'
+import { debugSink, sendDebug } from './debug-sink.js'
+import { poseEditor, type PoseEditor } from './pose-editor.js'
+import {
+  changedBones,
+  frameSummary,
+  splitNote,
+  type PoseDrag,
+  type PoseFrameNote,
+  type PoseNote,
+} from './pose-solve.js'
 import { springChainsOn, type SpringBones } from './spring-chain-babylon.js'
 import { readSpringChains } from './spring-vrm.js'
 import {
@@ -384,6 +406,225 @@ export function libraryBrowser(
       } else g.stop()
     }
   }
+  /*
+  POSE: show how a clip should look instead of describing it. The Pose panel pauses
+  the clip and draws the skeleton; a joint dragged on a frame is a correction to that
+  frame (pose-editor: reach, bend, turn). Corrections are kept per frame while the page
+  is open, and Send posts them to the dev server's debug sink as a PoseNote (bone
+  rotations before and after, the joints moved, the camera), which is how they reach
+  the agent rigging the creature. Copy gives the same JSON for a chat.
+  */
+  const DRAGS: PoseDrag[] = ['reach', 'bend', 'turn']
+  let drag: PoseDrag = 'reach'
+  let editor: PoseEditor | null = null
+  let editingKey = ''
+  let poseComment = ''
+  let afterAnimations: BABYLON.Observer<BABYLON.Scene> | null = null
+  // the frames corrected, per file (a subject's level), kept while the page is open
+  const notes = new Map<string, Map<string, PoseFrameNote>>()
+  const fileNotes = () => {
+    const key = shownMesh?.path ?? ''
+    if (!notes.has(key)) notes.set(key, new Map())
+    return notes.get(key)!
+  }
+  const clipTime = () => {
+    if (!current) return 0
+    const frame = current.animatables[0]?.masterFrame ?? current.from
+    return (frame - current.from) / clipFps()
+  }
+  const frameKey = () =>
+    current ? `${current.name}@${clipTime().toFixed(3)}` : ''
+  function stash(): void {
+    if (!editor || !editingKey) return
+    const [clip, at] = editingKey.split('@')
+    const bones = changedBones(editor.changes())
+    if (Object.keys(bones).length)
+      fileNotes().set(editingKey, {
+        clip,
+        time: Number(at),
+        bones,
+        moves: editor.moves(),
+      })
+    else fileNotes().delete(editingKey)
+  }
+  function poseLines(): string[] {
+    const kept = [...fileNotes().values()]
+    const here = fileNotes().get(editingKey)
+    return [
+      here ? frameSummary(here, 2) : 'As the clip has it: drag a dot',
+      kept.length
+        ? `${kept.length} frame${kept.length === 1 ? '' : 's'} corrected${
+            sent ? `, ${sent}` : ''
+          }`
+        : 'No corrections yet',
+    ]
+  }
+  let sent = ''
+  let shownLines = ''
+  // rebuilt (into the same plane) when what it says changes: a text block keeps the
+  // height it was first laid out at
+  function refreshPose(force = false): void {
+    const lines = poseLines()
+    if (!force && lines.join('\n') === shownLines) return
+    shownLines = lines.join('\n')
+    ;(posePanel as any).svg = posePanelContent(lines)
+  }
+  function poseNote(): PoseNote | null {
+    stash()
+    const frames = [...fileNotes().values()]
+    if (!frames.length || !editor || !camera || !selected || !shownMesh)
+      return null
+    return {
+      kind: 'pose-note',
+      subject: selected.name,
+      mesh: shownMesh.path,
+      size: framing?.r ?? 1,
+      camera: {
+        position: editor.modelPoint(camera.position),
+        target: editor.modelPoint(camera.target),
+      },
+      frames,
+      comment: poseComment,
+    }
+  }
+  const posePanel = b3dPanel({
+    icon: 'rig',
+    title: 'Pose',
+    exclusive: 'off',
+  }) as B3dPanel
+  // beside the subject, not over it
+  posePanel.screenAnchor = { right: '2vmin', top: '17vmin' }
+  function posePanelContent(lines: string[]) {
+    const send = () => {
+      const note = poseNote()
+      if (!note) return
+      for (const part of splitNote(note)) sendDebug('pose-note', { ...part })
+      sent = 'sent'
+      refreshPose()
+    }
+    const copy = () => {
+      const note = poseNote()
+      if (note) void navigator.clipboard?.writeText(JSON.stringify(note))
+    }
+    return panel3d(
+      { width: 260 },
+      iconGrid3d({
+        items: [
+          { icon: 'rigMove', label: 'reach' },
+          { icon: 'cornerDownRight', label: 'bend' },
+          { icon: 'rigTurn', label: 'turn' },
+        ],
+        mode: 'radio',
+        selected: DRAGS.indexOf(drag),
+        columns: 3,
+        handleSelect: (picked: number[]) => {
+          drag = DRAGS[picked[0]] ?? 'reach'
+          if (editor) editor.drag = drag
+        },
+      }),
+      textBlock3d({ lines }),
+      row3d(
+        {},
+        button3d({
+          label: 'Undo',
+          disabled: () => !editor?.canUndo,
+          handleClick: () => editor?.undo(),
+        }),
+        button3d({
+          label: 'Put back',
+          title: 'Put this frame back as the clip has it',
+          handleClick: () => {
+            editor?.clear()
+            stash()
+            refreshPose()
+          },
+        })
+      ),
+      inputField({
+        value: poseComment,
+        placeholder: 'What should change?',
+        lines: 2,
+        handleChange: (v: string) => {
+          poseComment = v
+          sent = ''
+        },
+      }),
+      // the debug sink is the dev server's: on the published site there is only Copy
+      debugSink.url
+        ? row3d(
+            { weights: [3, 2] },
+            button3d({
+              label: 'Send to Claude',
+              disabled: () => fileNotes().size === 0,
+              handleClick: send,
+            }),
+            button3d({
+              label: 'Copy',
+              title: 'Copy as JSON',
+              handleClick: copy,
+            })
+          )
+        : button3d({ label: 'Copy as JSON', handleClick: copy })
+    )
+  }
+  ;(posePanel as any).svg = posePanelContent(poseLines())
+  function enterPose(): void {
+    if (editor || !loaded || !scene || !camera) return
+    const skeleton = loaded.skeletons[0]
+    const model = loaded.rootNodes.find(
+      (n) => n instanceof BABYLON.TransformNode
+    ) as BABYLON.TransformNode | undefined
+    if (!skeleton || !model) return
+    setPlaying(false)
+    const joints = skeleton.bones
+      .map((b) => b.getTransformNode())
+      .filter((n): n is BABYLON.TransformNode => n != null)
+    editor = poseEditor({
+      scene,
+      camera,
+      joints,
+      model,
+      size: framing?.r ?? 1,
+      drag,
+      handleChange: () => {
+        stash()
+        sent = ''
+        refreshPose()
+      },
+    })
+    editingKey = ''
+    // after the clip writes a frame: a new frame starts from the clip (or what was
+    // kept for it), and this frame's corrections go back on
+    afterAnimations = scene.onAfterAnimationsObservable.add(() => {
+      if (!editor) return
+      const k = frameKey()
+      if (k !== editingKey) {
+        stash()
+        editor.clear(false)
+        editingKey = k
+        const kept = fileNotes().get(k)
+        if (kept) editor.load(kept.bones, kept.moves)
+        refreshPose()
+      }
+      editor.apply()
+    })
+    refreshPose(true)
+  }
+  function leavePose(): void {
+    if (!editor) return
+    stash()
+    if (afterAnimations)
+      scene?.onAfterAnimationsObservable.remove(afterAnimations)
+    afterAnimations = null
+    editor.dispose()
+    editor = null
+    editingKey = ''
+  }
+  posePanel.addEventListener('paneltoggle', (e: Event) => {
+    if ((e as CustomEvent).detail?.open) enterPose()
+    else leavePose()
+  })
+
   // a lowish sun from one side of the view, so the shadow falls where it is seen
   const sun = b3dSun({
     x: 0.64,
@@ -487,10 +728,13 @@ export function libraryBrowser(
     loaded = null
     current = null
     clipNames = []
+    leavePose()
     clipBar.remove()
     levelBar.remove()
     playbackPanel.hide()
     playbackPanel.remove()
+    posePanel.hide()
+    posePanel.remove()
     framing = null
     // a new subject starts afresh: playing, at normal speed
     paused = false
@@ -579,6 +823,7 @@ export function libraryBrowser(
       clipNames = groups.map((g) => g.name)
       play(pick.name)
       viewer.append(clipBar, playbackPanel)
+      if (container.skeletons.length) viewer.append(posePanel)
     }
   }
 
@@ -828,6 +1073,55 @@ export function libraryBrowser(
     ),
     detail
   )
+  // for an agent or a test: what the Pose panel would send now
+  Object.defineProperty(el, 'pose', {
+    get: () => ({
+      editing: editingKey,
+      note: poseNote(),
+      get drag() {
+        return drag
+      },
+      set drag(d: PoseDrag) {
+        drag = d
+        if (editor) editor.drag = d
+        refreshPose(true)
+      },
+      /**
+       * Take a note's corrections back (they show on their frames while the Pose
+       * panel is open) and look through its camera: how the agent sees what was
+       * sent. The note's file must be the one shown.
+       */
+      load(note: PoseNote): string {
+        if (note.mesh !== shownMesh?.path)
+          return `showing ${shownMesh?.path}, not ${note.mesh}`
+        for (const f of note.frames)
+          fileNotes().set(`${f.clip}@${f.time.toFixed(3)}`, { ...f })
+        const model = loaded?.rootNodes.find(
+          (n) => n instanceof BABYLON.TransformNode
+        )
+        if (model && camera) {
+          const W = model.computeWorldMatrix(true)
+          const at = (p: number[]) =>
+            BABYLON.Vector3.TransformCoordinates(
+              BABYLON.Vector3.FromArray(p),
+              W
+            )
+          camera.setTarget(at(note.camera.target))
+          camera.setPosition(at(note.camera.position))
+        }
+        refreshPose(true)
+        return 'ok'
+      },
+      /** Play a clip and pause it `at` seconds in (a pose to look at). */
+      show(clip: string, at?: number) {
+        play(clip)
+        if (at != null) {
+          setPlaying(false)
+          current?.goToFrame(current.from + at * clipFps())
+        }
+      },
+    }),
+  })
   void start()
   return el
 }
