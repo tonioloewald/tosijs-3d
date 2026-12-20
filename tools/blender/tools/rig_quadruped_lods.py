@@ -70,6 +70,10 @@
 #                made mid-stride has every foot bone in its own hoof)
 #   SQUARE       0: the clips start from the mesh's own stance (default 1: each pair of legs stood
 #                square, the mirror average of the two, rk.square_stance)
+#   SQUARE_BIND  0: the skin stays bound to the legs where the mesh stood (default 1: each pair of
+#                legs turned to the mirror average of the two before the clips, the mesh with them,
+#                and that made the rest pose, rk.square_bind; a giraffe made mid-stride had its
+#                right foreleg bound swept back, and the trot's reach pulled it out of shape)
 #   GROIN        share of the knee's distance from the middle within which the skin between a pair of
 #                legs hangs from the body, by a smoothstep (rk.groin_skin; default 0.7, 0 for none):
 #                the giraffe's fused inner thighs stretched 22 times their length in the walk
@@ -382,11 +386,17 @@ if WINGS:
 if PARTS:
     print('PARTS weights', rk.part_weights(low, rig), 'vertices kept to their own part')
 # the skin between each pair of legs, near the middle, hangs from the body (rk.groin_skin);
-# GROIN=0 for none
+# GROIN=0 for none, GROIN_FRONT the forelegs' own share
+GROIN_FRONT = float(os.environ['GROIN_FRONT']) if os.environ.get('GROIN_FRONT') else None
 if float(os.environ.get('GROIN', '0.7')) > 0:
-    print('GROIN', rk.groin_skin(low, rig, share=float(os.environ.get('GROIN', '0.7'))), 'vertices between the legs eased onto the body')
+    print('GROIN', rk.groin_skin(low, rig, share=float(os.environ.get('GROIN', '0.7')), front=GROIN_FRONT), 'vertices between the legs eased onto the body')
 if os.environ.get('RUMP'):
     print('RUMP', rk.rump_skin(low, rig, cap=float(os.environ['RUMP'])), 'vertices behind the hips eased onto the pelvis')
+# each pair of legs bound in one mirrored pose, the mesh turned with it (rk.square_bind): a mesh
+# made mid-stride bound one leg swept back and its twin forward, and the same reach then pulled
+# the swept-back one out of shape; SQUARE_BIND=0 keeps the mesh's own
+if os.environ.get('SQUARE_BIND', '1') == '1':
+    print('SQUARE bind: bones turned (deg)', rk.square_bind(rig, low, smaller))
 rk.add_helpers(rig, low)
 C = rk.leg_controls(rig)
 # every clip starts from and steps about a square stance, the pairs' mirror average, not a
@@ -465,7 +475,7 @@ if smooth:
         # its hooves; the parts are kept again after it, as the smaller levels' already were
         print('PARTS weights after smoothing', rk.part_weights(low, rig))
     if float(os.environ.get('GROIN', '0.7')) > 0:
-        print('GROIN after smoothing', rk.groin_skin(low, rig, share=float(os.environ.get('GROIN', '0.7'))))
+        print('GROIN after smoothing', rk.groin_skin(low, rig, share=float(os.environ.get('GROIN', '0.7')), front=GROIN_FRONT))
 for o in smaller:
     o.hide_viewport = False
     print('SKIN', o.name, 'unweighted', rk.transfer_skin(low, o, rig)['unweighted'])

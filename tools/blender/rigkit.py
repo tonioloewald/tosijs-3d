@@ -903,11 +903,25 @@ def torso_skin(obj, rig, shoulder=0.6, reach=1.7, fade=1.6, smooth_repeat=2, max
         for kind, names in (('front', FRONT_LEG), ('hind', HIND_LEG)):
             chain = [f'{n}.{side}' for n in names]
             mid = chain[1]
-            ds = sorted(seg_dist(S.co[v.index], b[mid].head_local, b[mid].tail_local) for v in obj.data.vertices
-                        if v.groups and groups[max(v.groups, key=lambda g: g.weight).group] == mid)
+            # a foreleg keeps its skin to the radius where the forearm leaves the body (the median
+            # over its top third): over the whole bone, a tapering leg's median was its thin
+            # cannon's, and the giraffe's thick upper forearm went to the chest, a band that stayed
+            # behind as the elbow swung forward and pinched the leg at touchdown in the trot (Tonio:
+            # right foreleg horribly distorted). The upper arm keeps `reach` times the whole bone's
+            # median: `reach` times the top's gave the giraffe's lower chest to the upper arm, and
+            # the belly behind the elbow tore 22 times its length. Not the hind legs: the top of a
+            # shin is the stifle, under the flank, and the giraffe's belly ahead of its hind legs
+            # went with them (four times the edges stretched past 3x in the walk)
+            h0, t0 = b[mid].head_local, b[mid].tail_local
+            ax = t0 - h0
+            own = [S.co[v.index] for v in obj.data.vertices
+                   if v.groups and groups[max(v.groups, key=lambda g: g.weight).group] == mid]
+            ds = sorted(seg_dist(p, h0, t0) for p in own)
+            dt = sorted(seg_dist(p, h0, t0) for p in own if (p - h0).dot(ax) / max(1e-12, ax.dot(ax)) < 1 / 3)
             r = ds[len(ds) // 2] if ds else 0.2 * b[mid].length
+            r_top = max(r, dt[len(dt) // 2]) if dt and kind == 'front' else r
             for i, n in enumerate(chain):
-                legs[n] = (chain, r * (reach if i == 0 else 1.25))
+                legs[n] = (chain, r * reach if i == 0 else r_top * 1.25)
     torso = [n_ for n_ in TORSO if n_ in obj.vertex_groups]
     vg = obj.vertex_groups
     moved = 0
@@ -1148,6 +1162,86 @@ def square_stance(controls, rig=None):
     if rig is not None:
         fit_pole_angles(rig, controls)
     return moved
+
+
+SQUARE_CHAINS = {'F': ('upper_arm', 'forearm', 'hand', 'finger'), 'H': ('thigh', 'shin', 'foot', 'toe')}
+
+
+def square_bind(rig, body, others=(), chains=SQUARE_CHAINS):
+    """Give each pair of legs one mirrored rest pose, and the mesh with it. square_stance squares
+    only where the clips put the feet; the skin stays bound where the mesh's legs stood. A mesh
+    made mid-stride binds one leg swept back and its twin forward (the giraffe's right upper arm
+    17 degrees further back than its left), so the same reach turns one leg much further from its
+    bind than the other: the trot's reach forward pulled the giraffe's right forearm out of its
+    chest into a stalk, with a tear behind the elbow (Tonio: right foreleg horribly distorted),
+    while the left kept its shape.
+
+    Every bone of each pair, from the girdle down, is turned by the least rotation to the pair's
+    mirror-average direction (with one set of lengths a pair, rk.even_legs, the chains then
+    mirror); the skinned `body` is set in that pose and the pose becomes the rest pose. `others`
+    (levels of detail not skinned yet) are posed by a copy of the body's weights, taken off again
+    after. Run it after the weights and before helpers and controls (it applies the pose with no
+    constraints on the rig). Returns how far each bone turned, in degrees, the larger of a pair."""
+    import math
+    pb = rig.pose.bones
+    b = rig.data.bones
+    reset_pose(rig)
+    bpy.context.view_layer.update()
+    turned = {}
+    for kind, chain in chains.items():
+        for base in chain:
+            if not all(f'{base}.{s}' in b for s in 'LR'):
+                continue
+            dl = (b[f'{base}.L'].tail_local - b[f'{base}.L'].head_local).normalized()
+            dr = (b[f'{base}.R'].tail_local - b[f'{base}.R'].head_local).normalized()
+            avg = Vector(((dl.x - dr.x) / 2, (dl.y + dr.y) / 2, (dl.z + dr.z) / 2)).normalized()
+            for s, want in (('L', avg), ('R', Vector((-avg.x, avg.y, avg.z)))):
+                bpy.context.view_layer.update()
+                p = pb[f'{base}.{s}']
+                cur = (p.tail - p.head).normalized()
+                q = cur.rotation_difference(want)
+                M = (q.to_matrix() @ p.matrix.to_3x3()).to_4x4()
+                M.translation = p.head
+                p.matrix = M
+                turned[base] = round(max(turned.get(base, 0.0), math.degrees(cur.angle(want))), 1)
+    bpy.context.view_layer.update()
+    temp = []
+    hidden = {o.name: o.hide_viewport for o in others}
+    for o in others:
+        o.hide_viewport = False
+        if not any(m.type == 'ARMATURE' for m in o.modifiers):
+            transfer_skin(body, o, rig)
+            temp.append(o)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    for o in [body, *others]:
+        ev = o.evaluated_get(dg)
+        me = ev.to_mesh()
+        n = len(o.data.vertices)
+        if len(me.vertices) != n:
+            ev.to_mesh_clear()
+            raise RuntimeError(f'square_bind: {o.name} evaluates to {len(me.vertices)} vertices, not {n}')
+        co = [0.0] * (3 * n)
+        me.vertices.foreach_get('co', co)
+        ev.to_mesh_clear()
+        o.data.vertices.foreach_set('co', co)
+        o.data.update()
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = rig
+    rig.select_set(True)
+    bpy.ops.object.mode_set(mode='POSE')
+    bpy.ops.pose.armature_apply(selected=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for o in temp:
+        for m in [m for m in o.modifiers if m.type == 'ARMATURE']:
+            o.modifiers.remove(m)
+        o.vertex_groups.clear()
+        o.parent = None
+    for o in others:
+        o.hide_viewport = hidden[o.name]
+    reset_pose(rig)
+    bpy.context.view_layer.update()
+    return turned
 
 
 def find_controls(rig, legs=QUADRUPED_LEGS):
@@ -2520,7 +2614,7 @@ def part_weights(obj, rig, labels=None):
     return changed
 
 
-def groin_skin(obj, rig, share=0.7):
+def groin_skin(obj, rig, share=0.7, front=None):
     """The skin between a pair of legs, near the middle, hangs from the body: a remesh fuses
     the inner thighs into a web (the giraffe's down to its stifles), bone heat gives each side
     of it to its own leg, and as the legs swing apart the edges across the middle stretched 22
@@ -2534,7 +2628,8 @@ def groin_skin(obj, rig, share=0.7):
     (hocks), fading in up to halfway to the elbows (knees): a cat's front paws stand closer
     together than its elbows, and the chest took them (rig_audit FEET: 95% of the paw on its own
     leg); stopping at the elbows instead left the tiger's web between its forearms split down
-    the middle, 19 times the stretch. Returns how many vertices changed."""
+    the middle, 19 times the stretch. `front` is the forelegs' own share (default `share`; 0 for
+    none). Returns how many vertices changed."""
     def ss(t):
         t = max(0.0, min(1.0, t))
         return t * t * (3 - 2 * t)
@@ -2545,11 +2640,12 @@ def groin_skin(obj, rig, share=0.7):
     changed = 0
     for body_bone, limb in girdles:
         tops = [rig.data.bones.get(f'{limb[0]}.{s}') for s in 'LR']
-        if body_bone not in vg or not all(tops):
+        sh = share if body_bone == 'pelvis' or front is None else front
+        if body_bone not in vg or not all(tops) or sh <= 0:
             continue
         heads = [mw @ b.head_local for b in tops]
         knees = [mw @ b.tail_local for b in tops]
-        x0 = share * sum(abs(k.x) for k in knees) / 2
+        x0 = sh * sum(abs(k.x) for k in knees) / 2
         top_z = sum(h.z for h in heads) / 2
         knee_z = sum(k.z for k in knees) / 2
         wrists = [rig.data.bones.get(f'{limb[2]}.{s}') for s in 'LR']

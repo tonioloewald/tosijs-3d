@@ -387,6 +387,22 @@ aft, the giraffe's 60). Six faults came of it, each found by the audit, each fix
    leg the pair's average sideways lean.
 9. **Pole angles were fitted to the mesh's own pose**, in 15-degree steps, before the stance was
    squared. `square_stance` fits them again (`rig` argument), to the degree.
+10. **The skin stayed bound where the legs stood** (2026-12-20, the giraffe's trot: "right
+    foreleg horribly distorted"). `square_stance` squares where the clips put the feet, not the
+    bind: the published giraffe's right upper arm was bound 17 degrees further back than its
+    left, so the trot's touchdown turned it 32 degrees from its bind and the left 12, and the
+    right forearm came out of the chest as a thin stalk. `rk.square_bind` (`SQUARE_BIND`, default
+    on) turns each pair's bones to their mirror average after the weights, sets the mesh in that
+    pose (the smaller levels through a temporary copy of the weights) and makes it the rest pose.
+11. **A tapering forearm's top went to the chest.** `torso_skin` measured a leg's radius as the
+    median over its whole forearm, which on a giraffe is the thin cannon's; the thick top of the
+    forearm went to the chest, a band that stayed behind as the elbow swung forward, and both
+    forelegs pinched there at touchdown. A foreleg now keeps its skin to the median over the
+    forearm's top third. The upper arm's zone (`reach` times the radius) stays on the whole
+    bone's median: on the top's, it took the lower chest and the belly tore 22x. Not the hind
+    legs either: a shin's top is the stifle, under the flank, and the belly ahead of the hind
+    legs went with them. Trot worst body edge 12.1x → 9.0x, the right foreleg's 5.5x → 3.5x,
+    crumpled body 6.0% → 1.7%; the idle's stretch between parts 1.5x → 1.1x.
 
 The elephant and brachiosaurus walk slower for their size, with more feet down (`WALK_FR`
 0.1 and 0.08, `WALK_DUTY` 0.6; the default 0.25 is a horse's own walk): their feet's travel
