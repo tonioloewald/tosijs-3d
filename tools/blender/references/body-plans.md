@@ -243,8 +243,11 @@ programmatically. `rig_audit.py file.blend|glb [clip]` prints five checks:
   by a mesh made mid-stride, whose twins are not twins: read it beside FEET.)
 - **FEET**: each foot on the ground against its own foot bone, seen from above.
 - **CROSS**: vertices weighted to two limbs at once (both front feet: the sheet between hooves).
+  Those in the web at the middle between a pair are counted apart: see below.
 - **STRETCH**: each part's edges over the clip, p99 and worst against rest, left beside right;
-  an edge over three times its length is a vertex left behind.
+  an edge over three times its length is a vertex left behind. `joins` is the edges between two
+  parts (a leg's skin meeting the chest's): the per-part rows left them out, and the worst
+  tearing was there.
 - **GAIT**: each foot's fore-aft travel, lift and the middle of its cycle over the walk, left
   beside right.
 
@@ -253,6 +256,32 @@ front legs and 50 stag vertices to both hind legs; edges over 3x on every one of
 elephant's right hind 14.8x, its left 3.3x); the right front foot bone 27 cm from its hoof on
 the giraffe, 13 on the stag, 15 on the horse, 1.35 m on the brachiosaurus; the stag's hind feet
 walking about places 53 cm apart. Tonio had seen each of these.
+
+### A fused web is better left blended (2026-12-20)
+
+The audit counted 60 to 185 vertices weighted to both legs of a pair on eight older rigs. On the
+cat, which Tonio had passed, most were in a web: its forelegs stand 7 cm apart and the remesh
+fused them below the elbows into one surface, as it fused the hind legs. Three ways of
+separating the legs were tried on its published 10k (`tools/reweight_glb.py`, a round trip that
+changes nothing by itself) and all looked or measured worse:
+
+- **Each leg's weights kept to itself** (`rk.part_weights`): the stretch the blend spread across
+  the web went into the one row of edges down the middle, 13 times their length.
+- **The web cut**, each leg's side closed by its own wall (`rk.unfuse_parts` rewritten to split
+  the hole where its edge passes from one leg to the other): the hind legs stretched less (worst
+  edge 3.3x to 2.5x), but the walls showed between the legs as black slits. A fused mesh has
+  no inner leg surface to show; the web's smeared texture looks better.
+- **The brisket given to the chest** below the elbow line too: the leg vertex beside it stretched
+  9 times as the leg swung back. `rk.armpit_blur` after it brought that to 6, and the web's
+  cross weights back.
+
+So CROSS now counts a pair's cross weights at the middle (under a third of the pair's average
+distance from it) apart, as a blended web, and the stray ones elsewhere (a tail weighted to a
+hock, a foreleg to the other's outside) as the faults. `rk.groin_skin` kept two changes from
+this: every edge of its region fades (a hard edge was a step in the weights, 5 times the
+stretch across it), and it stops at the wrists (hocks), since the cat's front paws stand inside
+0.7 of its elbows' spread and the chest had taken them. Stopping at the elbows instead left the
+tiger's web between its forearms to `part_weights`, which split it down the middle (19x).
 
 ## Legs on a mesh made mid-stride (2026-12-19)
 
@@ -286,6 +315,17 @@ aft, the giraffe's 60). Six faults came of it, each found by the audit, each fix
 6. **A pose that raised while baking was swallowed**: Blender prints an exception in a frame
    handler and carries on, so a clip came out frozen and the rig "ok". `rk.bake_clip` now
    raises it.
+7. **Even lengths left a leg straight** (2026-12-20, the manticore): one side's averaged
+   lengths could not reach its own wrist, so its elbow was put on the straight line. A straight
+   chain gives the IK no direction to bend: the leg could not fold, and its wrist went 37 cm
+   past the target in every swing (GAIT lift 0.24 against 0.44 m). `even_legs` now brings such
+   a joint up to 0.97 of the reach, keeping a bend.
+8. **The toe and the lower leg's lean were each side's own**: the manticore's left forepaw
+   splayed out 25 degrees and its toes were 10 cm to the right's 15. `even_legs` gives the toe
+   the pair's length too (back from the toe tip, the contact) and both the toe and the lower
+   leg the pair's average sideways lean.
+9. **Pole angles were fitted to the mesh's own pose**, in 15-degree steps, before the stance was
+   squared. `square_stance` fits them again (`rig` argument), to the degree.
 
 The elephant and brachiosaurus walk slower for their size, with more feet down (`WALK_FR`
 0.1 and 0.08, `WALK_DUTY` 0.6; the default 0.25 is a horse's own walk): their feet's travel

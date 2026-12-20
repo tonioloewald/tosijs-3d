@@ -11,9 +11,14 @@
 #           mid-stride with its legs mirrored put the right front foot bone 27 cm from its hoof
 #           (the giraffe), and the hoof was dragged into a sheet
 #   CROSS   vertices weighted to two limbs at once (a front foot and the other front foot):
-#           in a clip they are pulled between the two, the sheet between two hooves.
+#           in a clip they are pulled between the two, the sheet between two hooves. Those at the
+#           middle between a pair (a web the remesh fused, the cat's forearms) are counted apart:
+#           blended there, the web stretches evenly, and every way of separating the legs looked
+#           worse (rk.part_weights tore it down the middle, cutting it left black walls).
 #   STRETCH each limb's edges over the clip, against rest: the 99th percentile and the worst
-#           (an edge three times its length is a vertex left behind), left beside right.
+#           (an edge three times its length is a vertex left behind), left beside right; and
+#           `joins`, the edges between two parts (a leg's skin meeting the chest's), where the
+#           worst tearing was and which the per-part rows leave out (the cat's brisket: 9.7x).
 #   GAIT    each foot's travel over the walk (fore-aft and lift) and where its cycle is centred,
 #           left beside right: a walk should be the same both sides, half a cycle apart.
 import sys, os, math
@@ -110,17 +115,30 @@ for leg in ('F', 'H'):
         print(f'   {leg}.{side}: hoof at y {c.y:+.3f}, {bone} tip at y {tip.y:+.3f}: {d:.3f} m ({100 * d / hgt:.1f}%); {100 * own / len(ids):.0f}% of the hoof on its own leg{flag}')
 
 # ---- CROSS
-cross = {}
-for gs in W:
+# how far from the middle each limb's skin lies, on average: a vertex between a pair at under a
+# third of that is in the web between them
+spread = {}
+for t, p in zip(top, co):
+    if t:
+        spread.setdefault(rk.part_of(t), []).append(abs(p.x))
+spread = {k: sum(v) / len(v) for k, v in spread.items()}
+cross, web = {}, {}
+for gs, p in zip(W, co):
     parts = {}
     for w, n in gs:
-        p = rk.part_of(n)
-        if p != 'body' and w >= 0.05:
-            parts[p] = parts.get(p, 0) + w
+        pt = rk.part_of(n)
+        if pt != 'body' and w >= 0.05:
+            parts[pt] = parts.get(pt, 0) + w
     if len(parts) > 1:
         k = ' + '.join(sorted(parts))
-        cross[k] = cross.get(k, 0) + 1
-print('CROSS ' + (', '.join(f'{k}: {n}' for k, n in sorted(cross.items(), key=lambda kv: -kv[1])) or 'none'))
+        kinds = {x.split('.')[0] for x in parts}
+        pair = len(parts) == 2 and len(kinds) == 1 and all('.' in x for x in parts)
+        if pair and abs(p.x) < sum(spread.get(x, 0) for x in parts) / 6:
+            web[k] = web.get(k, 0) + 1
+        else:
+            cross[k] = cross.get(k, 0) + 1
+fmt = lambda d: ', '.join(f'{k}: {n}' for k, n in sorted(d.items(), key=lambda kv: -kv[1])) or 'none'
+print('CROSS ' + fmt(cross) + '   (in the web at the middle between a pair, blended: ' + fmt(web) + ')')
 
 # ---- STRETCH and GAIT over the clip
 if rig.animation_data is None:
@@ -134,7 +152,7 @@ if act is None:
 rig.animation_data.action = act
 f0, f1 = (int(round(x)) for x in act.frame_range)
 part = [rk.part_of(t) if t else 'body' for t in top]
-edges = [(e.vertices[0], e.vertices[1]) for e in me.edges if part[e.vertices[0]] == part[e.vertices[1]]]
+edges = [(e.vertices[0], e.vertices[1]) for e in me.edges]
 rest = {e: (co[e[0]] - co[e[1]]).length for e in edges}
 worst = {}
 feet = [n for n in ('hand.L', 'hand.R', 'foot.L', 'foot.R', 'toe.L', 'toe.R') if n in rig.pose.bones]
@@ -150,7 +168,7 @@ for f in range(f0, f1 + 1, step):
         if r < 1e-6:
             continue
         s = (pc[e[0]] - pc[e[1]]).length / r
-        pt = part[e[0]]
+        pt = part[e[0]] if part[e[0]] == part[e[1]] else 'joins'
         worst.setdefault(pt, []).append(s)
     for n in feet:
         track[n].append(rig.matrix_world @ rig.pose.bones[n].tail)
@@ -182,5 +200,8 @@ if feet:
         # as the two feet swinging about different places
         mid = lambda ps: (max(p[1] for p in ps) + min(p[1] for p in ps)) / 2
         cl, cr = mid(l), mid(r)
-        flag = '   <- ASYMMETRIC' if max(fl, fr) > 1.25 * max(1e-6, min(fl, fr)) or max(ll, lr) > 1.35 * max(1e-6, min(ll, lr)) or abs(cl - cr) > 0.15 * max(fl, fr) else ''
+        # spans under a hundredth of the height are no stride at all (a T. rex's arms, held still,
+        # read as ASYMMETRIC on a hundredth of a millimetre)
+        tiny = 0.01 * hgt
+        flag = '   <- ASYMMETRIC' if max(fl, fr) > 1.25 * max(tiny, min(fl, fr)) or max(ll, lr) > 1.35 * max(tiny, min(ll, lr)) or abs(cl - cr) > 0.15 * max(tiny / 0.15, fl, fr) else ''
         print(f'   {base:5s} fore-aft L {fl:.3f} R {fr:.3f}   lift L {ll:.3f} R {lr:.3f}   centred at y L {cl:+.3f} R {cr:+.3f}{flag}')

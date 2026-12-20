@@ -33,6 +33,8 @@
 #   PRIMARIES    with WINGS: how many primaries fan out from the hand (default 3)
 #   ROOT_BLEND   with WINGS: the band either side of the wing's root where weights are blended
 #                (bk.root_blend; default 0.5 of the body's half width, 0 for none)
+#   WING_THIN    with WINGS: 0 to give the wings everything past the elbows' width, thick or thin
+#                (default 1: only where the mesh is a thin sheet, bk.sheet_thickness)
 #   WINGS        1: a four-legged body with wings (a pegasus, a dragon, a manticore): wing chains
 #                wing.0 (shoulder blade to where the wing leaves the body) … wing.4 (birdkit's
 #                leading-edge fit); ground clips keep them folded by WING_FOLD (1 a feathered
@@ -370,7 +372,11 @@ if WINGS:
     # the body's half width from the elbows (the measured slice near the shoulders takes in the
     # wing roots, so it was as wide as the wings and nothing counted as wing)
     wing_half = 1.25 * abs(P['elbow.L'].x)
-    print('WING weights', bk.wing_weights(low, rig, wing_half, brisket, chain=('wing.0',) + bk.QUAD_WING), 'vertices given to the wings alone (half width', round(wing_half, 3), ')')
+    # only where the mesh is a thin sheet (bk.sheet_thickness, as for birds): a lion's shoulders
+    # bulge past the elbows' width, went to the tertial fan bone alone, and tore from the foreleg
+    # 42 times (the manticore, once its elbows were evened in)
+    thin = bk.sheet_thickness(low) if os.environ.get('WING_THIN', '1') == '1' else None
+    print('WING weights', bk.wing_weights(low, rig, wing_half, brisket, chain=('wing.0',) + bk.QUAD_WING, thin=thin), 'vertices given to the wings alone (half width', round(wing_half, 3), ')')
     if float(os.environ.get('ROOT_BLEND', '0.5')) > 0:
         print('WING root blended', bk.root_blend(low, wing_half, brisket, band=float(os.environ.get('ROOT_BLEND', '0.5')), wing=('wing',)), 'vertices')
 if PARTS:
@@ -386,7 +392,8 @@ C = rk.leg_controls(rig)
 # every clip starts from and steps about a square stance, the pairs' mirror average, not a
 # mesh's mid-stride pose (rk.square_stance); SQUARE=0 keeps the mesh's own
 if os.environ.get('SQUARE', '1') == '1':
-    print('SQUARE stance: the left legs moved', rk.square_stance(C))
+    print('SQUARE stance: the left legs moved', rk.square_stance(C, rig))
+    print('POLES angle, knee error:', {k: (c['pole_angle'], round(c['pole_error'], 3)) for k, c in C.items()})
 print('SKIN 10k: unweighted', rep['unweighted'], 'max influences', rep['max_influences'])
 
 # ---- clips

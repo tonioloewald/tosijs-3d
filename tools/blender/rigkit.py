@@ -482,37 +482,59 @@ def even_legs(P, ref=None):
     walked differently. Each leg keeps its paw and toe tip; its wrist or hock goes along its
     own line up from the paw, the pair's length away; its elbow or stifle is solved between the
     girdle (shoulder, hip: already mirrored) and that joint, bending the way its own does.
-    `ref` names the side whose lengths are right for a kind ({'H': 'R'}: the hind leg whose
-    hock was found); otherwise the pair's average. Returns the lengths used."""
+    The toe (paw to toe tip) gets the pair's length too, from the toe tip, and the toe's and the
+    lower leg's sideways lean are the pair's average: the manticore's left forepaw splayed out
+    25 degrees and its toes were 10 cm to the right's 15, so lifting the same paw raised one
+    wrist 0.26 m and the other 0.45. `ref` names the side whose lengths are right for a kind
+    ({'H': 'R'}: the hind leg whose hock was found); otherwise the pair's average. Returns the
+    lengths used (girdle to middle joint, to lower joint, to paw, to toe tip). A leg the pair's
+    lengths cannot reach keeps a bend (its lower joint brought up to 0.97 of the reach)."""
     import math
-    chains = {'F': ('shoulder', 'elbow', 'wrist', 'paw.F'), 'H': ('hip', 'stifle', 'hock', 'paw.H')}
+    chains = {'F': ('shoulder', 'elbow', 'wrist', 'paw.F', 'toe_tip.F'), 'H': ('hip', 'stifle', 'hock', 'paw.H', 'toe_tip.H')}
     used = {}
+
+    def lean(kind, a, b):
+        # each side's direction from a to b, its sideways part the pair's average
+        d = {s: P[f'{b}.{s}'] - P[f'{a}.{s}'] for s in 'LR'}
+        d = {s: v.normalized() if v.length > 1e-9 else Vector((0, 0, 1)) for s, v in d.items()}
+        x = (d['L'].x - d['R'].x) / 2
+        return {s: Vector((x if s == 'L' else -x, v.y, v.z)).normalized() for s, v in d.items()}
     for kind, names in chains.items():
-        if not all(f'{n}.{s}' in P for n in names for s in 'LR'):
+        if not all(f'{n}.{s}' in P for n in names[:4] for s in 'LR'):
             continue
-        seg = lambda s: [(P[f'{names[i + 1]}.{s}'] - P[f'{names[i]}.{s}']).length for i in range(3)]
+        toe = all(f'{names[4]}.{s}' in P for s in 'LR')
+        n_seg = 4 if toe else 3
+        seg = lambda s: [(P[f'{names[i + 1]}.{s}'] - P[f'{names[i]}.{s}']).length for i in range(n_seg)]
         sl, sr = seg('L'), seg('R')
         r = (ref or {}).get(kind)
         lens = sl if r == 'L' else sr if r == 'R' else [(x + y) / 2 for x, y in zip(sl, sr)]
         used[kind] = [round(v, 3) for v in lens]
-        a, b, c = lens
+        a, b, c = lens[:3]
+        toe_dir = lean(kind, names[4], names[3]) if toe else None
+        line_dir = lean(kind, names[3], names[2])
         for s in 'LR':
-            girdle, mid, low, paw = (P[f'{n}.{s}'] for n in names)
-            line = low - paw
-            low2 = paw + (line.normalized() if line.length > 1e-9 else Vector((0, 0, 1))) * c
+            girdle, mid, low, paw = (P[f'{n}.{s}'] for n in names[:4])
+            if toe:
+                # the toe tip is the contact: the paw goes back up the toe, the pair's length
+                paw = P[f'{names[4]}.{s}'] + toe_dir[s] * lens[3]
+                P[f'{names[3]}.{s}'] = paw
+            low2 = paw + line_dir[s] * c
             d = low2 - girdle
             n = d.normalized()
-            if d.length >= a + b:
-                mid2 = girdle + n * a  # out of reach: straight
-            else:
-                cos_a = (a * a + d.length ** 2 - b * b) / (2 * a * d.length)
-                sin_a = math.sqrt(max(0.0, 1 - cos_a * cos_a))
-                h = mid - girdle
+            if d.length > 0.97 * (a + b):
+                # out of reach (or nearly): the joint comes up the girdle's line to leave the
+                # leg a bend. Built straight, the manticore's left foreleg gave the IK no way to
+                # bend: it could not fold, and its wrist went 37 cm past every target in the swing
+                low2 = girdle + n * 0.97 * (a + b)
+                d = low2 - girdle
+            cos_a = (a * a + d.length ** 2 - b * b) / (2 * a * d.length)
+            sin_a = math.sqrt(max(0.0, 1 - cos_a * cos_a))
+            h = mid - girdle
+            p = h - n * h.dot(n)
+            if p.length < 1e-3 * a:  # no bend to copy: the elbow back, the stifle forward
+                h = Vector((0, 1 if kind == 'F' else -1, 0))
                 p = h - n * h.dot(n)
-                if p.length < 1e-9:  # no bend to copy: the elbow back, the stifle forward
-                    h = Vector((0, 1 if kind == 'F' else -1, 0))
-                    p = h - n * h.dot(n)
-                mid2 = girdle + n * (a * cos_a) + p.normalized() * (a * sin_a)
+            mid2 = girdle + n * (a * cos_a) + p.normalized() * (a * sin_a)
             P[f'{names[1]}.{s}'], P[f'{names[2]}.{s}'] = mid2, low2
     return used
 
@@ -1095,13 +1117,16 @@ def leg_controls(rig, legs=QUADRUPED_LEGS):
     return controls
 
 
-def square_stance(controls):
+def square_stance(controls, rig=None):
     """Stand each pair of legs square: their rest controls (joint, paw, toe, knee, pole), which
     every clip starts from and steps about, moved to the mirror average of the two. A mesh made
     mid-stride (the stag's hind hooves 35 cm apart fore and aft, the giraffe's 60) otherwise
     idled mid-stride and walked each foot about its own spot with its own slant, a leg posed
     reaching back still reaching back at every step (Tonio: the left leg extends like crazy, the
-    right does not). Returns how far each left leg's controls moved, at most."""
+    right does not). With `rig`, each leg's pole angle is fitted again to the squared stance:
+    fitted to the mesh's own pose, the manticore's left foreleg bent outward with its wrist
+    folded under its paw while the right bent back (rig_audit GAIT: lift 0.24 against 0.44).
+    Returns how far each left leg's controls moved, at most."""
     moved = {}
     for leg, c in controls.items():
         if len(leg) < 2 or leg[1] != 'L':
@@ -1120,6 +1145,8 @@ def square_stance(controls):
             for k in ('joint', 'paw', 'toe', 'pole'):
                 if k in cc and k in cc['rest']:
                     cc[k].location = cc['rest'][k]
+    if rig is not None:
+        fit_pole_angles(rig, controls)
     return moved
 
 
@@ -1140,19 +1167,22 @@ def find_controls(rig, legs=QUADRUPED_LEGS):
 
 
 def fit_pole_angles(rig, controls):
-    """With every target at rest, the leg must stay in its rest pose. Try the four
-    usual pole angles and keep the one that moves the knee least."""
+    """With every target at rest, the leg must stay in its rest pose. Try pole angles every
+    15 degrees, then every degree about the best, and keep the one that moves the knee least
+    (15-degree steps alone left the two legs of a pair bending in planes up to 15 degrees
+    apart)."""
     import math
     for leg, c in controls.items():
         ik = rig.pose.bones[c['bones'][1]].constraints['IK']
         best = None
-        for deg in range(-180, 180, 15):
-            ik.pole_angle = math.radians(deg)
-            bpy.context.view_layer.update()
-            knee = rig.matrix_world @ rig.pose.bones[c['bones'][1]].head
-            err = (knee - c['rest']['knee']).length
-            if best is None or err < best[0]:
-                best = (err, deg)
+        for deg in list(range(-180, 180, 15)) + ['fine']:
+            for d in ([deg] if deg != 'fine' else range(best[1] - 14, best[1] + 15)):
+                ik.pole_angle = math.radians(d)
+                bpy.context.view_layer.update()
+                knee = rig.matrix_world @ rig.pose.bones[c['bones'][1]].head
+                err = (knee - c['rest']['knee']).length
+                if best is None or err < best[0]:
+                    best = (err, d)
         ik.pole_angle = math.radians(best[1])
         c['pole_angle'] = best[1]
         c['pole_error'] = best[0]
@@ -2498,7 +2528,16 @@ def groin_skin(obj, rig, share=0.7):
     and below them, a vertex within `share` of the knee's (elbow's) distance from the middle
     keeps its legs' weight by a smoothstep of that distance, the rest going to the pelvis
     (chest): all body at the middle, all leg at the knee's line. Cutting the web instead filled
-    it again (one hole spanning both legs, closed whole). Returns how many vertices changed."""
+    it again (one hole spanning both legs, closed whole). Every edge of the region fades (across,
+    down to the knee's line, above the girdle, fore and aft): a hard edge was a step in the
+    weights, and the edges across it stretched 5 times (the cat). Nothing below the wrists
+    (hocks), fading in up to halfway to the elbows (knees): a cat's front paws stand closer
+    together than its elbows, and the chest took them (rig_audit FEET: 95% of the paw on its own
+    leg); stopping at the elbows instead left the tiger's web between its forearms split down
+    the middle, 19 times the stretch. Returns how many vertices changed."""
+    def ss(t):
+        t = max(0.0, min(1.0, t))
+        return t * t * (3 - 2 * t)
     mw = rig.matrix_world
     vg = obj.vertex_groups
     idx = {g.index: g.name for g in vg}
@@ -2512,15 +2551,25 @@ def groin_skin(obj, rig, share=0.7):
         knees = [mw @ b.tail_local for b in tops]
         x0 = share * sum(abs(k.x) for k in knees) / 2
         top_z = sum(h.z for h in heads) / 2
+        knee_z = sum(k.z for k in knees) / 2
+        wrists = [rig.data.bones.get(f'{limb[2]}.{s}') for s in 'LR']
+        low_z = sum((mw @ b.head_local).z for b in wrists) / 2 if all(wrists) else knee_z - 0.5 * (top_z - knee_z)
         reach = sum((h - k).length for h, k in zip(heads, knees)) / 2
         yc = sum(h.y + k.y for h, k in zip(heads, knees)) / 4
         names = {f'{b}.{s}' for b in limb for s in 'LR'}
+        span = max(knee_z - low_z, 1e-6)
         for v in obj.data.vertices:
             p = obj.matrix_world @ v.co
-            if abs(p.x) >= x0 or p.z > top_z or abs(p.y - yc) > 0.6 * reach:
+            if abs(p.x) >= x0 or p.z <= low_z or p.z >= top_z + 0.25 * reach or abs(p.y - yc) >= 0.7 * reach:
                 continue
-            t = abs(p.x) / x0
-            keep = t * t * (3 - 2 * t)
+            # the body's share: all of it at the middle, none at the knee's line across, the
+            # wrists' height below (fading in halfway up to the elbows), a quarter leg above the
+            # girdle, 0.4 to 0.7 legs fore and aft
+            body = ((1 - ss(abs(p.x) / x0)) * ss((p.z - low_z) / (0.5 * span)) *
+                    (1 - ss((p.z - top_z) / (0.25 * reach))) * (1 - ss((abs(p.y - yc) - 0.4 * reach) / (0.3 * reach))))
+            if body <= 1e-4:
+                continue
+            keep = 1 - body
             ws = {idx[g.group]: g.weight for g in v.groups if g.weight > 0}
             legw = sum(w for n, w in ws.items() if n in names)
             if legw <= 0:
