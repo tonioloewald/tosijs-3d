@@ -1020,16 +1020,18 @@ def _drop(t, t0=0.42, t1=0.66, tau=0.06):
 
 
 def pose_hang_take_off(rig, controls, t, timing=None):
-    """From hanging folded into flight, once: the wings open while it still hangs, it lets go and
-    falls, gathering speed, the body turning back out of the hang (the landing's cartwheel undone)
+    """From hanging folded into flight, once: it lets go and falls, gathering speed, the wings
+    opening as it falls, the body turning back out of the hang (the landing's cartwheel undone)
     and the wings up; a big downstroke catches it at the bottom, it sinks a little past flight
     height and recovers, and it ends in the flap's first pose."""
     rk.reset_pose(rig)
     rk.stand_still(controls)
     pb = rig.pose.bones
-    fold_wings(rig, stages={'arm': 1 - _ramp(t, 0.0, 0.3), 'forearm': 1 - _ramp(t, 0.05, 0.35),
-                            'hand': 1 - _ramp(t, 0.1, 0.4), 'fan': 1 - _ramp(t, 0.15, 0.45)})
-    stretch_wings(rig, _ramp(t, 0.3, 0.5) * (1 - _ramp(t, 0.8, 1.0)))
+    # the wings open late, mostly as it falls (Tonio: unfold a little later), and are open by the
+    # downstroke that catches it
+    fold_wings(rig, stages={'arm': 1 - _ramp(t, 0.25, 0.5), 'forearm': 1 - _ramp(t, 0.3, 0.55),
+                            'hand': 1 - _ramp(t, 0.35, 0.58), 'fan': 1 - _ramp(t, 0.4, 0.62)})
+    stretch_wings(rig, _ramp(t, 0.5, 0.65) * (1 - _ramp(t, 0.8, 1.0)))
     hang = 1 - _ramp(t, 0.42, 0.75)
     _hang_legs(rig, controls, hang)
     # the wings up as it falls, a big downstroke where it is caught, then up into the flap's first
