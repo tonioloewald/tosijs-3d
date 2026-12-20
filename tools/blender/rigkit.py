@@ -2412,6 +2412,53 @@ def glb_set_extras(path, per_animation):
     return path
 
 
+def glb_add_weights(path, per_animation, fps=30):
+    """Write morph-target weight tracks into a GLB's animations after export:
+    {animation name: [[w0, w1, ...] per frame, from its first frame]}, onto the node that
+    holds the skinned mesh. Blender's exporter, sampling a shape-key NLA track beside the
+    armature's, kept only each track's last value (a fold clip held its corrective at 1
+    throughout, the unfold at 0), so the weights are written here, as the extras are. Keyed
+    at frame/fps, as the exporter keys the bones (an animation's first frame, 1, at 1/fps),
+    linear. Appends to the BIN chunk and rewrites the JSON, keeping 4-byte alignment."""
+    import json, struct
+    data = bytes(open(path, 'rb').read())
+    n = struct.unpack_from('<I', data, 12)[0]
+    g = json.loads(data[20:20 + n])
+    bin_len = struct.unpack_from('<I', data, 20 + n)[0]
+    blob = bytearray(data[20 + n + 8:20 + n + 8 + bin_len])
+    node = next(i for i, nd in enumerate(g['nodes']) if 'mesh' in nd and 'skin' in nd)
+    for a in g.get('animations', []):
+        frames = per_animation.get(a.get('name'))
+        if not frames:
+            continue
+        a['channels'] = [c for c in a['channels'] if c['target']['path'] != 'weights']
+        k = len(frames[0])
+        times = [(i + 1) / fps for i in range(len(frames))]
+        def add(values, kind, count, minmax=False):
+            blob.extend(b'\0' * (-len(blob) % 4))
+            off = len(blob)
+            blob.extend(struct.pack('<' + 'f' * len(values), *values))
+            g['bufferViews'].append({'buffer': 0, 'byteOffset': off, 'byteLength': 4 * len(values)})
+            acc = {'bufferView': len(g['bufferViews']) - 1, 'componentType': 5126, 'count': count, 'type': kind}
+            if minmax:
+                acc['min'], acc['max'] = [min(values)], [max(values)]
+            g['accessors'].append(acc)
+            return len(g['accessors']) - 1
+        t = add(times, 'SCALAR', len(times), minmax=True)
+        o = add([w for f in frames for w in f], 'SCALAR', len(frames) * k)
+        a['samplers'].append({'input': t, 'output': o, 'interpolation': 'LINEAR'})
+        a['channels'].append({'sampler': len(a['samplers']) - 1, 'target': {'node': node, 'path': 'weights'}})
+    blob.extend(b'\0' * (-len(blob) % 4))
+    g['buffers'][0]['byteLength'] = len(blob)
+    js = json.dumps(g, separators=(',', ':')).encode()
+    js += b' ' * (-len(js) % 4)
+    out = bytearray(b'glTF') + struct.pack('<II', 2, 12 + 8 + len(js) + 8 + len(blob))
+    out += struct.pack('<I', len(js)) + b'JSON' + js
+    out += struct.pack('<I', len(blob)) + b'BIN\0' + blob
+    open(path, 'wb').write(out)
+    return path
+
+
 def placement(path, height=None, length=None):
     """The scale and offset `prepare` gives a file, without keeping it: so another level
     of detail of the same model can be placed exactly where this one was."""

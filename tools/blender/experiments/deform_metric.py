@@ -19,6 +19,21 @@ def snap():
     fs = [(tuple(p.vertices), p.normal.copy(), p.area) for p in me.polygons]
     ev.to_mesh_clear()
     return vs, fs
+# a clip's shape keys (a folded wing's correctives) play from the same action, in the
+# key's own slot; at rest they are off
+SK = body.data.shape_keys
+def play(act):
+    arm.animation_data_create(); arm.animation_data.action = act
+    if SK and act is not None:
+        SK.animation_data_create(); SK.animation_data.action = act
+        slot = next((s for s in getattr(act, 'slots', []) if s.identifier.startswith('KE')), None)
+        if slot is not None:
+            SK.animation_data.action_slot = slot
+    elif SK and SK.animation_data:
+        SK.animation_data.action = None
+        for k in SK.key_blocks[1:]:
+            k.value = 0.0
+play(None)
 arm.data.pose_position = 'REST'; bpy.context.view_layer.update()
 rv, rf = snap()
 arm.data.pose_position = 'POSE'
@@ -42,7 +57,7 @@ print('MESH', body.name, len(keep), 'triangles')
 tot = {'crush': 0, 'stretch': 0, 'fold': 0, 'n': 0, 'ca': 0.0, 'sa': 0.0, 'fa': 0.0, 'a': 0.0}
 AREA = sum(rf[i][2] for i in keep)
 for act in acts:
-    arm.animation_data_create(); arm.animation_data.action = act
+    play(act)
     if hasattr(arm.animation_data, 'action_slot') and act.slots: arm.animation_data.action_slot = act.slots[0]
     f0, f1 = act.frame_range
     crush = stretch = fold = 0; strs = []; ca = sa = fa = 0.0

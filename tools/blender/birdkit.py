@@ -1391,6 +1391,149 @@ def body_weights(obj, rig, half, zmin, thin, reach=1.0, chain=WING_BONES):
     return changed
 
 
+def fold_corrective(obj, rig, ref, iters=10, factor=0.5, damp=0.15, wing=WING_BONES):
+    """A corrective shape per wing, `fold.L` and `fold.R`: the skin in the folded pose `ref`
+    (an action, its first frame), smoothed (Blender's Smooth, `iters` passes at `factor`,
+    weighted by each vertex's wing share so the body stays put), carried back into rest space
+    through each vertex's own skinning, so the shape played at full weight on the folded
+    skeleton gives the smoothed fold. Linear skinning crumples a spread wing folded shut: the
+    feather fans crush (40% of a gull's tertials) and crease, the leading edge stands up in a
+    flap behind the shoulder (Tonio: the crumpled back, worst on the gull). Smoothing the
+    folded skin closes it into one blade; key_fold turns each shape up with its wing's fold.
+    Returns {side: vertices moved}."""
+    from mathutils import Matrix, Vector
+    names = {g.index: g.name for g in obj.vertex_groups}
+    bases = set(wing) | set(FAN_GROUPS)
+    me = obj.data
+    share = []
+    for v in me.vertices:
+        tot = sum(g.weight for g in v.groups) or 1.0
+        share.append(sum(g.weight for g in v.groups if names[g.group].split('.')[0] in bases) / tot)
+    if rig.animation_data is None:
+        rig.animation_data_create()
+    for tr in rig.animation_data.nla_tracks:
+        tr.mute = True
+    rig.animation_data.action = ref
+    bpy.context.scene.frame_set(int(ref.frame_range[0]))
+    vg = obj.vertex_groups.new(name='_fold_smooth')
+    for v in me.vertices:
+        vg.add([v.index], min(1.0, share[v.index] * 1.5), 'REPLACE')
+    sm = obj.modifiers.new('_fold_smooth', 'SMOOTH')
+    sm.iterations, sm.factor, sm.vertex_group = iters, factor, vg.name
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = obj.evaluated_get(dg)
+    m2 = ev.to_mesh()
+    smoothed = [v.co.copy() for v in m2.vertices]
+    ev.to_mesh_clear()
+    obj.modifiers.remove(sm)
+    obj.vertex_groups.remove(vg)
+    # each vertex's skinning matrix, in the mesh's space (Blender's armature divides by the total weight)
+    to_rig = rig.matrix_world.inverted() @ obj.matrix_world
+    M = {pb.name: to_rig.inverted() @ pb.matrix @ pb.bone.matrix_local.inverted() @ to_rig for pb in rig.pose.bones}
+    if not me.shape_keys:
+        obj.shape_key_add(name='Basis', from_mix=False)
+    out = {}
+    for side, sign in (('L', 1), ('R', -1)):
+        key = me.shape_keys.key_blocks.get(f'fold.{side}') or obj.shape_key_add(name=f'fold.{side}', from_mix=False)
+        n = 0
+        for v in me.vertices:
+            co = v.co
+            if share[v.index] <= 0 or co.x * sign < -1e-6:
+                key.data[v.index].co = co
+                continue
+            A = Matrix(((0.0,) * 4,) * 4)
+            tot = 0.0
+            for g in v.groups:
+                nm = names[g.group]
+                if nm in M and g.weight > 0:
+                    A += M[nm] * g.weight
+                    tot += g.weight
+            if tot <= 0:
+                key.data[v.index].co = co
+                continue
+            A = A * (1.0 / tot)
+            # the move the smoothing made, in posed space, carried back through the skinning's
+            # linear part by a damped inverse: exact where the skinning is a fair rotation,
+            # bounded where blending bones turned far apart has nearly collapsed it (a plain
+            # inverse there made a rest-space move that, half folded, stretched an edge 686x)
+            d = smoothed[v.index] - A @ co
+            L = A.to_3x3()
+            Lt = L.transposed()
+            N = Lt @ L
+            for k in range(3):
+                N[k][k] += damp * damp
+            r = co + N.inverted_safe() @ (Lt @ d)
+            # on the middle line both sides share a vertex: each takes half its move
+            if abs(co.x) < 1e-6:
+                r = co.lerp(r, 0.5)
+            key.data[v.index].co = r
+            if (r - co).length > 1e-6:
+                n += 1
+        key.value = 0.0
+        out[side] = n
+    rig.animation_data.action = None
+    return out
+
+
+def key_fold(obj, rig, ref, actions, bones=WING_BONES[:3], start=0.5):
+    """How much of `fold.L`/`fold.R` (fold_corrective) each action plays, per frame: its wing's
+    fold there (0 spread to 1 as folded as `ref`'s first frame: each wing bone's turn toward
+    its folded turn, weighted by how far the bone turns to fold), eased in from `start`, since
+    the corrective is made for the folded pose and half folded it pulled the skin askew (the
+    fold clip's stretched skin 4% to 12%). Kept as a shape-key action per clip (`<clip>__fold`,
+    unassigned, for looking at in Blender) and returned as {clip: [[left, right] per frame]}
+    for rk.glb_add_weights: Blender's exporter kept only the last value of a shape-key track."""
+    from mathutils import Quaternion
+    sc = bpy.context.scene
+    rig.animation_data.action = ref
+    sc.frame_set(int(ref.frame_range[0]))
+    folded = {pb.name: pb.rotation_quaternion.copy() for pb in rig.pose.bones}
+    ident = Quaternion()
+    keys = obj.data.shape_keys
+    if keys.animation_data is None:
+        keys.animation_data_create()
+    def ang(a, b):
+        return a.rotation_difference(b).angle
+    made = {}
+    for act in actions:
+        rig.animation_data.action = act
+        f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
+        vals = {s: [] for s in ('L', 'R')}
+        for f in range(f0, f1 + 1):
+            sc.frame_set(f)
+            for s in vals:
+                num = den = 0.0
+                for b in bones:
+                    pb = rig.pose.bones.get(f'{b}.{s}')
+                    if pb is None:
+                        continue
+                    full = ang(ident, folded[pb.name])
+                    if full < 1e-3:
+                        continue
+                    a = max(0.0, min(1.0, 1 - ang(pb.rotation_quaternion, folded[pb.name]) / full))
+                    num += a * full
+                    den += full
+                x = num / den if den else 0.0
+                x = max(0.0, min(1.0, (x - start) / (1 - start))) if start < 1 else float(x >= 1)
+                vals[s].append(x * x * (3 - 2 * x))
+        ka = bpy.data.actions.new(f'{act.name}__fold')
+        ka.use_fake_user = True
+        keys.animation_data.action = ka
+        for s, vs in vals.items():
+            kb = keys.key_blocks.get(f'fold.{s}')
+            if kb is None:
+                continue
+            for f, x in zip(range(f0, f1 + 1), vs):
+                kb.value = x
+                kb.keyframe_insert('value', frame=f)
+        keys.animation_data.action = None
+        made[act.name] = [[l, r] for l, r in zip(vals['L'], vals['R'])]
+    rig.animation_data.action = None
+    for kb in keys.key_blocks[1:]:
+        kb.value = 0.0
+    return made
+
+
 def root_blend(obj, half, zmin, band=0.5, repeat=4, factor=0.5, wing=WING_BONES):
     """Blend the weights across the wing's root: vertices within `band` of the body's half
     width either side of it, above `zmin` and along the root's own span of the body (where

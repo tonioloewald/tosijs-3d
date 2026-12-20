@@ -156,6 +156,13 @@ if act is None:
     print('NO CLIP', clip, [x.name for x in bpy.data.actions][:20])
     sys.exit(0)
 rig.animation_data.action = act
+# a clip's shape keys (a folded wing's correctives) play from the same action, in the key's own slot
+_sk = body.data.shape_keys
+if _sk:
+    _sk.animation_data_create(); _sk.animation_data.action = act
+    _slot = next((s for s in getattr(act, 'slots', []) if s.identifier.startswith('KE')), None)
+    if _slot is not None:
+        _sk.animation_data.action_slot = _slot
 f0, f1 = (int(round(x)) for x in act.frame_range)
 part = [rk.part_of(t) if t else 'body' for t in top]
 edges = [(e.vertices[0], e.vertices[1]) for e in me.edges]

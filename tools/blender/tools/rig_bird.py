@@ -16,6 +16,10 @@
 #   ROOT_BLEND  the band (a share of the body's half width; default 0.5, 0 for none) either
 #          side of the wing's root where the weights are blended, so the folded wing's root
 #          stretches instead of tearing into sheets down the flank (bk.root_blend)
+#   FOLD_FIX  smoothing passes for the folded wing's corrective shapes, fold.L and fold.R (morph
+#          targets), each clip weighting them by how folded its wing is (bk.fold_corrective,
+#          bk.key_fold, rk.glb_add_weights; the folded pose is idle's first frame). Default 20 for
+#          winged arms (a bird's, a wyvern's, a raptor's), 0 for ARMS=small (a T. rex's)
 #   PRIMARIES  how many primaries fan out from the hand (default 3, bk.PRIMARIES)
 #   BODY_KEEP  0: leave bone heat's weights inside the body (default 1: the wing owns only the thin
 #          sheet past the body's half width, and the body keeps its own skin, wing bones only near
@@ -162,7 +166,15 @@ for clip in CLIPS:
     actions.append(rk.bake_clip(rig, C, clip, n, fn, loop=loop, **props))
 print('BAKED', [x.name for x in actions], [int(x.frame_range[1] - x.frame_range[0]) for x in actions])
 rk.strip_controls(rig, C)
+FOLD_FIX = int(os.environ.get('FOLD_FIX', '20' if os.environ.get('ARMS', 'wings') == 'wings' else '0'))
+ref = next((x for x in actions if x.name == 'idle'), None)
+if FOLD_FIX > 0 and ref is not None:
+    print('FOLD corrective', bk.fold_corrective(body, rig, ref, iters=FOLD_FIX), 'vertices')
+    FOLD_WEIGHTS = bk.key_fold(body, rig, ref, actions)
+    print('FOLD keyed (left wing, min and max per clip)', {k: (round(min(f[0] for f in v), 2), round(max(f[0] for f in v), 2)) for k, v in FOLD_WEIGHTS.items()})
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, f'{name}-baked.blend'))
 path = rk.export_glb(os.path.join(out_dir, f'{name}-rigged.glb'), rig, [body], actions, jpeg=True)
+if FOLD_FIX > 0 and ref is not None:
+    rk.glb_add_weights(path, FOLD_WEIGHTS)
 print('EXPORTED', path, rk.glb_summary(path))
 print('MOTION', {k: round(v, 3) for k, v in rk.glb_motion(path).items()})
