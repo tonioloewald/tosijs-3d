@@ -1106,6 +1106,10 @@ export function libraryBrowser(
         if (editor) editor.drag = d
         refreshPose(true)
       },
+      /** The move handle on the joint last pressed, while the Pose panel is open. */
+      get handle() {
+        return editor?.handle ?? null
+      },
       get mirror() {
         return mirror
       },

@@ -34,6 +34,13 @@ side's too: each bone the drag turned whose name has a side (`forearm.L`,
 `upperarm_r`, `LeftHand`: `mirrorName`) passes its turn, reflected across the
 model's middle (the file's x = 0 plane), to the bone named for the other side.
 
+The dots say what a drag will do. Point at one (or press it) and it turns
+yellow, the joints the drag will turn green, what hangs from it stays blue,
+branches that only ride along go half grey and the rest grey. The joint last
+pressed carries a move handle, three arrows along the scene's axes: dragging an
+arrow moves the joint along that axis only (dragging the dot moves it in the
+plane facing you).
+
 A press on a dot is the editor's and the camera never sees it; a press
 anywhere else orbits as before. Mouse and touch; a headset's controllers do
 not drag yet.
@@ -95,6 +102,8 @@ export interface PoseEditor {
   readonly canUndo: boolean
   /** A point in the model's space (metres, the file's axes). */
   modelPoint(p: BABYLON.Vector3): Triple
+  /** The move handle on the joint last pressed (Babylon's position gizmo), for a test or an agent. */
+  readonly handle: BABYLON.PositionGizmo
   /** Remove the handles and listeners, and put the bones back. */
   dispose(): void
 }
@@ -105,6 +114,9 @@ interface Dot {
   /** The tip of a last bone, not its head. */
   tip: boolean
 }
+
+/** What a drag on the dot in focus does to a bone: see `rolesFor`. */
+type Role = 'sel' | 'chain' | 'desc' | 'ride' | 'still'
 
 interface Override {
   was: BABYLON.Quaternion
@@ -218,6 +230,11 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   const jointMat = material('pose-joint', '#64d2ff')
   const tipMat = material('pose-tip', '#ff9f0a')
   const lastMat = material('pose-last', '#ffd60a')
+  const chainMat = material('pose-chain', '#30d158')
+  const rideMat = material('pose-ride', '#5b8799')
+  const rideTipMat = material('pose-ride-tip', '#99764d')
+  const stillMat = material('pose-still', '#56565c')
+  const mats = [jointMat, tipMat, lastMat, chainMat, rideMat, rideTipMat, stillMat]
   const dots: Dot[] = []
   const byMesh = new Map<BABYLON.AbstractMesh, Dot>()
   const addDot = (node: BABYLON.TransformNode, tip: boolean) => {
@@ -247,13 +264,37 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     }
     return out
   }
+  // a line per bone segment: [head(p), head(n)] is p's, a last bone's tip line its own
+  const lineBones = (): BABYLON.TransformNode[] => {
+    const out: BABYLON.TransformNode[] = []
+    for (const n of joints) {
+      const p = parentOf(n)
+      if (p) out.push(p)
+      if (!childrenOf.get(n)?.length) out.push(n)
+    }
+    return out
+  }
+  const segmentBones = lineBones()
+  const LINE: Record<Role | 'none', BABYLON.Color4> = {
+    none: new BABYLON.Color4(0.85, 0.9, 1, 1),
+    sel: new BABYLON.Color4(0.85, 0.9, 1, 1),
+    desc: new BABYLON.Color4(0.85, 0.9, 1, 1),
+    chain: new BABYLON.Color4(0.19, 0.82, 0.35, 1),
+    ride: new BABYLON.Color4(0.45, 0.55, 0.6, 1),
+    still: new BABYLON.Color4(0.3, 0.3, 0.33, 1),
+  }
+  const lineColors = (roles: Map<BABYLON.TransformNode, Role> | null) =>
+    segmentBones.map((n) => {
+      const c = LINE[roles?.get(n) ?? 'none']
+      return [c, c]
+    })
   refresh()
   let lines = BABYLON.MeshBuilder.CreateLineSystem(
     'pose-bones',
-    { lines: linePoints(), updatable: true },
+    { lines: linePoints(), colors: lineColors(null), updatable: true },
     scene
   )
-  lines.color = new BABYLON.Color3(0.85, 0.9, 1)
+  lines.color = new BABYLON.Color3(1, 1, 1)
   lines.alpha = 0.8
   lines.renderingGroupId = 1
   lines.isPickable = false
@@ -262,23 +303,80 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
   const dotScale = coarse ? 0.035 : 0.02
   let last: Dot | null = null
+  let hover: Dot | null = null
+  let dragging: Dot | null = null
+  // WHAT A DRAG ON `d` MOVES: the bones its solve turns (green at their joints), the
+  // selection and what hangs from it (moves with it), the rest of what hangs from a
+  // turned bone (rides along), and in mirror mode the same on the other side
+  function chainOf(d: Dot): BABYLON.TransformNode[] {
+    const b = d.node
+    const p = parentOf(b)
+    const g = p ? parentOf(p) : null
+    if (d.tip) return drag === 'reach' && p ? [p, b] : drag === 'turn' ? [b] : []
+    if (!p) return []
+    if (drag === 'reach') return g ? [g, p] : []
+    return [p]
+  }
+  const subtree = (n: BABYLON.TransformNode): BABYLON.TransformNode[] => [
+    n,
+    ...(childrenOf.get(n) ?? []).flatMap(subtree),
+  ]
+  function rolesFor(d: Dot): Map<BABYLON.TransformNode, Role> {
+    const roles = new Map<BABYLON.TransformNode, Role>()
+    const sides: [BABYLON.TransformNode, BABYLON.TransformNode[]][] = [
+      [d.node, chainOf(d)],
+    ]
+    const t = twin.get(d.node)
+    if (mirror && t)
+      sides.push([t, chainOf(d).map((c) => twin.get(c) ?? c)])
+    for (const [node, chain] of sides) {
+      for (const c of chain)
+        for (const x of subtree(c)) if (!roles.has(x)) roles.set(x, 'ride')
+      for (const x of subtree(node)) roles.set(x, 'desc')
+      for (const c of chain) roles.set(c, 'chain')
+      if (!d.tip) roles.set(node, 'sel')
+    }
+    for (const n of joints) if (!roles.has(n)) roles.set(n, 'still')
+    return roles
+  }
   function drawHandles(): void {
     refresh()
     const eye = camera.globalPosition
-    // the last dot dragged, and in mirror mode its twin
-    const lit = (d: Dot) =>
-      d === last ||
-      (mirror && last && d.tip === last.tip && d.node === twin.get(last.node))
+    const focus = dragging ?? hover ?? last
+    const roles = focus ? rolesFor(focus) : null
+    const twinOf = (d: Dot) => d.tip === focus?.tip && d.node === twin.get(focus.node)
     for (const d of dots) {
       const at = d.tip ? tipOf(d.node) : head(d.node)
       d.mesh.position.copyFrom(at)
       d.mesh.scaling.setAll(BABYLON.Vector3.Distance(eye, at) * dotScale)
-      d.mesh.material = lit(d) ? lastMat : d.tip ? tipMat : jointMat
+      const role = roles?.get(d.node)
+      d.mesh.material =
+        focus && (d === focus || (mirror && twinOf(d)))
+          ? lastMat
+          : d.tip
+            ? role === 'ride'
+              ? rideTipMat
+              : role === 'still'
+                ? stillMat
+                : tipMat
+            : role === 'chain'
+              ? chainMat
+              : role === 'ride'
+                ? rideMat
+                : role === 'still'
+                  ? stillMat
+                  : jointMat
     }
     lines = BABYLON.MeshBuilder.CreateLineSystem('pose-bones', {
       lines: linePoints(),
+      colors: lineColors(roles),
       instance: lines,
     })
+    // the move handle rides on the joint last pressed, unless it is being dragged
+    if (last && !gizmoSession) {
+      proxy.position.copyFrom(last.tip ? tipOf(last.node) : head(last.node))
+      if (gizmo.attachedNode !== proxy) gizmo.attachedNode = proxy
+    } else if (!last && gizmo.attachedNode) gizmo.attachedNode = null
   }
   const drawObserver = scene.onBeforeRenderObservable.add(drawHandles)
 
@@ -384,17 +482,11 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     const inv = model.computeWorldMatrix(true).clone().invert()
     return triple(V(BABYLON.Vector3.TransformCoordinates(p, inv)))
   }
-  function onPointerDown(e: PointerEvent): void {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    if (pointerClaimedByPanel(e)) return
-    const at = toRender(e)
-    const hit = scene.pick(at.x, at.y, (m) => byMesh.has(m), false, camera)
-    const d = hit?.pickedMesh ? byMesh.get(hit.pickedMesh) : undefined
-    if (!d) return
-    // the press is the editor's: the camera does not orbit
-    e.stopImmediatePropagation()
-    e.preventDefault()
+  // A DRAG, from a dot or from the move handle: the bones go back to where they were
+  // at its start before each solve, so a drag is one move however far it wanders
+  function beginDrag(d: Dot) {
     last = d
+    dragging = d
     refresh()
     const start = d.tip ? tipOf(d.node) : head(d.node)
     const startRot = new Map(
@@ -405,9 +497,63 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     )
     const startWorld = new Map(joints.map((n) => [n, worldOf(n)]))
     let mirrored = false
+    return {
+      start,
+      move(goal: BABYLON.Vector3): void {
+        for (const n of touched) n.rotationQuaternion?.copyFrom(startRot.get(n)!)
+        touched.clear()
+        refresh()
+        solve(d, goal)
+        mirrored = mirror && mirrorTurns(startWorld)
+        dragRot = new Map(
+          [...touched].map((n) => [n, n.rotationQuaternion!.clone()])
+        )
+        refresh()
+      },
+      end(): void {
+        dragging = null
+        const before = cloneOverrides(overrides)
+        let changed = false
+        // only the bones the solve turned: the rest are the clip's
+        for (const [n, now] of dragRot) {
+          const was = startRot.get(n)!
+          if (Math.abs(BABYLON.Quaternion.Dot(was, now)) > 1 - 1e-10) continue
+          changed = true
+          const o = overrides.get(n)
+          overrides.set(n, { was: o ? o.was : was.clone(), now: now.clone() })
+        }
+        dragRot = new Map()
+        touched.clear()
+        if (!changed) return
+        history.push({ overrides: before, moves: moveList.length })
+        refresh()
+        moveList.push({
+          drag,
+          joint: d.tip ? `${d.node.name} tip` : d.node.name,
+          from: modelPoint(start),
+          to: modelPoint(d.tip ? tipOf(d.node) : head(d.node)),
+          ...(mirrored ? { mirror: true } : {}),
+        })
+        options.handleChange?.()
+      },
+    }
+  }
+  const pickDot = (e: PointerEvent): Dot | undefined => {
+    const at = toRender(e)
+    const hit = scene.pick(at.x, at.y, (m) => byMesh.has(m), false, camera)
+    return hit?.pickedMesh ? byMesh.get(hit.pickedMesh) : undefined
+  }
+  function onPointerDown(e: PointerEvent): void {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (pointerClaimedByPanel(e)) return
+    const d = pickDot(e)
+    if (!d) return
+    // the press is the editor's: the camera does not orbit
+    e.stopImmediatePropagation()
+    e.preventDefault()
+    const session = beginDrag(d)
     const forward = camera.getForwardRay().direction
-    const plane = BABYLON.Plane.FromPositionAndNormal(start, forward)
-    let goal = start.clone()
+    const plane = BABYLON.Plane.FromPositionAndNormal(session.start, forward)
     const move = (ev: PointerEvent) => {
       ev.stopImmediatePropagation()
       const p = toRender(ev)
@@ -419,50 +565,50 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       )
       const t = ray.intersectsPlane(plane)
       if (t == null) return
-      goal = ray.origin.add(ray.direction.scale(t))
-      for (const n of touched) n.rotationQuaternion?.copyFrom(startRot.get(n)!)
-      touched.clear()
-      refresh()
-      solve(d, goal)
-      mirrored = mirror && mirrorTurns(startWorld)
-      dragRot = new Map(
-        [...touched].map((n) => [n, n.rotationQuaternion!.clone()])
-      )
-      refresh()
+      session.move(ray.origin.add(ray.direction.scale(t)))
     }
     const up = (ev: PointerEvent) => {
       ev.stopImmediatePropagation()
       window.removeEventListener('pointermove', move, true)
       window.removeEventListener('pointerup', up, true)
       window.removeEventListener('pointercancel', up, true)
-      const before = cloneOverrides(overrides)
-      let changed = false
-      // only the bones the solve turned: the rest are the clip's
-      for (const [n, now] of dragRot) {
-        const was = startRot.get(n)!
-        if (Math.abs(BABYLON.Quaternion.Dot(was, now)) > 1 - 1e-10) continue
-        changed = true
-        const o = overrides.get(n)
-        overrides.set(n, { was: o ? o.was : was.clone(), now: now.clone() })
-      }
-      dragRot = new Map()
-      touched.clear()
-      if (!changed) return
-      history.push({ overrides: before, moves: moveList.length })
-      refresh()
-      moveList.push({
-        drag,
-        joint: d.tip ? `${d.node.name} tip` : d.node.name,
-        from: modelPoint(start),
-        to: modelPoint(d.tip ? tipOf(d.node) : head(d.node)),
-        ...(mirrored ? { mirror: true } : {}),
-      })
-      options.handleChange?.()
+      session.end()
     }
     window.addEventListener('pointermove', move, true)
     window.addEventListener('pointerup', up, true)
     window.addEventListener('pointercancel', up, true)
   }
+  // pointing at a dot shows what dragging it would move
+  function onHover(e: PointerEvent): void {
+    if (dragging || gizmoSession || e.buttons) return
+    hover = pickDot(e) ?? null
+  }
+  const onLeave = () => {
+    hover = null
+  }
+  canvas.addEventListener('pointermove', onHover)
+  canvas.addEventListener('pointerleave', onLeave)
+
+  // THE MOVE HANDLE: Babylon's position gizmo on a node kept at the joint last pressed,
+  // arrows along the scene's axes (no planes: the dot itself drags in the view's plane);
+  // dragging an arrow moves the goal along that axis, through the same solve
+  const gizmoLayer = new BABYLON.UtilityLayerRenderer(scene)
+  const gizmo = new BABYLON.PositionGizmo(gizmoLayer)
+  gizmo.planarGizmoEnabled = false
+  gizmo.updateGizmoRotationToMatchAttachedMesh = false
+  gizmo.scaleRatio = coarse ? 1.4 : 1
+  const proxy = new BABYLON.TransformNode('pose-handle', scene)
+  let gizmoSession: ReturnType<typeof beginDrag> | null = null
+  gizmo.onDragStartObservable.add(() => {
+    if (last) gizmoSession = beginDrag(last)
+  })
+  gizmo.onDragObservable.add(() => {
+    gizmoSession?.move(proxy.position.clone())
+  })
+  gizmo.onDragEndObservable.add(() => {
+    gizmoSession?.end()
+    gizmoSession = null
+  })
   canvas.addEventListener('pointerdown', onPointerDown, true)
 
   return {
@@ -492,6 +638,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       moveList = []
       history.length = 0
       last = null
+      hover = null
     },
     load(changes, moves) {
       putBack(overrides)
@@ -527,15 +674,19 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       return history.length > 0
     },
     modelPoint,
+    handle: gizmo,
     dispose() {
       canvas.removeEventListener('pointerdown', onPointerDown, true)
+      canvas.removeEventListener('pointermove', onHover)
+      canvas.removeEventListener('pointerleave', onLeave)
       scene.onBeforeRenderObservable.remove(drawObserver)
       putBack(overrides)
       for (const d of dots) d.mesh.dispose()
       lines.dispose()
-      jointMat.dispose()
-      tipMat.dispose()
-      lastMat.dispose()
+      for (const m of mats) m.dispose()
+      gizmo.dispose()
+      gizmoLayer.dispose()
+      proxy.dispose()
       scene.setRenderingAutoClearDepthStencil(1, true, true, true)
     },
   }
