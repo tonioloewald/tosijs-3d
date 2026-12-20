@@ -23,7 +23,8 @@ clip should look instead of describing it. It pauses the clip and draws the
 skeleton, a dot at every joint; drag a dot to correct the frame
 ([pose-editor](/pose-editor/)): **reach** moves a joint and the two bones above it
 follow, **bend** swings an elbow or knee with both ends held, **turn** turns the
-bone above the dot. Corrections are kept per frame (scrub away and back and they
+bone above the dot. With **mirror** on, a drag on one side moves the other side's
+bones the same way. Corrections are kept per frame (scrub away and back and they
 are still there) while the page is open. On the dev site **Send to Claude** posts
 them, with a line of text, to the dev server's debug sink (`bun run pose-notes`
 reads them back); **Copy** gives the same JSON anywhere.
@@ -416,6 +417,8 @@ export function libraryBrowser(
   */
   const DRAGS: PoseDrag[] = ['reach', 'bend', 'turn']
   let drag: PoseDrag = 'reach'
+  // each drag on one side makes the other side's bones turn the same way, mirrored
+  let mirror = false
   let editor: PoseEditor | null = null
   let editingKey = ''
   let poseComment = ''
@@ -508,18 +511,34 @@ export function libraryBrowser(
     }
     return panel3d(
       { width: 260 },
+      // one of the three drags, and mirror on or off beside them
       iconGrid3d({
         items: [
           { icon: 'rigMove', label: 'reach' },
           { icon: 'cornerDownRight', label: 'bend' },
           { icon: 'rigTurn', label: 'turn' },
+          {
+            icon: 'rigMirror',
+            label: 'mirror',
+            title: 'Mirror: a drag on one side moves the other side too',
+          },
         ],
-        mode: 'radio',
-        selected: DRAGS.indexOf(drag),
-        columns: 3,
+        mode: 'checkbox',
+        selected: [DRAGS.indexOf(drag), ...(mirror ? [3] : [])],
+        columns: 4,
+        handleChange: ({ index, previous }) => {
+          const kind = previous.find((i) => i < 3) ?? 0
+          const on = previous.includes(3)
+          if (index === 3) return on ? [kind] : [kind, 3]
+          return on ? [index, 3] : [index]
+        },
         handleSelect: (picked: number[]) => {
-          drag = DRAGS[picked[0]] ?? 'reach'
-          if (editor) editor.drag = drag
+          drag = DRAGS[picked.find((i) => i < 3) ?? 0]
+          mirror = picked.includes(3)
+          if (editor) {
+            editor.drag = drag
+            editor.mirror = mirror
+          }
         },
       }),
       textBlock3d({ lines }),
@@ -586,6 +605,7 @@ export function libraryBrowser(
       model,
       size: framing?.r ?? 1,
       drag,
+      mirror,
       handleChange: () => {
         stash()
         sent = ''
@@ -1084,6 +1104,14 @@ export function libraryBrowser(
       set drag(d: PoseDrag) {
         drag = d
         if (editor) editor.drag = d
+        refreshPose(true)
+      },
+      get mirror() {
+        return mirror
+      },
+      set mirror(on: boolean) {
+        mirror = on
+        if (editor) editor.mirror = on
         refreshPose(true)
       },
       /**

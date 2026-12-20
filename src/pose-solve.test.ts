@@ -3,6 +3,7 @@ import {
   bendTurn,
   changedBones,
   frameSummary,
+  mirrorName,
   quatAngleDeg,
   reachTurn,
   splitNote,
@@ -66,6 +67,21 @@ describe('bendTurn', () => {
     expect(
       bendTurn(v(0, 1, 0), v(0, 0.5, 0), v(0, 0, 0), v(1, 0, 0))
     ).toBeNull()
+  })
+})
+
+describe('mirrorName', () => {
+  test('pairs a side in any of the usual spellings', () => {
+    expect(mirrorName('forearm.L')).toBe('forearm.R')
+    expect(mirrorName('pri.2.R')).toBe('pri.2.L')
+    expect(mirrorName('upperarm_l')).toBe('upperarm_r')
+    expect(mirrorName('L_hand')).toBe('R_hand')
+    expect(mirrorName('mixamorig:LeftForeArm')).toBe('mixamorig:RightForeArm')
+    expect(mirrorName('hand_left')).toBe('hand_right')
+  })
+  test('null on the middle line', () => {
+    for (const n of ['spine.003', 'neck', 'Hips', 'tail.1', 'upright', 'Bright'])
+      expect(mirrorName(n)).toBeNull()
   })
 })
 

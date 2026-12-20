@@ -29,6 +29,11 @@ what a `PoseNote` carries. `clear()` puts the frame back (`clear(false)`
 only forgets: the clip has written another frame), `load()` restores
 changes kept earlier, `undo()` takes back the last drag.
 
+**Mirror** (`editor.mirror = true`) makes every drag on one side the other
+side's too: each bone the drag turned whose name has a side (`forearm.L`,
+`upperarm_r`, `LeftHand`: `mirrorName`) passes its turn, reflected across the
+model's middle (the file's x = 0 plane), to the bone named for the other side.
+
 A press on a dot is the editor's and the camera never sees it; a press
 anywhere else orbits as before. Mouse and touch; a headset's controllers do
 not drag yet.
@@ -39,6 +44,7 @@ import * as BABYLON from '@babylonjs/core'
 import { pointerClaimedByPanel } from './frame-panel.js'
 import {
   bendTurn,
+  mirrorName,
   reachTurn,
   turnToward,
   quad,
@@ -61,12 +67,16 @@ export interface PoseEditorOptions {
   /** The model's largest extent. */
   size: number
   drag?: PoseDrag
+  /** Each drag on one side turns the other side's bones the same way, mirrored. */
+  mirror?: boolean
   /** After each drag (and undo). */
   handleChange?: () => void
 }
 
 export interface PoseEditor {
   drag: PoseDrag
+  /** Drags on one side turn the other side too (bones paired by name). */
+  mirror: boolean
   /** The bones changed on this frame: local rotation before and now. */
   changes(): Record<string, PoseBoneChange>
   /** The drags made on this frame, in order. */
@@ -141,6 +151,13 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   const ordered = [...joints].sort((a, b) => depth(a) - depth(b))
   const descendants = (n: BABYLON.TransformNode): number =>
     (childrenOf.get(n) ?? []).reduce((s, c) => s + 1 + descendants(c), 0)
+  // each sided bone's twin on the other side, by name
+  const byName = new Map(joints.map((n) => [n.name, n]))
+  const twin = new Map<BABYLON.TransformNode, BABYLON.TransformNode>()
+  for (const n of joints) {
+    const other = byName.get(mirrorName(n.name) ?? '')
+    if (other && other !== n) twin.set(n, other)
+  }
 
   function refresh(): void {
     model.computeWorldMatrix(true)
@@ -248,11 +265,15 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   function drawHandles(): void {
     refresh()
     const eye = camera.globalPosition
+    // the last dot dragged, and in mirror mode its twin
+    const lit = (d: Dot) =>
+      d === last ||
+      (mirror && last && d.tip === last.tip && d.node === twin.get(last.node))
     for (const d of dots) {
       const at = d.tip ? tipOf(d.node) : head(d.node)
       d.mesh.position.copyFrom(at)
       d.mesh.scaling.setAll(BABYLON.Vector3.Distance(eye, at) * dotScale)
-      d.mesh.material = d === last ? lastMat : d.tip ? tipMat : jointMat
+      d.mesh.material = lit(d) ? lastMat : d.tip ? tipMat : jointMat
     }
     lines = BABYLON.MeshBuilder.CreateLineSystem('pose-bones', {
       lines: linePoints(),
@@ -286,6 +307,31 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
 
   // ---- the solve, for a dot dragged to `goal`
   let drag: PoseDrag = options.drag ?? 'reach'
+  let mirror = options.mirror ?? false
+  // MIRROR: each bone the solve turned passes its change (in world space, since the
+  // drag began) to its twin, reflected across the file's x = 0 plane; parents first,
+  // so a twin's parent has its new turn when the twin's local turn is worked out
+  function mirrorTurns(start: Map<BABYLON.TransformNode, BABYLON.Matrix>): boolean {
+    const solved = new Set(touched)
+    const across = BABYLON.Vector3.TransformNormal(
+      BABYLON.Axis.X,
+      model.computeWorldMatrix(true)
+    ).normalize()
+    const H = BABYLON.Matrix.Reflection(
+      BABYLON.Plane.FromPositionAndNormal(BABYLON.Vector3.Zero(), across)
+    )
+    let any = false
+    for (const n of ordered) {
+      const t = twin.get(n)
+      if (!solved.has(n) || !t || solved.has(t)) continue
+      // world now = world at the start × D; the twin takes H × D × H (only the turn
+      // matters: setWorld keeps where the twin's parent puts it)
+      const D = start.get(n)!.clone().invert().multiply(worldOf(n))
+      setWorld(t, start.get(t)!.multiply(H.multiply(D).multiply(H)))
+      any = true
+    }
+    return any
+  }
   function solve(d: Dot, goal: BABYLON.Vector3): void {
     const b = d.node
     const p = parentOf(b)
@@ -357,6 +403,8 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
         (n.rotationQuaternion ?? BABYLON.Quaternion.Identity()).clone(),
       ])
     )
+    const startWorld = new Map(joints.map((n) => [n, worldOf(n)]))
+    let mirrored = false
     const forward = camera.getForwardRay().direction
     const plane = BABYLON.Plane.FromPositionAndNormal(start, forward)
     let goal = start.clone()
@@ -376,6 +424,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       touched.clear()
       refresh()
       solve(d, goal)
+      mirrored = mirror && mirrorTurns(startWorld)
       dragRot = new Map(
         [...touched].map((n) => [n, n.rotationQuaternion!.clone()])
       )
@@ -406,6 +455,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
         joint: d.tip ? `${d.node.name} tip` : d.node.name,
         from: modelPoint(start),
         to: modelPoint(d.tip ? tipOf(d.node) : head(d.node)),
+        ...(mirrored ? { mirror: true } : {}),
       })
       options.handleChange?.()
     }
@@ -421,6 +471,12 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     },
     set drag(value: PoseDrag) {
       drag = value
+    },
+    get mirror() {
+      return mirror
+    },
+    set mirror(value: boolean) {
+      mirror = value
     },
     changes() {
       const out: Record<string, PoseBoneChange> = {}
@@ -440,7 +496,6 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     load(changes, moves) {
       putBack(overrides)
       overrides = new Map()
-      const byName = new Map(joints.map((n) => [n.name, n]))
       for (const [name, c] of Object.entries(changes)) {
         const n = byName.get(name)
         if (!n) continue

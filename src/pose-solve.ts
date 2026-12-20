@@ -14,11 +14,12 @@ instead of describing it.
   from it comes along.
 
 ```javascript
-import { reachTurn, bendTurn, turnToward } from 'tosijs-3d/pose-solve'
+import { reachTurn, bendTurn, turnToward, mirrorName } from 'tosijs-3d/pose-solve'
 
 const r = reachTurn(shoulder, elbow, wrist, goal) // { first, second, mid, end }
 const pole = bendTurn(shoulder, elbow, wrist, pointer) // a world turn about the shoulder
 const aim = turnToward(elbow, wrist, pointer) // a world turn about the elbow
+mirrorName('forearm.L') // 'forearm.R': the bone a mirrored drag also turns
 ```
 
 Every turn is in world space; the caller puts it on its bones. A `PoseNote` is
@@ -122,6 +123,43 @@ export function turnToward(pivot: Vec3, from: Vec3, toward: Vec3): Quat | null {
   return rotationBetween(normalize(a), normalize(b))
 }
 
+const SIDE: Record<string, string> = {
+  L: 'R',
+  R: 'L',
+  l: 'r',
+  r: 'l',
+  Left: 'Right',
+  Right: 'Left',
+  left: 'right',
+  right: 'left',
+  LEFT: 'RIGHT',
+  RIGHT: 'LEFT',
+}
+
+/**
+ * The name of the bone on the other side: a side as a suffix (`forearm.L` →
+ * `forearm.R`, `upperarm_l`, `Hand-L`), a prefix (`L_hand`, `l.foot`) or a
+ * word (`LeftArm`, `mixamorig:RightHand`, `hand_left`); null for a bone on
+ * the middle line.
+ */
+export function mirrorName(name: string): string | null {
+  let m = name.match(/[._\- ]([LRlr])$/)
+  if (m) return name.slice(0, -1) + SIDE[m[1]]
+  m = name.match(/^([LRlr])[._\- ]/)
+  if (m) return SIDE[m[1]] + name.slice(1)
+  // a capitalised word anywhere (camel case); a lower-case one only on its own
+  m =
+    name.match(/(Left|Right|LEFT|RIGHT)/) ??
+    name.match(/(?<![A-Za-z])(left|right)(?![a-z])/)
+  if (m)
+    return (
+      name.slice(0, m.index!) +
+      SIDE[m[1]] +
+      name.slice(m.index! + m[1].length)
+    )
+  return null
+}
+
 /** The angle between two rotations, in degrees. */
 export function quatAngleDeg(a: Quat, b: Quat): number {
   const d = Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)
@@ -143,6 +181,8 @@ export interface PoseMove {
   joint: string
   from: Triple
   to: Triple
+  /** Made in mirror mode: the bones on the other side took the same turn, mirrored. */
+  mirror?: boolean
 }
 
 /** The corrections on one frame of one clip. */
