@@ -277,8 +277,28 @@ Two bugs found on the way, both affecting other creatures:
   The glide's `joins` went 3.7 → 1.4 and the flap's 3.7 → 2.2, better than the published bat.
 
 Republished with `LEGS=back HANG=1 FOLD=bat CLIPS=idle,flap,glide,fold,unfold,take_off,land`.
-Archive: `brown-bat/rigged/archive/hang-2026-12-20/`. Still to try: a bat on the ground crawls on
-its thumbs and feet (it has no walk).
+Archive: `brown-bat/rigged/archive/hang-2026-12-20/`.
+
+**Crawling** (2026-12-20, `crawl` with `LEGS=back`, bk.pose_crawl): on the ground a bat goes on
+its wrists (the thumbs) and its feet, the wings folded, in a lateral sequence (a foot, then the
+wrist on its side). The arm's two bones reach the planted wrist by a two-bone solve in the script
+and are each turned by the least rotation, so the folded hand and finger come along as they are;
+the finger and the membrane's fan bones are then laid along the lower flank. What it took:
+
+- **Mind the proportions.** A real bat's forearm is long for its body and its elbows stand over
+  its back. The brown bat's shoulder is 3 cm up and its whole arm 6 cm: with the wrist out wide,
+  the elbow could only flare out at shoulder height, and the membrane hung under the arm like a
+  cape. Tucked (the wrist beside the chest just ahead of the shoulder, the elbow back along the
+  flank), the folded wing lies along the side.
+- **Lay the folded tip where the hand is, not on top.** With the planted hand low, a finger
+  aimed at the top of the rump stood the membrane up behind the elbow like a fin.
+- **Mirror once.** A side's target built as `m * x` from a point whose x is already signed sent
+  the right finger over to the left side.
+
+**Weight in take-off and landing** (Tonio: they "seem weightless"): the take-off falls once it
+lets go (a parabola, bk._drop), is caught by a downstroke, sinks on a little and recovers; the
+landing dives a little to gather speed and swoops up, slowing to the grip (bk._swoop). Both had
+moved on smooth ramps. Archive: `brown-bat/rigged/archive/crawl-2026-12-20/`.
 
 ## Checking a rig without a person: `experiments/rig_audit.py`
 

@@ -30,7 +30,8 @@
 #          small (a T. rex's: the front-most points beside the chest, traced back)
 #   LEGS   down (default: a bird's, under the body) or back (a bat's: splayed out behind it in
 #          the membrane, the feet the rearmost points beside the tail, bk.legs_behind; they
-#          stay as they are in flight)
+#          stay as they are in flight); adds the clip `crawl`, on the wrists and feet with the
+#          wings folded (bk.pose_crawl)
 #   HANG   1: it rests hanging head down from its feet (a bat): idle, fold and unfold hang;
 #          take_off drops from the perch into flight and land cartwheels up onto it. Their
 #          extras carry `hang`, the grip's height above the origin (bk.hang_measure puts the
@@ -150,6 +151,11 @@ if HANG:
     POSES['unfold'] = (bk.pose_hang_unfold, 30, False, grip)
     POSES['take_off'] = (bk.pose_hang_take_off, 40, False, grip)
     POSES['land'] = (bk.pose_hang_land, 45, False, grip)
+if LEGS == 'back':
+    # a bat on the ground crawls on its wrists and feet, the wings folded (bk.pose_crawl)
+    CT = bk.crawl_timing(C)
+    print(f'CRAWL belly {bk.crawl_measure(rig, body):.4f} m, stride {CT["stride"]:.4f} m, {CT["speed"]:.3f} m/s, {CT["frames"]} frames')
+    POSES['crawl'] = (lambda r, c, t: bk.pose_crawl(r, c, t, CT), CT['frames'], True, {'speed': round(CT['speed'], 3)})
 actions = []
 for clip in CLIPS:
     fn, n, loop, props = POSES[clip]

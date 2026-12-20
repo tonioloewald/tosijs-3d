@@ -1006,33 +1006,58 @@ def pose_hang_fold(rig, controls, t, timing=None, bones=WING_BONES):
     _hang_head(rig)
 
 
+def _drop(t, t0=0.42, t1=0.66, tau=0.06):
+    """A drop with weight, as a share of the height it starts from: held until t0, then falling
+    (a parabola: it speeds up as a falling body does) to flight height at t1, where the wings catch
+    it. It sinks on below for a moment (going on at the speed it arrived with) and comes back up.
+    The take-off's drop had been a smooth ramp, and Tonio found it weightless."""
+    if t <= t0:
+        return 1.0
+    if t <= t1:
+        return 1.0 - ((t - t0) / (t1 - t0)) ** 2
+    u = t - t1
+    return -2.0 / (t1 - t0) * u * math.exp(-u / tau)
+
+
 def pose_hang_take_off(rig, controls, t, timing=None):
     """From hanging folded into flight, once: the wings open while it still hangs, it lets go and
-    drops, the body turning back out of the hang (the landing's cartwheel undone) with a big
-    downstroke, the legs trailing; it ends in the flap's first pose."""
+    falls, gathering speed, the body turning back out of the hang (the landing's cartwheel undone)
+    and the wings up; a big downstroke catches it at the bottom, it sinks a little past flight
+    height and recovers, and it ends in the flap's first pose."""
     rk.reset_pose(rig)
     rk.stand_still(controls)
     pb = rig.pose.bones
     fold_wings(rig, stages={'arm': 1 - _ramp(t, 0.0, 0.3), 'forearm': 1 - _ramp(t, 0.05, 0.35),
                             'hand': 1 - _ramp(t, 0.1, 0.4), 'fan': 1 - _ramp(t, 0.15, 0.45)})
     stretch_wings(rig, _ramp(t, 0.3, 0.5) * (1 - _ramp(t, 0.8, 1.0)))
-    hang = 1 - _ramp(t, 0.4, 0.85)
+    hang = 1 - _ramp(t, 0.42, 0.75)
     _hang_legs(rig, controls, hang)
-    # a big downstroke as it drops, then up into the flap's first pose (its top)
-    beat = _ramp(t, 0.45, 0.7)
-    up = _ramp(t, 0.7, 1.0)
+    # the wings up as it falls, a big downstroke where it is caught, then up into the flap's first
+    # pose (its top)
+    arm = rk.keys(t, [(0.0, 0), (0.42, 0), (0.56, -35), (0.68, 45), (1.0, -45)])
     for s, m in (('L', 1), ('R', -1)):
-        rk.world_rotation(pb[f'upper_arm.{s}'], (0, 1, 0), m * (40 * beat * (1 - up) - 45 * up), add=True)
-    # the drop: the grip comes down from the perch to flight height as the body turns level
-    lift = rig['hang_lift'] * (1 - _ramp(t, 0.4, 0.9))
-    _hang_place(rig, controls, _hang_turn(hang), lift)
+        rk.world_rotation(pb[f'upper_arm.{s}'], (0, 1, 0), m * arm, add=True)
+    _hang_place(rig, controls, _hang_turn(hang), rig['hang_lift'] * _drop(t))
     _hang_head(rig, hang)
 
 
+def _swoop(t, dive=0.2, low=0.15, top=0.55):
+    """The landing's height, as a share of the perch's: it dives a little first (gathering speed,
+    `dive` of the perch's height, lowest at `low`), then swoops up, fast at first and slowing as
+    it climbs, to arrive at the grip with almost no speed left at `top`. Raised on a smooth ramp it
+    had seemed weightless (Tonio: build up speed before landing)."""
+    if t <= low:
+        return -dive * rk.smooth(t / low)
+    if t >= top:
+        return 1.0
+    sv = (t - low) / (top - low)
+    return -dive + (1 + dive) * rk.smooth(rk.warp(sv, 0.3))
+
+
 def pose_hang_land(rig, controls, t, timing=None):
-    """From flight up onto the perch, once: wings stretched high to brake, it rises, cartwheels
-    head down (the turn about the tail-and-up axis) with the legs reaching back to the grip,
-    hangs, and folds its wings."""
+    """From flight up onto the perch, once: a downstroke into a short dive, then a swoop up with
+    the wings stretched high to brake, the cartwheel head down (the turn about the tail-and-up
+    axis) at the top of the climb with the legs reaching back to the grip; it hangs and folds."""
     rk.reset_pose(rig)
     rk.stand_still(controls)
     pb = rig.pose.bones
@@ -1040,14 +1065,15 @@ def pose_hang_land(rig, controls, t, timing=None):
         fold_wings(rig, stages={'fan': _ramp(t, 0.6, 0.85), 'hand': _ramp(t, 0.65, 0.9),
                                 'forearm': _ramp(t, 0.7, 0.95), 'arm': _ramp(t, 0.75, 1.0)})
     air = 1 - _ramp(t, 0.45, 0.65)
+    # from the flap's top, a downstroke into the dive, then the wings held up high to brake
+    arm = rk.keys(t, [(0.0, -45), (0.08, 40), (0.2, -35), (0.45, -35), (0.65, 0)])
     for s, m in (('L', 1), ('R', -1)):
-        rk.world_rotation(pb[f'upper_arm.{s}'], (0, 1, 0), m * (-35 * air), add=True)
+        rk.world_rotation(pb[f'upper_arm.{s}'], (0, 1, 0), m * arm, add=True)
     stretch_wings(rig, air)
-    turn = _ramp(t, 0.2, 0.6)
-    _hang_legs(rig, controls, _ramp(t, 0.15, 0.5))
-    lift = rig['hang_lift'] * _ramp(t, 0.0, 0.55)
+    turn = _ramp(t, 0.25, 0.6)
+    _hang_legs(rig, controls, _ramp(t, 0.2, 0.5))
     swing = 6 * math.sin(math.pi * min(1.0, max(0.0, (t - 0.6) / 0.4))) * (1 - t)
-    _hang_place(rig, controls, _hang_turn(turn, swing), lift)
+    _hang_place(rig, controls, _hang_turn(turn, swing), rig['hang_lift'] * _swoop(t))
     _hang_head(rig, turn)
 
 
@@ -1068,6 +1094,164 @@ def hang_measure(rig, controls, body, clearance=0.03):
     rk.reset_pose(rig)
     rk.stand_still(controls)
     return rig['hang_lift']
+
+
+# ---------------------------------------------------------------- crawling (a bat on the ground)
+# A bat on the ground crawls on its wrists (the thumbs) and its feet. The wings stay folded: each
+# wrist is planted ahead of its shoulder and out to the side, the elbow raised high over the back,
+# the folded hand running back up the forearm and the finger lying back along the flank. The hind
+# feet splay out behind, knees up, toes back (a bat's legs are turned round). The limbs go in a
+# lateral sequence, as a lizard's: a foot, then the wrist on its side, then the other foot and
+# wrist. The body is low, swings away from the lifted limbs, bends side to side and surges
+# forward with each wrist's pull.
+
+CRAWL_DUTY = 0.7     # the share of the cycle each limb is planted: three on the ground, mostly
+CRAWL_DOWN = {'FL': 0.25, 'HL': 0.0, 'FR': 0.75, 'HR': 0.5}  # each limb's touchdown in the cycle
+CRAWL_WRIST = (0.12, -0.12)  # the planted wrist's middle: beside the chest just ahead of the shoulder, shares of the arm's reach (out wide, at 0.35, the arm stuck out and the membrane hung under it like a cape)
+CRAWL_FOOT = (0.45, 0.2)     # the planted ankle's middle: out and behind the hip, shares of the leg's length
+CRAWL_ELBOW = (0.3, 1.0, 0.5)  # the way the elbow bends (the left's; x mirrored): back along the flank, a little out and up
+CRAWL_KNEE = (0.6, 0.3, 1.0)     # the way the knee bends: up and out
+CRAWL_CLEAR = 0.04   # the belly's height off the ground, a share of the body's length
+CRAWL_FLANK = 0.8  # where the folded finger lies: the rump's side, a share of the shoulder's distance from the middle
+CRAWL_LOW = 0.3    # how far below the shoulder the folded finger and membrane lie along the flank, a share of the arm's reach
+                   # (at 0.1, the top of the back: with the planted hand low, the finger climbed to it and the
+                   # membrane between them stood up behind the elbow like a fin)
+
+
+def _left(d, m):
+    """A direction as the left wing's (x mirrored for the right), as _aim takes it."""
+    return Vector((m * d.x, d.y, d.z))
+
+
+def crawl_timing(controls, fps=30, frames=16):
+    """A small bat's crawl: strides of 0.7 of a hind leg (their short legs set the stride), quick."""
+    leg = sum(c['length'] for c in controls.values()) / len(controls)
+    stride = 0.7 * leg
+    cycle = frames / fps
+    return {'stride': stride, 'frames': frames, 'cycle': cycle, 'speed': stride / cycle}
+
+
+def _crawl_step(u, stride, lift):
+    """A limb's place along its stride (+ back, as the ground goes by) and its height, u the phase
+    since touchdown: planted for CRAWL_DUTY, sliding back; then lifted and carried forward."""
+    if u < CRAWL_DUTY:
+        return (-0.5 + u / CRAWL_DUTY) * stride, 0.0, 0.0
+    s = (u - CRAWL_DUTY) / (1 - CRAWL_DUTY)
+    return (0.5 - rk.smooth(s)) * stride, math.sin(math.pi * s) * lift, math.sin(math.pi * s)
+
+
+def _point(pb, n, target):
+    """Turn bone n by the least rotation that points it at `target` (armature space): the folded
+    wing's bones below it come along as they are."""
+    bpy.context.view_layer.update()
+    p = pb[n]
+    q = (p.tail - p.head).normalized().rotation_difference((target - p.head).normalized())
+    M = (q.to_matrix() @ p.matrix.to_3x3()).to_4x4()
+    M.translation = p.head
+    p.matrix = M
+    bpy.context.view_layer.update()
+
+
+def _two_bone(S, W, a, b, pole):
+    """Where the middle joint goes for a two-bone limb from S reaching W, bent toward `pole`; W
+    brought in along the line if out of reach."""
+    d = W - S
+    n = d.normalized()
+    D = min(d.length, 0.98 * (a + b))
+    x = (a * a - b * b + D * D) / (2 * D)
+    h = math.sqrt(max(0.0, a * a - x * x))
+    p = pole - n * pole.dot(n)
+    return S + n * x + p.normalized() * h, S + n * D
+
+
+def crawl_measure(rig, body):
+    """The belly's height at rest (the lowest of the trunk between the shoulders and the hips),
+    kept as rig['crawl_belly']: how far the crawling body comes down."""
+    b = rig.data.bones
+    y0, y1 = b['upper_arm.L'].head_local.y, b['thigh.L'].head_local.y
+    half = 0.8 * b['upper_arm.L'].head_local.x
+    mw = body.matrix_world
+    zs = [(mw @ v.co).z for v in body.data.vertices if abs((mw @ v.co).x) < half and y0 <= (mw @ v.co).y <= y1]
+    rig['crawl_belly'] = min(zs)
+    rig['crawl_wrist_z'] = rig['crawl_foot_z'] = 0.0
+    return rig['crawl_belly']
+
+
+def pose_crawl(rig, controls, t, timing):
+    """Crawling on the wrists and feet with the wings folded (see CRAWL_DUTY). Made in place: each
+    planted wrist and foot slides back at the clip's speed."""
+    rk.reset_pose(rig)
+    rk.stand_still(controls)
+    pb = rig.pose.bones
+    b = rig.data.bones
+    T = timing
+    stride = T['stride']
+    L = b['head'].tail_local.y - b['tail.2'].tail_local.y
+    fold_wings(rig)
+    # the body: down near the ground, swinging away from the lifted limbs (the right ones are up
+    # about t 0.2 to 0.75), surging forward as each wrist pulls, bending side to side in a wave
+    # that runs from the hips to the shoulders
+    drop = rig['crawl_belly'] - CRAWL_CLEAR * abs(L)
+    sway = math.sin(2 * math.pi * (t - 0.225))
+    surge = math.sin(4 * math.pi * (t - 0.35))
+    rk.world_offset(pb['pelvis'], (0.15 * stride * sway, -0.08 * stride * surge, -drop + 0.03 * stride * (1 - surge)))
+    hips = -7 * math.sin(2 * math.pi * (t - 0.6))
+    chest = -9 * math.sin(2 * math.pi * (t + 0.15))
+    rk.world_rotation(pb['pelvis'], (0, 0, 1), hips, add=True)
+    rk.world_rotation(pb['pelvis'], (0, 1, 0), -3 * sway, add=True)
+    rk.world_rotation(pb['spine.1'], (0, 0, 1), 0.5 * (chest - hips), add=True)
+    rk.world_rotation(pb['spine.2'], (0, 0, 1), 0.5 * (chest - hips), add=True)
+    # the head up to look ahead, steadied against the body's swing
+    rk.world_rotation(pb['head'], (1, 0, 0), -12, add=True)
+    rk.world_rotation(pb['head'], (0, 0, 1), -0.7 * chest, add=True)
+    # the tail lifted clear of the ground
+    rk.world_rotation(pb['tail.1'], (1, 0, 0), -10, add=True)
+    rk.world_rotation(pb['tail.2'], (1, 0, 0), -10, add=True)
+    # the feet: planted out behind the hips, the foot flat and pointing back and out
+    for leg in ('HL', 'HR'):
+        c = controls[leg]
+        m = 1 if leg[1] == 'L' else -1
+        up, mid, low, dig = c['bones']
+        hip = b[up].head_local
+        Lg = c['length']
+        dy, lift, curl = _crawl_step((t - CRAWL_DOWN[leg]) % 1.0, stride, 0.3 * Lg)
+        joint = Vector((hip.x + m * CRAWL_FOOT[0] * Lg, hip.y + CRAWL_FOOT[1] * Lg + dy, rig['crawl_foot_z'] + lift))
+        fd = Vector((m * 0.35, 0.94, -0.05 - 0.4 * curl)).normalized()
+        paw = joint + fd * b[low].length
+        toe = paw + Vector((m * 0.3, 0.95, -0.15 - 0.6 * curl)).normalized() * b[dig].length
+        knee = hip.lerp(joint, 0.5)
+        size = b[mid].length
+        c['joint'].location, c['paw'].location, c['toe'].location = joint, paw, toe
+        c['pole'].location = knee + Vector((m * CRAWL_KNEE[0], CRAWL_KNEE[1], CRAWL_KNEE[2])).normalized() * 2.5 * size
+    bpy.context.view_layer.update()
+    # the wrists: the arm's two bones reach each planted wrist by IK, the elbow up over the back;
+    # the folded hand comes along the forearm as it is
+    for s, m in (('L', 1), ('R', -1)):
+        ua, fa, ha, fi = (f'{x}.{s}' for x in WING_BONES)
+        a_, b_ = b[ua].length, b[fa].length
+        R = a_ + b_
+        S0 = b[ua].head_local
+        dy, lift, curl = _crawl_step((t - CRAWL_DOWN['F' + s]) % 1.0, stride, 0.25 * R)
+        W = Vector((S0.x + m * (CRAWL_WRIST[0] * R + 0.1 * R * curl), S0.y + CRAWL_WRIST[1] * R + dy, rig['crawl_wrist_z'] + lift))
+        S = pb[ua].head.copy()
+        E, W = _two_bone(S, W, a_, b_, Vector((m * CRAWL_ELBOW[0], CRAWL_ELBOW[1], CRAWL_ELBOW[2])))
+        _point(pb, ua, E)
+        _point(pb, fa, W)
+        # the finger laid back onto the flank, toward the side of the rump; the hand's membrane
+        # (its fan bones) closed onto it in a stack, each a little further out
+        hip = b[f'thigh.{s}'].head_local
+        rump = pb['pelvis'].matrix @ (pb['pelvis'].bone.matrix_local.inverted() @ Vector((CRAWL_FLANK * S0.x, hip.y, S0.z - CRAWL_LOW * R)))
+        _aim(pb, fi, _left(rump - pb[fi].head, m), m, 0.3)
+        fd = _left(pb[fi].tail - pb[fi].head, m).normalized()
+        for k, (n, _) in enumerate(reversed(_pris(pb, s))):
+            _aim(pb, n, fd + Vector((FOLD_DEPTH * (k + 1), 0, -FAN_STEP * (k + 1))), m, 0.3, normal=True)
+        # the arm's membrane folded into the angle of the elbow: each fan bone on the forearm aimed
+        # at the body's side just behind the shoulder, the one on the upper arm back along the flank
+        side = pb['chest'].matrix @ (pb['chest'].bone.matrix_local.inverted() @ Vector((S0.x, S0.y + 0.15 * R, S0.z - CRAWL_LOW * R)))
+        for n in [x.name for x in b if x.name.endswith(f'.{s}') and x.name.split('.')[0] == 'sec']:
+            _aim(pb, n, _left(side - pb[n].head, m), m, 0.3, normal=True)
+        for n in [x.name for x in b if x.name.endswith(f'.{s}') and x.name.split('.')[0] == 'ter']:
+            _aim(pb, n, _left(rump - pb[n].head, m), m, 0.3, normal=True)
 
 
 def wing_weights(obj, rig, half, zmin, chain=WING_BONES, extra=(), thin=None):
