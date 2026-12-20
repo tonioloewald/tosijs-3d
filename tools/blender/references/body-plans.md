@@ -300,6 +300,32 @@ lets go (a parabola, bk._drop), is caught by a downstroke, sinks on a little and
 landing dives a little to gather speed and swoops up, slowing to the grip (bk._swoop). Both had
 moved on smooth ramps. Archive: `brown-bat/rigged/archive/crawl-2026-12-20/`.
 
+## The folded wing smoothed: corrective shapes (2026-12-20)
+
+Tonio: the back crumpled under the folded wings, worst on the gull, then the raven. Linear
+skinning cannot fold a wing modelled spread: the upper arm turns about 100°, so the feather fans
+crush and crease, the leading edge stands up in a flap behind the shoulder, and the band of back
+weighted partly to the upper arm smears into lobes with V creases. Four other fixes were tried
+and did not help: a narrower band of wing weight on the back, no root blend, a helper bone
+turning half as far, and Corrective Smooth (it keeps the rest shape's detail, which is the
+crumple itself).
+
+What works is a pair of morph targets, `fold.L` and `fold.R` (`bk.fold_corrective`, rig_bird
+`FOLD_FIX`, default on for winged arms): the folded skin (idle's first frame) smoothed (20
+passes at 0.5, by each vertex's wing share, so the body stays), carried back to rest through
+each vertex's own skinning by a damped inverse (a plain inverse of a nearly singular blended
+matrix threw edges 686 times their length). `bk.key_fold` weights them per clip by how folded
+each wing is, eased in from half folded, and `rk.glb_add_weights` writes the weights into the
+GLB after export (Blender's exporter kept only a shape-key track's last value). Flap and glide
+play them at 0.
+
+Folded skin in the folded idle (share of triangles, published → corrected): raven 4.25 → 1.09,
+hawk 3.56 → 1.03, owl 3.94 → 1.04, crane 5.84 → 1.90, gull 3.76 → 0.71, wyvern 3.63 → 2.18,
+pteranodon 1.87 → 1.14 (2026-12-21). Crushed area rises, since the smoothed folded wing is
+smaller. Half way through a fold or unfold the wing still tangles for a moment. Archives:
+`<creature>/rigged/archive/fold-smooth-2026-12-20/` (the pteranodon's `-2026-12-21`). The bat
+takes it at its next rig.
+
 ## Checking a rig without a person: `experiments/rig_audit.py`
 
 Tonio, of a hoof pulled into a sheet: this seems like something we should be able to check
