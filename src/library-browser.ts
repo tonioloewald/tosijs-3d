@@ -25,7 +25,8 @@ skeleton, a dot at every joint; drag a dot to correct the frame
 follow, **bend** swings an elbow or knee with both ends held, **turn** turns the
 bone above the dot. With **mirror** on, a drag on one side moves the other side's
 bones the same way. Pointing at a dot colours what a drag on it would move, and the
-joint last pressed has arrows to move it along one axis. Corrections are kept per frame (scrub away and back and they
+joint last pressed has arrows to move it along one axis (a click on empty space, or
+Escape, lets go of it). Corrections are kept per frame (scrub away and back and they
 are still there) while the page is open. On the dev site **Send to Claude** posts
 them, with a line of text, to the dev server's debug sink (`bun run pose-notes`
 reads them back); **Copy** gives the same JSON anywhere.
