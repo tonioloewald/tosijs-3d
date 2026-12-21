@@ -8,7 +8,11 @@ The appendages are found from their tips and traced back to the body by rings
 - `hanging`: tips are the lowest points, clustered by angle round the vertical axis (a
   jellyfish's tentacles, a ghost's tatters);
 - `radial`: tips are the points farthest from the body's centre, clustered by direction
-  (a beholder's eye stalks);
+  (an octopus's arms);
+- `peaks`: tips are the most PROMINENT points (`peaks`): each is the farthest point of
+  its own appendage, ranked by how far it stands out from where it joins the rest
+  (a beholder's eye stalks, which curl and crowd together, so a direction finds
+  several on one stalk and none on others);
 - `arms`: the two outermost points either side (a ghost's arms).
 
 Bones: root (no deform) → body (centre to top) [→ head], jaw (optional), and
@@ -52,7 +56,53 @@ def chain_from_tip(S, tip, max_len, stop=2.0):
     return [c for c, r in line]
 
 
-def floater_landmarks(S, mode, n, chain_bones=5, centre=None):
+def peaks(S, C, n, where=lambda p: True):
+    """The n most prominent maxima of distance from C over the surface: an appendage's tip
+    each. Vertices are taken farthest first, joining their neighbours' groups; a group
+    starts at a maximum, and when two meet the one with the lower top ends there, its
+    PROMINENCE the drop from its top to the meeting point (topological persistence).
+    A curled stalk is still one maximum, and a bump on the body stands out by only its
+    height. `where` keeps tips by position (a beholder's stalks are on top). Fewer than n
+    when the rest stand out less than half as much as the last one kept."""
+    co = S.co
+    d = [(p - C).length for p in co]
+    parent = [-1] * len(co)
+    top = {}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    found = []
+    for i in sorted(range(len(co)), key=lambda i: -d[i]):
+        roots = {find(j) for j, _ in S.nbr[i] if parent[j] >= 0}
+        parent[i] = i
+        if not roots:
+            top[i] = i
+            continue
+        roots = sorted(roots, key=lambda r: -d[top[r]])
+        for r in roots[1:]:
+            found.append((d[top[r]] - d[i], top[r]))
+            parent[r] = roots[0]
+        parent[i] = roots[0]
+    for r in {find(i) for i in range(len(co)) if parent[i] >= 0}:
+        found.append((float('inf'), top[r]))
+    found = sorted((f for f in found if where(co[f[1]])), key=lambda f: -f[0])
+    print('PEAKS', [round(p, 3) if p != float('inf') else 'inf' for p, _ in found[:n + 3]])
+    # at most n, and none past a drop to under half the one before: the beholder's nine
+    # stalks stand out 0.11 to 0.44 m, then its big eye's bulge 0.05 m (asked for ten,
+    # the tenth grew from the eye)
+    out = []
+    for p, t in found[:n]:
+        if out and out[-1][0] != float('inf') and p < 0.5 * out[-1][0]:
+            print(f'PEAKS stop at {len(out)}: the next stands out {p:.3f}, under half of {out[-1][0]:.3f}')
+            break
+        out.append((p, t))
+    return [t for _, t in out]
+
+
+def floater_landmarks(S, mode, n, chain_bones=5, centre=None, where=lambda p: True):
     """Chains from their tips: a list of point lists, body end first."""
     co = S.co
     C = centre or body_centre(S)
@@ -75,6 +125,11 @@ def floater_landmarks(S, mode, n, chain_bones=5, centre=None):
         cl = _clusters(far, n, key=lambda i: math.degrees(math.atan2(co[i].y - C.y, co[i].x - C.x)) % 360)
         for c in cl:
             t = max(c, key=lambda i: (co[i] - C).length)
+            pts = chain_from_tip(S, t, max_len=2.0 * (co[t] - C).length, stop=1.8)
+            if len(pts) >= 3:
+                chains.append(list(reversed(pts)))
+    elif mode == 'peaks':
+        for t in peaks(S, C, n, where):
             pts = chain_from_tip(S, t, max_len=2.0 * (co[t] - C).length, stop=1.8)
             if len(pts) >= 3:
                 chains.append(list(reversed(pts)))

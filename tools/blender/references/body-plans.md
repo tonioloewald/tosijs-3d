@@ -326,6 +326,26 @@ smaller. Half way through a fold or unfold the wing still tangles for a moment. 
 `<creature>/rigged/archive/fold-smooth-2026-12-20/` (the pteranodon's `-2026-12-21`). The bat
 takes it at its next rig.
 
+## Appendage tips by prominence: the beholder's stalks (2026-12-22)
+
+Tonio, in the Pose panel: one of the beholder's eye stalks had overlapping chains and the
+others none. `floatkit`'s `radial` mode split the outermost vertices into N groups by compass
+angle round the vertical. The stalks curl and crowd on top, so five chains landed on one
+stalk (tips within 1 cm) and four on the lower teeth, which also stand far from the centre.
+
+`floatkit.peaks` (mode `peaks`) takes the tips as the most PROMINENT maxima of distance from
+the centre: how far each stands out from where it joins the rest (topological persistence,
+by union-find over the vertices farthest first). A curled stalk is still one maximum, and a
+bump stands out by only its height. `where` keeps tips by position (the beholder's are above
+the centre), and it stops where the next stands out under half as much as the last kept. The
+beholder has nine stalks, not the ten `N` defaults to: 0.11 to 0.44 m, then its big eye's
+bulge at 0.05 m.
+
+Every stalk now has its own skin (231 to 575 vertices; one chain had held 1581). The worst
+edge stretch in attack fell from 7.92 to 1.76. Archive:
+`beholder/rigged/archive/stalks-2026-12-22/`. The octopus still uses `radial`, whose arms
+spread on the ground where angle separates them; `peaks` would do for it too.
+
 ## Checking a rig without a person: `experiments/rig_audit.py`
 
 Tonio, of a hoof pulled into a sheet: this seems like something we should be able to check

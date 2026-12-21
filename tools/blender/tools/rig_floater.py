@@ -50,7 +50,9 @@ elif KIND == 'beholder':
     C = Vector((0, C.y, C.z))
     top = C + Vector((0, 0, 0.8 * r))
     jaw = (C + Vector((0, -0.35 * r, -0.15 * r)), C + Vector((0, -0.95 * r, -0.45 * r)))
-    chains = {'stalk': fk.floater_landmarks(S, 'radial', N, chain_bones=4, centre=C)}
+    # stalks by prominence, on the top half (the teeth below stand out too)
+    chains = {'stalk': fk.floater_landmarks(S, 'peaks', N, chain_bones=4, centre=C,
+                                            where=lambda p: p.z > C.z)}
     clips = [('idle', fk.pose_drift, 120, True, {}), ('attack', fk.pose_attack, 36, False, {}),
              ('die', fk.pose_die, 60, False, {})]
 elif KIND == 'octopus':
