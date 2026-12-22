@@ -21,11 +21,14 @@ address (a loopback or tosijs.net address only). The data is
 **Pose** (the skeleton button on the view's bar, for a rigged subject): show how a
 clip should look instead of describing it. It pauses the clip and draws the
 skeleton, a dot at every joint; drag a dot to correct the frame
-([pose-editor](/pose-editor/)): **reach** moves a joint and the two bones above it
-follow, **bend** swings an elbow or knee with both ends held, **turn** turns the
+([pose-editor](/pose-editor/)): **reach** moves a joint and the bones above it
+follow (two, or as many as **reach bones** says, never past where the limb meets
+the body), **bend** swings an elbow or knee with both ends held, **turn** turns the
 bone above the dot. With **mirror** on, a drag on one side moves the other side's
-bones the same way. Pointing at a dot colours what a drag on it would move, and the
-joint last pressed has arrows to move it along one axis (a click on empty space, or
+bones the same way; **copy across** copies the selected joint, and what hangs
+from it, onto the other side (fix one wing, then copy it to the other).
+Pointing at a dot colours what a drag on it would move, and the joint last
+pressed has arrows to move it along one axis (a click on empty space, or
 Escape, lets go of it). Corrections are kept per frame (scrub away and back and they
 are still there) while the page is open. On the dev site **Send to Claude** posts
 them, with a line of text, to the dev server's debug sink (`bun run pose-notes`
@@ -41,7 +44,7 @@ import { b3dSun, type B3dSun } from './b3d-shadows.js'
 import { studioEnvironment } from './environment.js'
 import { barMenu } from './bar-menu.js'
 import { b3dPanel, type B3dPanel } from './b3d-panel.js'
-import { button3d, panel3d, row3d, textBlock3d } from './widgets3d.js'
+import { button3d, panel3d, row3d, slider3d, textBlock3d } from './widgets3d.js'
 import { playback3d } from './playback-field.js'
 import { iconGrid3d } from './icon-grid.js'
 import { inputField } from './keyboard.js'
@@ -421,6 +424,12 @@ export function libraryBrowser(
   let drag: PoseDrag = 'reach'
   // each drag on one side makes the other side's bones turn the same way, mirrored
   let mirror = false
+  // how many bones a reach bends; the top of the slider is all of them, up to the body
+  const CHAIN_ALL = 10
+  let chain = 2
+  const chainBones = () => (chain >= CHAIN_ALL ? Infinity : chain)
+  // a line for a moment, after a button that had nothing to do
+  let poseHint = ''
   let editor: PoseEditor | null = null
   let editingKey = ''
   let poseComment = ''
@@ -456,7 +465,8 @@ export function libraryBrowser(
     const kept = [...fileNotes().values()]
     const here = fileNotes().get(editingKey)
     return [
-      here ? frameSummary(here, 2) : 'As the clip has it: drag a dot',
+      poseHint ||
+        (here ? frameSummary(here, 2) : 'As the clip has it: drag a dot'),
       kept.length
         ? `${kept.length} frame${kept.length === 1 ? '' : 's'} corrected${
             sent ? `, ${sent}` : ''
@@ -543,24 +553,61 @@ export function libraryBrowser(
           }
         },
       }),
+      slider3d({
+        label: 'reach bones',
+        value: chain,
+        min: 2,
+        max: CHAIN_ALL,
+        step: 1,
+        snap: 1,
+        showValue: 'always',
+        format: (v) => (v >= CHAIN_ALL ? 'all' : `${v}`),
+        handleChange: (v) => {
+          chain = v
+          if (editor) editor.chain = chainBones()
+        },
+      }),
       textBlock3d({ lines }),
-      row3d(
-        {},
-        button3d({
-          label: 'Undo',
-          disabled: () => !editor?.canUndo,
-          handleClick: () => editor?.undo(),
-        }),
-        button3d({
-          label: 'Put back',
-          title: 'Put this frame back as the clip has it',
-          handleClick: () => {
-            editor?.clear()
-            stash()
-            refreshPose()
+      // one row of actions: undo, copy a branch across, put the frame back
+      iconGrid3d({
+        mode: 'buttons',
+        columns: 3,
+        items: [
+          {
+            icon: 'cornerUpLeft',
+            label: 'undo',
+            title: 'Undo the last change',
+            disabled: () => !editor?.canUndo,
           },
-        })
-      ),
+          {
+            icon: 'copy',
+            label: 'copy across',
+            title:
+              'Copy the selected joint, and what hangs from it, onto the other side',
+          },
+          {
+            icon: 'rotateCcw',
+            label: 'put back',
+            title: 'Put this frame back as the clip has it',
+          },
+        ],
+        handleActivate: (i: number) => {
+          if (!editor) return
+          if (i === 0) editor.undo()
+          else if (i === 1) {
+            if (editor.mirrorBranch()) return
+            poseHint = editor.canMirrorBranch
+              ? 'The other side is already the same'
+              : 'Press a joint on one side first'
+            refreshPose()
+          } else {
+            editor.clear()
+            stash()
+            poseHint = ''
+            refreshPose()
+          }
+        },
+      }),
       inputField({
         value: poseComment,
         placeholder: 'What should change?',
@@ -600,6 +647,15 @@ export function libraryBrowser(
     const joints = skeleton.bones
       .map((b) => b.getTransformNode())
       .filter((n): n is BABYLON.TransformNode => n != null)
+    // each bone's rest turn, for copying a branch to the other side
+    const rest = new Map<BABYLON.TransformNode, BABYLON.Quaternion>()
+    for (const b of skeleton.bones) {
+      const n = b.getTransformNode()
+      if (!n) continue
+      const q = new BABYLON.Quaternion()
+      b.getRestMatrix().decompose(undefined, q)
+      rest.set(n, q)
+    }
     editor = poseEditor({
       scene,
       camera,
@@ -607,10 +663,13 @@ export function libraryBrowser(
       model,
       size: framing?.r ?? 1,
       drag,
+      chain: chainBones(),
       mirror,
+      rest,
       handleChange: () => {
         stash()
         sent = ''
+        poseHint = ''
         refreshPose()
       },
     })
@@ -1111,6 +1170,21 @@ export function libraryBrowser(
       /** The move handle on the joint last pressed, while the Pose panel is open. */
       get handle() {
         return editor?.handle ?? null
+      },
+      /** The editor itself while the Pose panel is open (`select`, `mirrorBranch`). */
+      get editor() {
+        return editor
+      },
+      /** How many bones a reach bends (Infinity: up to where the limb meets the body). */
+      get chain() {
+        return chainBones()
+      },
+      set chain(n: number) {
+        chain = Number.isFinite(n)
+          ? Math.max(2, Math.min(n, CHAIN_ALL))
+          : CHAIN_ALL
+        if (editor) editor.chain = chainBones()
+        refreshPose(true)
       },
       get mirror() {
         return mirror

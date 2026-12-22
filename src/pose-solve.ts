@@ -7,7 +7,8 @@ them; the library browser's Pose panel uses that to show how a clip should look
 instead of describing it.
 
 - **reach** moves a joint, and the two bones above it bend to follow (two-bone
-  IK, the middle joint bending the way it already bends).
+  IK, the middle joint bending the way it already bends). `reachChain` does
+  the same for a longer chain (a tail, a neck, an eye stalk).
 - **bend** swings a middle joint (an elbow, a knee) round the line through the
   joints either side of it, which stay put: what a pole does.
 - **turn** turns one bone about its own head toward the pointer; what hangs
@@ -17,6 +18,7 @@ instead of describing it.
 import { reachTurn, bendTurn, turnToward, mirrorName } from 'tosijs-3d/pose-solve'
 
 const r = reachTurn(shoulder, elbow, wrist, goal) // { first, second, mid, end }
+const joints = reachChain([base, j1, j2, j3, tip], goal) // where each joint goes
 const pole = bendTurn(shoulder, elbow, wrist, pointer) // a world turn about the shoulder
 const aim = turnToward(elbow, wrist, pointer) // a world turn about the elbow
 mirrorName('forearm.L') // 'forearm.R': the bone a mirrored drag also turns
@@ -32,6 +34,7 @@ Pure: no Babylon.
 /*{ "parent": "aim" }*/
 
 import {
+  add,
   quatFromAxisAngle,
   sub,
   type Quat,
@@ -84,6 +87,109 @@ export function reachTurn(
     straightBend ??
     (Math.abs(toGoal.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 })
   return twoBoneIk(root, mid, end, goal, pick)
+}
+
+/**
+ * REACH WITH A LONGER CHAIN: where the joints of a chain go (`points[0]` its
+ * root, which stays put; the last its end) so the end is at `goal`, or as near
+ * as the chain reaches, every bone keeping its length. Damped least squares, as
+ * Blender's IK: each step turns every joint a little (the least turning that
+ * moves the end toward the goal), so the bend is shared along the chain rather
+ * than piled into its last bones, and it starts from the chain as it is, so the
+ * chain bends the way it already bends. A straight chain is first bent a little
+ * toward `straightBend`. Null when there is nothing to do.
+ */
+export function reachChain(
+  points: Vec3[],
+  goal: Vec3,
+  straightBend?: Vec3
+): Vec3[] | null {
+  const n = points.length - 1
+  if (n < 1) return null
+  const lens = points.slice(1).map((p, i) => length(sub(p, points[i])))
+  const total = lens.reduce((a, b) => a + b, 0)
+  const root = points[0]
+  const tol = 1e-7 * total
+  if (total === 0 || length(sub(points[n], goal)) < tol) return null
+  const p = points.map((q) => ({ ...q }))
+  // out of reach: the chain points straight at the goal
+  if (length(sub(goal, root)) >= total) {
+    const dir = normalize(sub(goal, root))
+    for (let i = 0; i < n; i++) p[i + 1] = add(p[i], scale(dir, lens[i]))
+    return p
+  }
+  // a straight chain has no bend to keep (and no way to shorten): give it a slight one
+  const limb = normalize(sub(p[n], root))
+  const offLine = (q: Vec3) => {
+    const o = sub(q, root)
+    return sub(o, scale(limb, dot(o, limb)))
+  }
+  if (n > 1 && p.slice(1, n).every((q) => length(offLine(q)) < 1e-4 * total)) {
+    const pick =
+      straightBend ??
+      (Math.abs(limb.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 })
+    const side = normalize(sub(pick, scale(limb, dot(pick, limb))))
+    const bent = p.map((q) => ({ ...q }))
+    for (let i = 1; i < n; i++)
+      bent[i] = add(
+        p[i],
+        scale(side, 0.05 * total * Math.sin((Math.PI * i) / n))
+      )
+    // back to the bones' lengths, from the root out
+    for (let i = 0; i < n; i++)
+      p[i + 1] = add(p[i], scale(normalize(sub(bent[i + 1], p[i])), lens[i]))
+  }
+  // turning v about axis k (unit) by angle a
+  const turn = (v: Vec3, k: Vec3, a: number) =>
+    add(
+      add(scale(v, Math.cos(a)), scale(cross(k, v), Math.sin(a))),
+      scale(k, dot(k, v) * (1 - Math.cos(a)))
+    )
+  const damping = (0.1 * total) ** 2
+  for (let pass = 0; pass < 200; pass++) {
+    let e = sub(goal, p[n])
+    if (length(e) < tol) break
+    // small steps keep the linear guess good
+    if (length(e) > 0.2 * total) e = scale(normalize(e), 0.2 * total)
+    // the end moves by ω_i × r_i for a turn ω_i at joint i: the least turning that
+    // moves it by e is ω_i = r_i × y, where (Σ |r|²I - r rᵀ + λ²I) y = e
+    const r = p.slice(0, n).map((q) => sub(p[n], q))
+    const M = [
+      [damping, 0, 0],
+      [0, damping, 0],
+      [0, 0, damping],
+    ]
+    for (const q of r) {
+      const c = [q.x, q.y, q.z]
+      const rr = dot(q, q)
+      for (let a = 0; a < 3; a++)
+        for (let b = 0; b < 3; b++) M[a][b] += (a === b ? rr : 0) - c[a] * c[b]
+    }
+    const y = solve3(M, e)
+    if (!y) break
+    for (let i = 0; i < n; i++) {
+      const w = cross(r[i], y)
+      const a = length(w)
+      if (a < 1e-12) continue
+      const k = scale(w, 1 / a)
+      for (let j = i + 1; j <= n; j++)
+        p[j] = add(p[i], turn(sub(p[j], p[i]), k, a))
+    }
+  }
+  return p
+}
+
+/** x in M x = e for a 3×3 M (Cramer's rule); null when M is singular. */
+function solve3(M: number[][], e: Vec3): Vec3 | null {
+  const det = (m: number[][]) =>
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+    m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+    m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+  const d = det(M)
+  if (Math.abs(d) < 1e-300) return null
+  const col = (i: number) =>
+    M.map((row, a) => row.map((x, b) => (b === i ? [e.x, e.y, e.z][a] : x)))
+  return { x: det(col(0)) / d, y: det(col(1)) / d, z: det(col(2)) / d }
 }
 
 /**
@@ -153,9 +259,7 @@ export function mirrorName(name: string): string | null {
     name.match(/(?<![A-Za-z])(left|right)(?![a-z])/)
   if (m)
     return (
-      name.slice(0, m.index!) +
-      SIDE[m[1]] +
-      name.slice(m.index! + m[1].length)
+      name.slice(0, m.index!) + SIDE[m[1]] + name.slice(m.index! + m[1].length)
     )
   return null
 }
@@ -175,9 +279,14 @@ export interface PoseBoneChange {
   now: Quad
 }
 
-/** One drag: which joint, how, from where to where (the model's own space, metres). */
+/**
+ * One drag: which joint, how, from where to where (the model's own space, metres).
+ * `mirror` as the drag is a branch copied to the other side: `joint` and what
+ * hangs from it, onto the bones named for the other side; `from` and `to` are
+ * where the other side's joint was and went.
+ */
 export interface PoseMove {
-  drag: PoseDrag
+  drag: PoseDrag | 'mirror'
   joint: string
   from: Triple
   to: Triple

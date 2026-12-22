@@ -5,6 +5,7 @@ import {
   frameSummary,
   mirrorName,
   quatAngleDeg,
+  reachChain,
   reachTurn,
   splitNote,
   turnToward,
@@ -51,6 +52,47 @@ describe('reachTurn', () => {
   })
 })
 
+describe('reachChain', () => {
+  // a curled stalk of four bones
+  const stalk = [
+    v(0, 0, 0),
+    v(0, 0.3, 0.05),
+    v(0.05, 0.55, 0.15),
+    v(0.12, 0.7, 0.3),
+    v(0.2, 0.75, 0.45),
+  ]
+  const lengths = (p: Vec3[]) => p.slice(1).map((q, i) => len(sub(q, p[i])))
+  test('the end reaches a goal in reach, the root stays, bones keep their lengths', () => {
+    const goal = v(-0.2, 0.6, 0.3)
+    const p = reachChain(stalk, goal)!
+    expect(near(p[4], goal, 1e-5)).toBe(true)
+    expect(near(p[0], stalk[0])).toBe(true)
+    const was = lengths(stalk)
+    lengths(p).forEach((l, i) =>
+      expect(Math.abs(l - was[i])).toBeLessThan(1e-9)
+    )
+  })
+  test('every bone bends, not just the last two', () => {
+    const p = reachChain(stalk, v(-0.2, 0.6, 0.3))!
+    for (let i = 1; i < 4; i++)
+      expect(len(sub(p[i], stalk[i]))).toBeGreaterThan(0.01)
+  })
+  test('out of reach, it points straight at the goal', () => {
+    const p = reachChain(stalk, v(0, 5, 0))!
+    const total = lengths(stalk).reduce((a, b) => a + b, 0)
+    expect(near(p[4], v(0, total, 0), 1e-9)).toBe(true)
+    expect(Math.abs(p[2].x) + Math.abs(p[2].z)).toBeLessThan(1e-9)
+  })
+  test('a straight chain still bends', () => {
+    const line = [v(0, 0, 0), v(0, 1, 0), v(0, 2, 0), v(0, 3, 0)]
+    const p = reachChain(line, v(0, 2, 0))!
+    expect(near(p[3], v(0, 2, 0), 1e-5)).toBe(true)
+  })
+  test('nothing to do at the goal', () => {
+    expect(reachChain(stalk, stalk[4])).toBeNull()
+  })
+})
+
 describe('bendTurn', () => {
   test('the middle joint swings round the line, both ends stay', () => {
     const root = v(0, 1, 0)
@@ -80,7 +122,14 @@ describe('mirrorName', () => {
     expect(mirrorName('hand_left')).toBe('hand_right')
   })
   test('null on the middle line', () => {
-    for (const n of ['spine.003', 'neck', 'Hips', 'tail.1', 'upright', 'Bright'])
+    for (const n of [
+      'spine.003',
+      'neck',
+      'Hips',
+      'tail.1',
+      'upright',
+      'Bright',
+    ])
       expect(mirrorName(n)).toBeNull()
   })
 })
