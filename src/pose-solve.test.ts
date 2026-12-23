@@ -2,18 +2,34 @@ import { describe, expect, test } from 'bun:test'
 import {
   bendTurn,
   changedBones,
+  followAmount,
+  followTurn,
   frameSummary,
   mirrorName,
   quatAngleDeg,
   reachChain,
   reachTurn,
+  rollWith,
   splitNote,
   turnToward,
   type PoseNote,
 } from './pose-solve.js'
-import { add, rotateVector, sub, type Vec3 } from './spatial-transform.js'
+import {
+  add,
+  quatFromAxisAngle,
+  rotateVector,
+  sub,
+  type Quat,
+  type Vec3,
+} from './spatial-transform.js'
 
 const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z })
+const qmulForTest = (a: Quat, b: Quat): Quat => ({
+  x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+  y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+  z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+  w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+})
 const len = (p: Vec3) => Math.hypot(p.x, p.y, p.z)
 const near = (p: Vec3, q: Vec3, eps = 1e-6) => len(sub(p, q)) < eps
 const turnAbout = (q: any, pivot: Vec3, p: Vec3) =>
@@ -141,6 +157,55 @@ describe('turnToward', () => {
   })
   test('null at the pivot', () => {
     expect(turnToward(v(0, 0, 0), v(0, 1, 0), v(0, 0, 0))).toBeNull()
+  })
+})
+
+describe('following', () => {
+  const turn = (axis: Vec3, deg: number) =>
+    quatFromAxisAngle(axis, (deg * Math.PI) / 180)
+  const up = v(0, 1, 0)
+  const elbow = { from: turn(up, 10), to: turn(up, 160) }
+  const feather = { from: turn(up, 90), to: turn(up, 5) }
+  test('the amount is the share of the way', () => {
+    expect(followAmount(elbow.from, elbow.to, turn(up, 85))).toBeCloseTo(0.5, 6)
+    expect(followAmount(elbow.from, elbow.to, elbow.to)).toBeCloseTo(1, 6)
+    expect(followAmount(elbow.from, elbow.to, turn(up, -40))).toBe(0)
+  })
+  test('a turn off to the side counts for little', () => {
+    const flap = qmulForTest(turn(v(1, 0, 0), 30), elbow.from)
+    expect(followAmount(elbow.from, elbow.to, flap)).toBeLessThan(0.05)
+  })
+  test('folded all the way, the follower is where the clip folds it', () => {
+    const q = followTurn(elbow, feather, elbow.from, elbow.to, feather.from)
+    expect(quatAngleDeg(q, feather.to)).toBeLessThan(0.01)
+    // and back again
+    const r = followTurn(elbow, feather, elbow.to, elbow.from, q)
+    expect(quatAngleDeg(r, feather.from)).toBeLessThan(0.01)
+  })
+  test('pointed where the clip folds it, a bone rolls as the clip does', () => {
+    // out to the side, then back and rolled a quarter turn: a wing's upper arm
+    const y = v(0, 1, 0)
+    const arm = {
+      from: turn(v(0, 0, 1), -90),
+      to: qmulForTest(turn(v(1, 0, 0), 90), turn(y, 90)),
+    }
+    const q = rollWith(arm, arm.from, rotateVector(arm.to, y))
+    expect(quatAngleDeg(q, arm.to)).toBeLessThan(0.5)
+    // it points exactly where it is told, on the way or off it, and keeps its place at rest
+    const aside = v(0.6, 0.64, 0.48)
+    const r = rollWith(arm, arm.from, aside)
+    expect(near(rotateVector(r, y), aside, 1e-6)).toBe(true)
+    const s = rollWith(arm, arm.from, rotateVector(arm.from, y))
+    expect(quatAngleDeg(s, arm.from)).toBeLessThan(0.01)
+  })
+  test('it moves from where it is: nothing jumps', () => {
+    const mine = turn(v(0, 0, 1), 12)
+    expect(
+      quatAngleDeg(
+        followTurn(elbow, feather, elbow.from, elbow.from, mine),
+        mine
+      )
+    ).toBeLessThan(0.01)
   })
 })
 

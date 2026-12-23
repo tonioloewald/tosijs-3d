@@ -2348,17 +2348,34 @@ def strip_controls(rig, controls):
 MINOR_BONES = re.compile(r'^((pri|sec|ter)\.\d+\.|\w+_half\.)[LR]$')
 
 
-def mark_minor(rig):
-    """`pose: minor` on each of MINOR_BONES, exported as the joint node's glTF extras
-    (tools/mark_minor.ts does the same to a GLB already exported)."""
+# of those, the ones that go with the bone they hang from as the clip `fold` shows (the feathers)
+FOLLOW_BONES = re.compile(r'^(pri|sec|ter)\.\d+\.[LR]$')
+# and the wing's own arm (the bones the feathers hang from, and the one past them)
+WING_ARM = re.compile(r'^(upper_arm|forearm|hand|finger)\.[LR]$')
+QUAD_WING_ARM = re.compile(r'^wing\.\d+\.[LR]$')
+
+
+def mark_minor(rig, clips=()):
+    """`pose: minor` on each of MINOR_BONES, exported as the joint node's glTF extras, and
+    `follow: fold` on the feathers when `clips` (names) has a fold: posing the arm by hand, the
+    editor turns each feather as far as that clip does for the same bend. `roll: fold` on the
+    wing's arm: pointed by hand, it rolls as the clip does, so the wing lies down as it folds.
+    (tools/mark_minor.ts does the same to a GLB already exported.)"""
+    names = [b.name for b in rig.data.bones]
+    arm = QUAD_WING_ARM if any(QUAD_WING_ARM.match(n) for n in names) else WING_ARM
+    wings = 'fold' in clips and any(FOLLOW_BONES.match(n) for n in names)
     for b in rig.data.bones:
         if MINOR_BONES.match(b.name):
             b['pose'] = 'minor'
+        if wings and FOLLOW_BONES.match(b.name):
+            b['follow'] = 'fold'
+        if wings and arm.match(b.name):
+            b['roll'] = 'fold'
 
 
 def export_glb(path, rig, meshes, actions, jpeg=False):
     """A skinned GLB: the meshes, the deforming bones, one glTF animation per action."""
-    mark_minor(rig)
+    mark_minor(rig, [a.name for a in actions])
     if rig.animation_data is None:
         rig.animation_data_create()
     # each action gets its own NLA track: the exporter's ACTIONS mode exports the

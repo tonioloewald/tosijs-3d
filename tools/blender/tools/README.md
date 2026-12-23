@@ -29,7 +29,7 @@ Scripts that run the creature pipeline end to end, taking paths as arguments
 | `helpercheck.py` | checks each helper turns half as far as its limb after IK | `controls.blend` |
 | `fold_probe.py` | the least a gait folds each leg (its hip-to-joint distance over the chain's length), at given crouches | `controls.blend kind c1,c2,...` |
 | `weightmap.py` | the mesh coloured by leg weights (red front, blue hind, green shoulder blades) | `controls.blend outdir tag` |
-| `mark_minor.ts` | marks the bones a pose seldom needs (feather fans, half-turn helpers: rigkit's `MINOR_BONES`) in GLBs already exported, as `"pose": "minor"` in the joint nodes' extras; the mesh and clips are left byte for byte. tosijs-3d's pose editor draws them small and faint (run with bun) | `file.glb ...` |
+| `mark_minor.ts` | marks the bones a pose seldom needs (feather fans, half-turn helpers: rigkit's `MINOR_BONES`) in GLBs already exported, as `"pose": "minor"` in the joint nodes' extras; the mesh and clips are left byte for byte. tosijs-3d's pose editor draws them small and faint. In a file with a `fold` clip it also marks the wing's arm `"roll": "fold"` and its feathers `"follow": "fold"`, so a wing folded by hand rolls and closes as that clip does (run with bun) | `file.glb ...` |
 | `validate.ts` | the Khronos glTF validator on a GLB (run with bun from a repo that has `gltf-validator`) | `file.glb` |
 
 `../probe_motion.py` measures a gait's peak acceleration and jerk.

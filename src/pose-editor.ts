@@ -59,6 +59,17 @@ node's glTF `extras` (`isMinorBone`), and their dots and lines are small and
 faint until pointed at, pressed or turned by a drag. Where two dots overlap,
 a press takes the major one.
 
+**Followers** go with the bone they hang from, as a wing's feathers sweep back
+while its arm folds. A file marks one with `"follow": "fold"` in the same
+`extras`: the clip that shows the movement, whose first and last frames say how
+far the follower turns for how far its parent does (`followTurn`). Give the
+editor the file's `clips`. A follower can still be dragged on its own.
+
+**Rolls**: dragging a joint says where a bone points, not how it turns about
+itself. A bone marked `"roll": "fold"` (a wing's arm) takes that from the clip
+too (`rollWith`), in reach and turn: point the arm back and the wing lies down
+against the body, where it would otherwise stand on edge.
+
 A press on a dot is the editor's and the camera never sees it; a press
 anywhere else orbits as before. Mouse and touch; a headset's controllers do
 not drag yet.
@@ -69,9 +80,11 @@ import * as BABYLON from '@babylonjs/core'
 import { pointerClaimedByPanel } from './frame-panel.js'
 import {
   bendTurn,
+  followTurn,
   mirrorName,
   reachChain,
   reachTurn,
+  rollWith,
   turnToward,
   quad,
   triple,
@@ -111,6 +124,8 @@ export interface PoseEditorOptions {
    * `getRestMatrix()`.
    */
   rest?: Map<BABYLON.TransformNode, BABYLON.Quaternion>
+  /** The file's clips: bones marked `follow` read their movement from the one they name. */
+  clips?: BABYLON.AnimationGroup[]
   /** Bones drawn small and faint until used; by default the file says (`isMinorBone`). */
   minor?: (node: BABYLON.TransformNode) => boolean
   /** After each drag (and undo). */
@@ -626,6 +641,108 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     }
     return any
   }
+  // FOLLOWERS: a bone whose extras name a clip goes with its parent, by that clip's two ends
+  interface Follower {
+    node: BABYLON.TransformNode
+    parent: BABYLON.TransformNode
+    driver: { from: Quat; to: Quat }
+    own: { from: Quat; to: Quat }
+  }
+  const clipEnds = new Map<
+    BABYLON.AnimationGroup,
+    Map<unknown, { from: Quat; to: Quat }>
+  >()
+  const endsIn = (clip: BABYLON.AnimationGroup, n: BABYLON.TransformNode) => {
+    let ends = clipEnds.get(clip)
+    if (!ends) {
+      ends = new Map()
+      for (const { target, animation } of clip.targetedAnimations) {
+        if (animation.targetProperty !== 'rotationQuaternion') continue
+        const keys = animation.getKeys()
+        if (!keys.length) continue
+        const at = (k: { value: any }) => {
+          const { x, y, z, w } = k.value
+          return { x, y, z, w }
+        }
+        ends.set(target, { from: at(keys[0]), to: at(keys[keys.length - 1]) })
+      }
+      clipEnds.set(clip, ends)
+    }
+    return ends.get(n)
+  }
+  const rollers = new Map<BABYLON.TransformNode, { from: Quat; to: Quat }>()
+  for (const n of joints) {
+    const name = n.metadata?.gltf?.extras?.roll
+    const clip = name && options.clips?.find((g) => g.name === name)
+    const ends = clip && endsIn(clip, n)
+    if (ends) rollers.set(n, ends)
+  }
+  const followers: Follower[] = []
+  for (const node of ordered) {
+    const name = node.metadata?.gltf?.extras?.follow
+    const parent = parentOf(node)
+    const clip = name && options.clips?.find((g) => g.name === name)
+    if (!clip || !parent) continue
+    const own = endsIn(clip, node)
+    const driver = endsIn(clip, parent)
+    if (own && driver) followers.push({ node, parent, driver, own })
+  }
+  // after a solve: each bone it turned that has a roll to take takes it, pointing where
+  // the solve pointed it. Parents first: a parent's roll carries what hangs from it, so the
+  // rest of what the solve turned is put back to its own turn in the world
+  function roll(start: Map<BABYLON.TransformNode, BABYLON.Quaternion>): void {
+    // a bend swings the middle joint with both ends held: rolling would move an end
+    if (drag === 'bend' || ![...touched].some((n) => rollers.has(n))) return
+    refresh()
+    const turnedBones = ordered.filter((n) => touched.has(n))
+    const worlds = new Map(turnedBones.map((n) => [n, worldOf(n)]))
+    for (const n of turnedBones) {
+      const W = worlds.get(n)!
+      const ends = rollers.get(n)
+      if (!ends) {
+        setWorld(n, W)
+        continue
+      }
+      const PW = (n.parent as BABYLON.TransformNode)
+        .computeWorldMatrix(true)
+        .clone()
+        .invert()
+      const toward = BABYLON.Vector3.TransformNormal(
+        BABYLON.Vector3.TransformNormal(BABYLON.Axis.Y, W),
+        PW
+      ).normalize()
+      const { x, y, z, w } = start.get(n)!
+      const q = Q(rollWith(ends, { x, y, z, w }, V(toward)))
+      if (n.rotationQuaternion) n.rotationQuaternion.copyFrom(q)
+      else n.rotationQuaternion = q
+      n.computeWorldMatrix(true)
+    }
+    refresh()
+  }
+  // after a solve: each follower the solve did not turn itself, whose parent it did
+  function follow(start: Map<BABYLON.TransformNode, BABYLON.Quaternion>): void {
+    const solved = new Set(touched)
+    const local = (q: BABYLON.Quaternion): Quat => ({
+      x: q.x,
+      y: q.y,
+      z: q.z,
+      w: q.w,
+    })
+    for (const { node, parent, driver, own } of followers) {
+      if (!solved.has(parent) || solved.has(node)) continue
+      const q = followTurn(
+        driver,
+        own,
+        local(start.get(parent)!),
+        local(parent.rotationQuaternion!),
+        local(start.get(node)!)
+      )
+      if (node.rotationQuaternion) node.rotationQuaternion.copyFrom(Q(q))
+      else node.rotationQuaternion = Q(q)
+      node.computeWorldMatrix(true)
+      touched.add(node)
+    }
+  }
   function solve(d: Dot, goal: BABYLON.Vector3): void {
     const b = d.node
     const p = parentOf(b)
@@ -721,6 +838,8 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
         touched.clear()
         refresh()
         solve(d, goal)
+        roll(startRot)
+        follow(startRot)
         mirrored = mirror && mirrorTurns(startWorld)
         dragRot = new Map(
           [...touched].map((n) => [n, n.rotationQuaternion!.clone()])

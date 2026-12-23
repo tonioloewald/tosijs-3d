@@ -36,6 +36,7 @@ Pure: no Babylon.
 import {
   add,
   quatFromAxisAngle,
+  rotateVector,
   sub,
   type Quat,
   type Vec3,
@@ -262,6 +263,91 @@ export function mirrorName(name: string): string | null {
       name.slice(0, m.index!) + SIDE[m[1]] + name.slice(m.index! + m[1].length)
     )
   return null
+}
+
+const qmul = (a: Quat, b: Quat): Quat => ({
+  x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+  y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+  z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+  w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+})
+const qinv = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w })
+/** A rotation as its axis times its angle (the short way round). */
+const rotationVector = (q: Quat): Vec3 => {
+  const s = q.w < 0 ? -1 : 1
+  const v = { x: s * q.x, y: s * q.y, z: s * q.z }
+  const l = length(v)
+  return l < 1e-9 ? scale(v, 2) : scale(v, (2 * Math.atan2(l, s * q.w)) / l)
+}
+/** `share` of the turn from `a` to `b`, on top of `a`. */
+const partWay = (a: Quat, b: Quat, share: number): Quat => {
+  const v = rotationVector(qmul(b, qinv(a)))
+  const l = length(v)
+  return l < 1e-9 ? a : qmul(quatFromAxisAngle(scale(v, 1 / l), l * share), a)
+}
+
+/**
+ * How far a joint has gone from one pose to another, 0 to 1: the share of the
+ * turn from `from` to `to` that `now` has made (a turn off to the side of it,
+ * a wing's flap against its fold, counts for little).
+ */
+export function followAmount(from: Quat, to: Quat, now: Quat): number {
+  const way = rotationVector(qmul(to, qinv(from)))
+  const l2 = dot(way, way)
+  if (l2 < 1e-9) return 0
+  const t = dot(rotationVector(qmul(now, qinv(from))), way) / l2
+  return Math.min(1, Math.max(0, t))
+}
+
+/**
+ * FOLLOW: a bone that goes with the one it hangs from, as a wing's feathers do
+ * with its arm. `driver` and `own` are the two bones' local rotations at the two
+ * ends of a movement (a fold clip's first and last frame); the driver has just
+ * turned from `was` to `now`, and the follower, at `mine`, makes the same share
+ * of its own movement. It moves from where it is, so nothing jumps.
+ */
+export function followTurn(
+  driver: { from: Quat; to: Quat },
+  own: { from: Quat; to: Quat },
+  was: Quat,
+  now: Quat,
+  mine: Quat
+): Quat {
+  const at = (q: Quat) =>
+    partWay(own.from, own.to, followAmount(driver.from, driver.to, q))
+  return qmul(qmul(at(now), qinv(at(was))), mine)
+}
+
+/**
+ * ROLL: a bone pointed by hand takes its roll from a movement that shows it.
+ * Dragging a joint says where a bone points, not how it turns about itself, and
+ * for a wing that is half of the fold (pointed back but not rolled, it stands on
+ * edge). `ends` are the bone's local rotations at the movement's two ends;
+ * where along it the bone points nearest `toward` gives the roll there. `was` is
+ * its rotation before the drag and `axis` the bone's own direction (+Y); the
+ * roll it had apart from the movement is kept, so nothing jumps. The result
+ * points exactly along `toward` (in the parent's frame, unit length).
+ */
+export function rollWith(
+  ends: { from: Quat; to: Quat },
+  was: Quat,
+  toward: Vec3,
+  axis: Vec3 = { x: 0, y: 1, z: 0 }
+): Quat {
+  // the movement's own rotation where it points nearest `d`, swung the rest of the way
+  const at = (d: Vec3): Quat => {
+    const miss = (t: number) =>
+      -dot(rotateVector(partWay(ends.from, ends.to, t), axis), d)
+    let best = 0
+    for (let k = 1; k <= 24; k++) if (miss(k / 24) < miss(best)) best = k / 24
+    for (let step = 1 / 48; step > 1e-4; step /= 2)
+      for (const t of [best - step, best + step])
+        if (t >= 0 && t <= 1 && miss(t) < miss(best)) best = t
+    const q = partWay(ends.from, ends.to, best)
+    return qmul(rotationBetween(normalize(rotateVector(q, axis)), d), q)
+  }
+  const kept = qmul(qinv(at(normalize(rotateVector(was, axis)))), was)
+  return qmul(at(normalize(toward)), kept)
 }
 
 /** The angle between two rotations, in degrees. */

@@ -517,7 +517,7 @@ def export(mesh_obj, filename):
         bpy.ops.object.mode_set(mode='OBJECT'); mesh_obj.select_set(False)
     rig.hide_set(False); rig.hide_viewport = False
     rig.select_set(True); mesh_obj.select_set(True)
-    rk.mark_minor(rig)  # the feathers and half-turn helpers, faint in the pose editor
+    rk.mark_minor(rig, [x.name for x in actions])  # the feathers and half-turn helpers, faint in the pose editor
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=True,
         export_animations=True, export_animation_mode='NLA_TRACKS',

@@ -359,6 +359,13 @@ crane's gap between the folded wings, a tip of the wyvern's membrane under its b
 The bat's and pteranodon's own folds (no `fold_tip`) still turn the arm leading edge up. Archive:
 each creature's `rigged/archive/wing-hinge-2026-12-23/`.
 
+**Folding one by hand.** A dragged dot says where a bone points, not how it rolls, and the roll is
+half the fold: with every arm joint exactly where the fold clip has it, the gull's wing still
+stood on edge, its feathers 15 to 76 degrees off. So `rk.mark_minor` (and `tools/mark_minor.ts` on a
+published GLB) writes what the fold clip already knows onto the bones, as extras: `roll: fold` on
+the arm, `follow: fold` and `pose: minor` on the feathers. The pose editor then folds both wings
+(mirror on) with one reach of the wrist and one turn of the fingertip, within 2 degrees of the clip.
+
 ## Appendage tips by prominence: the beholder's stalks (2026-12-22)
 
 Tonio, in the Pose panel: one of the beholder's eye stalks had overlapping chains and the

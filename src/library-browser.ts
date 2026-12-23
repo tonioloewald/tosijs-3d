@@ -30,7 +30,8 @@ from it, onto the other side (fix one wing, then copy it to the other).
 Pointing at a dot colours what a drag on it would move, and the joint last
 pressed has arrows to move it along one axis (a click on empty space, or
 Escape, lets go of it). A wing's feathers and other bones a pose seldom needs are
-small and faint until you point at them. Corrections are kept per frame (scrub away
+small and faint until you point at them, and the feathers sweep back by themselves as
+you fold the arm. Corrections are kept per frame (scrub away
 and back and they are still there) while the page is open. On the dev site **Send to Claude** posts
 them, with a line of text, to the dev server's debug sink (`bun run pose-notes`
 reads them back); **Copy** gives the same JSON anywhere.
@@ -667,6 +668,7 @@ export function libraryBrowser(
       chain: chainBones(),
       mirror,
       rest,
+      clips: loaded.animationGroups,
       handleChange: () => {
         stash()
         sent = ''
