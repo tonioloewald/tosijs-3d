@@ -50,8 +50,8 @@ further in stays. For a whole limb: reach, its last dot, and a chain that takes
 it all in. It needs `rest` (each bone's rest rotation).
 
 The dots say what a drag will do. Point at one (or press it) and it turns
-yellow, the joints the drag will turn green, and what hangs from it keeps its
-colour; branches that only ride along fade a little and the rest fade to 60%.
+yellow, the bones the drag will bend are drawn solid green from joint to joint
+(what `copyAcross` copies, too), and what hangs from it keeps its colour; branches that only ride along fade a little and the rest fade to 60%.
 The joint last pressed stays selected and carries a move handle, three arrows
 along the scene's axes: dragging an arrow moves the joint along that axis only
 (dragging the dot moves it in the plane facing you). A click on empty space (or
@@ -326,6 +326,9 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   // a minor bone, until it is the one in use
   const MINOR = 0.3
   const MINOR_SIZE = 0.6
+  // the bones a drag bends: bigger dots, and bars this wide (in dots) between them
+  const CHAIN_SIZE = 1.35
+  const BAR = 0.55
   const minor = new Set(joints.filter(options.minor ?? isMinorBone))
   const jointMat = material('pose-joint', '#64d2ff')
   const tipMat = material('pose-tip', '#ff9f0a')
@@ -461,14 +464,17 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     n,
     ...(childrenOf.get(n) ?? []).flatMap(subtree),
   ]
-  function rolesFor(d: Dot): Map<BABYLON.TransformNode, Role> {
-    const roles = new Map<BABYLON.TransformNode, Role>()
-    const sides: [BABYLON.TransformNode, BABYLON.TransformNode[]][] = [
-      [d.node, chainOf(d)],
-    ]
+  // the dot and the bones a drag on it turns; in mirror mode, the other side's too
+  type Side = [BABYLON.TransformNode, BABYLON.TransformNode[]]
+  function sidesOf(d: Dot): Side[] {
+    const sides: Side[] = [[d.node, chainOf(d)]]
     const t = twin.get(d.node)
     if (mirror && t) sides.push([t, chainOf(d).map((c) => twin.get(c) ?? c)])
-    for (const [node, chain] of sides) {
+    return sides
+  }
+  function rolesFor(d: Dot): Map<BABYLON.TransformNode, Role> {
+    const roles = new Map<BABYLON.TransformNode, Role>()
+    for (const [node, chain] of sidesOf(d)) {
       for (const c of chain)
         for (const x of subtree(c)) if (!roles.has(x)) roles.set(x, 'ride')
       for (const x of subtree(node)) roles.set(x, 'desc')
@@ -477,6 +483,46 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     }
     for (const n of joints) if (!roles.has(n)) roles.set(n, 'still')
     return roles
+  }
+  // THE CHAIN AS SOLID BARS, joint to joint: a tint on small dots did not say what a
+  // drag would bend, nor (the same bones) what `copyAcross` would copy
+  const bars: BABYLON.Mesh[] = []
+  function drawChain(focus: Dot | null, eye: BABYLON.Vector3): void {
+    let used = 0
+    for (const [node, chain] of focus ? sidesOf(focus) : []) {
+      const end = endOf({ ...focus!, node })
+      const points = [...chain.map(head), end]
+      for (let i = 0; i + 1 < points.length; i++) {
+        const along = points[i + 1].subtract(points[i])
+        const length = along.length()
+        if (length < 1e-6) continue
+        let bar = bars[used]
+        if (!bar) {
+          bar = BABYLON.MeshBuilder.CreateCylinder(
+            `pose-bar-${used}`,
+            { height: 1, diameter: 1, tessellation: 10 },
+            scene
+          )
+          bar.material = chainMat
+          bar.renderingGroupId = 1
+          bar.isPickable = false
+          bar.rotationQuaternion = new BABYLON.Quaternion()
+          bars.push(bar)
+        }
+        used++
+        bar.setEnabled(true)
+        bar.position.copyFrom(points[i]).addInPlace(along.scale(0.5))
+        const width =
+          BABYLON.Vector3.Distance(eye, bar.position) * dotScale * BAR
+        bar.scaling.set(width, length, width)
+        BABYLON.Quaternion.FromUnitVectorsToRef(
+          BABYLON.Axis.Y,
+          along.scale(1 / length),
+          bar.rotationQuaternion!
+        )
+      }
+    }
+    for (const bar of bars.slice(used)) bar.setEnabled(false)
   }
   function drawHandles(): void {
     refresh()
@@ -492,7 +538,9 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       const lit = !!focus && (d === focus || (mirror && twinOf(d)))
       const faint = minor.has(d.node) && !lit && role !== 'chain'
       d.mesh.scaling.setAll(
-        BABYLON.Vector3.Distance(eye, at) * dotScale * (faint ? MINOR_SIZE : 1)
+        BABYLON.Vector3.Distance(eye, at) *
+          dotScale *
+          (faint ? MINOR_SIZE : role === 'chain' || lit ? CHAIN_SIZE : 1)
       )
       d.mesh.material = lit
         ? lastMat
@@ -514,6 +562,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
         ? stillMat
         : jointMat
     }
+    drawChain(focus, eye)
     lines = BABYLON.MeshBuilder.CreateLineSystem('pose-bones', {
       lines: linePoints(),
       colors: lineColors(roles),
@@ -1152,6 +1201,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       putBack(overrides)
       for (const d of dots) d.mesh.dispose()
       lines.dispose()
+      for (const bar of bars) bar.dispose()
       for (const m of mats) m.dispose()
       gizmo.dispose()
       scene.onAfterRenderCameraObservable.remove(gizmoRender)
