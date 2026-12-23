@@ -40,10 +40,12 @@ bends everything up to there.
 side's too: each bone the drag turned whose name has a side (`forearm.L`,
 `upperarm_r`, `LeftHand`: `mirrorName`) passes its turn, reflected across the
 model's middle (the file's x = 0 plane), to the bone named for the other side.
-**`mirrorBranch()`** copies a pose instead: the selected joint and everything
-hanging from it, onto the other side, each bone's turn from its rest relative
-to its parent reflected, so the branch takes the same shape on the other side
-whatever the body is doing. It needs `rest` (each bone's rest rotation).
+**`mirrorBranch()`** copies a pose instead: the whole limb the selected joint is
+on (or the one moved last), from where it leaves the body, onto the other side,
+each bone's turn from its rest relative to its parent reflected, so the limb
+takes the same shape on the other side whatever the body is doing. Which joint
+of the limb does not matter: a reach bends the bones above the one you hold. It
+needs `rest` (each bone's rest rotation).
 
 The dots say what a drag will do. Point at one (or press it) and it turns
 yellow, the joints the drag will turn green, and what hangs from it keeps its
@@ -164,11 +166,11 @@ export interface PoseEditor {
   deselect(): void
   /** Select a joint by name (`name`, or `name tip`) as a press would; false if there is none. */
   select(joint: string): boolean
-  /** The selected joint has a twin on the other side and `rest` was given. */
+  /** The selected (or last moved) joint is on one side and `rest` was given. */
   readonly canMirrorBranch: boolean
   /**
-   * Copy the selected joint and what hangs from it onto the other side, mirrored
-   * (one step of undo); false when there is nothing to copy.
+   * Copy the limb the selected (or last moved) joint is on onto the other side,
+   * mirrored (one step of undo); false when there is nothing to copy.
    */
   mirrorBranch(): boolean
   /** Remove the handles and listeners, and put the bones back. */
@@ -556,8 +558,28 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     restWorld.set(n, W)
     return W
   }
+  /**
+   * The top of the limb a joint is on: the highest bone above it that has a twin
+   * on the other side. Not the joint itself: dragging a wingtip by reach bends the
+   * bones ABOVE it, and copying only what hung below copied almost nothing.
+   */
+  function limbOf(n: BABYLON.TransformNode): BABYLON.TransformNode | null {
+    const sided = (x: BABYLON.TransformNode | null | undefined) =>
+      x != null && twin.get(x) != null && twin.get(x) !== x
+    if (!sided(n)) return null
+    let top = n
+    for (let p = parentOf(n); p && sided(p); p = parentOf(p)) top = p
+    return top
+  }
+  /** The joint moved last: what `mirrorBranch` copies from when none is selected. */
+  let moved: BABYLON.TransformNode | null = null
+  const limbToCopy = () => {
+    const n = last?.node ?? moved
+    return n && restLocal ? limbOf(n) : null
+  }
   function mirrorBranch(): boolean {
-    if (!last || !restLocal || !twin.get(last.node)) return false
+    const from = limbToCopy()
+    if (!from || !restLocal) return false
     refresh()
     const across = BABYLON.Vector3.TransformNormal(
       BABYLON.Axis.X,
@@ -566,10 +588,8 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     const H = BABYLON.Matrix.Reflection(
       BABYLON.Plane.FromPositionAndNormal(BABYLON.Vector3.Zero(), across)
     )
-    const from = last.node
     const to = twin.get(from)!
-    const at = (n: BABYLON.TransformNode) =>
-      modelPoint(last?.tip ? tipOf(n) : head(n))
+    const at = (n: BABYLON.TransformNode) => modelPoint(head(n))
     const start = at(to)
     const before = cloneOverrides(overrides)
     let changed = false
@@ -603,7 +623,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     refresh()
     moveList.push({
       drag: 'mirror',
-      joint: last.tip ? `${from.name} tip` : from.name,
+      joint: from.name,
       from: start,
       to: at(to),
     })
@@ -861,6 +881,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
         dragRot = new Map()
         touched.clear()
         if (!changed) return
+        moved = d.node
         history.push({ overrides: before, moves: moveList.length })
         refresh()
         moveList.push({
@@ -1069,7 +1090,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       return true
     },
     get canMirrorBranch() {
-      return !!(last && restLocal && twin.get(last.node))
+      return limbToCopy() != null
     },
     mirrorBranch,
     dispose() {

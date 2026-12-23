@@ -25,8 +25,8 @@ skeleton, a dot at every joint; drag a dot to correct the frame
 follow (two, or as many as **reach bones** says, never past where the limb meets
 the body), **bend** swings an elbow or knee with both ends held, **turn** turns the
 bone above the dot. With **mirror** on, a drag on one side moves the other side's
-bones the same way; **copy across** copies the selected joint, and what hangs
-from it, onto the other side (fix one wing, then copy it to the other).
+bones the same way; **copy across** copies the whole limb the selected joint is
+on onto the other side (fix one wing, then copy it to the other).
 Pointing at a dot colours what a drag on it would move, and the joint last
 pressed has arrows to move it along one axis (a click on empty space, or
 Escape, lets go of it). A wing's feathers and other bones a pose seldom needs are
@@ -585,7 +585,7 @@ export function libraryBrowser(
             icon: 'copy',
             label: 'copy across',
             title:
-              'Copy the selected joint, and what hangs from it, onto the other side',
+              'Copy the limb the selected joint is on, whole, onto the other side',
           },
           {
             icon: 'rotateCcw',
