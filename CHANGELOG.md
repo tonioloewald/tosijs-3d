@@ -18,6 +18,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - **Pose editor** (`tosijs-3d/pose-editor`, `pose-solve`): drag a skinned model's joints on a paused frame, by reach (two bones or a longer chain), bend or turn, mirrored if you like, or copy a limb across to the other side. A file can help through each bone node's glTF `extras`: `"pose": "minor"` draws it small and faint, `"roll": "fold"` rolls a wing's arm and `"follow": "fold"` sweeps its feathers as the named clip does, so a wing folds with two drags. It is the library browser's Pose panel.
 - **Blender tools** published under `tools/blender`: the creature rigging library and pipeline, and the remesher experiments with their measurements.
 - **Notes and methods** in the docs: how we went at hard problems, with the measurements and the dead ends: [mesh reduction for rigging](/mesh-reduction-for-rigging/), [springs over clips](/springs-over-clips/), [clothing on characters](/clothing-methods/) and [retargeting and rigging](/retargeting-methods/).
+- **Fixed:** the flat system bar's buttons stay under the pointer. Coming back to the window no longer counts as a screen reader arriving; a mouse always presses the drawn bar, never the HTML buttons laid over it for a screen reader; and a `<tosi-b3d-panel>` taken out of the scene takes its HTML button with it. Together these put clicks half a button out of place.
 - **Fixed:** an answer or comment the scene's test checklist failed to send is sent again on its next poll, up to five times. Before, it was dropped without a word.
 
 ## 0.14.2

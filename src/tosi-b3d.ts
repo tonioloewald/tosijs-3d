@@ -1291,11 +1291,22 @@ export class B3d extends Component {
     /*
     In use by a screen reader (\`assistive\`), the bar's real buttons are touch
     targets over the drawn ones, unpainted: VoiceOver finds what a finger is
-    on by hit-testing, and skipped them while they were transparent.
+    on by hit-testing, and skipped them while they were transparent. A mouse
+    never lands on them, as it never does on the panels' copies
+    (\`aria-mirror\`): its presses are the drawn bar's.
     */
     ':host([data-assistive]) .scene-lozenge[data-mirror]': {
       opacity: '1',
-      pointerEvents: 'auto',
+    },
+    '@media (pointer: coarse)': {
+      ':host([data-assistive]) .scene-lozenge[data-mirror]': {
+        pointerEvents: 'auto',
+      },
+    },
+    '@media (pointer: fine)': {
+      ':host([data-assistive]) .scene-lozenge[data-mirror]': {
+        pointerEvents: 'none',
+      },
     },
     ':host([data-assistive]) .scene-lozenge[data-mirror] .lozenge-button': {
       background: 'transparent',
@@ -4352,6 +4363,8 @@ export class B3d extends Component {
     this._syncGamepadCover()
     this._panelToggled(key, false, p.byUser)
   }
+  /** The system panels' buttons last put in the HTML bar. */
+  private _seatedButtons: HTMLButtonElement[] = []
   private _sceneToolbarSpec(): FramePanelSpec | null {
     const lozenge = this.parts.sceneToolbar as HTMLElement | undefined
     /*
@@ -4362,7 +4375,12 @@ export class B3d extends Component {
     */
     const gearEl = this.parts.scenePanelGear as HTMLElement | undefined
     let after: Element | undefined = gearEl
-    for (const b of this._systemButtons()) {
+    const system = this._systemButtons()
+    // A panel taken out of the scene takes its button with it: one left here
+    // pushed the rest out of line with the drawn bar, and Tab still found it.
+    for (const b of this._seatedButtons) if (!system.includes(b)) b.remove()
+    this._seatedButtons = system
+    for (const b of system) {
       if (
         lozenge != null &&
         after != null &&
@@ -4382,7 +4400,7 @@ export class B3d extends Component {
     const part = (p: string) => this.parts[p] as HTMLButtonElement | undefined
     const buttons = [
       part('scenePanelGear'),
-      ...this._systemButtons(),
+      ...system,
       part('enterVrButton'),
       part('fullscreenButton'),
     ].filter((b): b is HTMLButtonElement => b != null)
@@ -7018,6 +7036,7 @@ export class B3d extends Component {
     this.addEventListener('pointerdown', () => this.takeInputFocus())
     window.addEventListener('pointerup', this._freeTouchSlot, true)
     window.addEventListener('pointercancel', this._freeTouchSlot, true)
+    window.addEventListener('blur', this._noteWindowBlur)
     /*
     NEVER TWO ENGINES ON ONE CANVAS.
 
@@ -9988,7 +10007,19 @@ export class B3d extends Component {
   private _notePointer = () => {
     this._pressedAt = realNow()
   }
+  /*
+  NOR IS THE BROWSER GIVING FOCUS BACK. Leave the window and return, and what
+  had the focus gets it again, with no press: every mouse user who had
+  clicked the scene woke all this by switching apps.
+  */
+  private _focusAtBlur: Element | null = null
+  private _noteWindowBlur = () => {
+    this._focusAtBlur = this.shadowRoot?.activeElement ?? null
+  }
   private _wakeOnFocus = (e: Event) => {
+    const returned = e.target === this._focusAtBlur
+    this._focusAtBlur = null
+    if (returned) return
     if (realNow() - this._pressedAt < 1000) return
     this._goAssistive(e)
   }
@@ -10005,7 +10036,14 @@ export class B3d extends Component {
       const e = n as Element | undefined
       if (e?.tagName == null) return String(n)
       const bits = [e.tagName.toLowerCase()]
-      for (const a of ['part', 'data-part', 'data-key', 'role', 'aria-label'])
+      for (const a of [
+        'part',
+        'data-part',
+        'data-key',
+        'role',
+        'aria-label',
+        'title',
+      ])
         if (e.getAttribute(a)) bits.push(`${a}=${e.getAttribute(a)}`)
       const style = (e as HTMLElement).style?.pointerEvents
       if (style) bits.push(`pe=${style}`)
@@ -11417,6 +11455,7 @@ export class B3d extends Component {
     this._errorCaptureOff = null
     window.removeEventListener('pointerup', this._freeTouchSlot, true)
     window.removeEventListener('pointercancel', this._freeTouchSlot, true)
+    window.removeEventListener('blur', this._noteWindowBlur)
     this._pauseWatch?.()
     this._pauseWatch = null
     if (B3d._active === this) B3d._active = null
