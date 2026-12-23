@@ -1323,10 +1323,11 @@ export class B3d extends Component {
       background: ATTENTION_FILL,
     },
     // A hairline divider only between two VISIBLE buttons (so a lone button reads
-    // as a clean single-icon pill).
-    ':host .lozenge-button:not([hidden]) + .lozenge-button:not([hidden])': {
-      borderLeft: '1px solid rgba(255,255,255,0.2)',
-    },
+    // as a clean single-icon pill). Not over the drawn bar, which has none.
+    ':host .scene-lozenge:not([data-mirror]) .lozenge-button:not([hidden]) + .lozenge-button:not([hidden])':
+      {
+        borderLeft: '1px solid rgba(255,255,255,0.2)',
+      },
     // Buttons are disabled (dimmed, inert) until the scene has loaded.
     ':host .lozenge-button:disabled': {
       opacity: '0.4',
