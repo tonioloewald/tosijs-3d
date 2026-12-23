@@ -356,7 +356,8 @@ crane 23.7 / 1.67 → 18.3 / 0.82, wyvern 20.2 / 1.41 → 14.8 / 0.66 (stretch u
 and crane). The wyvern is built with `DINO=1 CLIPS=idle,walk,attack,die,flap,glide,fold,unfold,take_off,land`;
 without them it loses two clips and four tail bones. Left: the owl's wrist stands a little proud, the
 crane's gap between the folded wings, a tip of the wyvern's membrane under its belly.
-The bat's and pteranodon's own folds (no `fold_tip`) still turn the arm leading edge up. Archive:
+The bat's and pteranodon's own folds (no `fold_tip`) still turn the arm leading edge up. (The hand
+was still wrong: see the next section.) Archive:
 each creature's `rigged/archive/wing-hinge-2026-12-23/`.
 
 **Folding one by hand.** A dragged dot says where a bone points, not how it rolls, and the roll is
@@ -365,6 +366,42 @@ stood on edge, its feathers 15 to 76 degrees off. So `rk.mark_minor` (and `tools
 published GLB) writes what the fold clip already knows onto the bones, as extras: `roll: fold` on
 the arm, `follow: fold` and `pose: minor` on the feathers. The pose editor then folds both wings
 (mirror on) with one reach of the wrist and one turn of the fingertip, within 2 degrees of the clip.
+
+## The hand folds UNDER, and which way a wing's face looks (2026-12-23)
+
+Tonio, folding the published wings: "the wing tip (finger) unfolds OVER vs from UNDER", "the wing
+membrane here is folding DOWN not up", "I suspect it's shared". It was, and the cause was at rest,
+not in the fold: **a mesh's spread wings are not level.** All of ours are pitched back, trailing
+edge down: the birds and the bat by 20 to 45 degrees, the crane by 55 to 60, the wyvern by 68. Every fold
+assumed the spread wing's top faced straight up, so everything laid flat came out that far from
+flat, and the hand's feathers hung down through the tail.
+
+- **Measure the face** (`bk.wing_faces`): the area-weighted normal of the upper skin, one for each
+  stretch of the wing (arm, forearm, hand), kept on each bone as `face`. `_aim` turns THAT outward.
+- **Feathers follow feather bones** (`bk.feather_weights`): bone heat gave the gull's forearm twice as
+  much of the wing as its three secondaries, so they swung out in front of the wrist with it.
+- **The joints hinge in the wing's plane, and the feathers are a linkage** (`_part_fold`). A slerp of
+  a turn near 180 degrees goes whichever way round is a hair shorter. Each arm bone's turn is
+  split into its angle about the face and the small rest; each feather's direction in the plane
+  goes straight from spread to folded whatever the arm is doing, so the secondaries point back
+  all the way. The hand dips `FOLD_DIP` in passing, to go under.
+- **Flat first, then down** (`fold_stages`): the wing is turned level and held up while it folds, and
+  only then rolls against the flank, in ONE turn. Eased as two turns (a lift letting go while the
+  roll came on), the tips swung down past the feet between them.
+- **The folded pose is fitted to the body** (`bk.fit_fold`, about a second): seven angles, scored by how
+  deep the skin is in the body, how much of the hand is under the tail, over the arm or past the
+  middle, how much back shows between the wings, and how far it floats. Angles tuned by eye fitted one
+  bird. What the search needed: the tail judged by what is above a point, not by its distance
+  (it hung the wings under the belly, where nothing counted); the hand held near the back's own
+  slope (free, the owl's pointed up off it); the feathers' lean under 1.5 (past it they lie out
+  like a shelf); several starts.
+
+`tools/layer_probe.py` measures it. The hand's skin inside the body at the end of the fold, published
+then new, and lying on top of it: gull 80 → 19% and 10 → 67%, hawk 44 → 19 and 6 → 57, raven 43 → 22 and
+18 → 54, crane 40 → 20 and 11 → 27, wyvern 30 → 4 and 25 → 48, owl 32 → 9 and 2 → 1. The gull's wingtips
+came down to 0.17 of its height on the way, now 0.28; the wyvern's went under the ground. Crushed skin
+is up 0.2 to 4 points (feathers now lie behind one another), stretch down on five of six. Left: the
+owl's wingtips hang beside its tail, not over it. Archive: `rigged/archive/hand-under-2026-12-23/`.
 
 ## Appendage tips by prominence: the beholder's stalks (2026-12-22)
 

@@ -107,7 +107,12 @@ if float(os.environ.get('ROOT_BLEND', '0.5')) > 0:
 if os.environ.get('FAN_BLEND', '0') == '1':
     print('WING fan blended', bk.fan_blend(body, rig), 'vertices')
 if os.environ.get('FOLD', 'perched') == 'perched':
+    # by the wing's own upper face (bk.wing_faces), its feathers on the feather bones, and the folded
+    # pose fitted to this body (bk.fit_fold)
+    print('WING pitched back', bk.wing_faces(rig, body), 'degrees at the arm, forearm and hand')
+    print('WING feathers', bk.feather_weights(body, rig), 'vertices from the arm to the feather bones')
     print('FOLD perched', bk.fold_targets(body=body, rig=rig))
+    print('FOLD fitted', bk.fit_fold(rig, body))
 elif os.environ.get('FOLD') == 'bat':
     rig['fold_z'] = 1
 C = rk.leg_controls(rig, bk.BIRD_LEGS)
