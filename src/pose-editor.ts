@@ -53,6 +53,12 @@ along the scene's axes: dragging an arrow moves the joint along that axis only
 (dragging the dot moves it in the plane facing you). A click on empty space (or
 Escape) lets go of it.
 
+**Minor bones** are the ones a pose seldom needs: a wing's feathers, helper
+bones that follow a limb. A file marks them with `"pose": "minor"` in the bone
+node's glTF `extras` (`isMinorBone`), and their dots and lines are small and
+faint until pointed at, pressed or turned by a drag. Where two dots overlap,
+a press takes the major one.
+
 A press on a dot is the editor's and the camera never sees it; a press
 anywhere else orbits as before. Mouse and touch; a headset's controllers do
 not drag yet.
@@ -76,6 +82,14 @@ import {
 } from './pose-solve.js'
 import type { Quat, Vec3 } from './spatial-transform.js'
 
+/**
+ * A bone marked as one a pose seldom needs: `"pose": "minor"` in its glTF node's
+ * `extras`, which Babylon's loader keeps at `metadata.gltf.extras`.
+ */
+export function isMinorBone(node: { metadata?: any }): boolean {
+  return node.metadata?.gltf?.extras?.pose === 'minor'
+}
+
 export interface PoseEditorOptions {
   scene: BABYLON.Scene
   /** The camera the person looks through: drags happen on a plane facing it. */
@@ -97,6 +111,8 @@ export interface PoseEditorOptions {
    * `getRestMatrix()`.
    */
   rest?: Map<BABYLON.TransformNode, BABYLON.Quaternion>
+  /** Bones drawn small and faint until used; by default the file says (`isMinorBone`). */
+  minor?: (node: BABYLON.TransformNode) => boolean
   /** After each drag (and undo). */
   handleChange?: () => void
 }
@@ -268,6 +284,10 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   // against the body, and a faded one can still be found and pressed
   const RIDE = 0.8
   const STILL = 0.6
+  // a minor bone, until it is the one in use
+  const MINOR = 0.3
+  const MINOR_SIZE = 0.6
+  const minor = new Set(joints.filter(options.minor ?? isMinorBone))
   const jointMat = material('pose-joint', '#64d2ff')
   const tipMat = material('pose-tip', '#ff9f0a')
   const lastMat = material('pose-last', '#ffd60a')
@@ -276,6 +296,8 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   const rideTipMat = material('pose-ride-tip', '#ff9f0a', RIDE)
   const stillMat = material('pose-still', '#64d2ff', STILL)
   const stillTipMat = material('pose-still-tip', '#ff9f0a', STILL)
+  const minorMat = material('pose-minor', '#64d2ff', MINOR)
+  const minorTipMat = material('pose-minor-tip', '#ff9f0a', MINOR)
   const mats = [
     jointMat,
     tipMat,
@@ -285,6 +307,8 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     rideTipMat,
     stillMat,
     stillTipMat,
+    minorMat,
+    minorTipMat,
   ]
   const dots: Dot[] = []
   const byMesh = new Map<BABYLON.AbstractMesh, Dot>()
@@ -315,13 +339,14 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     }
     return out
   }
-  // a line per bone segment: [head(p), head(n)] is p's, a last bone's tip line its own
-  const lineBones = (): BABYLON.TransformNode[] => {
-    const out: BABYLON.TransformNode[] = []
+  // a line per bone segment: [head(p), head(n)] is p's, a last bone's tip line its own;
+  // a line out to a minor bone is as faint as the bone
+  const lineBones = () => {
+    const out: { bone: BABYLON.TransformNode; minor: boolean }[] = []
     for (const n of joints) {
       const p = parentOf(n)
-      if (p) out.push(p)
-      if (!childrenOf.get(n)?.length) out.push(n)
+      if (p) out.push({ bone: p, minor: minor.has(n) })
+      if (!childrenOf.get(n)?.length) out.push({ bone: n, minor: minor.has(n) })
     }
     return out
   }
@@ -334,9 +359,12 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     ride: new BABYLON.Color4(0.85, 0.9, 1, RIDE),
     still: new BABYLON.Color4(0.85, 0.9, 1, STILL),
   }
+  const minorLine = new BABYLON.Color4(0.85, 0.9, 1, MINOR)
   const lineColors = (roles: Map<BABYLON.TransformNode, Role> | null) =>
-    segmentBones.map((n) => {
-      const c = LINE[roles?.get(n) ?? 'none']
+    segmentBones.map(({ bone, minor: faint }) => {
+      const role = roles?.get(bone) ?? 'none'
+      const used = role === 'chain' && minor.has(bone)
+      const c = faint && !used ? minorLine : LINE[role]
       return [c, c]
     })
   refresh()
@@ -421,24 +449,31 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     for (const d of dots) {
       const at = d.tip ? tipOf(d.node) : head(d.node)
       d.mesh.position.copyFrom(at)
-      d.mesh.scaling.setAll(BABYLON.Vector3.Distance(eye, at) * dotScale)
       const role = roles?.get(d.node)
-      d.mesh.material =
-        focus && (d === focus || (mirror && twinOf(d)))
-          ? lastMat
-          : d.tip
-          ? role === 'ride'
-            ? rideTipMat
-            : role === 'still'
-            ? stillTipMat
-            : tipMat
-          : role === 'chain'
-          ? chainMat
-          : role === 'ride'
-          ? rideMat
+      const lit = !!focus && (d === focus || (mirror && twinOf(d)))
+      const faint = minor.has(d.node) && !lit && role !== 'chain'
+      d.mesh.scaling.setAll(
+        BABYLON.Vector3.Distance(eye, at) * dotScale * (faint ? MINOR_SIZE : 1)
+      )
+      d.mesh.material = lit
+        ? lastMat
+        : faint
+        ? d.tip
+          ? minorTipMat
+          : minorMat
+        : d.tip
+        ? role === 'ride'
+          ? rideTipMat
           : role === 'still'
-          ? stillMat
-          : jointMat
+          ? stillTipMat
+          : tipMat
+        : role === 'chain'
+        ? chainMat
+        : role === 'ride'
+        ? rideMat
+        : role === 'still'
+        ? stillMat
+        : jointMat
     }
     lines = BABYLON.MeshBuilder.CreateLineSystem('pose-bones', {
       lines: linePoints(),
@@ -722,8 +757,14 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   }
   const pickDot = (e: PointerEvent): Dot | undefined => {
     const at = toRender(e)
-    const hit = scene.pick(at.x, at.y, (m) => byMesh.has(m), false, camera)
-    return hit?.pickedMesh ? byMesh.get(hit.pickedMesh) : undefined
+    const hits = (
+      scene.multiPick(at.x, at.y, (m) => byMesh.has(m), camera) ?? []
+    )
+      .filter((h) => h.pickedMesh)
+      .sort((a, b) => a.distance - b.distance)
+      .map((h) => byMesh.get(h.pickedMesh!)!)
+    // the nearest, a major bone's before a minor one's it overlaps
+    return hits.find((d) => !minor.has(d.node)) ?? hits[0]
   }
   // A CLICK ON EMPTY SPACE lets go of the selection: a press that is not on a dot,
   // a panel or the move handle, released where it began (a drag there orbits)

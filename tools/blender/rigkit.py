@@ -7,6 +7,7 @@ Conventions (Blender's, as the box-modeling skill uses):
   * metres, real size, standing on z = 0, centred on x = 0
   * nose toward -Y, up +Z, left of the creature on +X (bones named .L sit at x > 0)
 """
+import re
 import bmesh
 import bpy
 from mathutils import Vector
@@ -2342,8 +2343,22 @@ def strip_controls(rig, controls):
     reset_pose(rig)
 
 
+# bones a person posing the creature seldom needs: a wing's feather fans (they follow the arm's
+# folding) and the limbs' half-turn helpers. tosijs-3d's pose editor draws them small and faint
+MINOR_BONES = re.compile(r'^((pri|sec|ter)\.\d+\.|\w+_half\.)[LR]$')
+
+
+def mark_minor(rig):
+    """`pose: minor` on each of MINOR_BONES, exported as the joint node's glTF extras
+    (tools/mark_minor.ts does the same to a GLB already exported)."""
+    for b in rig.data.bones:
+        if MINOR_BONES.match(b.name):
+            b['pose'] = 'minor'
+
+
 def export_glb(path, rig, meshes, actions, jpeg=False):
     """A skinned GLB: the meshes, the deforming bones, one glTF animation per action."""
+    mark_minor(rig)
     if rig.animation_data is None:
         rig.animation_data_create()
     # each action gets its own NLA track: the exporter's ACTIONS mode exports the
