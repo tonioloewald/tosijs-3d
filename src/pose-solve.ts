@@ -367,9 +367,8 @@ export interface PoseBoneChange {
 
 /**
  * One drag: which joint, how, from where to where (the model's own space, metres).
- * `mirror` as the drag is a branch copied to the other side: `joint` and what
- * hangs from it, onto the bones named for the other side; `from` and `to` are
- * where the other side's joint was and went.
+ * `mirror` as the drag is a dot copied to the other side: `joint` is the one
+ * copied; `from` and `to` are where the other side's was and went.
  */
 export interface PoseMove {
   drag: PoseDrag | 'mirror'

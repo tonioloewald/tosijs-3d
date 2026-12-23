@@ -40,12 +40,14 @@ bends everything up to there.
 side's too: each bone the drag turned whose name has a side (`forearm.L`,
 `upperarm_r`, `LeftHand`: `mirrorName`) passes its turn, reflected across the
 model's middle (the file's x = 0 plane), to the bone named for the other side.
-**`mirrorBranch()`** copies a pose instead: the whole limb the selected joint is
-on (or the one moved last), from where it leaves the body, onto the other side,
-each bone's turn from its rest relative to its parent reflected, so the limb
-takes the same shape on the other side whatever the body is doing. Which joint
-of the limb does not matter: a reach bends the bones above the one you hold. It
-needs `rest` (each bone's rest rotation).
+**`copyAcross()`** copies what is there instead: it does on the other side what a
+drag on the selected dot (or the one moved last) does on this one. In reach the
+dot is the target: the other side's joint goes to the same place, mirrored, by
+bending `chain` bones, which take this side's shape (an elbow points the same
+way). In bend it copies the two bones either side of the joint, in turn the one
+bone above it. What hangs further out rides along with its own pose, and what is
+further in stays. For a whole limb: reach, its last dot, and a chain that takes
+it all in. It needs `rest` (each bone's rest rotation).
 
 The dots say what a drag will do. Point at one (or press it) and it turns
 yellow, the joints the drag will turn green, and what hangs from it keeps its
@@ -79,7 +81,7 @@ not drag yet.
 /*{ "parent": "aim" }*/
 
 import * as BABYLON from '@babylonjs/core'
-import { pointerClaimedByPanel } from './frame-panel.js'
+import { pickPanelLayers, pointerClaimedByPanel } from './frame-panel.js'
 import {
   bendTurn,
   followTurn,
@@ -122,7 +124,7 @@ export interface PoseEditorOptions {
   mirror?: boolean
   /**
    * Each bone's rest rotation (local, as its node's `rotationQuaternion`):
-   * `mirrorBranch` mirrors turns from rest. A glTF skin's are its bones'
+   * `copyAcross` mirrors turns from rest. A glTF skin's are its bones'
    * `getRestMatrix()`.
    */
   rest?: Map<BABYLON.TransformNode, BABYLON.Quaternion>
@@ -166,15 +168,24 @@ export interface PoseEditor {
   deselect(): void
   /** Select a joint by name (`name`, or `name tip`) as a press would; false if there is none. */
   select(joint: string): boolean
-  /** The selected (or last moved) joint is on one side and `rest` was given. */
-  readonly canMirrorBranch: boolean
   /**
-   * Copy the limb the selected (or last moved) joint is on onto the other side,
-   * mirrored (one step of undo); false when there is nothing to copy.
+   * Copy the selected (or last moved) dot onto the other side, mirrored: in reach
+   * as a target, bending `chain` bones (one step of undo). Null when the dot has no
+   * other side or `rest` was not given.
    */
-  mirrorBranch(): boolean
+  copyAcross(): PoseCopy | null
   /** Remove the handles and listeners, and put the bones back. */
   dispose(): void
+}
+
+/** What `copyAcross` did. */
+export interface PoseCopy {
+  /** The bones on the other side that took the pose, top first (not what follows them). */
+  bones: string[]
+  /** Whether anything turned (false: that side was already the same). */
+  changed: boolean
+  /** How far the other side's joint is from the mirrored place, metres in the model. */
+  miss: number
 }
 
 interface Dot {
@@ -266,6 +277,17 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     )
     return head(main)
   }
+
+  /** Where a dot is: its bone's head, or a last bone's tip. */
+  const endOf = (d: Dot) => (d.tip ? tipOf(d.node) : head(d.node))
+  const label = (d: Dot) => (d.tip ? `${d.node.name} tip` : d.node.name)
+  const turnsNow = () =>
+    new Map(
+      joints.map((n) => [
+        n,
+        (n.rotationQuaternion ?? BABYLON.Quaternion.Identity()).clone(),
+      ])
+    )
 
   /** Set a node's rotation so its world matrix's turn is `W`'s (its position stays). */
   function setWorld(n: BABYLON.TransformNode, W: BABYLON.Matrix): void {
@@ -528,9 +550,8 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     for (const [n, o] of m) n.rotationQuaternion?.copyFrom(o.was)
   }
 
-  // ---- copying a branch to the other side: each bone's turn from its rest, in its
-  // parent's frame, carried into the world at rest, reflected across the file's
-  // x = 0 plane and carried back into its twin's frame
+  // ---- copying to the other side: a bone's turn from its rest, in the world,
+  // reflected across the file's x = 0 plane and put on its twin's rest
   const restLocal = options.rest
   const rotation = (q: BABYLON.Quaternion) => {
     const m = new BABYLON.Matrix()
@@ -558,83 +579,94 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     restWorld.set(n, W)
     return W
   }
-  /**
-   * The top of the limb a joint is on: the highest bone above it that has a twin
-   * on the other side. Not the joint itself: dragging a wingtip by reach bends the
-   * bones ABOVE it, and copying only what hung below copied almost nothing.
-   */
-  function limbOf(n: BABYLON.TransformNode): BABYLON.TransformNode | null {
-    const sided = (x: BABYLON.TransformNode | null | undefined) =>
-      x != null && twin.get(x) != null && twin.get(x) !== x
-    if (!sided(n)) return null
-    let top = n
-    for (let p = parentOf(n); p && sided(p); p = parentOf(p)) top = p
-    return top
-  }
-  /** The joint moved last: what `mirrorBranch` copies from when none is selected. */
-  let moved: BABYLON.TransformNode | null = null
-  const limbToCopy = () => {
-    const n = last?.node ?? moved
-    return n && restLocal ? limbOf(n) : null
-  }
-  function mirrorBranch(): boolean {
-    const from = limbToCopy()
-    if (!from || !restLocal) return false
+  /** The dot moved last: what `copyAcross` copies when none is selected. */
+  let moved: Dot | null = null
+  // A DOT COPIED ACROSS IS A TARGET: the other side's joint goes to the mirrored place
+  // by the bones a drag on this one bends, as many as `chain` says. They take this
+  // side's shape first (so an elbow points the same way), then reach for the place:
+  // the two differ when what they hang from does
+  function copyAcross(): PoseCopy | null {
+    const from = last ?? moved
+    const other = from && twin.get(from.node)
+    if (!from || !other || !restLocal) return null
+    const to: Dot = { mesh: from.mesh, node: other, tip: from.tip }
     refresh()
-    const across = BABYLON.Vector3.TransformNormal(
-      BABYLON.Axis.X,
+    const H = mirrorPlane()
+    const [x, y, z] = modelPoint(endOf(from))
+    const goal = BABYLON.Vector3.TransformCoordinates(
+      new BABYLON.Vector3(-x, y, z),
       model.computeWorldMatrix(true)
-    ).normalize()
-    const H = BABYLON.Matrix.Reflection(
-      BABYLON.Plane.FromPositionAndNormal(BABYLON.Vector3.Zero(), across)
     )
-    const to = twin.get(from)!
-    const at = (n: BABYLON.TransformNode) => modelPoint(head(n))
-    const start = at(to)
-    const before = cloneOverrides(overrides)
-    let changed = false
-    for (const x of subtree(from)) {
-      const t = twin.get(x)
-      const rx = restLocal.get(x)
-      const rt = t && restLocal.get(t)
-      if (!t || t === x || !rx || !rt) continue
-      // ℓ = δ × rest: δ is the turn from rest in x's own frame
-      const lx = rotation(x.rotationQuaternion ?? BABYLON.Quaternion.Identity())
-      const dx = lx.multiply(inverse(rotation(rx)))
-      const Rx = restWorldOf(x)
-      const Rt = restWorldOf(t)
-      const G = inverse(Rx).multiply(dx).multiply(Rx)
-      const dt = Rt.multiply(H.multiply(G).multiply(H)).multiply(inverse(Rt))
-      const q = new BABYLON.Quaternion()
-      dt.multiply(rotation(rt)).decompose(undefined, q)
-      q.normalize()
-      const was = (
-        t.rotationQuaternion ?? BABYLON.Quaternion.Identity()
-      ).clone()
-      if (Math.abs(BABYLON.Quaternion.Dot(was, q)) > 1 - 1e-10) continue
-      if (t.rotationQuaternion) t.rotationQuaternion.copyFrom(q)
-      else t.rotationQuaternion = q.clone()
-      const o = overrides.get(t)
-      overrides.set(t, { was: o ? o.was : was, now: q.clone() })
-      changed = true
+    const start = modelPoint(endOf(to))
+    // the bones the drag turns, from the last one the two sides share (a chest) down
+    const all = chainOf(from)
+    const chainBones = all.slice(
+      all.reduce((top, n, i) => (twin.has(n) ? top : i + 1), 0)
+    )
+    // and the dot's own: a reach holds its turn, a bend shapes the joint between the two
+    const bones = [...chainBones]
+    if (!bones.length || (!from.tip && drag !== 'turn')) bones.push(from.node)
+    const startRot = turnsNow()
+    // a bone's turn since rest, in the world
+    const turnOf = (n: BABYLON.TransformNode) => {
+      const W = worldOf(n)
+      W.setTranslationFromFloats(0, 0, 0)
+      return inverse(restWorldOf(n)).multiply(W)
     }
-    if (!changed) return false
-    history.push({ overrides: before, moves: moveList.length })
+    const reflected = (turn: BABYLON.Matrix) => H.multiply(turn).multiply(H)
+    touched.clear()
+    for (const n of bones) {
+      const t = twin.get(n)!
+      setWorld(t, restWorldOf(t).multiply(reflected(turnOf(n))))
+    }
     refresh()
-    moveList.push({
+    if (drag === 'reach')
+      reachWith(
+        chainBones.map((n) => twin.get(n)!),
+        to,
+        goal
+      )
+    // a wing's feathers hang from those bones as they do on this side
+    for (const { node, parent } of followers) {
+      const t = twin.get(node)
+      const tp = twin.get(parent)
+      if (!t || !tp || !bones.includes(parent) || bones.includes(node)) continue
+      const rel = turnOf(node).multiply(inverse(turnOf(parent)))
+      setWorld(t, restWorldOf(t).multiply(reflected(rel)).multiply(turnOf(tp)))
+    }
+    refresh()
+    const turnedTo = new Map(
+      [...touched].map((n) => [n, n.rotationQuaternion!.clone()])
+    )
+    touched.clear()
+    const at = modelPoint(endOf(to))
+    const changed = keep(startRot, turnedTo, {
       drag: 'mirror',
-      joint: from.name,
+      joint: label(from),
       from: start,
-      to: at(to),
+      to: at,
     })
-    options.handleChange?.()
-    return true
+    return {
+      bones: bones.map((n) => twin.get(n)!.name),
+      changed,
+      miss: Math.hypot(at[0] + x, at[1] - y, at[2] - z),
+    }
   }
 
   // ---- the solve, for a dot dragged to `goal`
   let drag: PoseDrag = options.drag ?? 'reach'
   let chain = options.chain ?? 2
   let mirror = options.mirror ?? false
+  // the file's x = 0 plane, in the world's turns
+  function mirrorPlane(): BABYLON.Matrix {
+    const across = BABYLON.Vector3.TransformNormal(
+      BABYLON.Axis.X,
+      model.computeWorldMatrix(true)
+    ).normalize()
+    return BABYLON.Matrix.Reflection(
+      BABYLON.Plane.FromPositionAndNormal(BABYLON.Vector3.Zero(), across)
+    )
+  }
   // MIRROR: each bone the solve turned passes its change (in world space, since the
   // drag began) to its twin, reflected across the file's x = 0 plane; parents first,
   // so a twin's parent has its new turn when the twin's local turn is worked out
@@ -642,13 +674,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     start: Map<BABYLON.TransformNode, BABYLON.Matrix>
   ): boolean {
     const solved = new Set(touched)
-    const across = BABYLON.Vector3.TransformNormal(
-      BABYLON.Axis.X,
-      model.computeWorldMatrix(true)
-    ).normalize()
-    const H = BABYLON.Matrix.Reflection(
-      BABYLON.Plane.FromPositionAndNormal(BABYLON.Vector3.Zero(), across)
-    )
+    const H = mirrorPlane()
     let any = false
     for (const n of ordered) {
       const t = twin.get(n)
@@ -763,66 +789,81 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       touched.add(node)
     }
   }
-  function solve(d: Dot, goal: BABYLON.Vector3): void {
+  const turnAbout = (n: BABYLON.TransformNode, q: Quat | null) => {
+    if (q) setWorld(n, turned(worldOf(n), head(n), q))
+  }
+  // `bones`, each hanging from the one before, bend to put a dot at the goal. The
+  // dot's own bone, when it is not one of them, keeps its world turn
+  function reachWith(
+    bones: BABYLON.TransformNode[],
+    d: Dot,
+    goal: BABYLON.Vector3
+  ): void {
     const b = d.node
-    const p = parentOf(b)
-    const g = p ? parentOf(p) : null
-    const turnAbout = (n: BABYLON.TransformNode, q: Quat | null) => {
-      if (q) setWorld(n, turned(worldOf(n), head(n), q))
-    }
-    // two bones bend to put a joint at the goal; `keep` (the dragged joint's own
-    // bone) keeps its world turn
-    const reach = (
-      upper: BABYLON.TransformNode,
-      lower: BABYLON.TransformNode,
-      end: BABYLON.Vector3,
-      keep: BABYLON.TransformNode | null
-    ) => {
+    const end = () => endOf(d)
+    if (bones.length === 1)
+      turnAbout(bones[0], turnToward(V(head(bones[0])), V(end()), V(goal)))
+    if (bones.length < 2) return
+    const held = d.tip ? null : worldOf(b)
+    if (bones.length === 2) {
+      const [upper, lower] = bones
       const root = head(upper)
       const mid = head(lower)
-      const r = reachTurn(V(root), V(mid), V(end), V(goal))
+      const at = end()
+      const r = reachTurn(V(root), V(mid), V(at), V(goal))
       if (!r) return
       const WU = worldOf(upper)
       const WL = worldOf(lower)
-      const WK = keep ? worldOf(keep) : null
       setWorld(upper, turned(WU, root, r.first))
       setWorld(lower, turned(WL, mid, r.second, B(r.mid)))
-      if (keep && WK) setWorld(keep, turned(WK, end, null, B(r.end)))
+      if (held) setWorld(b, turned(held, at, null, B(r.end)))
+      return
     }
     // a longer chain: each bone, top first, turned to point at where reachChain
-    // puts the next joint; the dragged joint's own bone keeps its world turn
-    const end = () => (d.tip ? tipOf(b) : head(b))
-    const bones = drag === 'reach' ? reachBones(d) : []
-    if (bones.length > 2) {
-      const at = reachChain(
-        [...bones.map((n) => V(head(n))), V(end())],
-        V(goal)
-      )
-      if (!at) return
-      const WK = d.tip ? null : worldOf(b)
-      bones.forEach((n, i) => {
-        const next = i + 1 < bones.length ? head(bones[i + 1]) : end()
-        turnAbout(n, turnToward(V(head(n)), V(next), at[i + 1]))
-        // what hangs from it has moved: the next bone's head is read from here
-        refresh()
-      })
-      if (WK) setWorld(b, WK)
-      return
-    }
-    if (d.tip) {
-      const tip = tipOf(b)
-      if (drag === 'reach' && p) reach(p, b, tip, null)
-      else if (drag !== 'bend')
-        turnAbout(b, turnToward(V(head(b)), V(tip), V(goal)))
-      // a tip is an end, not a middle: there is nothing for it to bend
-      return
-    }
-    // the root bone's head: nothing above it to turn (where the model stands is not a pose)
-    if (!p) return
-    if (drag === 'reach' && g) reach(g, p, head(b), b)
-    else if (drag === 'bend')
+    // puts the next joint
+    const at = reachChain([...bones.map((n) => V(head(n))), V(end())], V(goal))
+    if (!at) return
+    bones.forEach((n, i) => {
+      const next = i + 1 < bones.length ? head(bones[i + 1]) : end()
+      turnAbout(n, turnToward(V(head(n)), V(next), at[i + 1]))
+      // what hangs from it has moved: the next bone's head is read from here
+      refresh()
+    })
+    if (held) setWorld(b, held)
+  }
+  function solve(d: Dot, goal: BABYLON.Vector3): void {
+    const b = d.node
+    const p = parentOf(b)
+    // nothing to turn above the root bone's head (where the model stands is not a
+    // pose), nor to bend at a tip (an end, not a middle)
+    if (drag !== 'bend') reachWith(chainOf(d), d, goal)
+    else if (p && !d.tip)
       turnAbout(p, bendTurn(V(head(p)), V(head(b)), V(tailOf(b)), V(goal)))
-    else turnAbout(p, turnToward(V(head(p)), V(head(b)), V(goal)))
+  }
+  // A CHANGE KEPT: the bones that turned become overrides, one step of undo and one move
+  function keep(
+    was: Map<BABYLON.TransformNode, BABYLON.Quaternion>,
+    now: Map<BABYLON.TransformNode, BABYLON.Quaternion>,
+    move: PoseMove
+  ): boolean {
+    const before = cloneOverrides(overrides)
+    let changed = false
+    for (const [n, q] of now) {
+      const w = was.get(n)!
+      // under a hundredth of a degree is rounding
+      const cos =
+        Math.abs(BABYLON.Quaternion.Dot(w, q)) / w.length() / q.length()
+      if (cos > 1 - 1e-8) continue
+      changed = true
+      const o = overrides.get(n)
+      overrides.set(n, { was: o ? o.was : w.clone(), now: q.clone() })
+    }
+    if (!changed) return false
+    history.push({ overrides: before, moves: moveList.length })
+    refresh()
+    moveList.push(move)
+    options.handleChange?.()
+    return true
   }
 
   // ---- dragging, on the canvas's own pointer events, ahead of the camera's
@@ -841,13 +882,8 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     last = d
     dragging = d
     refresh()
-    const start = d.tip ? tipOf(d.node) : head(d.node)
-    const startRot = new Map(
-      joints.map((n) => [
-        n,
-        (n.rotationQuaternion ?? BABYLON.Quaternion.Identity()).clone(),
-      ])
-    )
+    const start = endOf(d)
+    const startRot = turnsNow()
     const startWorld = new Map(joints.map((n) => [n, worldOf(n)]))
     let mirrored = false
     return {
@@ -868,32 +904,33 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       },
       end(): void {
         dragging = null
-        const before = cloneOverrides(overrides)
-        let changed = false
         // only the bones the solve turned: the rest are the clip's
-        for (const [n, now] of dragRot) {
-          const was = startRot.get(n)!
-          if (Math.abs(BABYLON.Quaternion.Dot(was, now)) > 1 - 1e-10) continue
-          changed = true
-          const o = overrides.get(n)
-          overrides.set(n, { was: o ? o.was : was.clone(), now: now.clone() })
-        }
+        const now = dragRot
         dragRot = new Map()
         touched.clear()
-        if (!changed) return
-        moved = d.node
-        history.push({ overrides: before, moves: moveList.length })
-        refresh()
-        moveList.push({
+        const changed = keep(startRot, now, {
           drag,
-          joint: d.tip ? `${d.node.name} tip` : d.node.name,
+          joint: label(d),
           from: modelPoint(start),
-          to: modelPoint(d.tip ? tipOf(d.node) : head(d.node)),
+          to: modelPoint(endOf(d)),
           ...(mirrored ? { mirror: true } : {}),
         })
-        options.handleChange?.()
+        if (changed) moved = d
       },
     }
+  }
+  // A PANEL IN FRONT HAS THE POINTER, whatever dot is behind it. Asked by picking: the
+  // editor hears a press before the panels do (so that the camera does not), when none
+  // has claimed it yet
+  const underPanel = (e: PointerEvent): boolean => {
+    const at = toRender(e)
+    const ray = scene.createPickingRay(
+      at.x,
+      at.y,
+      BABYLON.Matrix.Identity(),
+      camera
+    )
+    return pickPanelLayers(scene, ray) != null
   }
   const pickDot = (e: PointerEvent): Dot | undefined => {
     const at = toRender(e)
@@ -921,6 +958,8 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       window.removeEventListener('pointercancel', up, true)
       if (
         ev.type === 'pointerup' &&
+        // taken since by something else in the scene (a popup, a panel in the world)
+        !pointerClaimedByPanel(e) &&
         Math.hypot(ev.clientX - x, ev.clientY - y) < 6
       )
         deselect()
@@ -936,7 +975,9 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   }
   function onPointerDown(e: PointerEvent): void {
     if (e.pointerType === 'mouse' && e.button !== 0) return
-    if (pointerClaimedByPanel(e)) return
+    const covered = underPanel(e)
+    gizmoLayer.pickingEnabled = !covered
+    if (covered) return
     const d = pickDot(e)
     if (!d) {
       watchForClick(e)
@@ -975,18 +1016,30 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   // pointing at a dot shows what dragging it would move
   function onHover(e: PointerEvent): void {
     if (dragging || gizmoSession || e.buttons) return
-    hover = pickDot(e) ?? null
+    const covered = underPanel(e)
+    gizmoLayer.pickingEnabled = !covered
+    hover = (covered ? null : pickDot(e)) ?? null
   }
   const onLeave = () => {
     hover = null
   }
-  canvas.addEventListener('pointermove', onHover)
+  // before Babylon's own listener, so the arrows hear of this move, or do not
+  canvas.addEventListener('pointermove', onHover, true)
   canvas.addEventListener('pointerleave', onLeave)
 
   // THE MOVE HANDLE: Babylon's position gizmo on a node kept at the joint last pressed,
   // arrows along the scene's axes (no planes: the dot itself drags in the view's plane);
   // dragging an arrow moves the goal along that axis, through the same solve
-  const gizmoLayer = new BABYLON.UtilityLayerRenderer(scene)
+  // Drawn before the panels' layers, so a panel in front covers the arrows; which take
+  // no press there either (`pickingEnabled`, set as the pointer moves and presses)
+  const gizmoLayer = new BABYLON.UtilityLayerRenderer(scene, true, true)
+  const gizmoRender = scene.onAfterRenderCameraObservable.add(
+    (c) => {
+      if (c === gizmoLayer.getRenderCamera()) gizmoLayer.render()
+    },
+    undefined,
+    true
+  )
   const gizmo = new BABYLON.PositionGizmo(gizmoLayer)
   gizmo.planarGizmoEnabled = false
   gizmo.updateGizmoRotationToMatchAttachedMesh = false
@@ -1077,7 +1130,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     modelPoint,
     handle: gizmo,
     get selected() {
-      return last ? (last.tip ? `${last.node.name} tip` : last.node.name) : null
+      return last ? label(last) : null
     },
     deselect,
     select(joint: string) {
@@ -1089,14 +1142,11 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       hover = null
       return true
     },
-    get canMirrorBranch() {
-      return limbToCopy() != null
-    },
-    mirrorBranch,
+    copyAcross,
     dispose() {
       canvas.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('keydown', onKey)
-      canvas.removeEventListener('pointermove', onHover)
+      canvas.removeEventListener('pointermove', onHover, true)
       canvas.removeEventListener('pointerleave', onLeave)
       scene.onBeforeRenderObservable.remove(drawObserver)
       putBack(overrides)
@@ -1104,6 +1154,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
       lines.dispose()
       for (const m of mats) m.dispose()
       gizmo.dispose()
+      scene.onAfterRenderCameraObservable.remove(gizmoRender)
       gizmoLayer.dispose()
       proxy.dispose()
       scene.setRenderingAutoClearDepthStencil(1, true, true, true)

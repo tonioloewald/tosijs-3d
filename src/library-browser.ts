@@ -25,8 +25,10 @@ skeleton, a dot at every joint; drag a dot to correct the frame
 follow (two, or as many as **reach bones** says, never past where the limb meets
 the body), **bend** swings an elbow or knee with both ends held, **turn** turns the
 bone above the dot. With **mirror** on, a drag on one side moves the other side's
-bones the same way; **copy across** copies the whole limb the selected joint is
-on onto the other side (fix one wing, then copy it to the other).
+bones the same way; **copy across** does on the other side what your drag did on
+this one: the same joint goes to the same place, mirrored, by bending as many bones
+as **reach bones** says (for a whole wing: its fingertip, and all of them). In bend
+and turn it copies the bones those drags turn.
 Pointing at a dot colours what a drag on it would move, and the joint last
 pressed has arrows to move it along one axis (a click on empty space, or
 Escape, lets go of it). A wing's feathers and other bones a pose seldom needs are
@@ -585,7 +587,7 @@ export function libraryBrowser(
             icon: 'copy',
             label: 'copy across',
             title:
-              'Copy the limb the selected joint is on, whole, onto the other side',
+              'Put the other side’s joint where this one is, bending as many bones as reach bones says',
           },
           {
             icon: 'rotateCcw',
@@ -597,10 +599,16 @@ export function libraryBrowser(
           if (!editor) return
           if (i === 0) editor.undo()
           else if (i === 1) {
-            if (editor.mirrorBranch()) return
-            poseHint = editor.canMirrorBranch
-              ? 'The other side is already the same'
-              : 'Press a joint on one side first'
+            const copied = editor.copyAcross()
+            poseHint = !copied
+              ? 'Press a joint on one side first'
+              : copied.miss > (framing?.r ?? 1) * 0.01 && drag === 'reach'
+              ? `Can't get there with ${copied.bones.join(
+                  ', '
+                )}: raise reach bones`
+              : copied.changed
+              ? `Copied to ${copied.bones.join(', ')}`
+              : 'The other side is already the same'
             refreshPose()
           } else {
             editor.clear()
@@ -1174,7 +1182,7 @@ export function libraryBrowser(
       get handle() {
         return editor?.handle ?? null
       },
-      /** The editor itself while the Pose panel is open (`select`, `mirrorBranch`). */
+      /** The editor itself while the Pose panel is open (`select`, `copyAcross`). */
       get editor() {
         return editor
       },
