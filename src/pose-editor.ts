@@ -971,16 +971,17 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   // A PANEL IN FRONT HAS THE POINTER, whatever dot is behind it. Asked by picking: the
   // editor hears a press before the panels do (so that the camera does not), when none
   // has claimed it yet
-  const underPanel = (e: PointerEvent): boolean => {
+  const rayAt = (e: PointerEvent) => {
     const at = toRender(e)
-    const ray = scene.createPickingRay(
-      at.x,
-      at.y,
-      BABYLON.Matrix.Identity(),
-      camera
-    )
-    return pickPanelLayers(scene, ray) != null
+    return scene.createPickingRay(at.x, at.y, BABYLON.Matrix.Identity(), camera)
   }
+  const underPanel = (e: PointerEvent): boolean =>
+    pickPanelLayers(scene, rayAt(e)) != null
+  // an arrow is drawn over the dots, so it is what a press there takes; not over the
+  // dot it belongs to, which all three start from
+  const onArrow = (e: PointerEvent): boolean =>
+    last != null &&
+    gizmoLayer.utilityLayerScene.pickWithRay(rayAt(e))?.hit === true
   const pickDot = (e: PointerEvent): Dot | undefined => {
     const at = toRender(e)
     const hits = (
@@ -1028,6 +1029,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     gizmoLayer.pickingEnabled = !covered
     if (covered) return
     const d = pickDot(e)
+    if (d && d !== last && onArrow(e)) return
     if (!d) {
       watchForClick(e)
       return
@@ -1067,7 +1069,8 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     if (dragging || gizmoSession || e.buttons) return
     const covered = underPanel(e)
     gizmoLayer.pickingEnabled = !covered
-    hover = (covered ? null : pickDot(e)) ?? null
+    const d = covered ? null : pickDot(e)
+    hover = d && (d === last || !onArrow(e)) ? d : null
   }
   const onLeave = () => {
     hover = null
