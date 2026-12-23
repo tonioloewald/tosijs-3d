@@ -77,6 +77,51 @@ def wing_edge(S, side, x0, x1, n=24):
     return out[::-1]
 
 
+def wing_root(edge, semi):
+    """The slab of `edge` (wing_edge's) where the wing leaves the body: walking in from the wing's
+    middle, the last one before the chord jumps (the flank joining it). A fixed share of the span
+    (0.14) was inside a fat bird: the snowy owl's wing leaves its body at 0.24, and its shoulder
+    was low in the breast, the upper arm running up through the body to the wing."""
+    mid = sorted(e[2] - e[1] for e in edge if 0.3 * semi < abs(e[0]) < 0.5 * semi)
+    if not mid:
+        return min(edge, key=lambda e: abs(abs(e[0]) - 0.14 * semi))
+    chord = mid[len(mid) // 2]
+    root = None
+    for e in sorted(edge, key=lambda e: -abs(e[0])):
+        if abs(e[0]) > 0.4 * semi:
+            continue
+        if e[2] - e[1] > ROOT_JUMP * chord:
+            break
+        root = e
+    return root or min(edge, key=lambda e: abs(abs(e[0]) - 0.14 * semi))
+
+
+ROOT_JUMP = 1.4      # a slab this many times the wing's own chord is the body's flank
+SHOULDER_IN = 0.7    # the shoulder joint, inside the body: a share of the root's distance from the middle
+SHOULDER_DROP = 0.1  # how far below the wing's root the shoulder joint sits, a share of the body's height there
+FOREARM = 1.1        # the forearm's length over the upper arm's: in a flying bird the forearm is the
+                     # longer, so the folded wing's Z closes, the wrist forward beside the shoulder
+
+
+def wing_elbow(edge, shoulder, wrist, back=0.22):
+    """The elbow on the wing's own bone line between shoulder and wrist, where the forearm is
+    FOREARM times the upper arm (halfway along the span, the owl's was half of it)."""
+    sx = 1 if wrist.x > 0 else -1
+    e = sorted(edge, key=lambda q: abs(q[0]))
+
+    def at(x):
+        for a, b in zip(e, e[1:]):
+            if abs(a[0]) <= x <= abs(b[0]):
+                u = (x - abs(a[0])) / max(abs(b[0]) - abs(a[0]), 1e-9)
+                q = [a[i] + u * (b[i] - a[i]) for i in range(4)]
+                return Vector((sx * x, q[1] + back * (q[2] - q[1]), q[3]))
+        q = min(e, key=lambda q: abs(abs(q[0]) - x))
+        return Vector((sx * x, q[1] + back * (q[2] - q[1]), q[3]))
+    x0, x1 = abs(shoulder.x), abs(wrist.x)
+    pts = [at(x0 + (x1 - x0) * k / 60) for k in range(6, 55)]
+    return min(pts, key=lambda p: abs((wrist - p).length - FOREARM * (p - shoulder).length))
+
+
 def _ray_mid(S, x, y):
     """The middle of the mesh's thickness at (x, y), by a ray up from below and one down from
     above; None where either misses."""
@@ -310,24 +355,30 @@ def bird_landmarks(S, arms='wings', legs='down'):
             return min(edge, key=lambda e: abs(abs(e[0]) - fx * semi))
         outer = [e for e in edge if 0.38 * semi < abs(e[0]) < 0.7 * semi]
         w = min(outer, key=lambda e: e[1]) if outer else at(0.55)
-        root = at(0.14)
-        el = at((0.14 + abs(w[0]) / semi) / 2)
+        root = wing_root(edge, semi)
         ht_ = at((abs(w[0]) / semi + 1) / 2)
         def onbone(e, back=0.12):
             return Vector((e[0], e[1] + back * (e[2] - e[1]), e[3]))
-        P[f'shoulder.{side}'] = onbone(root, 0.18)
-        P[f'elbow.{side}'] = onbone(el, 0.22)
+        sh = onbone(root, 0.18)
+        sh.x *= SHOULDER_IN
+        tb = rk.midline_profile(S, sh.y)
+        if tb:
+            sh.z -= SHOULDER_DROP * (tb[1] - tb[0])
+        P[f'shoulder.{side}'] = sh
         P[f'wrist.{side}'] = onbone(w, 0.10)
+        el = wing_elbow([e for e in edge if abs(e[0]) >= abs(root[0])], sh, P[f'wrist.{side}'])
+        P[f'elbow.{side}'] = el
         P[f'hand_tip.{side}'] = onbone(ht_, 0.08)
         P[f'wing_tip.{side}'] = tip.copy()
         # the flight feathers' fans, each from the arm bone it grows on back to the trailing
         # edge: a tertial off the upper arm, three secondaries off the forearm, three primaries
         # off the hand (the finger bone is the outermost). Folding swings them all to lie back
         # along the body, so the blade closes like a fan rather than hanging off the arm
-        fe, fw = abs(el[0]) / semi, abs(w[0]) / semi
+        fe, fw = abs(el.x) / semi, abs(w[0]) / semi
+        ft = (abs(root[0]) / semi + fe) / 2  # the tertial, from the middle of the upper arm
         def trail(e):
             return Vector((e[0], e[2], e[3]))
-        fans = [('ter.1', onbone(at(0.22), 0.2), trail(at(0.22)), 'upper_arm')]
+        fans = [('ter.1', onbone(at(ft), 0.2), trail(at(ft)), 'upper_arm')]
         for k, f in enumerate((fe + (fw - fe) * q for q in (0.15, 0.5, 0.85)), 1):
             fans.append((f'sec.{k}', onbone(at(f), 0.2), trail(at(f)), 'forearm'))
         fans += primary_fans(at, trail, P[f'wrist.{side}'], P[f'hand_tip.{side}'], fw, 'hand')
@@ -592,7 +643,7 @@ BAT_FINGER = (-0.06, -0.99, -0.1)  # a little in toward the side: tipped out (x 
 FAN_STEP = 0.02  # how much lower (z, of a unit direction) each folded fan bone lies than the one outside it
 
 
-def _aim(pb, n, d, m, tilt, feather=None, normal=False):
+def _aim(pb, n, d, m, tilt, feather=None, normal=False, upper=False):
     """Aim bone `n` along `d` (the left wing's direction; x mirrored by `m`), its z (the leading
     edge) up and leaning in toward the body's middle by `tilt`. With `normal`, its z is instead
     the folded wing's outward face, leaning the same way: a feather fan bone's z is the spread
@@ -600,11 +651,18 @@ def _aim(pb, n, d, m, tilt, feather=None, normal=False):
     the flank like a shelf (the hawk's folded wings flared into a skirt, seen from in front).
     With `feather` (a direction in the bone's rest frame: where its own feathers point), the
     FEATHERS are aimed along `d` instead of the bone: a fan bone running from the hand to the
-    trailing edge is not the direction of the feathers it carries."""
+    trailing edge is not the direction of the feathers it carries. With `upper`, an ARM bone (its
+    z the leading edge) is turned so the wing's upper surface faces out, as `normal` turns a fan
+    bone: a wing's elbow and wrist are hinges in the wing's own plane, so folded, the upper
+    surface faces out all along the Z and the leading edge is down on the parts that point
+    back, up on the forearm."""
     from mathutils import Matrix
     y = Vector((m * d[0], d[1], d[2])).normalized()
     up = Vector((m, 0, tilt)) if normal else Vector((-m * tilt, 0, 1))
     z = (up - y * up.dot(y)).normalized()
+    if upper:
+        out = Vector((m, 0, tilt))
+        z = m * y.cross((out - y * out.dot(y)).normalized())
     x = y.cross(z)
     T = Matrix((x, y, z)).transposed()
     if feather is not None:
@@ -625,6 +683,22 @@ def _aim(pb, n, d, m, tilt, feather=None, normal=False):
 # the finger innermost and the tertials on top; the hand's blade leaning in over the rump like
 # a roof (FOLD_ROOF), the arm's standing against the flank (the old fold's tilt).
 FOLD_TIP = (0.25, 0.7, 0.02)  # the tips' point: x a share of the tail's half width there, y a share along the tail, z above its top (body lengths)
+PERCH_SLOPE = 0.5   # the upper arm lies back along the body, down by this share of the trunk's own slope
+PERCH_ELBOW = 25    # degrees between the folded upper arm and forearm: the wrist this far below the
+                    # elbow's line, beside the breast, so the secondaries stack over the primaries
+PERCH_OUT = (0.05, 0.1)  # how far out (x, of a unit direction) the upper arm and the forearm lean
+
+
+def perch_dirs(rig):
+    """The folded upper arm's and forearm's directions (the left's), along this bird's own back: an
+    owl's trunk falls away steeply, and folded level its wings stood up behind its head."""
+    b = rig.data.bones
+    a, c = b['chest'].head_local.lerp(b['chest'].tail_local, 0.5), b['tail.1'].head_local
+    t = PERCH_SLOPE * math.atan2(a.z - c.z, max(c.y - a.y, 1e-6))
+    f = t - math.radians(PERCH_ELBOW)
+    return (Vector((PERCH_OUT[0], math.cos(t), -math.sin(t))), Vector((PERCH_OUT[1], -math.cos(f), math.sin(f))))
+
+
 FOLD_ROOF = 1.6   # the hand's feathers' lean in toward the middle (tilt: 1.6 is about 58 degrees)
 FOLD_HAND = 1.0   # the hand bone's own lean
 FOLD_DEPTH = 0.015  # how much further out from the body (x, of a unit direction) each feather in the stack lies
@@ -680,20 +754,21 @@ def _fold_new(rig, pb, s, m, names, fans, tilt, full, group):
     """The perched fold (FOLD_TIP and friends): see fold_targets."""
     ua, fa, ha, fi = names[:4]
     groups = ('arm', 'forearm', 'hand', 'hand')
-    _aim(pb, ua, FOLD_DIRS[0], m, tilt)
-    _aim(pb, fa, FOLD_DIRS[1], m, tilt)
+    d_arm, d_fore = perch_dirs(rig)
+    _aim(pb, ua, d_arm, m, tilt, upper=True)
+    _aim(pb, fa, d_fore, m, tilt, upper=True)
     tx, ty, tz = rig['fold_tip']
     dh = Vector((tx, ty, tz)) - Vector((m * pb[fa].tail.x, pb[fa].tail.y, pb[fa].tail.z))
     dh.normalize()  # the left wing's direction, from its wrist to the tips' point
-    _aim(pb, ha, dh, m, FOLD_HAND)
+    _aim(pb, ha, dh, m, FOLD_HAND, upper=True)
     feather = lambda n: rig.data.bones[n].get('feather') if n.split('.')[0] in FOLD_FEATHER else None
     # the stack from the body outward: the finger (the wing's point), the primaries from the tip
     # in, the secondaries, the tertials on top
     num = lambda n: -int(n.split('.')[1])
     stack = [fi] + sorted((n for n in fans if n.startswith('pri.')), key=num)
-    back = Vector((0.0, 0.99, -0.12)).normalized()
+    back = Vector((0.0, d_arm.y, d_arm.z)).normalized()
     for k, n in enumerate(stack):
-        _aim(pb, n, dh + Vector((FOLD_DEPTH * k, 0, 0)), m, FOLD_ROOF, feather(n), normal=n != fi)
+        _aim(pb, n, dh + Vector((FOLD_DEPTH * k, 0, 0)), m, FOLD_ROOF, feather(n), normal=n != fi, upper=n == fi)
     k0 = len(stack)
     rest = sorted((n for n in fans if n.startswith('sec.')), key=num) + [n for n in fans if n.startswith('ter.')]
     for k, n in enumerate(rest, k0):

@@ -326,6 +326,39 @@ smaller. Half way through a fold or unfold the wing still tangles for a moment. 
 `<creature>/rigged/archive/fold-smooth-2026-12-20/` (the pteranodon's `-2026-12-21`). The bat
 takes it at its next rig.
 
+## The wing's joints and the plane it folds in (2026-12-23)
+
+Tonio: "a bird's wing folds with elbow back, wrist forward, fingers back", and he found folding
+ours by hand not at all obvious. The bones did point that way; three other things were wrong,
+and every earlier fold fix had been working round them.
+
+- **The shoulder was inside the breast.** It was taken at a fixed 14% of the half span; a fat bird's
+  wing leaves its body further out (the snowy owl's at 24%). So the owl's upper arm ran up through
+  its body, and folding it dragged the breast in ("horizontally squashed"). `bk.wing_root` walks
+  in from the wing's middle and stops where the chord jumps (`ROOT_JUMP`: the flank joining it);
+  the joint sits inside that (`SHOULDER_IN`), a tenth of the body's height below (`SHOULDER_DROP`:
+  at 0 the owl and raven folded into a hump, at 0.2 the gull's feathers came out under its belly).
+- **The forearm was too short.** In a flying bird it is the longer bone; halfway along the span,
+  ours were 0.52 (owl) to 0.85 (gull) of the upper arm, so the Z could not close and the wrist
+  stopped behind the shoulder. `bk.wing_elbow` puts the elbow where the forearm is `FOREARM` (1.1)
+  times the upper arm.
+- **It folded like an accordion.** A wing's elbow and wrist are hinges in the wing's own plane:
+  folded, its UPPER surface faces out all along the Z, the leading edge down on the upper arm and
+  hand and up on the forearm. Ours had every arm bone leading edge up, which turned the upper
+  arm and hand inside out against the forearm and their own feathers: 180 degrees of twist at the
+  elbow and at the wrist, where the skin tore. `_aim(upper=True)` faces them out. Check a fold by
+  asking each bone where its upper surface faces, not only where it points.
+
+The arm lies along the bird's own back (`bk.perch_dirs`, `PERCH_SLOPE`), the wrist `PERCH_ELBOW`
+degrees below. Skin over all clips, crushed / folded, published then new (share of its area): owl 19.7 / 0.67
+→ 17.1 / 0.56, gull 17.3 / 0.93 → 15.6 / 0.69, raven 18.0 / 0.88 → 16.9 / 0.51, hawk 19.3 / 0.70 → 17.5 / 0.55,
+crane 23.7 / 1.67 → 18.3 / 0.82, wyvern 20.2 / 1.41 → 14.8 / 0.66 (stretch up slightly on the raven, hawk, gull
+and crane). The wyvern is built with `DINO=1 CLIPS=idle,walk,attack,die,flap,glide,fold,unfold,take_off,land`;
+without them it loses two clips and four tail bones. Left: the owl's wrist stands a little proud, the
+crane's gap between the folded wings, a tip of the wyvern's membrane under its belly.
+The bat's and pteranodon's own folds (no `fold_tip`) still turn the arm leading edge up. Archive:
+each creature's `rigged/archive/wing-hinge-2026-12-23/`.
+
 ## Appendage tips by prominence: the beholder's stalks (2026-12-22)
 
 Tonio, in the Pose panel: one of the beholder's eye stalks had overlapping chains and the
