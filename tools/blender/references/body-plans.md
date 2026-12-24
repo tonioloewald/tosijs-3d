@@ -504,12 +504,14 @@ spread on the ground where angle separates them; `peaks` would do for it too.
 ## Checking a rig without a person: `experiments/rig_audit.py`
 
 Tonio, of a hoof pulled into a sheet: this seems like something we should be able to check
-programmatically. `rig_audit.py file.blend|glb [clip]` prints six checks:
+programmatically. `rig_audit.py file.blend|glb [clip]` prints seven checks:
 
 - **MIRROR**: each vertex off the middle against its mirror twin; their heaviest bones should
   be each other's mirror. A twin on another PART is one side rigged differently. (Confounded
   by a mesh made mid-stride, whose twins are not twins: read it beside FEET.)
 - **FEET**: each foot on the ground against its own foot bone, seen from above.
+- **TOES**: the skin well ahead of the ball that stays with the foot instead of bending with the
+  toe bone, left beside right. Read it on the `.blend`: a GLB does not keep where a toe bone ends.
 - **CROSS**: vertices weighted to two limbs at once (both front feet: the sheet between hooves).
   Those in the web at the middle between a pair are counted apart: see below.
 - **STRETCH**: each part's edges over the clip, p99 and worst against rest, left beside right;
@@ -624,6 +626,20 @@ aft, the giraffe's 60). Six faults came of it, each found by the audit, each fix
     legs either: a shin's top is the stifle, under the flank, and the belly ahead of the hind
     legs went with them. Trot worst body edge 12.1x → 9.0x, the right foreleg's 5.5x → 3.5x,
     crumpled body 6.0% → 1.7%; the idle's stretch between parts 1.5x → 1.1x.
+
+12. **Two toes stayed flat while the others bent** (2026-12-24, the dragon's right forefoot; Tonio:
+    "the right front claw is deformed, maybe a slightly asymmetric mesh misbound?", which it was).
+    A foot has one bone for all its toes, and bone heat shares the foot out by nearness: the right
+    foot's two outer toes, spread to the side, were nearer the hand bone and got 8 to 25% of the
+    toe bone where the left's had 60%. They stuck out at every lift, and at rest too, because
+    `square_bind` had turned the toe bone 22 degrees without them. `rk.toe_skin` (`TOE_SKIN`,
+    default on, before `square_bind`) gives everything ahead of a level hinge line through the ball
+    at least a smoothstep of the foot's weight to the toe bone. It only adds, so a foot already
+    bound right keeps its weights. The bent claws had also propped the dragon up: with them fixed it
+    stands 3 cm lower, its other feet 2 to 5 cm off the ground instead of 5 to 8. Of every published rig
+    with toe bones, only the dragon had one foot unlike the other. The elephant, brachiosaurus and
+    gorilla keep a fifth to a half of the skin ahead of the ball on the hand, the same both
+    sides, and look right: rebuild those with `TOE_SKIN=0`, or look at their feet again.
 
 The elephant and brachiosaurus walk slower for their size, with more feet down (`WALK_FR`
 0.1 and 0.08, `WALK_DUTY` 0.6; the default 0.25 is a horse's own walk): their feet's travel

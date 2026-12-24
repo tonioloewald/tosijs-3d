@@ -52,6 +52,18 @@ rep = rk.skin(dog, rig)
 check(rep['unweighted'] == 0 and rep['max_influences'] <= 4, f'every vertex weighted, at most 4 ({rep["unweighted"]} unweighted, max {rep["max_influences"]})')
 rep = rk.torso_skin(dog, rig)
 check(rep['unweighted'] == 0 and rep['max_influences'] <= 4, f'torso_skin keeps every vertex weighted, at most 4 ({rep["unweighted"]}, {rep["max_influences"]})')
+# one foot's outer toe handed to the hand bone (the dragon's right foot): toe_skin gives it back
+_vg, _ball, _tip = dog.vertex_groups, rig.data.bones['finger.R'].head_local, rig.data.bones['finger.R'].tail_local
+_len = (_tip - _ball).length
+_w = lambda i, n: next((g.weight for g in dog.data.vertices[i].groups if g.group == _vg[n].index), 0.0)
+_toes = [v.index for v in dog.data.vertices if _w(v.index, 'finger.R') > 0.5 and _ball.y - v.co.y > 0.35 * _len]
+_foot = {i: _w(i, 'hand.R') + _w(i, 'finger.R') for i in _toes}
+for i in _toes:
+    _vg['hand.R'].add([i], _foot[i], 'REPLACE'); _vg['finger.R'].remove([i])
+rk.toe_skin(dog, rig)
+check(_toes and all(_w(i, 'finger.R') > 0.95 * _foot[i] for i in _toes), f'toe_skin gives a toe left on the foot bone back to the toe bone ({len(_toes)} vertices)')
+check(all(abs(_w(i, 'hand.R') + _w(i, 'finger.R') - _foot[i]) < 1e-3 for i in _toes), 'and keeps the foot\'s whole weight')
+check(not any(rk.toe_skin(dog, rig).values()), 'and changes nothing the second time')
 bn = rig.data.bones
 y_front, y_back = bn['upper_arm.L'].tail_local.y, bn['thigh.L'].tail_local.y
 half = abs(bn['thigh.L'].head_local.x)

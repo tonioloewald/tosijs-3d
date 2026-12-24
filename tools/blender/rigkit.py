@@ -2757,6 +2757,45 @@ def groin_skin(obj, rig, share=0.7, front=None):
     return changed
 
 
+def toe_skin(obj, rig, band=0.3, chains=(('hand', 'finger'), ('foot', 'toe'))):
+    """Every toe bends with the toe bone. A foot has one bone for all its toes, hinged at the ball
+    across the whole foot, but bone heat shares the foot out by nearness: a toe spread to the side
+    can be nearer the foot's bone than the toe bone, and it then stays flat while the others bend
+    down (the dragon's two outer right toes, 8 to 25% on the toe bone where its left foot's had
+    60%; Tonio: "the right front claw is deformed"). Ahead of the hinge line (level, straight
+    across the body through the ball), the toe bone takes at least a smoothstep of the foot's
+    weight there: half on the line, all of it `band` toe lengths ahead. It only ever adds to the
+    toe bone's share, so a foot already bound right is left alone. Returns how many vertices
+    changed, per toe bone."""
+    vg = obj.vertex_groups
+    idx = {g.index: g.name for g in vg}
+    mw = rig.matrix_world
+    changed = {}
+    for low, dig in chains:
+        for s in 'LR':
+            L, D = f'{low}.{s}', f'{dig}.{s}'
+            if D not in rig.data.bones or L not in vg or D not in vg:
+                continue
+            b = rig.data.bones[D]
+            ball, tip = mw @ b.head_local, mw @ b.tail_local
+            r = band * (tip - ball).length
+            if ball.y - tip.y < r:
+                continue  # a toe pointing down or back (a pterosaur's, a bird's hallux) has no such line
+            n = 0
+            for v in obj.data.vertices:
+                ws = {idx[g.group]: g.weight for g in v.groups}
+                foot = ws.get(L, 0.0) + ws.get(D, 0.0)
+                t = max(0.0, min(1.0, (ball.y - (obj.matrix_world @ v.co).y + r) / (2 * r)))
+                want = foot * t * t * (3 - 2 * t)
+                if ws.get(L, 0.0) <= 1e-4 or want <= ws.get(D, 0.0) + 1e-3:
+                    continue
+                vg[D].add([v.index], want, 'REPLACE')
+                vg[L].add([v.index], foot - want, 'REPLACE')
+                n += 1
+            changed[D] = n
+    return changed
+
+
 def rump_skin(obj, rig, cap=0.35, smooth_repeat=2):
     """Skin behind the hip joint and above the knee rides mostly on the pelvis: a thigh weight
     there is capped at `cap` and the rest goes to the pelvis (falling off toward the hip, so

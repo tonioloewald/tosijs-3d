@@ -10,6 +10,9 @@
 #   FEET    each foot on the ground against its own foot bone, seen from above: a mesh made
 #           mid-stride with its legs mirrored put the right front foot bone 27 cm from its hoof
 #           (the giraffe), and the hoof was dragged into a sheet
+#   TOES    the skin well ahead of the ball that stays with the foot instead of bending with the
+#           toe bone, left beside right: the dragon's two outer right toes stayed flat while the
+#           rest bent down. Solid feet (an elephant's) keep some on both sides, and that is fine
 #   CROSS   vertices weighted to two limbs at once (a front foot and the other front foot):
 #           in a clip they are pulled between the two, the sheet between two hooves. Those at the
 #           middle between a pair (a web the remesh fused, the cat's forearms) are counted apart:
@@ -119,6 +122,26 @@ for leg in ('F', 'H'):
         own = sum(1 for i in ids if top[i] and rk.part_of(top[i]) == f'{leg}.{side}')
         flag = '   <- NOT IN ITS HOOF' if d > 0.04 * hgt else ''
         print(f'   {leg}.{side}: hoof at y {c.y:+.3f}, {bone} tip at y {tip.y:+.3f}: {d:.3f} m ({100 * d / hgt:.1f}%); {100 * own / len(ids):.0f}% of the hoof on its own leg{flag}')
+
+# ---- TOES: every toe bends with the toe bone (rk.toe_skin)
+print('TOES skin 0.3 toe lengths ahead of the ball that stays with the foot (left beside right)')
+for low, dig in (('hand', 'finger'), ('foot', 'toe')):
+    row = []
+    for side in 'LR':
+        L, D = f'{low}.{side}', f'{dig}.{side}'
+        if L not in rig.data.bones or D not in rig.data.bones:
+            continue
+        ball, tip = (rig.matrix_world @ v for v in (rig.data.bones[D].head_local, rig.data.bones[D].tail_local))
+        if ball.y - tip.y < 0.3 * (tip - ball).length:
+            continue  # not a toe pointing ahead (a wing's finger, a pterosaur's hand)
+        ws = [{body.vertex_groups[g.group].name: g.weight for g in v.groups} for v in body.data.vertices]
+        ahead = [i for i, w in enumerate(ws) if w.get(L, 0) + w.get(D, 0) > 0.6 and ball.y - co[i].y > 0.3 * (tip - ball).length]
+        left = [i for i in ahead if ws[i].get(D, 0) < ws[i].get(L, 0)]
+        row.append((side, len(left), len(ahead)))
+    if row:
+        share = [n / m if m else 0.0 for _, n, m in row]
+        flag = '   <- ONE FOOT\'S TOES LEFT BEHIND' if len(share) == 2 and min(m for _, _, m in row) >= 20 and abs(share[0] - share[1]) > 0.1 else ''
+        print(f'   {dig}: ' + ', '.join(f'{side} {n} of {m} vertices' for side, n, m in row) + flag)
 
 # ---- CROSS
 # how far from the middle each limb's skin lies, on average: a vertex between a pair at under a

@@ -90,6 +90,8 @@
 #                the giraffe's fused inner thighs stretched 22 times their length in the walk
 #   RUMP         cap on a thigh's weight behind the hip and above the knee, the rest to the pelvis
 #                (rk.rump_skin; 0.35): the buttock dragged into a sheet when a hind leg swung back
+#   TOE_SKIN     0: the toes keep bone heat's weights (default 1: everything ahead of the ball bends with
+#                the toe bone, rk.toe_skin; the dragon's two outer right toes stayed flat)
 #   EAR_ZMAX     metres: the ears are looked for below this height, and the creature's size
 #                measured below it (antlers: the red deer stag's ears end at 1.62 m); with it,
 #                everything above it in front of the neck is weighted to the head alone
@@ -425,6 +427,8 @@ if float(os.environ.get('GROIN', '0.7')) > 0:
     print('GROIN', rk.groin_skin(low, rig, share=float(os.environ.get('GROIN', '0.7')), front=GROIN_FRONT), 'vertices between the legs eased onto the body')
 if os.environ.get('RUMP'):
     print('RUMP', rk.rump_skin(low, rig, cap=float(os.environ['RUMP'])), 'vertices behind the hips eased onto the pelvis')
+if os.environ.get('TOE_SKIN', '1') == '1':
+    print('TOES', rk.toe_skin(low, rig), 'vertices ahead of the ball given to the toe bone')
 # each pair of legs bound in one mirrored pose, the mesh turned with it (rk.square_bind): a mesh
 # made mid-stride bound one leg swept back and its twin forward, and the same reach then pulled
 # the swept-back one out of shape; SQUARE_BIND=0 keeps the mesh's own
