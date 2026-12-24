@@ -408,10 +408,22 @@ owl's wingtips hang beside its tail, not over it. Archive: `rigged/archive/hand-
 The pegasus, the four-legged dragon, the manticore and the pteranodon, moved to the measured fold
 (the birds' and the wyvern's, above). What differed from a bird:
 
-- **Folded wings lie along the flanks, not over the back.** `fit_fold` scored as a bird's pulled the
-  hand up over the rump, and the pegasus's wingtips crossed in the air above its tail. On
-  `QUAD_WING` nothing is asked about covering the back; the blades face out from the side instead of
-  leaning in like a roof, the hand follows the back's slope, and nothing hangs below the knees.
+- **Folded wings hang along the flanks, half open, outside the haunches** (`fit_flank`, `FLANK_FIT`).
+  Fitted as a bird's, the pegasus's wingtips crossed in the air above its tail. Fitted tight along the
+  side, the dragon's and the manticore's haunches came through their membranes. The fit now starts from
+  a pose Tonio made on the manticore in the Pose panel: elbow raised, forearm steep, the hand heading
+  OUT past the haunch, and each blade higher than the one outside it, so the membrane drapes over the
+  hip instead of closing into a stack. `FOLD_OPEN` (1) goes between tight and that.
+- **Test points on the wing's skin, not its vertices, and against legs that move.** A thigh comes
+  through the middle of a membrane without touching a vertex, so the first fit scored it as clear. The
+  points are spread by area, and the hind legs are taken from the walk's and the run's extremes, seen
+  from the chest. The dragon's wing inside its hindquarters at a run: 25% of its skin, now 0.1%.
+  `tools/wing_clear.py` measures it for every clip.
+- **Nearest-face normals do not say inside or outside on an open mesh**: with the wings taken off, the
+  body is open at their roots, and points a metre away counted as 1.5 m deep. `bk.inside` asks whether
+  most rays from the point leave through the skin.
+- **Held up at the back while folding** (`FOLD_RISE`, 40 degrees): a haunch stands as high as the
+  shoulder, and a wing swung in level went through it half way.
 - **The parts of the wing are not in one plane.** A dragon's upper arm slopes down from the shoulder
   and its forearm up from the elbow, their faces 40 degrees and more apart. Hinged about its own
   face (`_part_fold`), each joint tipped the next, and the wingtips swept through the ground.
@@ -449,10 +461,22 @@ taken back out of the rigged .blend: a rig whose bind was never squared still ho
 its toes were taken for its tail, so the pelvis ran down to its feet and the hips stood behind the
 body. `LEGS=back` finds them, looked for closer in than a bat's (`LEG_X=0.03,0.08` of the span). Then
 `REST=crawl` stands it on its wrists and feet, as pterosaurs are thought to have walked: the one long wing
-finger folded up and back past the elbow (`CRAWL_UP`; laid along the flank as the bat's, it hung
-below the ground), `idle`, `walk`, and a `fold` and `unfold` that go down to that stance and up from
-it. Before, it idled hanging in the air. Settings: `length 1.8 LEGS=back LEG_X=0.03,0.08 FOLD_LAY=1
-REST=crawl CRAWL_CLEAR=0.15 CRAWL_FRAMES=30 CLIPS=idle,walk,flap,glide,fold,unfold`.
+finger folded up, back and out past the knee (`CRAWL_UP`; laid along the flank as the bat's, it hung
+below the ground), `idle` and `walk`. Before, it idled hanging in the air. Settings: `length 1.8
+LEGS=back LEG_X=0.03,0.08 FOLD_LAY=1 REST=crawl CRAWL_CLEAR=0.21 CRAWL_FRAMES=30 NECK_BONES=5
+HEAD_CUT=-0.157,0.762,-0.287,0.567 CLIPS=idle,walk,flap,glide,fold,unfold`. Where the bat's plan was wrong
+for it (Tonio found all three):
+
+- **The stance** (`PTEROSAUR`): a bat's legs splay out with the toes pointing BACK, since it hangs by
+  them. On a pterosaur that put the knees through the folded wings and bent the leg the wrong way below
+  the heel. Feet under the body, knees forward, toes forward.
+- **`fold` and `unfold` happen standing.** Blended from the flying pose, the trailing legs swung down
+  through the wings. It now rears up on its hind feet, which stay planted, to spread its wings
+  (`_reared`). The hips stay at standing height: raised 7 cm, the legs locked straight.
+- **The head is cut off the neck by hand** (`HEAD_CUT`: nape and throat). The rings along the head
+  bulge a little half way up the beak, and that was taken for the skull; the real one belonged to the
+  neck, so the beak bent at its root whenever the head turned. Everything on the beak's side of the cut,
+  by the skin, is head (a crest swept back over the neck is behind the cut's plane).
 
 The brown bat stays as published: its own fold (`FOLD=bat`) reads well, and rebuilt with today's
 defaults it is worse (it needs `FOLD_FIX=0`).

@@ -327,13 +327,15 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
   const MINOR = 0.3
   const MINOR_SIZE = 0.6
   // the bones a drag bends: bigger dots, and bars this wide (in dots) between them
-  const CHAIN_SIZE = 1.35
-  const BAR = 0.55
+  const CHAIN_SIZE = 1.25
+  const BAR = 0.4
+  const BAR_ALPHA = 0.75
   const minor = new Set(joints.filter(options.minor ?? isMinorBone))
   const jointMat = material('pose-joint', '#64d2ff')
   const tipMat = material('pose-tip', '#ff9f0a')
   const lastMat = material('pose-last', '#ffd60a')
   const chainMat = material('pose-chain', '#30d158')
+  const barMat = material('pose-bar', '#30d158', BAR_ALPHA)
   const rideMat = material('pose-ride', '#64d2ff', RIDE)
   const rideTipMat = material('pose-ride-tip', '#ff9f0a', RIDE)
   const stillMat = material('pose-still', '#64d2ff', STILL)
@@ -345,6 +347,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
     tipMat,
     lastMat,
     chainMat,
+    barMat,
     rideMat,
     rideTipMat,
     stillMat,
@@ -503,7 +506,7 @@ export function poseEditor(options: PoseEditorOptions): PoseEditor {
             { height: 1, diameter: 1, tessellation: 10 },
             scene
           )
-          bar.material = chainMat
+          bar.material = barMat
           bar.renderingGroupId = 1
           bar.isPickable = false
           bar.rotationQuaternion = new BABYLON.Quaternion()

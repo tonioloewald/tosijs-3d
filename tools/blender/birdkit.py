@@ -390,6 +390,8 @@ def bird_landmarks(S, arms='wings', legs='down'):
             fans.append((f'sec.{k}', onbone(at(f), 0.2), trail(at(f)), 'forearm'))
         fans += primary_fans(at, trail, P[f'wrist.{side}'], P[f'hand_tip.{side}'], fw, 'hand')
         P[f'_fans.{side}'] = fans
+    if HEAD_CUT:
+        cut_head(P, S)
     # symmetry first: the right wing's fans are the left's, mirrored
     mir = lambda v: Vector((-v.x, v.y, v.z))
     P['_fans.R'] = [(n, mir(b), mir(t), par) for n, b, t, par in P['_fans.L']]
@@ -399,6 +401,51 @@ def bird_landmarks(S, arms='wings', legs='down'):
 
 
 PRIMARIES = 3
+HEAD_CUT = None  # (y, z of the nape, y, z of the throat): where the neck ends, for a head whose rings do not
+# say (cut_head)
+
+
+def cut_head(P, S):
+    """The head as everything on the beak's side of a cut across the neck (HEAD_CUT), for a long beak
+    and a crest: a pteranodon's rings bulge a little half way up its beak, which was taken for the
+    skull, and the real one was weighted to the neck, so the beak bent at its root whenever the head
+    turned. Moves the skull's joint to the cut's middle and the jaw's hinge under the eye."""
+    y0, z0, y1, z1 = HEAD_CUT
+    nape, throat = Vector((0, y0, z0)), Vector((0, y1, z1))
+    P['skull'] = (nape + throat) / 2
+    P['_head_r'] = (nape - throat).length / 2
+    P['_neck'] = [P['skull']] + [q for q in P['_neck'][1:] if q.y > P['skull'].y + 0.3 * P['_head_r']]
+    back = P['skull'].lerp(throat, 0.5)
+    P['jaw_hinge'] = back.lerp(P['nose'], 0.12)
+    P['chin'] = P['nose'] + Vector((0, 0.05 * (P['nose'] - back).length, -0.1 * P['_head_r']))
+    return P
+
+
+def head_side(obj, nape, throat):
+    """The vertices on the beak's side of a cut across the neck from the nape to the throat: from the
+    beak's tip along the skin, not crossing the cut. (By the cut's plane alone, a crest swept back over
+    the neck was behind it.)"""
+    mid, r = (nape + throat) / 2, 0.55 * (nape - throat).length
+    n = (nape - throat).cross(Vector((1, 0, 0))).normalized()
+    co = [obj.matrix_world @ v.co for v in obj.data.vertices]
+    tip = min(range(len(co)), key=lambda i: co[i].y)
+    if (co[tip] - mid).dot(n) < 0:
+        n = -n
+    side = [(p - mid).dot(n) for p in co]
+    near = lambda a, b: ((co[a].lerp(co[b], side[a] / (side[a] - side[b])) - mid)).length < 1.6 * r
+    link = [[] for _ in co]
+    for e in obj.data.edges:
+        a, b = e.vertices
+        if not (side[a] * side[b] < 0 and near(a, b)):
+            link[a].append(b)
+            link[b].append(a)
+    seen, todo = {tip}, [tip]
+    while todo:
+        for j in link[todo.pop()]:
+            if j not in seen:
+                seen.add(j)
+                todo.append(j)
+    return seen
 
 
 def primary_fans(at, trail, wrist, hand_tip, fw, parent, n=None):
@@ -769,12 +816,13 @@ PERCH_ELBOW = 25    # degrees between the folded upper arm and forearm: the wris
 PERCH_OUT = (0.05, 0.1)  # how far out (x, of a unit direction) the upper arm and the forearm lean
 
 
-def perch_dirs(rig, elbow=PERCH_ELBOW, out=PERCH_OUT[1]):
+def perch_dirs(rig, elbow=PERCH_ELBOW, out=PERCH_OUT[1], lift=0.0):
     """The folded upper arm's and forearm's directions (the left's), along this bird's own back: an
-    owl's trunk falls away steeply, and folded level its wings stood up behind its head."""
+    owl's trunk falls away steeply, and folded level its wings stood up behind its head. `lift`
+    raises the elbow, in degrees."""
     b = rig.data.bones
     a, c = b['chest'].head_local.lerp(b['chest'].tail_local, 0.5), b['tail.1'].head_local
-    t = PERCH_SLOPE * math.atan2(a.z - c.z, max(c.y - a.y, 1e-6))
+    t = PERCH_SLOPE * math.atan2(a.z - c.z, max(c.y - a.y, 1e-6)) - math.radians(lift)
     f = t - math.radians(elbow)
     return (Vector((PERCH_OUT[0], math.cos(t), -math.sin(t))), Vector((out, -math.cos(f), math.sin(f))))
 
@@ -843,10 +891,23 @@ def fold_targets(rig, body, wing=WING_BONES):
 FIT = (('elbow', PERCH_ELBOW, 5, 35), ('in', 15.0, 0, 40), ('rise', -15.0, -50, 25), ('bow', 0.0, 0, 30),
        ('roof', FOLD_ROOF, 0.5, 1.5), ('out', PERCH_OUT[1], 0.0, 0.12), ('lean', 0.8, 0.2, 4.0))
 
+# the same for a four-legged body's wing (QUAD_WING), which hangs along its flank past the haunch. The
+# start is a pose Tonio made by hand on the manticore (2026-12-24, the Pose panel): the elbow raised
+# (`arm`, over the trunk's slope), the forearm steep, the hand heading OUT past the haunch (`in`
+# negative) and the membrane half open, each blade in from the finger higher than the one outside it
+# (`fan`, degrees from the finger to the innermost primary; the arm's a third more). `tight` is the fold
+# before it, which lay along the side and let the thigh through the membrane; FOLD_OPEN goes between
+# them. `rise` is over the back's slope here. (name, tight, open, lowest, highest)
+FLANK_FIT = (('elbow', 25, 41, 5, 60), ('in', 7.0, -15.0, -32, 15), ('rise', 0.0, 6.0, -8, 22), ('bow', 0.0, 9.0, 0, 25),
+             ('roof', 0.25, 0.25, 0.0, 0.8), ('out', 0.1, 0.24, 0.05, 0.45), ('lean', 0.3, 0.3, 0.0, 1.5),
+             ('arm', 0.0, 18.0, 0, 35), ('fan', 0.0, 23.0, 0, 35))
+FOLD_OPEN = 1.0
+
 
 def _fit_of(rig):
     kept = rig.get('fold_fit')
-    return dict(zip((n for n, *_ in FIT), kept)) if kept is not None else {n: v for n, v, *_ in FIT}
+    names = [n for n, *_ in FLANK_FIT] if kept is not None and len(kept) == len(FLANK_FIT) else [n for n, *_ in FIT]
+    return dict(zip(names, kept)) if kept is not None else {n: v for n, v, *_ in FIT}
 
 
 def _fold_new(rig, pb, s, m, names, fans, tilt, full, group):
@@ -854,7 +915,7 @@ def _fold_new(rig, pb, s, m, names, fans, tilt, full, group):
     ua, fa, ha, fi = names[:4]
     groups = ('arm', 'forearm', 'hand', 'hand')
     fit = _fit_of(rig)
-    d_arm, d_fore = perch_dirs(rig, fit['elbow'], fit['out'])
+    d_arm, d_fore = perch_dirs(rig, fit['elbow'], fit['out'], fit.get('arm', 0.0))
     _aim(pb, ua, d_arm, m, tilt, upper=True)
     _aim(pb, fa, d_fore, m, tilt, upper=True)
     way = lambda az, el: Vector((-math.sin(math.radians(az)) * math.cos(math.radians(el)),
@@ -874,12 +935,16 @@ def _fold_new(rig, pb, s, m, names, fans, tilt, full, group):
     back = Vector((0.0, d_arm.y, d_arm.z)).normalized()
     for k, n in enumerate(stack):
         d = df.lerp(dh, k / max(1, len(pris)))
+        if fit.get('fan') and k:
+            d = way(fit['in'], fit['rise'] + fit['fan'] * k / len(pris))
         _aim(pb, n, d + Vector((FOLD_DEPTH * k, 0, 0)), m, fit['roof'], feather(n), normal=n != fi, upper=n == fi)
     k0 = len(stack)
     rest = sorted((n for n in fans if n.startswith('sec.')), key=num) + [n for n in fans if n.startswith('ter.')]
     for k, n in enumerate(rest, k0):
         sec = n.startswith('sec.')
         d = back.lerp(dh, FOLD_SEC if sec else FOLD_TER) + Vector((FOLD_DEPTH * k, 0, 0))
+        if fit.get('fan'):
+            d = way((FOLD_SEC if sec else 0.0) * fit['in'], fit['rise'] + 1.3 * fit['fan']) + Vector((FOLD_DEPTH * (k - k0), 0, 0))
         _aim(pb, n, d, m, tilt + (fit['roof'] - tilt) * 0.5 if sec else fit['lean'], feather(n), normal=True)
     for n, g in zip(names[:4], groups):
         full[n], group[n] = pb[n].rotation_quaternion.copy(), g
@@ -887,7 +952,7 @@ def _fold_new(rig, pb, s, m, names, fans, tilt, full, group):
         full[n], group[n] = pb[n].rotation_quaternion.copy(), 'fan'
 
 
-def fit_fold(rig, body, wing=WING_BONES, rounds=4, clear=0.006, sample=500):
+def fit_fold(rig, body, wing=WING_BONES, rounds=4, clear=0.006, sample=500, poses=()):
     """Fit the folded wing to this creature's own body (FIT), so it lies ON the back and over the
     tail rather than in them: the left wing's skin, posed, scored by how deep it is in the trunk
     (or less than `clear` body lengths off it), how far under the tail, how far past the middle
@@ -896,6 +961,8 @@ def fit_fold(rig, body, wing=WING_BONES, rounds=4, clear=0.006, sample=500):
     this back. A pattern search from several starts. Kept as rig['fold_fit']. Returns the score before and after."""
     import numpy as np
     from mathutils.bvhtree import BVHTree
+    if wing[0] in QUAD_WING:
+        return fit_flank(rig, body, wing, poses=poses)
     pb = rig.pose.bones
     names = {g.index: g.name for g in body.vertex_groups}
     to = rig.matrix_world.inverted() @ body.matrix_world
@@ -933,28 +1000,11 @@ def fit_fold(rig, body, wing=WING_BONES, rounds=4, clear=0.006, sample=500):
             top[k] = h[0].z if h[0] is not None else None
         return top[k]
 
-    # a four-legged body carries its folded wings along its FLANKS: nothing is asked of them about
-    # covering the back, lying over the rump or keeping out from under it (scored as a bird's, the
-    # pegasus's wingtips crossed in the air above its tail)
-    flank = wing[0] in QUAD_WING
-    floor = 0.9 * rig.data.bones['shin.L'].head_local.z if flank else 0.0  # nor lower than the knees
     # the slope of the back from the rump to the tail's end, which the hand follows
     ys = [y for y in np.arange(y0, y0 + 0.4 * L, 0.02 * L) if back(y) is not None]
-    if flank:
-        # a four-legged body's folded wing lies along its back, not down its tail: the pegasus's
-        # tail hangs, and measured over it the back sloped 63 degrees and the hand hung with it
-        y1, y2 = rig.data.bones[f'{wing[0]}.L'].head_local.y, rig.data.bones['tail.1'].head_local.y
-        ys = [y for y in np.arange(y1 + 0.3 * (y2 - y1), y2, 0.02 * L) if back(y) is not None]
     slope = math.degrees(math.atan2(back(ys[-1]) - back(ys[0]), ys[-1] - ys[0])) if len(ys) > 2 else -15.0
     # and stays near: free, the owl's hand found more of the back by pointing up off it
     fit = [(n, slope, slope - 15, slope + 20) if n == 'rise' else (n, v, lo, hi) for n, v, lo, hi in FIT]
-    if flank:
-        # and the blades face out from the side rather than leaning in over a back like a roof (the
-        # pegasus's long feathers showed edge on, as sticks)
-        # The hand no more than a little below the back's own slope: free, the pegasus's hung across
-        # its thigh, where the hind leg swings
-        out = {'roof': (0.25, 0.0, 0.8), 'lean': (0.3, 0.0, 1.5), 'rise': (0.6 * slope, slope - 6, 10.0)}
-        fit = [(n, *out.get(n, (v, lo, hi))) for n, v, lo, hi in fit]
     start = [v for _, v, *_ in fit]
 
     def score(vals):
@@ -971,12 +1021,12 @@ def fit_fold(rig, body, wing=WING_BONES, rounds=4, clear=0.006, sample=500):
             sd = d if (v - q).dot(nrm) >= 0 else -d
             deep += max(0.0, clear * L - sd)
             far += max(0.0, sd - 0.03 * L)
-            z = floor if flank else back(x[1])
+            z = back(x[1])
             if z is not None:
                 low += max(0.0, z - x[2])
             h = T.ray_cast(Vector((x[0], x[1], x[2] + 1e-4 * L)), Vector((0, 0, 1)))
             if h[0] is not None:  # something of the body above it: the flank may be, not the rump or tail
-                under += min(0.2 * L, h[3]) * (0.0 if flank else 1.0 if x[1] > y0 else 0.15)
+                under += min(0.2 * L, h[3]) * (1.0 if x[1] > y0 else 0.15)
         past = float(np.maximum(0.0, -X[:, 0] - 0.01 * L).sum())
         # the hand under the arm's feathers: how far out past their sheet it lies, where they overlap
         A, H = X[~hand], X[hand]
@@ -990,8 +1040,8 @@ def fit_fold(rig, body, wing=WING_BONES, rounds=4, clear=0.006, sample=500):
             if len(row) > 3:
                 gap, n = gap + max(0.0, float(row[:, 0].min()) - 0.005 * L), n + 1
         stray = sum(((v - v0) / (hi - lo)) ** 2 for v, v0, (_, _, lo, hi) in zip(vals, start, fit))
-        return float((6 * deep + 6 * under + 3 * past + 3 * far + (4 if flank else 0.5) * low + 4 * over) / (len(X) * L)
-                     + (0 if flank else 1.0) * gap / max(1, n) / L + 0.03 * stray)
+        return float((6 * deep + 6 * under + 3 * past + 3 * far + 0.5 * low + 4 * over) / (len(X) * L)
+                     + gap / max(1, n) / L + 0.03 * stray)
     first = score(start)
     names_ = [n for n, *_ in FIT]
     best, vals = first, start
@@ -1021,6 +1071,141 @@ def fit_fold(rig, body, wing=WING_BONES, rounds=4, clear=0.006, sample=500):
         b.matrix_basis.identity()
     bpy.context.view_layer.update()
     return round(first, 4), round(best, 4), f'back {slope:.0f}', {n: round(v, 3) for (n, *_), v in zip(FIT, vals)}
+
+
+def inside(T, v):
+    """Whether point `v` is inside the surface T: most of the rays out of it (left, right, up) leave
+    through the skin. The nearest face's normal alone called points far off inside, where the body is
+    open at the wing's root."""
+    n = 0
+    for d in ((1, 0, 0), (-1, 0, 0), (0, 0, 1)):
+        h = T.ray_cast(v, Vector(d))
+        n += h[0] is not None and h[1].dot(Vector(d)) > 0
+    return n >= 2
+
+
+def fit_flank(rig, body, wing, poses=(), rounds=3, sample=350, clear=0.012):
+    """fit_fold for a four-legged body: the folded wing hangs along the flank, half open, and passes
+    OUTSIDE the haunch (FLANK_FIT). Scored on points spread over the wing's skin, not its vertices (the
+    dragon's thigh came through the middle of a membrane with no vertex in it), against the body at rest
+    and against its hind legs in each of `poses` (functions that pose the rig: a walk's and a run's
+    extremes), seen from the chest, which carries the wings: how much is inside, or closer to a leg than
+    `clear` body lengths; how far off the body it stands; how far under the knees it hangs; and how far
+    it strays from the pose it started from."""
+    import random
+    import numpy as np
+    from mathutils.bvhtree import BVHTree
+    pb = rig.pose.bones
+    names = {g.index: g.name for g in body.vertex_groups}
+    to = rig.matrix_world.inverted() @ body.matrix_world
+    co = [to @ v.co for v in body.data.vertices]
+    wts = [sorted(((g.weight, names[g.group]) for g in v.groups if g.weight > 0 and names[g.group] in pb), reverse=True)[:4]
+           for v in body.data.vertices]
+    own = [g[0][1] if g else '' for g in wts]
+    winged = lambda n: n[-2:] in ('.L', '.R') and (_base(n, wing) in wing or _base(n, wing) in FAN_GROUPS)
+    legs = lambda n: n.split('.')[0] in ('thigh', 'shin', 'foot', 'toe', 'pelvis')
+    faces = [tuple(p.vertices) for p in body.data.polygons if not any(winged(own[i]) for i in p.vertices)]
+    rear = [f for f in faces if any(legs(own[i]) for i in f)]
+    T = BVHTree.FromPolygons(co, faces)
+    L = max(p.y for p in co) - min(p.y for p in co)
+    moved = []
+    chest = rig.data.bones['chest'].matrix_local
+    for pose in poses:
+        pose()
+        bpy.context.view_layer.update()
+        ev = body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        me = ev.to_mesh()
+        back_to = chest @ pb['chest'].matrix.inverted() @ to
+        moved.append(BVHTree.FromPolygons([back_to @ v.co for v in me.vertices], rear))
+        ev.to_mesh_clear()
+    for b in pb:
+        b.matrix_basis.identity()
+    # points spread evenly over the left wing's skin past the upper arm, which grows out of the body
+    body.data.calc_loop_triangles()
+    tris = [tuple(t.vertices) for t in body.data.loop_triangles
+            if all(own[i].endswith('.L') and winged(own[i]) and _base(own[i], wing) != wing[0] for i in t.vertices)]
+    rnd = random.Random(7)
+    area = [(co[j] - co[i]).cross(co[k] - co[i]).length for i, j, k in tris]
+    bones = sorted({n for t in tris for i in t for _, n in wts[i]})
+    bi = {n: k for k, n in enumerate(bones)}
+    row = {}
+    for i in {i for t in tris for i in t}:
+        r = np.zeros(len(bones))
+        for w, n in wts[i]:
+            r[bi[n]] += w
+        row[i] = r / r.sum()
+    # each point carries, per bone, its weight times its place at rest (a face's point is a mix of three
+    # skinned corners, so the products mix too)
+    Q = np.zeros((sample, len(bones), 4))
+    for q, t in enumerate(rnd.choices(tris, area, k=sample)):
+        u, v = rnd.random(), rnd.random()
+        if u + v > 1:
+            u, v = 1 - u, 1 - v
+        for i, f in zip(t, (1 - u - v, u, v)):
+            Q[q] += f * np.outer(row[i], (*co[i], 1.0))
+    inv = [rig.data.bones[n].matrix_local.inverted() for n in bones]
+    knee = 0.9 * rig.data.bones['shin.L'].head_local.z
+    y1, y2 = rig.data.bones[f'{wing[0]}.L'].head_local.y, rig.data.bones['tail.1'].head_local.y
+    top = []
+    for y in np.arange(y1 + 0.3 * (y2 - y1), y2, 0.02 * L):
+        h = T.ray_cast(Vector((0.02 * L, y, 10 * L)), Vector((0, 0, -1)))
+        if h[0] is not None:
+            top.append((y, h[0].z))
+    slope = math.degrees(math.atan2(top[-1][1] - top[0][1], top[-1][0] - top[0][0])) if len(top) > 2 else -10.0
+    base = lambda n: slope if n == 'rise' else 0.0
+    fit = [(n, base(n) + a + (b - a) * FOLD_OPEN, base(n) + lo, base(n) + hi) for n, a, b, lo, hi in FLANK_FIT]
+    start = [v for _, v, *_ in fit]
+
+    def score(vals, tell=False):
+        rig['fold_fit'] = [float(v) for v in vals]
+        fold_wings(rig, bones=wing)
+        M = np.array([np.array(pb[n].matrix @ k) for n, k in zip(bones, inv)])
+        X = np.einsum('qbj,bij->qi', Q, M)[:, :3]
+        deep = near = far = low = 0.0
+        hits = 0
+        for x in X:
+            v = Vector(x)
+            d = T.find_nearest(v)[3] or 0.0
+            if inside(T, v):
+                deep += 0.01 * L + d
+                hits += 1
+            else:
+                far += max(0.0, d - 0.06 * L)
+            worst = 0.0
+            for K in moved:
+                q, _, _, d = K.find_nearest(v, 0.25 * L)
+                if q is not None:
+                    worst = max(worst, clear * L + d if inside(K, v) else clear * L - d)
+            near += worst
+            hits += worst > clear * L
+            low += max(0.0, knee - x[2])
+        past = float(np.maximum(0.0, 0.015 * L - X[:, 0]).sum())  # short of the spine, where the other wing is
+        stray = sum(((v - v0) / (hi - lo)) ** 2 for v, v0, (_, _, lo, hi) in zip(vals, start, fit))
+        if tell:
+            return f'{100 * hits / len(X):.0f}% in the body or a moving leg'
+        return float((6 * deep + 6 * near + 10 * past + 2 * far + 4 * low) / (len(X) * L) + 0.03 * stray)
+    v0, c0 = list(start), score(start)
+    first, was = c0, score(start, tell=True)
+    step = [(hi - lo) / 5 for _, _, lo, hi in fit]
+    for r in range(rounds):
+        for k, (_, _, lo, hi) in enumerate(fit):
+            for sg in (1, -1):
+                while True:
+                    t = list(v0)
+                    t[k] = max(lo, min(hi, t[k] + sg * step[k]))
+                    if t[k] == v0[k]:
+                        break
+                    c = score(t)
+                    if c >= c0 - 1e-6:
+                        break
+                    v0, c0 = t, c
+        step = [x / 2 for x in step]
+    now = score(v0, tell=True)
+    rig['fold_fit'] = [float(v) for v in v0]
+    for b in pb:
+        b.matrix_basis.identity()
+    bpy.context.view_layer.update()
+    return round(first, 4), round(c0, 4), f'{was} -> {now}', f'back {slope:.0f}', {n: round(v, 3) for (n, *_), v in zip(fit, v0)}
 
 
 FOLD_LIFT = 10  # degrees the wing is held up while it folds flat, its face turned to look up (the mesh's
@@ -1128,6 +1313,9 @@ def _laid_fold(rig, bones, full, st):
     bpy.context.view_layer.update()
     to = {n: pb[n].matrix.to_3x3().col[1].copy() for n in full}  # as it is posed now: folded
     lift = math.radians(FOLD_LIFT)
+    # held up at the back while it swings in, on a body whose haunches stand as high as its shoulders
+    # (rig['fold_rise'], degrees): laid level, the dragon's wing cut through its haunch half way
+    rise = Quaternion((1, 0, 0), math.radians(rig['fold_rise'])) if rig.get('fold_rise') else None
     done = {}
     order = sorted(full, key=lambda n: len(rig.data.bones[n].parent_recursive))
     for n in order:
@@ -1143,6 +1331,8 @@ def _laid_fold(rig, bones, full, st):
         if g == 'hand':  # under the arm's on the way
             q = Quaternion(y.cross(up), -math.radians(FOLD_DIP) * math.sin(math.pi * f))
             y, up = q @ y, q @ up
+        if rise:
+            y, up = rise @ y, rise @ up
         fa, e = Vector(b['face']), Vector((0, 1, 0))
         R = Matrix((y.cross(up), y, up)).transposed() @ Matrix((e.cross(fa), e, fa))
         done[n] = R
@@ -1565,10 +1755,13 @@ CRAWL_DUTY = 0.7     # the share of the cycle each limb is planted: three on the
 CRAWL_DOWN = {'FL': 0.25, 'HL': 0.0, 'FR': 0.75, 'HR': 0.5}  # each limb's touchdown in the cycle
 CRAWL_WRIST = (0.12, -0.12)  # the planted wrist's middle: beside the chest just ahead of the shoulder, shares of the arm's reach (out wide, at 0.35, the arm stuck out and the membrane hung under it like a cape)
 CRAWL_FOOT = (0.45, 0.2)     # the planted ankle's middle: out and behind the hip, shares of the leg's length
+CRAWL_TOES = 1       # which way the toes point: 1 back, a bat's (it hangs by them); -1 forward, a pterosaur's
 CRAWL_ELBOW = (0.3, 1.0, 0.5)  # the way the elbow bends (the left's; x mirrored): back along the flank, a little out and up
 CRAWL_KNEE = (0.6, 0.3, 1.0)     # the way the knee bends: up and out
 CRAWL_CLEAR = 0.04   # the belly's height off the ground, a share of the body's length
 CRAWL_UP = (0.12, 0.7, 0.7)  # which way a pterosaur's folded wing finger points from its planted wrist (rig['crawl_up'])
+# a pterosaur's stance (rig_bird REST=crawl puts these in place of the bat's above)
+PTEROSAUR = {'CRAWL_TOES': -1, 'CRAWL_FOOT': (0.2, 0.25), 'CRAWL_KNEE': (0.3, -0.6, 0.6), 'CRAWL_WRIST': (0.32, -0.12), 'CRAWL_UP': (0.45, 0.55, 0.8)}
 CRAWL_FLANK = 0.8  # where the folded finger lies: the rump's side, a share of the shoulder's distance from the middle
 CRAWL_LOW = 0.3    # how far below the shoulder the folded finger and membrane lie along the flank, a share of the arm's reach
                    # (at 0.1, the top of the back: with the planted hand low, the finger climbed to it and the
@@ -1674,9 +1867,9 @@ def pose_crawl(rig, controls, t, timing):
         Lg = c['length']
         dy, lift, curl = _crawl_step((t - CRAWL_DOWN[leg]) % 1.0, stride, 0.3 * Lg) if go else (0.0, 0.0, 0.0)
         joint = Vector((hip.x + m * CRAWL_FOOT[0] * Lg, hip.y + CRAWL_FOOT[1] * Lg + dy, rig['crawl_foot_z'] + lift))
-        fd = Vector((m * 0.35, 0.94, -0.05 - 0.4 * curl)).normalized()
+        fd = Vector((m * 0.35, CRAWL_TOES * 0.94, -0.05 - 0.4 * curl)).normalized()
         paw = joint + fd * b[low].length
-        toe = paw + Vector((m * 0.3, 0.95, -0.15 - 0.6 * curl)).normalized() * b[dig].length
+        toe = paw + Vector((m * 0.3, CRAWL_TOES * 0.95, -0.15 - 0.6 * curl)).normalized() * b[dig].length
         knee = hip.lerp(joint, 0.5)
         size = b[mid].length
         c['joint'].location, c['paw'].location, c['toe'].location = joint, paw, toe
@@ -1758,26 +1951,54 @@ def _snap(rig, controls):
             {(l, k): c[k].location.copy() for l, c in controls.items() for k in ('joint', 'paw', 'toe', 'pole')})
 
 
+CRAWL_REAR = 24  # degrees the body rears up on its feet to spread its wings
+
+
+def _reared(rig, controls, fold):
+    """Standing on its hind feet, planted where pose_crawl_rest has them, the body reared up and the
+    wings off the ground, `fold` folded (0 spread to 1): how a pterosaur opens and shuts its wings."""
+    pose_crawl_rest(rig, controls, 0.0)
+    pb = rig.pose.bones
+    rk.world_rotation(pb['pelvis'], (1, 0, 0), -CRAWL_REAR, add=True)
+    # (the hips stay at standing height: raised even a little, the legs locked straight and the feet
+    # came off the ground) the knees point forward and out from where the hips are now
+    bpy.context.view_layer.update()
+    for name, c in controls.items():
+        up, mid = c['bones'][:2]
+        knee = pb[up].head.lerp(c['joint'].location, 0.5)
+        out = Vector(((1 if name[1] == 'L' else -1) * 0.6, -0.8, 0.2)).normalized()
+        c['pole'].location = knee + out * 2.5 * rig.data.bones[mid].length
+    # the neck and head give most of it back, to look ahead rather than up
+    necks = [b.name for b in rig.data.bones if b.name.startswith('neck.')]
+    for n in necks:
+        rk.world_rotation(pb[n], (1, 0, 0), 0.8 * CRAWL_REAR / len(necks), add=True)
+    for b in rig.data.bones:  # the arms and their feathers from rest again, folded as asked
+        if b.name[-2:] in ('.L', '.R') and (_base(b.name) in WING_BONES or _base(b.name) in FAN_GROUPS):
+            pb[b.name].rotation_mode = 'QUATERNION'
+            pb[b.name].rotation_quaternion = (1, 0, 0, 0)
+    fold_wings(rig, stages=fold_stages(fold))
+
+
 def pose_crawl_fold(rig, controls, t, timing=None):
-    """From spread at flight height down onto the wrists and feet, once: the wings fold in flat as
-    the body comes down, then the arms reach for the ground. Ends in pose_crawl_rest's first pose."""
+    """From standing on its hind feet, wings spread, down onto its wrists, once: the wings fold in flat,
+    then the body comes down and the arms reach for the ground. The feet stay where they are. (Folded
+    out of the flying pose, with the legs trailing, the legs swung down through the wings.) Ends in
+    pose_crawl_rest's first pose."""
     pose_crawl_rest(rig, controls, 0.0)
     B = _snap(rig, controls)
-    rk.reset_pose(rig)
-    rk.stand_still(controls)
-    fold_wings(rig, stages=fold_stages(min(1.0, t / 0.75)))
+    _reared(rig, controls, min(1.0, t / 0.7))
     A = _snap(rig, controls)
-    w = _ramp(t, 0.3, 1.0)
+    w = _ramp(t, 0.4, 1.0)
     for n, (l, q, sc) in A[0].items():
         pb, (l1, q1, s1) = rig.pose.bones[n], B[0][n]
         pb.location, pb.scale = l.lerp(l1, w), sc.lerp(s1, w)
         pb.rotation_quaternion = q.slerp(q1, w)
-    for (leg, k), p in A[1].items():
-        controls[leg][k].location = p.lerp(B[1][leg, k], w)
+    for (leg, k), p in B[1].items():
+        controls[leg][k].location = A[1][leg, k].lerp(p, w) if k == 'pole' else p
 
 
 def pose_crawl_unfold(rig, controls, t, timing=None):
-    """The fold run back: up off the wrists and spread."""
+    """The fold run back: up off the wrists onto the hind feet, and spread."""
     pose_crawl_fold(rig, controls, 1.0 - t)
 
 
@@ -2223,12 +2444,17 @@ def rigid_head(obj, rig, P):
     hb = rig.data.bones['head']
     h, t = mw @ hb.head_local, mw @ hb.tail_local
     r = 1.3 * P.get('_head_r', 0.05)
+    cut = head_side(obj, Vector((0, *HEAD_CUT[:2])), Vector((0, *HEAD_CUT[2:]))) if HEAD_CUT else None
     vg = obj.vertex_groups
     head = vg['head']
     jaw = vg.get('jaw')
     jaw_i = jaw.index if jaw else -1
     rigid = []
     for v in obj.data.vertices:
+        if cut is not None:
+            if v.index in cut and not any(g.group == jaw_i and g.weight > 0.5 for g in v.groups):
+                rigid.append(v.index)
+            continue
         p = obj.matrix_world @ v.co
         if p.y > h.y:
             continue

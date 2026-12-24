@@ -38,8 +38,12 @@
 #          wings folded (bk.pose_crawl)
 #   LEG_X  with LEGS=back: how far to the side the trailing feet are looked for, shares of the span
 #          (default 0.08,0.15, a bat's; a pteranodon's 0.03,0.08)
+#   HEAD_CUT  y,z,y,z: the nape and the throat, metres on the mesh as built (the side marks picture shows
+#          it): the head is all that is on the beak's side of the line between them, crest and all
+#          (bk.cut_head), where the rings along the head do not show the skull (a pteranodon's)
 #   REST   crawl, with LEGS=back: idle stands on the wrists and feet, wings folded, as a pterosaur
-#          did, and fold and unfold go down to that and up from it (bk.pose_crawl_rest). CRAWL_CLEAR the
+#          did, and unfold rears up from that on its hind feet to spread, fold comes back down
+#          (bk.pose_crawl_rest, bk.pose_crawl_fold). CRAWL_CLEAR the
 #          belly's height off the ground there, a share of the body's length (default 0.04, a bat's);
 #          CRAWL_FRAMES the crawl's length (default 16)
 #   FOLD_LAY  1: the wings fold flat by heading (bk._laid_fold), for wings whose parts stand in different planes
@@ -72,6 +76,8 @@ bk.PRIMARIES = int(os.environ.get('PRIMARIES', bk.PRIMARIES))
 LEGS = os.environ.get('LEGS', 'down')
 if os.environ.get('LEG_X'):
     bk.LEG_X = tuple(float(x) for x in os.environ['LEG_X'].split(','))
+if os.environ.get('HEAD_CUT'):
+    bk.HEAD_CUT = tuple(float(x) for x in os.environ['HEAD_CUT'].split(','))
 P = bk.bird_landmarks(S, arms=os.environ.get('ARMS', 'wings'), legs=LEGS)
 marks = [(v, (1, 0.2, 0.1) if k.endswith('.L') else (0.1, 0.4, 1) if k.endswith('.R') else (1, 0.9, 0))
          for k, v in P.items() if isinstance(v, Vector) and not k.startswith('_')]
@@ -179,6 +185,10 @@ if LEGS == 'back':
     print(f'CRAWL belly {bk.crawl_measure(rig, body):.4f} m, stride {CT["stride"]:.4f} m, {CT["speed"]:.3f} m/s, {CT["frames"]} frames')
     POSES['crawl'] = (lambda r, c, t: bk.pose_crawl(r, c, t, CT), CT['frames'], True, {'speed': round(CT['speed'], 3)})
     if os.environ.get('REST') == 'crawl':
+        # a pterosaur's stance rather than a bat's: feet nearer under it, wing fingers leaning out past the knees
+        for k, v in bk.PTEROSAUR.items():
+            e = os.environ.get(k)
+            setattr(bk, k, v if not e else tuple(float(x) for x in e.split(',')) if isinstance(v, tuple) else float(e))
         rig['crawl_up'] = 1
         print('CRAWL set on the ground: feet, wrists', [round(z, 4) for z in bk.crawl_ground(rig, C, body)])
         POSES['idle'] = (bk.pose_crawl_rest, 120, True, {})

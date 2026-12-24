@@ -35,6 +35,10 @@
 #                (bk.root_blend; default 0.5 of the body's half width, 0 for none)
 #   FOLD         with WINGS: perched (default): the wings fold by their own measured face, fitted to
 #                this body (as rig_bird's); old: every bone aimed along bk.FOLD_DIRS
+#   FOLD_OPEN    with WINGS: how open the folded wing hangs (bk.FLANK_FIT): 1 (default) as Tonio posed the
+#                manticore's, 0 tight along the side; what the fit starts from
+#   FOLD_RISE    with WINGS: degrees the wing is held up at the back while it folds (default 40), so it
+#                passes over the haunch
 #   FOLD_FIX     with WINGS: smoothing passes for the folded wing's corrective shapes (rig_bird's), one
 #                pair a level (default 0, none: laid flat along a flank the feathers keep their own
 #                shape, and 20 passes shrank them, the pegasus's crushed skin 11% to 31%)
@@ -436,10 +440,6 @@ if os.environ.get('SQUARE_BIND', '1') == '1':
             o.data.transform(up)
         bpy.context.view_layer.update()
         print(f'GROUND the bind raised {sunk:.4f} m')
-if WINGS and rig.get('fold_tip') is not None:
-    # on the skin and the stance as they end up
-    print('FOLD fitted', bk.fit_fold(rig, low, wing=bk.QUAD_WING))
-    rig['fold_lay'] = 1  # laid flat on the way down (bk._laid_fold)
 rk.add_helpers(rig, low)
 C = rk.leg_controls(rig)
 # every clip starts from and steps about a square stance, the pairs' mirror average, not a
@@ -451,6 +451,17 @@ print('SKIN 10k: unweighted', rep['unweighted'], 'max influences', rep['max_infl
 
 # ---- clips
 leg = sum(c['length'] for c in C.values()) / 4
+if WINGS and rig.get('fold_tip') is not None:
+    # on the skin and the stance as they end up, and clear of the hind legs as they walk and run
+    def _gait(kind, t, T):
+        return lambda: rk.pose_gait(rig, C, kind, t, T)
+    bk.FOLD_OPEN = float(os.environ.get('FOLD_OPEN', bk.FOLD_OPEN))
+    steps = [_gait(kind, t, rk.gait_timing(kind, leg)) for kind in ('walk', 'run') if kind in CLIPS.split(',') for t in (0.0, 0.25, 0.5, 0.75)]
+    print('FOLD fitted', bk.fit_fold(rig, low, wing=bk.QUAD_WING, poses=steps))
+    rig['fold_lay'] = 1  # laid flat on the way down (bk._laid_fold), held up at the back over the haunch
+    rig['fold_rise'] = float(os.environ.get('FOLD_RISE', '40'))
+    rk.reset_pose(rig)
+    rk.stand_still(C)
 POSES = {
     'idle': (rk.pose_idle, round(120 * rk.TEMPO), True),
     'idle_look': ((lambda r, c, t: (rk.pose_idle(r, c, (t * 1.5) % 1.0), rk.layer_look(r, t, size=1.0)))
