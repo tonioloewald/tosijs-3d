@@ -10066,6 +10066,14 @@ export class B3d extends Component {
         target: name(ev.composedPath()[0]),
         focus: name(this.shadowRoot?.activeElement ?? undefined),
         assistive: this._assistive,
+        // The page's own scroll, and the visible part's place in it: apart,
+        // a touch and its click land in two places.
+        page: [
+          Math.round(window.scrollY),
+          Math.round(window.visualViewport?.offsetTop ?? 0),
+          window.innerHeight,
+          document.documentElement.scrollHeight,
+        ],
       })
       if (this._traceBuffer.length === 1)
         setTimeout(() => {
@@ -10084,9 +10092,39 @@ export class B3d extends Component {
       'mousedown',
       'click',
       'focusin',
+      'touchcancel',
+      'pointercancel',
     ])
       this.addEventListener(type, record, { capture: true, passive: true })
+    /*
+    A press OVER the scene that the page took: a panel of the page lying on
+    it (the checklist), whose touch and click can land on different things
+    once Safari's scroll and the page's are out of step.
+    */
+    const over = (ev: Event) => {
+      if (ev.composedPath().includes(this)) return
+      const t = ev as TouchEvent & PointerEvent
+      const p = t.touches?.[0] ?? t.changedTouches?.[0] ?? t
+      const r = this.getBoundingClientRect()
+      if (
+        p.clientX >= r.left &&
+        p.clientX <= r.right &&
+        p.clientY >= r.top &&
+        p.clientY <= r.bottom
+      )
+        record(ev)
+    }
+    const presses =
+      'touchstart touchend touchcancel pointerdown pointerup pointercancel click'.split(
+        ' '
+      )
+    for (const type of presses)
+      window.addEventListener(type, over, { capture: true, passive: true })
+    this._traceOff = () => {
+      for (const type of presses) window.removeEventListener(type, over, true)
+    }
   }
+  private _traceOff: (() => void) | null = null
 
   /*
   iOS VoiceOver presses a button WITHOUT focusing it, so focus alone never
@@ -11454,6 +11492,8 @@ export class B3d extends Component {
     this._originOffset = { x: 0, z: 0 }
     this._errorCaptureOff?.()
     this._errorCaptureOff = null
+    this._traceOff?.()
+    this._traceOff = null
     window.removeEventListener('pointerup', this._freeTouchSlot, true)
     window.removeEventListener('pointercancel', this._freeTouchSlot, true)
     window.removeEventListener('blur', this._noteWindowBlur)
