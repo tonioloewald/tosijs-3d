@@ -36,6 +36,13 @@
 #          the membrane, the feet the rearmost points beside the tail, bk.legs_behind; they
 #          stay as they are in flight); adds the clip `crawl`, on the wrists and feet with the
 #          wings folded (bk.pose_crawl)
+#   LEG_X  with LEGS=back: how far to the side the trailing feet are looked for, shares of the span
+#          (default 0.08,0.15, a bat's; a pteranodon's 0.03,0.08)
+#   REST   crawl, with LEGS=back: idle stands on the wrists and feet, wings folded, as a pterosaur
+#          did, and fold and unfold go down to that and up from it (bk.pose_crawl_rest). CRAWL_CLEAR the
+#          belly's height off the ground there, a share of the body's length (default 0.04, a bat's);
+#          CRAWL_FRAMES the crawl's length (default 16)
+#   FOLD_LAY  1: the wings fold flat by heading (bk._laid_fold), for wings whose parts stand in different planes
 #   HANG   1: it rests hanging head down from its feet (a bat): idle, fold and unfold hang;
 #          take_off drops from the perch into flight and land cartwheels up onto it. Their
 #          extras carry `hang`, the grip's height above the origin (bk.hang_measure puts the
@@ -63,6 +70,8 @@ S = rk.Surface(body)
 DINO = os.environ.get('DINO') == '1'
 bk.PRIMARIES = int(os.environ.get('PRIMARIES', bk.PRIMARIES))
 LEGS = os.environ.get('LEGS', 'down')
+if os.environ.get('LEG_X'):
+    bk.LEG_X = tuple(float(x) for x in os.environ['LEG_X'].split(','))
 P = bk.bird_landmarks(S, arms=os.environ.get('ARMS', 'wings'), legs=LEGS)
 marks = [(v, (1, 0.2, 0.1) if k.endswith('.L') else (0.1, 0.4, 1) if k.endswith('.R') else (1, 0.9, 0))
          for k, v in P.items() if isinstance(v, Vector) and not k.startswith('_')]
@@ -113,6 +122,8 @@ if os.environ.get('FOLD', 'perched') == 'perched':
     print('WING feathers', bk.feather_weights(body, rig), 'vertices from the arm to the feather bones')
     print('FOLD perched', bk.fold_targets(body=body, rig=rig))
     print('FOLD fitted', bk.fit_fold(rig, body))
+    if os.environ.get('FOLD_LAY') == '1':
+        rig['fold_lay'] = 1
 elif os.environ.get('FOLD') == 'bat':
     rig['fold_z'] = 1
 C = rk.leg_controls(rig, bk.BIRD_LEGS)
@@ -162,9 +173,18 @@ if HANG:
     POSES['land'] = (bk.pose_hang_land, 45, False, grip)
 if LEGS == 'back':
     # a bat on the ground crawls on its wrists and feet, the wings folded (bk.pose_crawl)
-    CT = bk.crawl_timing(C)
+    if os.environ.get('CRAWL_CLEAR'):
+        rig['crawl_clear'] = float(os.environ['CRAWL_CLEAR'])
+    CT = bk.crawl_timing(C, frames=int(os.environ.get('CRAWL_FRAMES', '16')))
     print(f'CRAWL belly {bk.crawl_measure(rig, body):.4f} m, stride {CT["stride"]:.4f} m, {CT["speed"]:.3f} m/s, {CT["frames"]} frames')
     POSES['crawl'] = (lambda r, c, t: bk.pose_crawl(r, c, t, CT), CT['frames'], True, {'speed': round(CT['speed'], 3)})
+    if os.environ.get('REST') == 'crawl':
+        rig['crawl_up'] = 1
+        print('CRAWL set on the ground: feet, wrists', [round(z, 4) for z in bk.crawl_ground(rig, C, body)])
+        POSES['idle'] = (bk.pose_crawl_rest, 120, True, {})
+        POSES['walk'] = POSES['crawl']  # on its wrists is how it walks
+        POSES['fold'] = (bk.pose_crawl_fold, 40, False, {})
+        POSES['unfold'] = (bk.pose_crawl_unfold, 40, False, {})
 actions = []
 for clip in CLIPS:
     fn, n, loop, props = POSES[clip]

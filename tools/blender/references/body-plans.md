@@ -166,7 +166,7 @@ the fan a little narrower, half the stretch gain given back, so off by default.
 
 Still open: the finger bone's long feathers keep a small fan of their own, which opens upward
 once the hand's plane turns upright; the crane's cambered wing rises a little over its back;
-a dragon's or manticore's folded membrane still stands out wide.
+a dragon's or manticore's folded membrane still stood out wide (until 2026-12-24, below).
 
 ## The perched fold: a pigeon's folded wing (2026-12-19)
 
@@ -402,6 +402,60 @@ then new, and lying on top of it: gull 80 → 19% and 10 → 67%, hawk 44 → 19
 came down to 0.17 of its height on the way, now 0.28; the wyvern's went under the ground. Crushed skin
 is up 0.2 to 4 points (feathers now lie behind one another), stretch down on five of six. Left: the
 owl's wingtips hang beside its tail, not over it. Archive: `rigged/archive/hand-under-2026-12-23/`.
+
+## Wings on a four-legged body, and a pterosaur (2026-12-24)
+
+The pegasus, the four-legged dragon, the manticore and the pteranodon, moved to the measured fold
+(the birds' and the wyvern's, above). What differed from a bird:
+
+- **Folded wings lie along the flanks, not over the back.** `fit_fold` scored as a bird's pulled the
+  hand up over the rump, and the pegasus's wingtips crossed in the air above its tail. On
+  `QUAD_WING` nothing is asked about covering the back; the blades face out from the side instead of
+  leaning in like a roof, the hand follows the back's slope, and nothing hangs below the knees.
+- **The parts of the wing are not in one plane.** A dragon's upper arm slopes down from the shoulder
+  and its forearm up from the elbow, their faces 40 degrees and more apart. Hinged about its own
+  face (`_part_fold`), each joint tipped the next, and the wingtips swept through the ground.
+  Turning each face to its parent's kept it flat but the hinge angles, measured in tilted planes,
+  added up wrong and the hand swung out sideways. `_laid_fold` (`rig['fold_lay']`, `FOLD_LAY=1` for
+  rig_bird) sets each bone's HEADING from above instead, the short way from spread to folded, all
+  faces up, then rolls the lot down. It is simpler than the hinges; the birds keep theirs only
+  because they were already right.
+- **No corrective smoothing** (`FOLD_FIX` 0): laid flat along a flank the feathers keep their shape,
+  and 20 passes shrank them (the pegasus's crushed skin 11% to 31% of its triangles).
+- **The body's width comes from inside it** (`bk.trunk_half`: rays from the midline out through the
+  skin). From the elbows, a horse's narrow stance made half its belly wing, and the belly folded up
+  with it. A slice across the body takes in a drooping wing.
+- **A tail held straight out was taken for the rump**: the manticore's pelvis bone ran the length of
+  its tail, which never moved in the published rig. When the "rump" is at the very back, it is now
+  the rearmost slab over half as wide as the hips. A tail curving to one side keeps its own tip
+  (the dragon's last two bones doubled back 1.6 m to the centre line, with no skin on them).
+- **A long tail swings with the hips and dives into the ground at a run**: `TAIL_LEVEL` takes that
+  share of the hips' pitch out of it (the dragon's 1.34 m under, now 0.27 for part of one stride).
+- **Squaring the legs' bind lowers the feet** (the dragon's 9 cm): the rest pose is set back down on
+  the ground after `square_bind`.
+
+Settings (all `WINGS=1 WING_FOLD=1 TAIL_TIP=rearmost`; without the last the tail collapses to a point):
+
+| | |
+|---|---|
+| pegasus | `HIND_FOLD=0.4 CLIPS=walk,trot,run,idle,idle_look,take_hit,die,flap,glide,fold,unfold` |
+| dragon-four-legged | `TAIL_LEVEL=1.15 CLIPS=walk,trot,run,idle,idle_look,attack,take_hit,die,flap,glide,fold,unfold` |
+| manticore | `TAIL_LEVEL=0.85 EAR_ZMAX=1.26 CLIPS=walk,trot,run,sneak=sneak_cat,idle,idle_look,attack=attack_swipe,take_hit,die,flap,glide,fold,unfold` |
+
+Their `lods.blend` files were gone; each rig's own archive has it now (`rigged/archive/wings-flank-2026-12-24/`,
+taken back out of the rigged .blend: a rig whose bind was never squared still holds its original meshes).
+
+**The pteranodon is built like the bat.** Its mesh is in flight with the legs trailing, and as a bird
+its toes were taken for its tail, so the pelvis ran down to its feet and the hips stood behind the
+body. `LEGS=back` finds them, looked for closer in than a bat's (`LEG_X=0.03,0.08` of the span). Then
+`REST=crawl` stands it on its wrists and feet, as pterosaurs are thought to have walked: the one long wing
+finger folded up and back past the elbow (`CRAWL_UP`; laid along the flank as the bat's, it hung
+below the ground), `idle`, `walk`, and a `fold` and `unfold` that go down to that stance and up from
+it. Before, it idled hanging in the air. Settings: `length 1.8 LEGS=back LEG_X=0.03,0.08 FOLD_LAY=1
+REST=crawl CRAWL_CLEAR=0.15 CRAWL_FRAMES=30 CLIPS=idle,walk,flap,glide,fold,unfold`.
+
+The brown bat stays as published: its own fold (`FOLD=bat`) reads well, and rebuilt with today's
+defaults it is worse (it needs `FOLD_FIX=0`).
 
 ## Appendage tips by prominence: the beholder's stalks (2026-12-22)
 

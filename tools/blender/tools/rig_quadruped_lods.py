@@ -33,6 +33,11 @@
 #   PRIMARIES    with WINGS: how many primaries fan out from the hand (default 3)
 #   ROOT_BLEND   with WINGS: the band either side of the wing's root where weights are blended
 #                (bk.root_blend; default 0.5 of the body's half width, 0 for none)
+#   FOLD         with WINGS: perched (default): the wings fold by their own measured face, fitted to
+#                this body (as rig_bird's); old: every bone aimed along bk.FOLD_DIRS
+#   FOLD_FIX     with WINGS: smoothing passes for the folded wing's corrective shapes (rig_bird's), one
+#                pair a level (default 0, none: laid flat along a flank the feathers keep their own
+#                shape, and 20 passes shrank them, the pegasus's crushed skin 11% to 31%)
 #   WING_THIN    with WINGS: 0 to give the wings everything past the elbows' width, thick or thin
 #                (default 1: only where the mesh is a thin sheet, bk.sheet_thickness)
 #   WINGS        1: a four-legged body with wings (a pegasus, a dragon, a manticore): wing chains
@@ -50,6 +55,8 @@
 #   SPINE_HEIGHT where the spine runs between the belly and the back on the midline (default 0.72; a
 #                bear's belly and the ridge behind its shoulders bent better higher, 0.82)
 #   TAIL_SWAY    scales every gait's tail sway (a rat's long tail thrashed at 1; 0.4)
+#   TAIL_LEVEL   share of the hips' pitch a gait keeps out of the tail (default 0): a long tail held out
+#                behind (a dragon's, a manticore's: 0.85) swung with the hips and dived under the ground at a run
 #   LOOK         head: idle_look turns only the upper neck and the head (a short neck's lower bones
 #                sit in the shoulders: the elephant's look swung its shoulders and twisted the
 #                planted forelegs)
@@ -93,7 +100,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.environ.get('RIGKIT_DIR') or os.path.join(HERE, '..'))
 sys.path.insert(0, os.path.join(HERE, '..', 'experiments'))
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 import rigkit as rk
 import birdkit as bk
 
@@ -166,11 +173,25 @@ hi = Vector((max(p.x for p in S.co), max(p.y for p in S.co), max(p.z for p in S.
 k = max(p.z for p in S.co if p.y < (lo.y + hi.y) / 2 and p.z < EAR_ZMAX) / 0.335   # 1 for a cat 0.335 m to the ear
 body_hi_z = max(p.z for p in S.co if p.y < 0.12 * k and p.z < EAR_ZMAX)              # ear-top height, the tail left out
 rump_y = max(p.y for p in S.co if abs(p.x) < 0.04 * k and 0.10 * k < p.z < 0.22 * k)
+paws = rk.find_paws(S, lo, Vector((hi.x, hi.y, body_hi_z)))
+if rump_y > hi.y - 0.05 * (hi.y - lo.y):
+    # a tail held straight out behind lies at the rump's own height, and its tip was taken for the
+    # rump: the manticore's pelvis bone ran the length of its tail, which then never moved. The
+    # rump is where the body narrows to a tail: the rearmost slab over half as wide as the hips
+    at_y = lambda y: [abs(p.x) for p in S.co if abs(p.y - y) < 0.02 * k and 0.10 * k < p.z < 0.24 * k]
+    hind = (paws['hind', 'L'], paws['hind', 'R'])
+    y0 = sum((S.co[i] if isinstance(i, int) else i).y for i in hind) / 2
+    hips = max(at_y(y0) or [0.04 * k])
+    step = 0.02 * k
+    y = y0
+    while y < hi.y and max(at_y(y + step) or [0]) > 0.5 * hips:
+        y += step
+    print(f'RUMP the tail reached it: {rump_y:.3f} -> {y:.3f} (hips {hips:.3f} m either side)')
+    rump_y = y
 nose_pt = S.co[S.extreme(1, -1)]
 L_body = rump_y - nose_pt.y
 print(f'size k={k:.3f} body_hi_z={body_hi_z:.4f} nose_y={nose_pt.y:.4f} rump_y={rump_y:.4f} L_body={L_body:.4f}')
 P = {}
-paws = rk.find_paws(S, lo, Vector((hi.x, hi.y, body_hi_z)))
 for side in 'LR':
     for end in ('front', 'hind'):
         tip = paws[end, side]
@@ -320,6 +341,10 @@ LEG_OWN = os.environ.get('LEG_OWN', '1') == '1'
 OWN_LOW = {k: P[k].copy() for k in P if LEG_OWN and isinstance(P[k], Vector) and k.rsplit('.', 1)[0] in ('wrist', 'hock', 'paw.F', 'paw.H', 'toe_tip.F', 'toe_tip.H')}
 OWN_Y = {k: P[k].y for k in P if LEG_OWN and isinstance(P[k], Vector) and k.rsplit('.', 1)[0] in ('elbow', 'stifle')}
 P = rk.symmetrise(P)
+if tline:
+    # a tail made curving to one side ends where it ends: its tip put back on the middle, the
+    # dragon's last two tail bones doubled back 1.6 m to the centre line and carried no skin
+    P['tail_tip'] = tline[0].copy()
 P.update(OWN_LOW)
 for k, y in OWN_Y.items():
     P[k] = Vector((P[k].x, y, P[k].z))
@@ -373,9 +398,8 @@ if EAR_ZMAX < float('inf'):
     head.add(rigid, 1.0, 'REPLACE')
     print('RIGID head above', EAR_ZMAX, len(rigid), 'vertices')
 if WINGS:
-    # the body's half width from the elbows (the measured slice near the shoulders takes in the
-    # wing roots, so it was as wide as the wings and nothing counted as wing)
-    wing_half = 1.25 * abs(P['elbow.L'].x)
+    # the body's half width as bk.quad_wing_points found it
+    wing_half = WINGP['half']
     # only where the mesh is a thin sheet (bk.sheet_thickness, as for birds): a lion's shoulders
     # bulge past the elbows' width, went to the tertial fan bone alone, and tore from the foreleg
     # 42 times (the manticore, once its elbows were evened in)
@@ -383,6 +407,11 @@ if WINGS:
     print('WING weights', bk.wing_weights(low, rig, wing_half, brisket, chain=('wing.0',) + bk.QUAD_WING, thin=thin), 'vertices given to the wings alone (half width', round(wing_half, 3), ')')
     if float(os.environ.get('ROOT_BLEND', '0.5')) > 0:
         print('WING root blended', bk.root_blend(low, wing_half, brisket, band=float(os.environ.get('ROOT_BLEND', '0.5')), wing=('wing',)), 'vertices')
+    if os.environ.get('FOLD', 'perched') == 'perched':
+        # as rig_bird: the fold goes by the wing's own upper face, its feathers on the feather bones
+        print('WING pitched back', bk.wing_faces(rig, low, groups=bk.QUAD_FACES), 'degrees at the arm, forearm and hand')
+        print('WING feathers', bk.feather_weights(low, rig, arms=(('wing.2', 'sec'), ('wing.3', 'pri'))), 'vertices from the arm to the feather bones')
+        print('FOLD perched', bk.fold_targets(body=low, rig=rig, wing=bk.QUAD_WING))
 if PARTS:
     print('PARTS weights', rk.part_weights(low, rig), 'vertices kept to their own part')
 # the skin between each pair of legs, near the middle, hangs from the body (rk.groin_skin);
@@ -397,6 +426,20 @@ if os.environ.get('RUMP'):
 # the swept-back one out of shape; SQUARE_BIND=0 keeps the mesh's own
 if os.environ.get('SQUARE_BIND', '1') == '1':
     print('SQUARE bind: bones turned (deg)', rk.square_bind(rig, low, smaller))
+    # turned, the legs reach a little lower than the mesh stood (the dragon's feet 9 cm under the
+    # ground): the new rest pose is set down on it again
+    sunk = -min((low.matrix_world @ v.co).z for v in low.data.vertices)
+    if abs(sunk) > 1e-4:
+        up = Matrix.Translation((0, 0, sunk))
+        rig.data.transform(up)
+        for o in [low] + smaller:
+            o.data.transform(up)
+        bpy.context.view_layer.update()
+        print(f'GROUND the bind raised {sunk:.4f} m')
+if WINGS and rig.get('fold_tip') is not None:
+    # on the skin and the stance as they end up
+    print('FOLD fitted', bk.fit_fold(rig, low, wing=bk.QUAD_WING))
+    rig['fold_lay'] = 1  # laid flat on the way down (bk._laid_fold)
 rk.add_helpers(rig, low)
 C = rk.leg_controls(rig)
 # every clip starts from and steps about a square stance, the pairs' mirror average, not a
@@ -439,9 +482,23 @@ span = (max(p.x for p in S.co) - min(p.x for p in S.co))
 _bake = rk.bake_clip
 
 
+TAIL_LEVEL = float(os.environ.get('TAIL_LEVEL', '0'))
+GAIT_NAMES = [c.split('=')[0] for c in CLIPS.split(',') if c.split('=')[-1] in rk.GAITS]
+
+
+def level_tail(r):
+    """A long tail held out behind stays near level while the hips pitch under it (TAIL_LEVEL)"""
+    bpy.context.view_layer.update()
+    p = r.pose.bones['tail.1']
+    pitch = lambda d: math.degrees(math.atan2(d.z, math.hypot(d.x, d.y)))
+    rk.world_rotation(p, (1, 0, 0), -TAIL_LEVEL * (pitch(p.tail - p.head) - pitch(p.bone.tail_local - p.bone.head_local)), add=True)
+
+
 def _spread_bake(rig_, C_, name_, n_, fn_, **kw):
-    """every clip's neck turn shared down a long neck (rk.spread_neck) after its pose"""
-    return _bake(rig_, C_, name_, n_, lambda r, c, t: (fn_(r, c, t), rk.spread_neck(r)), **kw)
+    """every clip's neck turn shared down a long neck (rk.spread_neck) after its pose, and a gait's
+    long tail kept near level"""
+    level = TAIL_LEVEL > 0 and name_ in GAIT_NAMES
+    return _bake(rig_, C_, name_, n_, lambda r, c, t: (fn_(r, c, t), rk.spread_neck(r), level and level_tail(r)), **kw)
 
 
 rk.bake_clip = _spread_bake
@@ -489,6 +546,16 @@ if os.environ.get('WHISKERS') == '1':
         print('WHISKERS', m.name, add_whiskers(rig, m))
     for o in smaller:
         o.hide_viewport = True
+# the folded wings' skin smoothed by corrective shapes, each level its own (as rig_bird's FOLD_FIX)
+FOLD_FIX = int(os.environ.get('FOLD_FIX', '0')) if WINGS and rig.get('fold_tip') is not None else 0
+ref = next((x for x in actions if x.name == 'idle'), None)
+FOLD_WEIGHTS = {}
+if FOLD_FIX > 0 and ref is not None:
+    for o in [low] + smaller:
+        o.hide_viewport = False
+        print('FOLD corrective', o.name, bk.fold_corrective(o, rig, ref, iters=FOLD_FIX, wing=bk.QUAD_WING), 'vertices')
+        FOLD_WEIGHTS[o.name] = bk.key_fold(o, rig, ref, actions, bones=bk.QUAD_WING[:3])
+        o.hide_viewport = o is not low
 rig.data.bones['tail.1']['spring'], rig.data.bones['tail.1']['springDamping'] = TAIL_SPRING
 for s in 'LR':
     rig.data.bones[f'ear.{s}.1']['spring'], rig.data.bones[f'ear.{s}.1']['springDamping'] = EAR_SPRING
@@ -527,6 +594,8 @@ def export(mesh_obj, filename):
     )
     extras = {x.name: {kk: (float(x[kk]) if isinstance(x[kk], (int, float)) else str(x[kk])) for kk in x.keys() if not kk.startswith('_')} for x in actions}
     rk.glb_set_extras(path, {kk: v for kk, v in extras.items() if v})
+    if mesh_obj.name in FOLD_WEIGHTS:
+        rk.glb_add_weights(path, FOLD_WEIGHTS[mesh_obj.name])
     print(f'EXPORTED {filename} ({os.path.getsize(path) / 1e6:.2f} MB) frozen', [kk for kk, v in rk.glb_motion(path).items() if v < 1e-3])
 
 
