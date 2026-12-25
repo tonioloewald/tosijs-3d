@@ -2505,6 +2505,9 @@ export {
   springChainsOn,
 } from './spring-chain-babylon.js'
 export type { SpringBones, SpringBoneCollider } from './spring-chain-babylon.js'
+// what `springChainsOn` takes: a file's springs, from its JSON
+export { readSpringChains } from './spring-vrm.js'
+export type { SpringChainIn } from './spring-vrm.js'
 export { realNow, wallMs, wallDate } from './clock.js'
 export {
   makeCharacter,

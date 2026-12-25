@@ -12,7 +12,8 @@ made for. No DOM, no engine: load, search and describe entries anywhere.
 ```javascript
 import { loadCatalogue, filterEntries, entryStatus } from 'tosijs-3d/library-catalogue'
 
-const bestiary = await loadCatalogue('creatures')
+const base = 'https://cdn.tosijs.net' // from localhost; a published site reads its own copy
+const bestiary = await loadCatalogue('creatures', base)
 const birds = filterEntries(bestiary.entries, 'bird')
 console.log(birds.map((e) => `${e.name}: ${entryStatus(e)}`))
 ```
@@ -143,6 +144,46 @@ export function fileUrl(
 export function meshUrl(mesh: LibraryMesh, base?: string): string {
   const url = entryUrl(mesh.path, base)
   return mesh.v ? `${url}?v=${encodeURIComponent(mesh.v)}` : url
+}
+
+/**
+ * The library's base: `explicit`, else a `?library=` in the page's address, else
+ * undefined (`assetUrl`'s base). A page's address can come from anyone, so it may name
+ * only this machine, or tosijs.net over https: a crafted link cannot make the doc site
+ * show another site's files. What was checked is what is returned: the address as the
+ * browser reads it, not the text given.
+ */
+export function libraryBase(
+  explicit?: string,
+  search = typeof location === 'undefined' ? '' : location.search
+): string | undefined {
+  if (explicit != null) return explicit
+  const q = new URLSearchParams(search).get('library')
+  if (!q) return undefined
+  let u: URL
+  try {
+    u = new URL(q)
+  } catch {
+    console.warn(`?library= is not an address: ${JSON.stringify(q)}`)
+    return undefined
+  }
+  const here =
+    /^https?:$/.test(u.protocol) &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
+  const ours =
+    u.protocol === 'https:' &&
+    u.port === '' &&
+    (u.hostname === 'tosijs.net' || u.hostname.endsWith('.tosijs.net'))
+  if (here || ours) return (u.origin + u.pathname).replace(/\/+$/, '')
+  console.warn(
+    `?library= may name only this machine or tosijs.net (https), not ${u.origin}`
+  )
+  return undefined
+}
+
+/** A link from a catalogue, if it is a web address; anything else (`javascript:`) is dropped. */
+export function webUrl(url: string): string {
+  return /^https?:\/\//i.test(url) ? url : ''
 }
 
 /** Read a section's catalogue (asking the server each time: the CDN says keep it a year). */

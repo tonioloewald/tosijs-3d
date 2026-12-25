@@ -1,6 +1,9 @@
 /*#
 # Library browser
 
+Search Tonio's creatures, bipeds and props, turn each model round, play its clips,
+and download it.
+
 ```js
 import { libraryBrowser } from 'tosijs-3d/library-browser'
 import { tosiSelect } from 'tosijs-ui'
@@ -9,13 +12,27 @@ preview.closest('tosi-example')?.style.setProperty('--tosi-example-height', '780
 preview.append(libraryBrowser({ select: tosiSelect }))
 ```
 
+In a page of your own, say where the library is:
+
+```javascript
+document.body.append(libraryBrowser({ base: 'https://your-site.example/library' }))
+```
+
+The CDN lets browsers on tosijs.net and localhost read the library, and no other
+site, so a published page needs its own copy: host a folder holding
+`tonio/creatures/`, `tonio/bipeds/` and `tonio/props/` (each with its
+`catalogue.json` and the files it names, with credit as their licence asks), and
+give that folder as `base`. While you develop on localhost,
+`base: 'https://cdn.tosijs.net'` works as it is.
+
 `libraryBrowser({ base, section, select })`: `base` is where the library is (default:
-`assetUrl`'s base; the doc site points it at cdn.tosijs.net), `section` the section to
+`assetUrl`'s base, which is your own site unless you called `setAssetBase`; the doc site
+points it at cdn.tosijs.net), `section` the section to
 open on (default: all), `select` the element creator for the two menus (tosijs-ui's
 `tosiSelect` here: options as `{ caption, value }`, a `value`, a `change` event; the
 library does not depend on tosijs-ui), a plain `<select>` without it. To review a local
 copy before it is published, put `?library=http://127.0.0.1:8099/assets` in the page's
-address (a loopback or tosijs.net address only). The data is
+address (this machine, or tosijs.net over https). The data is
 [library-catalogue](/library-catalogue/).
 
 **Pose** (the skeleton button on the view's bar, for a rigged subject): show how a
@@ -74,9 +91,11 @@ import {
   filterEntries,
   formatBytes,
   formatTriangles,
+  libraryBase,
   loadLibrary,
   previewMesh,
   statusText,
+  webUrl,
   type LibraryCatalogue,
   type LibraryEntry,
   type LibraryLevel,
@@ -114,30 +133,6 @@ function plainSelect(props: {
   ) as HTMLSelectElement
   el.value = props.value
   return el
-}
-
-/**
- * The library's base: `explicit`, else a `?library=` in the page's address (loopback
- * or tosijs.net only, so a crafted link cannot make the doc site show another site's
- * files), else undefined (`assetUrl`'s base).
- */
-export function libraryBase(
-  explicit?: string,
-  search = typeof location === 'undefined' ? '' : location.search
-): string | undefined {
-  if (explicit != null) return explicit
-  const q = new URLSearchParams(search).get('library')
-  if (!q) return undefined
-  try {
-    const u = new URL(q)
-    const ok =
-      ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) ||
-      u.hostname === 'tosijs.net' ||
-      u.hostname.endsWith('.tosijs.net')
-    return ok && /^https?:$/.test(u.protocol) ? q : undefined
-  } catch {
-    return undefined
-  }
 }
 
 const STATUS_BADGE = {
@@ -179,6 +174,7 @@ StyleSheet('tosi-library-browser', {
   },
   '.tosi-library .lib-search': { width: '100%', boxSizing: 'border-box' },
   '.tosi-library .lib-count': { fontSize: '0.85em', opacity: 0.7 },
+  '.tosi-library .lib-notice': { fontSize: '0.85em', fontWeight: 'bold' },
   '.tosi-library .lib-list': {
     overflowY: 'auto',
     flex: 1,
@@ -400,6 +396,7 @@ export function libraryBrowser(
         checked: m === shownMesh,
         handleSelect: () => {
           if (m === shownMesh) return
+          leavePose() // its corrections kept under the level they were made on
           shownMesh = m
           void show(m, current?.name)
         },
@@ -436,12 +433,14 @@ export function libraryBrowser(
   let poseHint = ''
   let editor: PoseEditor | null = null
   let editingKey = ''
+  // the file the editor's skeleton came from: its corrections are that file's, whatever
+  // has been picked since
+  let editingFile = ''
   let poseComment = ''
   let afterAnimations: BABYLON.Observer<BABYLON.Scene> | null = null
   // the frames corrected, per file (a subject's level), kept while the page is open
   const notes = new Map<string, Map<string, PoseFrameNote>>()
-  const fileNotes = () => {
-    const key = shownMesh?.path ?? ''
+  const fileNotes = (key = shownMesh?.path ?? '') => {
     if (!notes.has(key)) notes.set(key, new Map())
     return notes.get(key)!
   }
@@ -456,14 +455,15 @@ export function libraryBrowser(
     if (!editor || !editingKey) return
     const [clip, at] = editingKey.split('@')
     const bones = changedBones(editor.changes())
+    const kept = fileNotes(editingFile)
     if (Object.keys(bones).length)
-      fileNotes().set(editingKey, {
+      kept.set(editingKey, {
         clip,
         time: Number(at),
         bones,
         moves: editor.moves(),
       })
-    else fileNotes().delete(editingKey)
+    else kept.delete(editingKey)
   }
   function poseLines(): string[] {
     const kept = [...fileNotes().values()]
@@ -601,7 +601,9 @@ export function libraryBrowser(
           else if (i === 1) {
             const copied = editor.copyAcross()
             poseHint = !copied
-              ? 'Press a joint on one side first'
+              ? editor.selected
+                ? `${editor.selected} has no other side`
+                : 'Press a joint on one side first'
               : copied.miss > (framing?.r ?? 1) * 0.01 && drag === 'reach'
               ? `Can't get there with ${copied.bones.join(
                   ', '
@@ -685,6 +687,7 @@ export function libraryBrowser(
       },
     })
     editingKey = ''
+    editingFile = shownMesh?.path ?? ''
     // after the clip writes a frame: a new frame starts from the clip (or what was
     // kept for it), and this frame's corrections go back on
     afterAnimations = scene.onAfterAnimationsObservable.add(() => {
@@ -711,6 +714,7 @@ export function libraryBrowser(
     editor.dispose()
     editor = null
     editingKey = ''
+    editingFile = ''
   }
   posePanel.addEventListener('paneltoggle', (e: Event) => {
     if ((e as CustomEvent).detail?.open) enterPose()
@@ -939,12 +943,12 @@ export function libraryBrowser(
   sectionMenu.addEventListener('change', () => {
     const v = (sectionMenu as HTMLInputElement).value
     section = v === 'all' ? '' : (v as LibrarySection)
-    renderList()
+    filterList()
   })
   levelMenu.addEventListener('change', () => {
     level = ((levelMenu as HTMLInputElement).value ||
       'reference') as LibraryLevel
-    renderList()
+    filterList()
   })
   const search = input({
     class: 'lib-search',
@@ -953,9 +957,11 @@ export function libraryBrowser(
     'aria-label': 'search the library',
   })
   const count = div({ class: 'lib-count' })
+  // what could not be read: its own line, so the count never writes over it
+  const notice = div({ class: 'lib-notice', role: 'status', hidden: true })
   const list = div({ class: 'lib-list', role: 'listbox' })
   const detail = div({ class: 'lib-detail' })
-  search.addEventListener('input', () => renderList())
+  search.addEventListener('input', filterList)
   // Which column a narrow screen shows; a wide one shows both and ignores it. Never
   // scrollIntoView here: it scrolls ancestors that hide their overflow, which a
   // person then cannot scroll back.
@@ -972,25 +978,36 @@ export function libraryBrowser(
     '‹ Library'
   )
 
-  function renderList(): void {
-    if (!entries) {
-      list.replaceChildren()
-      return
-    }
-    const shown = filterEntries(
-      entries,
-      (search as HTMLInputElement).value,
-      level,
-      section || undefined
+  // One row an entry, made once: searching shows and hides them, so the row with the
+  // focus keeps it (the filter keeps the entries' order, so the rows never move).
+  const rows = new Map<LibraryEntry, HTMLElement>()
+  function filterList(): void {
+    if (!entries) return
+    const shown = new Set(
+      filterEntries(
+        entries,
+        (search as HTMLInputElement).value,
+        level,
+        section || undefined
+      )
     )
-    count.textContent = `${shown.length} of ${entries.length}`
-    list.replaceChildren(
-      ...shown.map((e) =>
+    count.textContent = `${shown.size} of ${entries.length}`
+    for (const [e, row] of rows) row.hidden = !shown.has(e)
+  }
+  function markCurrent(): void {
+    for (const [e, row] of rows)
+      row.setAttribute('aria-current', String(e === selected))
+  }
+  function makeRows(all: LibraryEntry[]): void {
+    rows.clear()
+    for (const e of all)
+      rows.set(
+        e,
         button(
           {
             class: 'lib-row',
             role: 'option',
-            'aria-current': String(e === selected),
+            'aria-current': 'false',
             onClick: () => {
               choose(e)
               // on a narrow screen the subject takes the list's place (see the styles)
@@ -1013,12 +1030,13 @@ export function libraryBrowser(
           )
         )
       )
-    )
+    list.replaceChildren(...rows.values())
   }
 
   function choose(e: LibraryEntry): void {
+    leavePose() // the last subject's corrections kept under its own file
     selected = e
-    renderList()
+    markCurrent()
     const mesh = previewMesh(e)
     const rigged = e.rigged?.meshes ?? []
     levels = [...(rigged.length ? rigged : e.meshes)].sort(
@@ -1057,7 +1075,7 @@ export function libraryBrowser(
               (e.section && catalogues[e.section]?.credit) || 'Tonio Loewald'
             }, `,
             a(
-              { href: e.licenseUrl, target: '_blank', rel: 'noopener' },
+              { href: webUrl(e.licenseUrl), target: '_blank', rel: 'noopener' },
               e.license
             ),
             e.license.startsWith('CC BY')
@@ -1139,13 +1157,13 @@ export function libraryBrowser(
 
   async function start(): Promise<void> {
     count.textContent = 'Loading…'
-    renderList()
     const lib = await loadLibrary(base)
     catalogues = lib.catalogues
     entries = lib.entries
-    renderList()
-    if (lib.failed.length)
-      count.textContent += ` (could not load: ${lib.failed.join(', ')})`
+    makeRows(entries)
+    filterList()
+    notice.hidden = !lib.failed.length
+    notice.textContent = `Could not load: ${lib.failed.join(', ')}`
     // open on something that moves, else something with a mesh
     const first =
       filterEntries(entries, '', 'animations', section || undefined)[0] ??
@@ -1161,6 +1179,7 @@ export function libraryBrowser(
       search,
       div({ class: 'lib-filters' }, sectionMenu, levelMenu),
       count,
+      notice,
       list
     ),
     detail

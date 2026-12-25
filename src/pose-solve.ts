@@ -244,16 +244,17 @@ const SIDE: Record<string, string> = {
 }
 
 /**
- * The name of the bone on the other side: a side as a suffix (`forearm.L` →
- * `forearm.R`, `upperarm_l`, `Hand-L`), a prefix (`L_hand`, `l.foot`) or a
- * word (`LeftArm`, `mixamorig:RightHand`, `hand_left`); null for a bone on
- * the middle line.
+ * The name of the bone on the other side: a side letter standing alone, last
+ * (`forearm.L` → `forearm.R`, `upperarm_l`), first (`L_hand`) or in the middle
+ * (`leg.1.L.tibia`, `fin.L.1`), or a word (`LeftArm`, `mixamorig:RightHand`,
+ * `hand_left`); null for a bone on the middle line.
  */
 export function mirrorName(name: string): string | null {
-  let m = name.match(/[._\- ]([LRlr])$/)
-  if (m) return name.slice(0, -1) + SIDE[m[1]]
-  m = name.match(/^([LRlr])[._\- ]/)
-  if (m) return SIDE[m[1]] + name.slice(1)
+  let m =
+    name.match(/(?<=[._\- ])([LRlr])$/) ??
+    name.match(/^([LRlr])(?=[._\- ])/) ??
+    name.match(/(?<=[._\- ])([LRlr])(?=[._\- ])/)
+  if (m) return name.slice(0, m.index!) + SIDE[m[1]] + name.slice(m.index! + 1)
   // a capitalised word anywhere (camel case); a lower-case one only on its own
   m =
     name.match(/(Left|Right|LEFT|RIGHT)/) ??

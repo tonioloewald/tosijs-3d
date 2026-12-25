@@ -6,12 +6,14 @@ import {
   entryUrl,
   filterEntries,
   formatTriangles,
+  libraryBase,
   loadCatalogue,
   loadLibrary,
   meshUrl,
   fileUrl,
   previewMesh,
   statusText,
+  webUrl,
   type LibraryEntry,
 } from './library-catalogue'
 
@@ -240,5 +242,68 @@ describe('library-catalogue', () => {
     expect(fileUrl({}, 'tonio/x/x-reference.jpg', 'https://cdn.example')).toBe(
       'https://cdn.example/tonio/x/x-reference.jpg'
     )
+  })
+})
+
+describe("libraryBase: what a page's address may point the library at", () => {
+  const from = (address: string) => {
+    const warn = console.warn
+    console.warn = () => {}
+    try {
+      return libraryBase(undefined, `?library=${encodeURIComponent(address)}`)
+    } finally {
+      console.warn = warn
+    }
+  }
+
+  test('this machine, and tosijs.net over https, as the browser reads them', () => {
+    expect(from('http://127.0.0.1:8099/assets')).toBe(
+      'http://127.0.0.1:8099/assets'
+    )
+    expect(from('http://localhost:8099/assets/')).toBe(
+      'http://localhost:8099/assets'
+    )
+    expect(from('http://[::1]:8099')).toBe('http://[::1]:8099')
+    expect(from('https:cdn.tosijs.net')).toBe('https://cdn.tosijs.net')
+    expect(from('https://CDN.tosijs.net/x?y#z')).toBe(
+      'https://cdn.tosijs.net/x'
+    )
+  })
+
+  test('nowhere else', () => {
+    for (const address of [
+      'https://example.com',
+      'https://tosijs.net.example.com',
+      'https://eviltosijs.net',
+      'https://cdn.tosijs.net@example.com',
+      'https://example.com/#cdn.tosijs.net',
+      'https://example.com\\@cdn.tosijs.net',
+      'https://localhost.example.com',
+      'http://cdn.tosijs.net',
+      'https://cdn.tosijs.net:8443',
+      'ftp://localhost/x',
+      'javascript:alert(1)',
+      '//example.com',
+      'example.com',
+      '',
+    ])
+      expect(from(address)).toBeUndefined()
+  })
+
+  test("a page's own base is its own business", () => {
+    expect(libraryBase('https://example.com/library', '?library=x')).toBe(
+      'https://example.com/library'
+    )
+    expect(libraryBase(undefined, '')).toBeUndefined()
+  })
+})
+
+describe('webUrl', () => {
+  test('keeps a web address and drops the rest', () => {
+    expect(webUrl('https://creativecommons.org/licenses/by/4.0/')).toBe(
+      'https://creativecommons.org/licenses/by/4.0/'
+    )
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', ' x', ''])
+      expect(webUrl(bad)).toBe('')
   })
 })

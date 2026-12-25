@@ -255,32 +255,32 @@ export interface SpringChainIn {
  * `spring: { stiffness, damping, gravity, radius, joints }` reads the same.
  */
 export function readSpringExtras(json: unknown): SpringChainIn[] {
-  const j = json as {
-    nodes?: Array<{
-      name?: string
-      children?: number[]
-      extras?: Record<string, any>
-    }>
-  }
-  const nodes = j?.nodes ?? []
+  const nodes = nodesOf(json)
   const nameOf = (i: number) => nodes[i]?.name ?? `node${i}`
   const out: SpringChainIn[] = []
   nodes.forEach((n, i) => {
     const x = n?.extras
     if (!x || x.spring == null || x.spring === false) return
+    if (out.length >= MAX_CHAINS) return
     const o = typeof x.spring === 'object' ? x.spring : {}
-    const num = (v: unknown, d: number) =>
-      typeof v === 'number' && isFinite(v) ? v : d
-    const stiffness = num(
+    const stiffness = finite(
       typeof x.spring === 'number' ? x.spring : o.stiffness,
       0.9
     )
-    const limit = num(o.joints ?? x.springJoints, Infinity)
+    const limit = Math.min(
+      finite(o.joints ?? x.springJoints, MAX_JOINTS),
+      MAX_JOINTS
+    )
+    // down the line of first children, never through a bone twice: a file can
+    // say a bone is its own descendant
     const joints = [i]
-    let at = i
-    while (joints.length < limit && nodes[at]?.children?.length) {
-      at = nodes[at].children![0]
-      joints.push(at)
+    const seen = new Set(joints)
+    for (;;) {
+      const next = nodes[joints[joints.length - 1]]?.children?.[0]
+      if (joints.length >= limit || next == null) break
+      if (!nodes[next] || seen.has(next)) break
+      seen.add(next)
+      joints.push(next)
     }
     if (joints.length < 2) return
     out.push({
@@ -289,9 +289,9 @@ export function readSpringExtras(json: unknown): SpringChainIn[] {
       joints: joints.map(nameOf),
       settings: {
         stiffness: Math.min(1, Math.max(0, stiffness)),
-        damping: num(o.damping ?? x.springDamping, 0.93),
-        gravity: num(o.gravity ?? x.springGravity, 0),
-        radius: num(o.radius ?? x.springRadius, 0.02),
+        damping: finite(o.damping ?? x.springDamping, 0.93),
+        gravity: finite(o.gravity ?? x.springGravity, 0),
+        radius: finite(o.radius ?? x.springRadius, 0.02),
       },
       colliders: [],
     })
@@ -299,12 +299,33 @@ export function readSpringExtras(json: unknown): SpringChainIn[] {
   return out
 }
 
+/*
+A FILE CAN COME FROM ANYONE, and its JSON can say anything: a bone that is its
+own child, ten thousand chains, a list where a word is. So the readers walk no
+bone twice, stop at more than any rig has, and take only what has the right
+type.
+*/
+const MAX_CHAINS = 256
+const MAX_JOINTS = 128
+const MAX_COLLIDERS = 64
+
+const finite = (v: unknown, otherwise: number): number =>
+  typeof v === 'number' && isFinite(v) ? v : otherwise
+const listOf = (v: unknown): any[] => (Array.isArray(v) ? v : [])
+const nodesOf = (json: unknown) =>
+  listOf((json as { nodes?: unknown } | null)?.nodes) as Array<{
+    name?: string
+    children?: number[]
+    extras?: Record<string, any>
+  } | null>
+
 /**
  * The springs a glTF file carries: its `TOSIJS_spring_chains` (our own
  * record), plus any chains marked on bones as custom properties
  * (`readSpringExtras`) that the record does not already hold. A file with
  * only `VRMC_springBone` reads as none, since VRM's stiffness does not
- * convert back exactly. `json` is the file's parsed JSON.
+ * convert back exactly. `json` is the file's parsed JSON; whatever it says,
+ * this returns (at most 256 chains of 128 joints).
  */
 export function readSpringChains(json: unknown): SpringChainIn[] {
   const fromRecord = readSpringRecord(json)
@@ -312,47 +333,58 @@ export function readSpringChains(json: unknown): SpringChainIn[] {
   return [
     ...fromRecord,
     ...readSpringExtras(json).filter((c) => !taken.has(c.joints[0])),
-  ]
+  ].slice(0, MAX_CHAINS)
 }
 
 function readSpringRecord(json: unknown): SpringChainIn[] {
-  const j = json as {
-    nodes?: Array<{ name?: string }>
-    extensions?: Record<string, any>
-  }
-  const ours = j?.extensions?.[TOSIJS_SPRINGS]
-  if (!ours || !Array.isArray(ours.springs)) return []
-  const vrm = j.extensions?.VRMC_springBone
-  const nameOf = (i: number) => j.nodes?.[i]?.name ?? `node${i}`
-  return ours.springs
-    .filter((s: any) => Array.isArray(s.joints) && s.joints.length >= 2)
-    .map((s: any) => ({
+  const nodes = nodesOf(json)
+  const extensions = (json as { extensions?: Record<string, any> } | null)
+    ?.extensions
+  const vrm = extensions?.VRMC_springBone
+  const nameOf = (i: number) => nodes[i]?.name ?? `node${i}`
+  const groups = listOf(vrm?.colliderGroups)
+  const spheres = listOf(vrm?.colliders)
+  return listOf(extensions?.[TOSIJS_SPRINGS]?.springs)
+    .filter((s) => Array.isArray(s?.joints) && s.joints.length >= 2)
+    .slice(0, MAX_CHAINS)
+    .map((s) => ({
       name: String(s.name ?? 'spring'),
       kind: s.kind === 'strand' ? 'strand' : 'bones',
-      joints: s.joints.map(nameOf),
+      joints: s.joints.slice(0, MAX_JOINTS).map(nameOf),
       settings: {
-        stiffness: Number(s.stiffness ?? 0.15),
-        damping: Number(s.damping ?? 0.6),
-        gravity: Number(s.gravity ?? 9.8),
-        radius: Number(s.radius ?? 0.03),
+        stiffness: finite(s.stiffness, 0.15),
+        damping: finite(s.damping, 0.6),
+        gravity: finite(s.gravity, 9.8),
+        radius: finite(s.radius, 0.03),
       },
-      colliders: (s.colliderGroups ?? []).flatMap((g: number) =>
-        (vrm?.colliderGroups?.[g]?.colliders ?? []).map((c: number) => {
-          const col = vrm?.colliders?.[c]
-          const sphere = col?.shape?.sphere ?? {}
-          const o = sphere.offset ?? [0, 0, 0]
+      colliders: collidersOf(s, groups)
+        .map((c) => spheres[c])
+        .filter((col) => col?.shape?.sphere)
+        .map((col) => {
+          const sphere = col.shape.sphere
+          const o = listOf(sphere.offset)
           return {
-            node: nameOf(col?.node ?? 0),
-            offset: [Number(o[0]), Number(o[1]), Number(o[2])] as [
+            node: nameOf(col.node ?? 0),
+            offset: [finite(o[0], 0), finite(o[1], 0), finite(o[2], 0)] as [
               number,
               number,
               number
             ],
-            radius: Number(sphere.radius ?? 0),
+            radius: finite(sphere.radius, 0),
           }
-        })
-      ),
+        }),
     }))
+}
+
+/** The spheres a spring's groups name, each once. */
+function collidersOf(spring: any, groups: any[]): number[] {
+  const found = new Set<number>()
+  for (const g of new Set(listOf(spring.colliderGroups)))
+    for (const c of listOf(groups[g]?.colliders)) {
+      if (found.size >= MAX_COLLIDERS) return [...found]
+      found.add(c)
+    }
+  return [...found]
 }
 
 /** JSON Schema of `TOSIJS_spring_chains`: the one definition the builder and the exports share. */

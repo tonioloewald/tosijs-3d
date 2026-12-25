@@ -236,6 +236,41 @@ export function springBones(
   return made
 }
 
+const topOf = (n: BABYLON.Node): BABYLON.Node => {
+  let top = n
+  while (top.parent) top = top.parent
+  return top
+}
+
+/**
+ * Whether the clip on now has nothing to say about a joint: something is
+ * turning other parts of its model, and nothing, playing or paused, turns it.
+ */
+function leftAlone(
+  scene: BABYLON.Scene,
+  joint: BABYLON.TransformNode
+): boolean {
+  const top = topOf(joint)
+  let others = false
+  for (const animatable of scene.animatables) {
+    const target = animatable.target
+    if (target === joint) {
+      if (
+        animatable
+          .getAnimations()
+          .some((a) => a.animation.targetProperty.startsWith('rotation'))
+      )
+        return false
+    } else if (
+      !others &&
+      target instanceof BABYLON.TransformNode &&
+      topOf(target) === top
+    )
+      others = true
+  }
+  return others
+}
+
 /**
  * Simulate an EXISTING chain of nodes (a tail or hair a rig already has):
  * each node the parent of the next, the first's parent the anchor the chain
@@ -244,7 +279,8 @@ export function springBones(
  *
  * With `follow`, the spring's target is the pose the clip gives the chain
  * each frame, so a tail a clip lifts and lashes still lags, overshoots and
- * settles; a joint the clip does not key aims at its rest direction.
+ * settles; paused, or over, the clip's last pose stays the target. A joint the
+ * clip does not key aims at its rest.
  */
 export function springNodes(
   scene: BABYLON.Scene,
@@ -325,22 +361,32 @@ export function springNodes(
     nodes[nodes.length - 1].computeWorldMatrix(true)
   }
 
-  // FOLLOW: each joint's rest direction in the anchor's frame, and what the
-  // spring wrote last frame. A joint still holding what we wrote was not
-  // keyed by the clip this frame, so it aims at its rest; any other was, and
-  // its animated direction becomes the target.
-  const restAnchor = chain.rest.map((r) => ({ ...r }))
+  /*
+  FOLLOW: what a joint aims at is a LOCAL rotation, and the whole chain is put
+  in that pose before a direction is read, so a joint the clip leaves alone
+  rides on the ones it moves (aimed at its rest in the ANCHOR's frame it
+  straightened, and left a kink). Whose rotation:
+
+  - changed since the spring last wrote it: the clip's, and it is remembered;
+  - not changed: the clip has STOPPED WRITING (paused, held on a frame, or
+    played once and over), so it aims at the pose the clip last gave it. Taken
+    for "not keyed", a paused clip's tail fell to its rest;
+  - never given one, or the clip has given way to one that leaves the joint
+    alone: its rest.
+  */
   const written: Array<BABYLON.Quaternion | null> = nodes.map(() => null)
+  const clipPose: Array<BABYLON.Quaternion | null> = nodes.map(() => null)
   const followTargets = () => {
+    for (let i = 0; i + 1 < nodes.length; i++) {
+      const q = nodes[i].rotationQuaternion
+      if (!(q && written[i] && q.equals(written[i]!)))
+        clipPose[i] = q?.clone() ?? null
+      else if (clipPose[i] && leftAlone(scene, nodes[i])) clipPose[i] = null
+      nodes[i].rotationQuaternion = (clipPose[i] ?? restRot[i]).clone()
+    }
     freshen(nodes[nodes.length - 1])
     const toAnchor = dirTo(anchor.getWorldMatrix().clone().invert())
     for (let i = 0; i + 1 < nodes.length; i++) {
-      const q = nodes[i].rotationQuaternion
-      const keyed = !(q && written[i] && q.equals(written[i]!))
-      if (!keyed) {
-        chain.rest[i] = { ...restAnchor[i] }
-        continue
-      }
       const a = nodes[i].getAbsolutePosition()
       const b = nodes[i + 1].getAbsolutePosition()
       chain.rest[i] = toAnchor(v3(b.subtract(a)))
@@ -396,7 +442,9 @@ export function springNodes(
  * chain's joints found by name among `nodes` (a container's transformNodes),
  * simulated with `springNodes`. With `follow`, a chain follows the pose its
  * clip gives it and adds the lag (a tail a clip lashes, ears a clip leaves
- * alone). Strands (`kind: 'strand'`) are made by rig recipes, not here.
+ * alone). Strands (`kind: 'strand'`) are made by rig recipes, not here. An
+ * instantiated copy's nodes ("Clone of tail.1") are found by their own names;
+ * a chain whose joints are not there is left out, with a warning.
  */
 export function springChainsOn(
   scene: BABYLON.Scene,
@@ -404,12 +452,25 @@ export function springChainsOn(
   chains: readonly SpringChainIn[],
   options: { follow?: boolean } = {}
 ): SpringBones[] {
-  const byName = new Map(nodes.map((n) => [n.name, n]))
+  // what `instantiateModelsToScene` calls a copy, unless told otherwise
+  const byName = new Map(
+    nodes.map((n) => [n.name.replace(/^Clone of /, ''), n])
+  )
+  for (const n of nodes) byName.set(n.name, n)
   const out: SpringBones[] = []
   for (const c of chains) {
     if (c.kind !== 'bones') continue
     const joints = c.joints.map((n) => byName.get(n))
-    if (joints.some((n) => !n) || !joints[0]!.parent) continue
+    const missing = c.joints.filter((n) => !byName.has(n))
+    if (missing.length) {
+      console.warn(
+        `springChainsOn: ${c.name} left out, no node named ${missing.join(
+          ', '
+        )} among the ${nodes.length} given`
+      )
+      continue
+    }
+    if (!joints[0]!.parent) continue
     const colliders: SpringBoneCollider[] = []
     for (const k of c.colliders) {
       const node = byName.get(k.node)

@@ -180,7 +180,7 @@ the rest appear where they belong.
 ## In a headset
 
 ```js
-import { b3d, b3dLight, b3dPanel, geoAnchors, geoCompass, geoStore, geoPlaces, fauxGeo, trackedPose, geoStatusLines, panel3d, label3d, button3d, row3d, ui } from 'tosijs-3d'
+import { b3d, b3dLight, b3dPanel, geoAnchors, geoCompass, geoStore, geoPlaces, fauxGeo, trackedPose, geoStatusLines, panel3d, label3d, textBlock3d, button3d, row3d, ui } from 'tosijs-3d'
 
 let geo = null
 let compass = null // the floor compass's dispose
@@ -197,12 +197,21 @@ const typed = { lat: '', lon: '', bearing: '0' }
 // close on it, and spend the pull doing so).
 const panel = b3dPanel({ icon: 'map', title: 'Geo anchors', exclusive: 'off', open: true })
 panel.screenAnchor = { left: 8, top: 66 }
+// The status changes several times a second, and a panel rebuilt under a finger
+// loses the press: new numbers go into the lines already there, and the panel
+// is rebuilt only when what it offers, or the wording, changes.
 let shown = ''
+let status = null
 const show = () => {
   if (geo != null) lines = geoStatusLines(geo.status)
-  const key = JSON.stringify([geo != null, lines, armed?.place?.id, armed?.fresh, armed?.marker?.marker.id, places.length, typed, standIn?.feed != null, geo?.surveys.map((s) => s.found)])
-  if (key === shown) return
+  const wording = lines.map((text) => text.replace(/[\d.]+/g, '#'))
+  const key = JSON.stringify([geo != null, wording, armed?.place?.id, armed?.fresh, armed?.marker?.marker.id, places.length, standIn?.feed != null, geo?.surveys.map((s) => s.found)])
+  if (key === shown) {
+    status?.update(lines)
+    return
+  }
   shown = key
+  status = textBlock3d({ lines })
   panel.svg = panel3d({ width: 320 }, ...rows())
 }
 // When a survey was made, to the minute: two from one day are told apart.
@@ -244,6 +253,7 @@ const locationRows = () => {
         handleClick: () => navigator.geolocation?.getCurrentPosition((p) => {
           typed.lat = p.coords.latitude.toFixed(6)
           typed.lon = p.coords.longitude.toFixed(6)
+          shown = '' // the fields are made again with them in
           show()
         }),
       }),
@@ -278,7 +288,7 @@ const toFind = () => {
     ])
 }
 const rows = () => [
-  ...lines.map((text) => label3d({ text })),
+  status,
   ...locationRows(),
   ...toFind(),
   button3d({

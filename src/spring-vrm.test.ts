@@ -178,3 +178,67 @@ describe('readSpringExtras: springs marked as custom properties on bones', () =>
     ).toEqual([])
   })
 })
+
+describe('springs from a file that lies', () => {
+  const marked = (children: number[]) => ({
+    name: 'tail',
+    children,
+    extras: { spring: true },
+  })
+
+  test('a bone that is its own child ends the chain', () => {
+    expect(readSpringChains({ nodes: [marked([0])] })).toEqual([])
+    const loop = { nodes: [marked([1]), { name: 'b', children: [0] }] }
+    expect(readSpringChains(loop)[0].joints).toEqual(['tail', 'b'])
+  })
+
+  test('there is a most to how many chains and joints it reads', () => {
+    const nodes = Array.from({ length: 4000 }, (_, i) => marked([i + 1]))
+    const chains = readSpringChains({ nodes })
+    expect(chains.length).toBeLessThanOrEqual(256)
+    expect(Math.max(...chains.map((c) => c.joints.length))).toBe(128)
+  })
+
+  test('a record naming its colliders over and over names each once', () => {
+    const many = (n: number) => Array.from({ length: n }, () => 0)
+    const chains = readSpringChains({
+      nodes: [{ name: 'a' }, { name: 'b' }],
+      extensions: {
+        [TOSIJS_SPRINGS]: {
+          springs: Array.from({ length: 300 }, () => ({
+            joints: [0, 1],
+            colliderGroups: many(200),
+          })),
+        },
+        VRMC_springBone: {
+          colliderGroups: [{ colliders: many(200) }],
+          colliders: [{ node: 0, shape: { sphere: { radius: 0.1 } } }],
+        },
+      },
+    })
+    expect(chains.length).toBe(256)
+    expect(chains[0].colliders.length).toBe(1)
+  })
+
+  test('the wrong types are passed over, never thrown on', () => {
+    for (const json of [
+      null,
+      'nodes',
+      { nodes: 'none' },
+      { nodes: [null, marked([7])] },
+      { extensions: { [TOSIJS_SPRINGS]: { springs: [null, 'x', {}] } } },
+      { extensions: { [TOSIJS_SPRINGS]: { springs: 5 } } },
+    ])
+      expect(readSpringChains(json)).toEqual([])
+    const [c] = readSpringChains({
+      nodes: [{ name: 'a' }, { name: 'b' }],
+      extensions: {
+        [TOSIJS_SPRINGS]: {
+          springs: [{ joints: [0, 1], colliderGroups: 5, stiffness: 'much' }],
+        },
+      },
+    })
+    expect(c.colliders).toEqual([])
+    expect(c.settings.stiffness).toBe(0.15)
+  })
+})

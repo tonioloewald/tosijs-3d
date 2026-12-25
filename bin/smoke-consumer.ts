@@ -87,6 +87,8 @@ const PURE = [
   'rigged-body-glb',
   'ual-rest',
   'spring-vrm',
+  'library-catalogue',
+  'pose-solve',
   'hand-socket',
   'garment-proxy',
   'garment-bind',

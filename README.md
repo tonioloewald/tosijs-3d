@@ -153,8 +153,9 @@ recipe a game applies in one call, and an editor can mount it in its own scene.
 
 **Creatures to put in it** — a [content library](https://3d.tosijs.net/library/)
 of animals, monsters, people and props, free to use with credit (CC BY 4.0). The
-[library browser](https://3d.tosijs.net/library-browser/) plays each one's
-clips and has its downloads, and is a component you can put in your own page. Its
+[library browser](https://3d.tosijs.net/library-browser/) shows each one, plays
+the clips of those that are rigged, and has the downloads; it is a component a
+page of yours can show a copy of the library with. Its
 [pose editor](https://3d.tosijs.net/pose-editor/) drags a skinned model's
 joints on a paused frame, to show how a pose should look.
 
@@ -253,8 +254,11 @@ The dev server runs on https://localhost:8030.
 ## Licence
 
 Code is [Apache-2.0](LICENSE). Documentation, images, icons, models and other
-content, including the code samples in the docs, are [CC0 1.0](LICENSE-CONTENT):
-public domain, no attribution needed. Third-party material keeps its own licence
+content in this repository, including the code samples in the docs, are
+[CC0 1.0](LICENSE-CONTENT): public domain, no attribution needed. The models in
+the [content library](https://3d.tosijs.net/library/) are not in this repository
+and are CC BY 4.0, which asks for credit, unless an entry says it is CC0.
+Third-party material keeps its own licence
 (see the [acknowledgements](https://3d.tosijs.net/acknowledgements/)). What you
 make with it is yours.
 

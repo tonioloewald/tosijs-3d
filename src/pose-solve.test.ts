@@ -128,6 +128,34 @@ describe('bendTurn', () => {
   })
 })
 
+/*
+Every kind of sided bone in the content library's 42 rigged creatures: a leg's
+number before its side and its part after, a chain's number after its side.
+*/
+const LIBRARY_PAIRS: Array<[string, string]> = [
+  ['forearm.L', 'forearm.R'],
+  ['pri.2.L', 'pri.2.R'],
+  ['leg.0.L.coxa', 'leg.0.R.coxa'],
+  ['leg.1.L.femur', 'leg.1.R.femur'],
+  ['leg.3.L.tibia', 'leg.3.R.tibia'],
+  ['leg.4.L.tarsus', 'leg.4.R.tarsus'],
+  ['claw.L.1', 'claw.R.1'],
+  ['ear.L.2', 'ear.R.2'],
+  ['fin.L.1', 'fin.R.1'],
+]
+describe('mirrorName on the library', () => {
+  test('every sided bone has its other side, both ways', () => {
+    for (const [l, r] of LIBRARY_PAIRS) {
+      expect(mirrorName(l)).toBe(r)
+      expect(mirrorName(r)).toBe(l)
+    }
+  })
+  test('a letter inside a word or number is no side', () => {
+    for (const n of ['tail.1', 'neck.Lower', 'spine.l2', 'Rig', 'roll.x'])
+      expect(mirrorName(n)).toBeNull()
+  })
+})
+
 describe('mirrorName', () => {
   test('pairs a side in any of the usual spellings', () => {
     expect(mirrorName('forearm.L')).toBe('forearm.R')

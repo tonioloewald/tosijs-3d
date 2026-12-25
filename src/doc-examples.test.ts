@@ -496,4 +496,50 @@ describe('the doc site hangs together', () => {
       .map(([k, n]) => `${k}: ${n}`)
     expect(big).toEqual([])
   })
+
+  test('every subpath a LIVE example imports is registered in demo/site.ts', () => {
+    // Not registered, the page shows an error where its demo should be, and no
+    // exception reaches the console: that is how the dials page stayed broken.
+    const site = readFileSync(`${dir}../demo/site.ts`, 'utf8')
+    const known = new Set(
+      [...site.matchAll(/^\s+'(tosijs-3d\/[\w-]+)':/gm)].map((m) => m[1])
+    )
+    expect(known.size).toBeGreaterThan(3)
+    const missing: string[] = []
+    let live = 0
+    const scan = (where: string, text: string) => {
+      for (const [, code] of text.matchAll(/^```js\n([\s\S]*?)^```/gm)) {
+        live++
+        for (const [, from] of code.matchAll(/from '(tosijs-3d\/[\w-]+)'/g))
+          if (!known.has(from)) missing.push(`${where} -> ${from}`)
+      }
+    }
+    for (const [f, src] of sources) scan(f, src)
+    for (const f of landing) scan(f, readFileSync(`${dir}docs/${f}`, 'utf8'))
+    expect(live).toBeGreaterThan(100)
+    expect(missing).toEqual([])
+  })
+
+  test('CHANGELOG.md lists every version that has a page, newest first', () => {
+    // The site makes this list from the pages; the copy in the npm package is
+    // the file as it stands.
+    const root = `${dir}../`
+    const pages = readdirSync(`${root}changelog`)
+      .filter((f) => /^v.+\.md$/.test(f))
+      .map((f) => ({
+        version: f.slice(1, -3),
+        order: Number(
+          /"order": (\d+)/.exec(
+            readFileSync(`${root}changelog/${f}`, 'utf8')
+          )![1]
+        ),
+      }))
+      .sort((a, b) => a.order - b.order)
+    const listed = [
+      ...readFileSync(`${root}CHANGELOG.md`, 'utf8').matchAll(
+        /^- \[([^\]]+)\]\(\/v/gm
+      ),
+    ].map((m) => m[1])
+    expect(listed).toEqual(pages.map((p) => p.version))
+  })
 })

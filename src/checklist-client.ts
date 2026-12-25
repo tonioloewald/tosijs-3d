@@ -111,3 +111,52 @@ export async function sendChecklistAnswer(
     return (e as Error).message
   }
 }
+
+/**
+ * Send answers one after another, and one that failed again when `retry` is
+ * called (the next poll), a few times. Only an item's NEWEST answer is ever
+ * sent again: an older one that failed while a newer was waiting its turn is
+ * dropped, or it would go last and undo it.
+ */
+export function answerSender<T extends { itemId: string }>(options: {
+  /** Send one; a string says why it failed. */
+  post: (listId: string, change: T) => Promise<string | null>
+  /** It arrived. */
+  sent?: (change: T) => void
+  /** How each send went (`failed` null: it arrived). */
+  report?: (change: T, failed: string | null, tries: number) => void
+  /** How often a failed answer is sent again (5). */
+  tries?: number
+}): {
+  send: (listId: string, change: T) => Promise<void>
+  retry: () => Promise<void>
+} {
+  const most = options.tries ?? 5
+  let sending: Promise<void> = Promise.resolve()
+  let count = 0
+  const newest = new Map<string, number>()
+  const again = new Map<string, { listId: string; change: T; tries: number }>()
+  const queue = (listId: string, change: T, tries: number) => {
+    const mine = ++count
+    newest.set(change.itemId, mine)
+    again.delete(change.itemId)
+    sending = sending.then(async () => {
+      const failed = await (async () => options.post(listId, change))().catch(
+        (err: unknown) => String(err)
+      )
+      options.report?.(change, failed, tries)
+      if (failed == null) options.sent?.(change)
+      else if (tries < most && newest.get(change.itemId) === mine)
+        again.set(change.itemId, { listId, change, tries: tries + 1 })
+    })
+    return sending
+  }
+  return {
+    send: (listId, change) => queue(listId, change, 0),
+    retry: async () => {
+      await Promise.all(
+        [...again.values()].map((a) => queue(a.listId, a.change, a.tries))
+      )
+    },
+  }
+}

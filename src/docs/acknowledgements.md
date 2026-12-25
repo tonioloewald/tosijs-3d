@@ -44,7 +44,8 @@ headers, so a file found on its own still says where it came from.
   from ([fabric textures](/fabric-textures/)). CC0.
 - **Tonio Loewald**: omnidude, the weasels, the space marine and the other
   meshes under `cdn.tosijs.net/tonio/`.
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), except those the
+  [library](/library/) lists as CC0 and the eye art.
 
 ## Sound
 

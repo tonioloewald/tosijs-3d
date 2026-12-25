@@ -18,6 +18,7 @@ import * as bodyExport from '../src/body-export'
 import * as libraryBrowser from '../src/library-browser'
 import * as libraryCatalogue from '../src/library-catalogue'
 import * as glbTextures from '../src/glb-textures'
+import * as dials from '../src/dials'
 import * as demoUtils from './demo-utils' // shared "when in doubt" helpers for live examples
 import { scenePosters } from './scene-posters'
 import { homeScene } from './home-scene'
@@ -54,6 +55,7 @@ for (const el of document.querySelectorAll('tosi-doc-system')) {
     'tosijs-3d/library-browser': libraryBrowser,
     'tosijs-3d/library-catalogue': libraryCatalogue,
     'tosijs-3d/glb-textures': glbTextures,
+    'tosijs-3d/dials': dials,
     'demo-utils': demoUtils,
   }
 }

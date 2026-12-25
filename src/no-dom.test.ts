@@ -36,6 +36,11 @@ const PURE = [
   'curve',
   'light-modulation',
   'fly-by-wire',
+  'library-catalogue',
+  'pose-solve',
+  'spring-vrm',
+  'geo-frame',
+  'geo-source',
   // The engine-free character core (pure-core.test.ts keeps Babylon out).
   'human-pack',
   'human-morph',

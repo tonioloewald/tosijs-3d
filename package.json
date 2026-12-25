@@ -129,7 +129,11 @@
   },
   "releaseDoctor": {
     "securityEntries": [
-      "src/allowed-url.ts"
+      "src/allowed-url.ts",
+      "src/library-catalogue.ts",
+      "src/spring-vrm.ts",
+      "src/character-file.ts",
+      "bin/pose-notes.ts"
     ]
   }
 }

@@ -20,8 +20,11 @@ spring needs a helper at runtime, and a file has to make sense without one.
 ## Our approach: the clip stays, the spring follows it
 
 The clips go on keying the tail and ears as they always did. The file also
-carries the spring chains, in two forms: `TOSIJS_spring_chains` (our own
-settings, exactly) and `VRMC_springBone` (for VRM loaders). Then:
+carries the spring chains, one of two ways: marked on the bones, as [the
+library's](/library/) creatures are ([below](#marking-springs-where-the-rig-is-made)),
+or as a record beside the skeleton, `TOSIJS_spring_chains` (our own settings,
+exactly), which `bin/glb-springs.ts` and `riggedBodyGlb` write together with
+`VRMC_springBone`, for VRM loaders. Then:
 
 - **A loader that knows nothing about springs** plays the clips: the tail does
   exactly what the animator keyed. Nothing breaks and nothing is missing.
@@ -94,14 +97,42 @@ was right, and watching the spring is what sent us looking under it.
 - `bin/glb-springs.ts in.glb out.glb spec.json` writes spring chains into any
   rigged GLB from a short spec: each chain's name, its bones (root first), and
   its stiffness, damping, gravity and radius.
+  (It is in the [repository](https://github.com/tonioloewald/tosijs-3d), not in
+  the npm package.)
 - `readSpringChains(json)` ([spring-vrm](/spring-vrm/)) reads them back from a
   file's JSON, joints by name, so they are found in any loader.
-- `springChainsOn(scene, container.transformNodes, chains, { follow: true })`
+- `springChainsOn(scene, nodes, chains, { follow: true })`
   ([spring bones](/spring-chain-babylon/)) puts them on a loaded model, and
   `springNodes(scene, nodes, { follow: true })` does it for a chain you name
   yourself.
-- The [library browser](/library-browser/) does this for every subject whose
-  file has springs.
+
+Babylon hands over a file's JSON as it loads, to `onParsed`:
+
+```javascript
+import * as BABYLON from '@babylonjs/core'
+import { readSpringChains, springChainsOn } from 'tosijs-3d'
+
+let json = null
+const container = await BABYLON.LoadAssetContainerAsync(url, scene, {
+  pluginOptions: {
+    gltf: { onParsed: (data) => { json = data.json } },
+  },
+})
+container.addAllToScene()
+const springs = springChainsOn(
+  scene,
+  container.transformNodes,
+  readSpringChains(json),
+  { follow: true }
+)
+// with the model: springs.forEach((s) => s.dispose())
+```
+
+Nothing runs a file's springs unless you do this: the
+[library browser](/library-browser/) does, for every subject whose file has
+them; `<tosi-b3d-biped>` and `<tosi-b3d-loader>` do not (a biped runs the springs
+of its [rig recipe](/rig-tool/)). Copies made with
+`instantiateModelsToScene` take springs the same way: pass that copy's nodes.
 
 ## Marking springs where the rig is made
 

@@ -17,6 +17,22 @@ import { frameSummary, type PoseNote } from '../src/pose-solve.js'
 
 type Part = PoseNote & { t: number; part?: number; parts?: number }
 
+/*
+ANYTHING THAT CAN REACH THE DEV SERVER CAN POST TO THE SINK, so a note is
+printed as data: one line a field, its control characters (a new line, a
+terminal's escape codes) spelled out, so its text cannot pass for another note
+or another sender. A line that is not a note is passed over.
+*/
+const shown = (text: unknown) => JSON.stringify(String(text)).slice(1, -1)
+const isNote = (e: any): e is Part =>
+  e?.tag === 'pose-note' &&
+  typeof e.t === 'number' &&
+  Number.isFinite(new Date(e.t).getTime()) &&
+  Array.isArray(e.frames) &&
+  e.frames.every(
+    (f: any) => f && typeof f.bones === 'object' && Array.isArray(f.moves)
+  )
+
 const dir = process.env.TMPDIR ?? tmpdir()
 const sinks = readdirSync(dir)
   .filter((f) => /^tosijs-debug-.*\.jsonl$/.test(f))
@@ -29,7 +45,7 @@ for (const file of sinks)
     if (!line.includes('"pose-note"')) continue
     try {
       const e = JSON.parse(line)
-      if (e.tag === 'pose-note') parts.push(e)
+      if (isNote(e)) parts.push(e)
     } catch {
       /* a line cut short */
     }
@@ -64,8 +80,12 @@ if (i >= 0) {
   if (!notes.length) console.log('No pose notes in the debug sink.')
   notes.forEach((note, k) => {
     const when = new Date(note.t).toISOString().replace('T', ' ').slice(0, 19)
-    console.log(`${notes.length - k}. ${when}  ${note.subject} (${note.mesh})`)
-    if (note.comment) console.log(`   "${note.comment}"`)
-    for (const f of note.frames) console.log(`   ${frameSummary(f, 6)}`)
+    console.log(
+      `${notes.length - k}. ${when}  ${shown(note.subject)} (${shown(
+        note.mesh
+      )})`
+    )
+    if (note.comment) console.log(`   "${shown(note.comment)}"`)
+    for (const f of note.frames) console.log(`   ${shown(frameSummary(f, 6))}`)
   })
 }
