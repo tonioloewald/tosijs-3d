@@ -111,7 +111,16 @@ describe('the room and the ground', () => {
 
   test('two exact pairs give the exact turn and offset', () => {
     const t = truth(37, 100, -50)
-    const fit = fitFrame(pairsFor([{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 20 }], t, 0))
+    const fit = fitFrame(
+      pairsFor(
+        [
+          { x: 0, y: 0, z: 0 },
+          { x: 0, y: 0, z: 20 },
+        ],
+        t,
+        0
+      )
+    )
     expect(fit).not.toBeNull()
     expect(fit!.yaw).toBeCloseTo(37, 6)
     expect(fit!.east).toBeCloseTo(100, 6)
@@ -119,7 +128,9 @@ describe('the room and the ground', () => {
   })
 
   test('one pair is not a fit', () => {
-    expect(fitFrame(pairsFor([{ x: 0, y: 0, z: 0 }], truth(0, 0, 0), 3))).toBeNull()
+    expect(
+      fitFrame(pairsFor([{ x: 0, y: 0, z: 0 }], truth(0, 0, 0), 3))
+    ).toBeNull()
   })
 
   test('a 60 m walk with 3 m GPS finds north to a few degrees', () => {
@@ -155,13 +166,20 @@ describe('the room and the ground', () => {
     const drifting = fitFrame(pairs, { correlated: 20 })!
     expect(drifting.yaw).toBe(independent.yaw)
     // 31 pairs over 60 m is about 4 measurements 20 m apart
-    expect(drifting.yawSigma / independent.yawSigma).toBeCloseTo(Math.sqrt(31 / 4), 1)
+    expect(drifting.yawSigma / independent.yawSigma).toBeCloseTo(
+      Math.sqrt(31 / 4),
+      1
+    )
   })
 
   test('the position is surest at the centre and less sure away from it', () => {
     const fit = fitFrame(pairsFor(walk(), truth(0, 0, 0), 3))!
     const atCentre = positionSigma(fit, fit.centre)
-    const far = positionSigma(fit, { x: fit.centre.x + 100, y: 0, z: fit.centre.z })
+    const far = positionSigma(fit, {
+      x: fit.centre.x + 100,
+      y: 0,
+      z: fit.centre.z,
+    })
     expect(atCentre).toBeCloseTo(fit.sigma, 9)
     expect(far).toBeGreaterThan(atCentre)
   })
@@ -194,9 +212,15 @@ describe('the room and the ground', () => {
   test('a fix counts again after moving or waiting', () => {
     const last = { room: { x: 0, y: 0, z: 0 }, time: 0 }
     expect(keepPair(null, last)).toBe(true)
-    expect(keepPair(last, { room: { x: 1, y: 0, z: 1 }, time: 1000 })).toBe(false)
-    expect(keepPair(last, { room: { x: 2, y: 0, z: 0 }, time: 1000 })).toBe(true)
-    expect(keepPair(last, { room: { x: 0, y: 0, z: 0 }, time: 15000 })).toBe(true)
+    expect(keepPair(last, { room: { x: 1, y: 0, z: 1 }, time: 1000 })).toBe(
+      false
+    )
+    expect(keepPair(last, { room: { x: 2, y: 0, z: 0 }, time: 1000 })).toBe(
+      true
+    )
+    expect(keepPair(last, { room: { x: 0, y: 0, z: 0 }, time: 15000 })).toBe(
+      true
+    )
   })
 })
 
@@ -300,10 +324,12 @@ describe('surveys', () => {
     expect(next.sigma).toBeLessThan(survey.sigma)
     const miss = (s: GeoSurvey) => {
       const where = surveyInRoom(s, real, REF)!
-      return Math.hypot(...markers.map((m) => {
-        const p = applyRigid(where, m.at)
-        return Math.hypot(p.x - m.at.x, p.z - m.at.z)
-      }))
+      return Math.hypot(
+        ...markers.map((m) => {
+          const p = applyRigid(where, m.at)
+          return Math.hypot(p.x - m.at.x, p.z - m.at.z)
+        })
+      )
     }
     expect(miss(next)).toBeLessThan(miss(survey))
   })
@@ -314,7 +340,12 @@ describe('surveys', () => {
     expect(surveyPlace(s)).toBeNull()
     expect(surveyInRoom(s, truth(0, 0, 0), REF)).toBeNull()
     // Today's room is turned and moved; two markers put back place it exactly.
-    const today: { yaw: number; x: number; y: number; z: number } = { yaw: 130, x: 4, y: 0.1, z: -9 }
+    const today: { yaw: number; x: number; y: number; z: number } = {
+      yaw: 130,
+      x: 4,
+      y: 0.1,
+      z: -9,
+    }
     const inRoom = snapSurvey(
       markers.map((m) => ({ survey: m.at, room: applyRigid(today, m.at) })),
       { yaw: 0, x: 0, y: 0, z: 0 }
@@ -329,7 +360,10 @@ describe('surveys', () => {
     const next = regeoSurvey(s, inRoom, fit, REF)
     expect(next.origin).not.toBeNull()
     expect(next.yawSigma).toBeCloseTo(3, 6)
-    expect(next.sigma).toBeCloseTo(positionSigma(fit, applyRigid(inRoom, s.centre)), 6)
+    expect(next.sigma).toBeCloseTo(
+      positionSigma(fit, applyRigid(inRoom, s.centre)),
+      6
+    )
   })
 
   test('a rough fix places a survey where the head was, with no turn', () => {
@@ -351,7 +385,10 @@ describe('surveys', () => {
     const a = markers[0]
     const g = roomToEnu(real, a.at)
     const r = enuToRoom(s2, g)
-    const inRoom = snapSurvey([{ survey: a.at, room: { x: r.x, y: a.at.y, z: r.z } }], surveyInRoom(survey, s2, REF)!)
+    const inRoom = snapSurvey(
+      [{ survey: a.at, room: { x: r.x, y: a.at.y, z: r.z } }],
+      surveyInRoom(survey, s2, REF)!
+    )
     const next = regeoSurvey(survey, inRoom, s2, REF, { at: a.at, turn: false })
     expect(next.yaw).toBeCloseTo(survey.yaw, 6)
     expect(next.yawSigma).toBeCloseTo(survey.yawSigma, 6)
@@ -371,7 +408,9 @@ describe('surveys', () => {
     const survey = made(fit, REF)
     const near = surveyPointSigma(survey, fit, survey.centre, survey.centre)
     const farPoint = { x: 80, y: 0, z: 0 }
-    expect(surveyPointSigma(survey, fit, farPoint, farPoint)).toBeGreaterThan(near)
+    expect(surveyPointSigma(survey, fit, farPoint, farPoint)).toBeGreaterThan(
+      near
+    )
   })
 })
 
@@ -406,7 +445,12 @@ describe('reading a survey', () => {
     expect(readSurvey(null)).toBeNull()
     expect(readSurvey({ ...good, origin: { lat: 91, lon: 0 } })).toBeNull()
     expect(readSurvey({ ...good, sigma: 0 })).toBeNull()
-    expect(readSurvey({ ...good, markers: [{ id: 'm', label: 7, at: { x: 1, y: 1, z: 1 } }] })).toBeNull()
+    expect(
+      readSurvey({
+        ...good,
+        markers: [{ id: 'm', label: 7, at: { x: 1, y: 1, z: 1 } }],
+      })
+    ).toBeNull()
     expect(readSurvey({ ...good, centre: { x: NaN, y: 0, z: 0 } })).toBeNull()
   })
 })

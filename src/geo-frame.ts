@@ -319,7 +319,14 @@ function procrustes(points: Weighted[]): {
   // atan2 gives the counter-clockwise turn; a yaw is clockwise.
   const yaw = wrapYaw(-Math.atan2(cross, dot) * DEG)
   const [rx, rz] = turn(yaw, ax, az)
-  return { yaw, shift: [bx - rx, bz - rz], ca: [ax, az], cb: [bx, bz], sw, lever }
+  return {
+    yaw,
+    shift: [bx - rx, bz - rz],
+    ca: [ax, az],
+    cb: [bx, bz],
+    sw,
+    lever,
+  }
 }
 
 /**
@@ -489,7 +496,10 @@ export function surveyPointSigma(
   inRoom: RoomPoint
 ): number {
   const arm = Math.hypot(at.x - survey.centre.x, at.z - survey.centre.z)
-  const own = Math.hypot(survey.sigma, arm * Math.min(survey.yawSigma, 90) * RAD)
+  const own = Math.hypot(
+    survey.sigma,
+    arm * Math.min(survey.yawSigma, 90) * RAD
+  )
   return Math.hypot(own, positionSigma(fit, inRoom))
 }
 
@@ -511,7 +521,10 @@ export function snapSurvey(
   for (const c of controls) {
     spread = Math.max(
       spread,
-      Math.hypot(c.survey.x - controls[0].survey.x, c.survey.z - controls[0].survey.z)
+      Math.hypot(
+        c.survey.x - controls[0].survey.x,
+        c.survey.z - controls[0].survey.z
+      )
     )
   }
   if (controls.length === 1 || spread < 0.5) {
@@ -749,8 +762,8 @@ export function readSurvey(x: unknown): GeoSurvey | null {
       o == null
         ? null
         : num(o.alt)
-          ? { lat: o.lat as number, lon: o.lon as number, alt: o.alt }
-          : { lat: o.lat as number, lon: o.lon as number },
+        ? { lat: o.lat as number, lon: o.lon as number, alt: o.alt }
+        : { lat: o.lat as number, lon: o.lon as number },
     yaw: wrapYaw(s.yaw),
     sigma: s.sigma,
     yawSigma: Math.min(s.yawSigma, 180),

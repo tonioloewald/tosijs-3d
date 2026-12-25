@@ -234,9 +234,9 @@ describe('library-catalogue', () => {
       'https://cdn.example/tonio/x/x-reference.jpg?v=abc123'
     )
     // a file without a version, or a catalogue without the map, keeps its plain address
-    expect(fileUrl(e, 'tonio/x/x-reference-thumb.jpg', 'https://cdn.example')).toBe(
-      'https://cdn.example/tonio/x/x-reference-thumb.jpg'
-    )
+    expect(
+      fileUrl(e, 'tonio/x/x-reference-thumb.jpg', 'https://cdn.example')
+    ).toBe('https://cdn.example/tonio/x/x-reference-thumb.jpg')
     expect(fileUrl({}, 'tonio/x/x-reference.jpg', 'https://cdn.example')).toBe(
       'https://cdn.example/tonio/x/x-reference.jpg'
     )

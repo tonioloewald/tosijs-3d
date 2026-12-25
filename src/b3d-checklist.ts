@@ -364,7 +364,10 @@ export function watchSceneChecklist(host: ChecklistHost): () => void {
   again on the next poll, a few times. Each send's outcome goes to the debug
   sink (no text), which is how a headset says which way it went.
   */
-  const retries = new Map<string, { listId: string; change: ChecklistAnswerChange; tries: number }>()
+  const retries = new Map<
+    string,
+    { listId: string; change: ChecklistAnswerChange; tries: number }
+  >()
   const send = (listId: string, change: ChecklistAnswerChange, tries = 0) => {
     retries.delete(change.itemId)
     sending = sending
@@ -397,7 +400,9 @@ export function watchSceneChecklist(host: ChecklistHost): () => void {
         )
           unsaved.delete(change.itemId)
       })
-      .catch((err) => sendDebug('checklist', { send: 'threw', error: String(err) }))
+      .catch((err) =>
+        sendDebug('checklist', { send: 'threw', error: String(err) })
+      )
   }
   const show = (state: ChecklistState) => {
     const list = state.list!

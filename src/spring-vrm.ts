@@ -256,7 +256,11 @@ export interface SpringChainIn {
  */
 export function readSpringExtras(json: unknown): SpringChainIn[] {
   const j = json as {
-    nodes?: Array<{ name?: string; children?: number[]; extras?: Record<string, any> }>
+    nodes?: Array<{
+      name?: string
+      children?: number[]
+      extras?: Record<string, any>
+    }>
   }
   const nodes = j?.nodes ?? []
   const nameOf = (i: number) => nodes[i]?.name ?? `node${i}`
@@ -265,8 +269,12 @@ export function readSpringExtras(json: unknown): SpringChainIn[] {
     const x = n?.extras
     if (!x || x.spring == null || x.spring === false) return
     const o = typeof x.spring === 'object' ? x.spring : {}
-    const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d)
-    const stiffness = num(typeof x.spring === 'number' ? x.spring : o.stiffness, 0.9)
+    const num = (v: unknown, d: number) =>
+      typeof v === 'number' && isFinite(v) ? v : d
+    const stiffness = num(
+      typeof x.spring === 'number' ? x.spring : o.stiffness,
+      0.9
+    )
     const limit = num(o.joints ?? x.springJoints, Infinity)
     const joints = [i]
     let at = i
@@ -301,7 +309,10 @@ export function readSpringExtras(json: unknown): SpringChainIn[] {
 export function readSpringChains(json: unknown): SpringChainIn[] {
   const fromRecord = readSpringRecord(json)
   const taken = new Set(fromRecord.map((c) => c.joints[0]))
-  return [...fromRecord, ...readSpringExtras(json).filter((c) => !taken.has(c.joints[0]))]
+  return [
+    ...fromRecord,
+    ...readSpringExtras(json).filter((c) => !taken.has(c.joints[0])),
+  ]
 }
 
 function readSpringRecord(json: unknown): SpringChainIn[] {
@@ -335,7 +346,7 @@ function readSpringRecord(json: unknown): SpringChainIn[] {
             offset: [Number(o[0]), Number(o[1]), Number(o[2])] as [
               number,
               number,
-              number,
+              number
             ],
             radius: Number(sphere.radius ?? 0),
           }

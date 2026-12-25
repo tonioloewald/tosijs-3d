@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { readSpringChains, readSpringExtras, springExtensions, TOSIJS_SPRINGS } from './spring-vrm'
+import {
+  readSpringChains,
+  readSpringExtras,
+  springExtensions,
+  TOSIJS_SPRINGS,
+} from './spring-vrm'
 
 // a tail of three joints under a pelvis, and an ear, with a collider on the pelvis
 const nodes = [
@@ -27,7 +32,12 @@ describe('readSpringChains', () => {
           name: 'tail',
           kind: 'bones',
           joints: [1, 2, 3],
-          settings: { stiffness: 0.35, damping: 0.6, gravity: 3, radius: 0.012 },
+          settings: {
+            stiffness: 0.35,
+            damping: 0.6,
+            gravity: 3,
+            radius: 0.012,
+          },
           colliders: [{ node: 0, offset: [0, 0.01, 0], radius: 0.05 }],
         },
         {
@@ -59,7 +69,9 @@ describe('readSpringChains', () => {
   test('a file without our record has no springs', () => {
     expect(readSpringChains({ nodes })).toEqual([])
     expect(readSpringChains(null)).toEqual([])
-    expect(readSpringChains({ nodes, extensions: { VRMC_springBone: {} } })).toEqual([])
+    expect(
+      readSpringChains({ nodes, extensions: { VRMC_springBone: {} } })
+    ).toEqual([])
   })
 
   test('chains with fewer than two joints are left out', () => {
@@ -69,7 +81,15 @@ describe('readSpringChains', () => {
         [TOSIJS_SPRINGS]: {
           version: 1,
           springs: [
-            { name: 'stub', kind: 'bones', joints: [1], stiffness: 0.2, damping: 0.5, gravity: 9.8, radius: 0.01 },
+            {
+              name: 'stub',
+              kind: 'bones',
+              joints: [1],
+              stiffness: 0.2,
+              damping: 0.5,
+              gravity: 9.8,
+              radius: 0.01,
+            },
           ],
         },
       },
@@ -82,10 +102,18 @@ describe('readSpringExtras: springs marked as custom properties on bones', () =>
   // as Blender writes them: the property on the chain's first bone only
   const chainNodes = [
     { name: 'pelvis', children: [1, 4] },
-    { name: 'tail.1', children: [2], extras: { spring: 0.85, springDamping: 0.6 } },
+    {
+      name: 'tail.1',
+      children: [2],
+      extras: { spring: 0.85, springDamping: 0.6 },
+    },
     { name: 'tail.2', children: [3] },
     { name: 'tail.3' },
-    { name: 'ear.L.1', children: [5], extras: { spring: { stiffness: 0.95, gravity: 1, joints: 2 } } },
+    {
+      name: 'ear.L.1',
+      children: [5],
+      extras: { spring: { stiffness: 0.95, gravity: 1, joints: 2 } },
+    },
     { name: 'ear.L.2', children: [6] },
     { name: 'ear.L.tip' },
   ]
@@ -95,16 +123,39 @@ describe('readSpringExtras: springs marked as custom properties on bones', () =>
       ['tail.1', 'tail.2', 'tail.3'],
       ['ear.L.1', 'ear.L.2'],
     ])
-    expect(chains[0].settings).toEqual({ stiffness: 0.85, damping: 0.6, gravity: 0, radius: 0.02 })
+    expect(chains[0].settings).toEqual({
+      stiffness: 0.85,
+      damping: 0.6,
+      gravity: 0,
+      radius: 0.02,
+    })
     expect(chains[1].settings.stiffness).toBe(0.95)
     expect(chains[1].settings.gravity).toBe(1)
     // `true` takes the defaults: what a cat's tail needed to follow its clip calmly
-    const [plain] = readSpringExtras({ nodes: [{ name: 'a', children: [1], extras: { spring: true } }, { name: 'b' }] })
-    expect(plain.settings).toEqual({ stiffness: 0.9, damping: 0.93, gravity: 0, radius: 0.02 })
+    const [plain] = readSpringExtras({
+      nodes: [
+        { name: 'a', children: [1], extras: { spring: true } },
+        { name: 'b' },
+      ],
+    })
+    expect(plain.settings).toEqual({
+      stiffness: 0.9,
+      damping: 0.93,
+      gravity: 0,
+      radius: 0.02,
+    })
   })
   test('readSpringChains takes both, the record winning for a chain it holds', () => {
     const extensions = springExtensions(
-      [{ name: 'tail', kind: 'bones', joints: [1, 2, 3], settings: { stiffness: 0.5, damping: 0.5, gravity: 0, radius: 0.01 }, colliders: [] }],
+      [
+        {
+          name: 'tail',
+          kind: 'bones',
+          joints: [1, 2, 3],
+          settings: { stiffness: 0.5, damping: 0.5, gravity: 0, radius: 0.01 },
+          colliders: [],
+        },
+      ],
       chainNodes.map(() => [0, 0, 0] as [number, number, number])
     )
     const chains = readSpringChains({ nodes: chainNodes, extensions })
@@ -114,7 +165,16 @@ describe('readSpringExtras: springs marked as custom properties on bones', () =>
     ])
   })
   test('a bone with no line below it, or spring: false, is no chain', () => {
-    expect(readSpringExtras({ nodes: [{ name: 'a', extras: { spring: 0.9 } }] })).toEqual([])
-    expect(readSpringExtras({ nodes: [{ name: 'a', children: [1], extras: { spring: false } }, { name: 'b' }] })).toEqual([])
+    expect(
+      readSpringExtras({ nodes: [{ name: 'a', extras: { spring: 0.9 } }] })
+    ).toEqual([])
+    expect(
+      readSpringExtras({
+        nodes: [
+          { name: 'a', children: [1], extras: { spring: false } },
+          { name: 'b' },
+        ],
+      })
+    ).toEqual([])
   })
 })

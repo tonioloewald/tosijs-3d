@@ -129,7 +129,11 @@ export function entryUrl(path: string, base?: string): string {
 /** One of an entry's files (a reference sheet, its thumbnail) as a URL with its version when
  * the catalogue gives one: the CDN serves files as immutable for a year, so a sheet replaced
  * at the same name was shown from the browser's cache until the address changed. */
-export function fileUrl(entry: Pick<LibraryEntry, 'versions'>, path: string, base?: string): string {
+export function fileUrl(
+  entry: Pick<LibraryEntry, 'versions'>,
+  path: string,
+  base?: string
+): string {
   const url = entryUrl(path, base)
   const v = entry.versions?.[path]
   return v ? `${url}?v=${encodeURIComponent(v)}` : url

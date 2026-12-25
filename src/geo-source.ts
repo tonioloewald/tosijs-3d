@@ -76,9 +76,15 @@ const finite = (x: unknown): x is number =>
 export function readGeoFix(x: unknown): GeoFix | null {
   if (x == null || typeof x !== 'object') return null
   const f = x as Record<string, unknown>
-  if (!finite(f.lat) || !finite(f.lon) || !finite(f.accuracy) || !finite(f.time))
+  if (
+    !finite(f.lat) ||
+    !finite(f.lon) ||
+    !finite(f.accuracy) ||
+    !finite(f.time)
+  )
     return null
-  if (Math.abs(f.lat) > 90 || Math.abs(f.lon) > 180 || f.accuracy < 0) return null
+  if (Math.abs(f.lat) > 90 || Math.abs(f.lon) > 180 || f.accuracy < 0)
+    return null
   const fix: GeoFix = {
     lat: f.lat,
     lon: f.lon,
@@ -118,8 +124,8 @@ export function deviceGeo(): GeoSource {
             err.code === err.PERMISSION_DENIED
               ? 'location was not allowed'
               : err.code === err.POSITION_UNAVAILABLE
-                ? 'no position available'
-                : 'location timed out'
+              ? 'no position available'
+              : 'location timed out'
           ),
         { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
       )

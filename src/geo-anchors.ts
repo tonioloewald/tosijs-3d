@@ -768,8 +768,8 @@ export function geoStatusLines(s: GeoStatus): string[] {
     s.error != null
       ? `location: ${s.error}`
       : s.fixes === 0
-        ? `location: waiting for ${s.source}`
-        : `location: ±${metres(s.accuracy ?? 0)} m (${s.fixes} fixes)`,
+      ? `location: waiting for ${s.source}`
+      : `location: ±${metres(s.accuracy ?? 0)} m (${s.fixes} fixes)`,
   ]
   if (s.yawSigma == null)
     lines.push(
@@ -784,12 +784,12 @@ export function geoStatusLines(s: GeoStatus): string[] {
       `north: ±${Math.round(s.yawSigma)}°, here ±${s.sigma?.toFixed(1)} m`
     )
   lines.push(
-    `${s.markers} marker${s.markers === 1 ? '' : 's'}, ${s.surveys} survey${s.surveys === 1 ? '' : 's'}`
+    `${s.markers} marker${s.markers === 1 ? '' : 's'}, ${s.surveys} survey${
+      s.surveys === 1 ? '' : 's'
+    }`
   )
   if (s.toFind > 0)
-    lines.push(
-      `${s.toFind} to find: pick a marker, touch its thing`
-    )
+    lines.push(`${s.toFind} to find: pick a marker, touch its thing`)
   return lines
 }
 
@@ -991,7 +991,11 @@ export function geoCompass(
     // The fit's yaw is the bearing of the room's +z, so north is at -yaw.
     const yaw = -fit.yaw * RAD
     node.rotation.y = yaw
-    tag.position.set(at.x + Math.sin(yaw) * 0.42, 0.07, at.z + Math.cos(yaw) * 0.42)
+    tag.position.set(
+      at.x + Math.sin(yaw) * 0.42,
+      0.07,
+      at.z + Math.cos(yaw) * 0.42
+    )
     north.material = fit.yawSigma < 10 ? sure : guess
   })
   return () => {
@@ -1118,7 +1122,8 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
   const yawAt = (time: number): number | null => {
     let best: (typeof track)[number] | null = null
     for (const s of track)
-      if (best == null || Math.abs(s.t - time) < Math.abs(best.t - time)) best = s
+      if (best == null || Math.abs(s.t - time) < Math.abs(best.t - time))
+        best = s
     return best?.yaw ?? null
   }
 
@@ -1164,10 +1169,10 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
     e.own || e.turnKnown
       ? 'here'
       : e.controls.size > 0
-        ? 'turning'
-        : pinsOf(e).some((p) => p.shown)
-          ? 'gps'
-          : 'hidden'
+      ? 'turning'
+      : pinsOf(e).some((p) => p.shown)
+      ? 'gps'
+      : 'hidden'
 
   /** Put each of an entry's pins where its survey is now, with its doubt. */
   const layout = (e: Entry) => {
@@ -1195,7 +1200,12 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
         }
       } else if (t != null && fit != null && e.base != null) {
         p.sure = false
-        p.sigma = surveyPointSigma(e.base, fit, p.marker.at, applyRigid(t, p.marker.at))
+        p.sigma = surveyPointSigma(
+          e.base,
+          fit,
+          p.marker.at,
+          applyRigid(t, p.marker.at)
+        )
         show = turnDoubt < SHOW_YAW && p.sigma < SHOW_SIGMA
       } else {
         show = false
@@ -1509,7 +1519,9 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
             found: found(e),
             markers: pinsOf(e),
             distance:
-              here != null && where != null ? groundDistance(here, where) : null,
+              here != null && where != null
+                ? groundDistance(here, where)
+                : null,
           }
         })
         .sort((a, b) => b.made - a.made)
@@ -1550,7 +1562,10 @@ export function geoAnchors(options: GeoAnchorsOptions): GeoAnchors {
         for (const c of controls)
           spread = Math.max(
             spread,
-            Math.hypot(c.survey.x - controls[0].survey.x, c.survey.z - controls[0].survey.z)
+            Math.hypot(
+              c.survey.x - controls[0].survey.x,
+              c.survey.z - controls[0].survey.z
+            )
           )
         e.turnKnown = controls.length >= 2 && spread >= 0.5
         if (e.turnKnown) merge(e)

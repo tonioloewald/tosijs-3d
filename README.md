@@ -146,9 +146,17 @@ plays the Universal Animation Library's clips on a Mixamo, Kenney or
 Blender-named rig, A-pose or T-pose. A mesh with no skeleton at all is
 [auto-rigged](https://3d.tosijs.net/rig-build/) from eight markers, fingers and
 tail found from its shape and bound by bone heat. Hair, tails and capes hang on
-[spring bones](https://3d.tosijs.net/spring-chain-babylon/). The
+[spring bones](https://3d.tosijs.net/spring-chain-babylon/), and a GLB can carry
+its own springs with it. The
 [rig tool](https://3d.tosijs.net/rig-tool/) does it in the browser and saves a
 recipe a game applies in one call, and an editor can mount it in its own scene.
+
+**Creatures to put in it** — a [content library](https://3d.tosijs.net/library/)
+of animals, monsters, people and props, free to use with credit (CC BY 4.0). The
+[library browser](https://3d.tosijs.net/library-browser/) plays each one's
+clips and has its downloads, and is a component you can put in your own page. Its
+[pose editor](https://3d.tosijs.net/pose-editor/) drags a skinned model's
+joints on a paused frame, to show how a pose should look.
 
 **People you can talk to** — [NPCs](https://3d.tosijs.net/b3d-npc/) that stand
 guard, patrol or wander, notice you by sight and sound, chase, search and go
@@ -188,6 +196,11 @@ A [system bar](https://3d.tosijs.net/system-bar/) of buttons, tool groups and
 [cascading menus](https://3d.tosijs.net/bar-menu/) sits at the top flat and
 up ahead in VR, and the panels it opens come back where you left them.
 
+**Markers on real things** (experimental) — [geo
+anchors](https://3d.tosijs.net/geo-anchors/) leave a marker on a tree or a gate
+in passthrough and find it again on a later day, from the headset's tracking
+and whatever location the device has.
+
 **SVG textures** — [draw with SVG](https://3d.tosijs.net/svg-texture/), use it as
 a live texture. Designer artwork becomes a HUD, a gauge, or a control surface
 without a round-trip through a bitmap.
@@ -218,6 +231,11 @@ or a server imports them without Babylon.
 classification, layout and text editing are engine-free and unit-tested (about
 4,200 tests, run in about a minute and a half with no GPU). If it can be a function of its inputs,
 it is.
+
+**How we went at the hard parts** — [notes and
+methods](https://3d.tosijs.net/notes-and-methods/): mesh reduction for rigging,
+springs over clips, clothing and retargeting, with the measurements and the dead
+ends.
 
 ## Development
 

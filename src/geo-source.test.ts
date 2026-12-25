@@ -12,7 +12,9 @@ import { toEnu } from './geo-frame.js'
 
 describe('geo sources', () => {
   test('a fix from untrusted data', () => {
-    expect(readGeoFix({ lat: 1, lon: 2, accuracy: 3, time: 4, alt: 5, x: 1 })).toEqual({
+    expect(
+      readGeoFix({ lat: 1, lon: 2, accuracy: 3, time: 4, alt: 5, x: 1 })
+    ).toEqual({
       lat: 1,
       lon: 2,
       accuracy: 3,
@@ -93,10 +95,34 @@ describe('geo sources', () => {
   })
 
   test('a kept place from untrusted data', () => {
-    const good = { id: 'p', label: 'doorstep', lat: 1, lon: 2, heading: 370, made: 5, extra: 1 }
-    expect(readGeoPlace(good)).toEqual({ id: 'p', label: 'doorstep', lat: 1, lon: 2, heading: 10, made: 5 })
+    const good = {
+      id: 'p',
+      label: 'doorstep',
+      lat: 1,
+      lon: 2,
+      heading: 370,
+      made: 5,
+      extra: 1,
+    }
+    expect(readGeoPlace(good)).toEqual({
+      id: 'p',
+      label: 'doorstep',
+      lat: 1,
+      lon: 2,
+      heading: 10,
+      made: 5,
+    })
     expect(readGeoPlace({ ...good, lat: 91 })).toBeNull()
     expect(readGeoPlace({ ...good, heading: 'n' })).toBeNull()
-    expect(readGeoFix({ lat: 1, lon: 2, accuracy: 3, time: 4, heading: -90, headingAccuracy: 2 })?.heading).toBe(270)
+    expect(
+      readGeoFix({
+        lat: 1,
+        lon: 2,
+        accuracy: 3,
+        time: 4,
+        heading: -90,
+        headingAccuracy: 2,
+      })?.heading
+    ).toBe(270)
   })
 })
