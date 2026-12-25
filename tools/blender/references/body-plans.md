@@ -451,7 +451,7 @@ Settings (all `WINGS=1 WING_FOLD=1 TAIL_TIP=rearmost`; without the last the tail
 | | |
 |---|---|
 | pegasus | `HIND_FOLD=0.4 CLIPS=walk,trot,run,idle,idle_look,take_hit,die,flap,glide,fold,unfold` |
-| dragon-four-legged | `TAIL_LEVEL=1.15 CLIPS=walk,trot,run,idle,idle_look,attack,take_hit,die,flap,glide,fold,unfold` |
+| dragon-four-legged | `LEG_TRACE=slices FOLD_POSES=12 FOLD_TRIALS=600 HIND_FOLD=0.6 FRONT_FOLD=0.6,1.1 FRONT_FOLD_RUN=0.35,1.4 TAIL_LEVEL=1.15 CLIPS=walk,trot,run,idle,idle_look,attack,take_hit,die,flap,glide,fold,unfold` |
 | manticore | `TAIL_LEVEL=0.85 EAR_ZMAX=1.26 CLIPS=walk,trot,run,sneak=sneak_cat,idle,idle_look,attack=attack_swipe,take_hit,die,flap,glide,fold,unfold` |
 
 Their `lods.blend` files were gone; each rig's own archive has it now (`rigged/archive/wings-flank-2026-12-24/`,
@@ -512,6 +512,12 @@ programmatically. `rig_audit.py file.blend|glb [clip]` prints seven checks:
 - **FEET**: each foot on the ground against its own foot bone, seen from above.
 - **TOES**: the skin well ahead of the ball that stays with the foot instead of bending with the
   toe bone, left beside right. Read it on the `.blend`: a GLB does not keep where a toe bone ends.
+- **ISLES**: patches of a limb's skin held by the torso, cut off from the torso's own. They stay behind
+  when the limb moves.
+- **JOINTS**: how far each wrist and hock lies to the side of the middle of its leg, in half widths. Over
+  0.7 is at the edge: the trace went wrong.
+- **FLAT**: how far each foot tips sideways from rest while it is down. A pterosaur whose rest pose is not
+  its stance is flagged falsely.
 - **CROSS**: vertices weighted to two limbs at once (both front feet: the sheet between hooves).
   Those in the web at the middle between a pair are counted apart: see below.
 - **STRETCH**: each part's edges over the clip, p99 and worst against rest, left beside right;
@@ -640,6 +646,34 @@ aft, the giraffe's 60). Six faults came of it, each found by the audit, each fix
     with toe bones, only the dragon had one foot unlike the other. The elephant, brachiosaurus and
     gorilla keep a fifth to a half of the skin ahead of the ball on the hand, the same both
     sides, and look right: rebuild those with `TOE_SKIN=0`, or look at their feet again.
+
+13. **The dragon walked on the edges of its feet, and it was never made mid-stride** (2026-12-25;
+    Tonio: "a toe on right rear foot also getting left behind and the feet are rotated sideways
+    symmetrically"). Measure the mesh before correcting it: sliced level by level its legs mirror each
+    other to a centimetre. The TRACE was lopsided. `Surface.limb` climbs in rings from one claw tip, and
+    on a wide foot with many toes the first rings run along that toe, so the front "ball" sat in a side
+    toe, the wrists at the skin or outside it and the hock on the sole; then `even_legs` averaged a good
+    side with a bad one and `square_bind` bent sound legs by up to 21 degrees to agree. A hand bone lying
+    across the foot rolls the foot at every bend.
+    - `LEG_TRACE=slices` (`rk.leg_slices`, `rk.slice_landmarks`) reads each leg from level slices:
+      `square_bind` then turned nothing (0.4 degrees). Try it first for any clawed or pawed foot, and
+      take a `SQUARE bind` of more than a few degrees as a sign of a bad trace until a slice says
+      otherwise. Hoofed legs have not been tried.
+    - A foot takes the shin's sideways lean, because DAMPED_TRACK only aims: the legs come in under the
+      body in a walk, and the feet tipped 10 degrees with them. `rk.level_feet` holds the foot and digit
+      flat in the gaits and the standing clips, and lets go as a body goes over.
+      `rk.on_track` moves a foot in as one piece (scaling its points one by one turned the toes in), and
+      `square_bind` turns a foot from its own rest, not from where the leg carried it.
+    - `torso_skin` gives skin far from a leg's bones to the body, and a toe spread wider than the leg is
+      thick is far: the outer right hind toe hung on the pelvis, and stretched into a spear whenever the
+      foot lifted. Torso patches cut off from the torso by a leg's skin now go back (`rk.body_islands`).
+    - Joints in their right places move everything that was tuned round the wrong ones. The elbows, now
+      in the arms, no longer give the body's width (`WING_HALF`, the trunk's own with slices), and a real
+      hock lifts the knee, which came up through the folded wing until its elbow was let up past 35
+      degrees and it was fitted at 12 moments of each gait (`FOLD_POSES`) and the attack's lunge.
+    - The audit has ISLES, JOINTS and FLAT for these. On the day, FLAT also flagged the red deer stag
+      (right front only, 34 degrees), gorilla, komodo dragon, brown rat, spider monkey, brown bear,
+      zombie rat, manticore and shepherd (7), all built before `level_feet`.
 
 The elephant and brachiosaurus walk slower for their size, with more feet down (`WALK_FR`
 0.1 and 0.08, `WALK_DUTY` 0.6; the default 0.25 is a horse's own walk): their feet's travel

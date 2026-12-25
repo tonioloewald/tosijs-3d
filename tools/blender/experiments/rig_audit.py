@@ -13,6 +13,14 @@
 #   TOES    the skin well ahead of the ball that stays with the foot instead of bending with the
 #           toe bone, left beside right: the dragon's two outer right toes stayed flat while the
 #           rest bent down. Solid feet (an elephant's) keep some on both sides, and that is fine
+#   ISLES   patches of skin the torso holds in the middle of a leg's: the dragon's outer right hind toe
+#           hung on the pelvis and stayed behind, drawn out like a spear, whenever the foot lifted
+#           (TOES did not see it: that looks only at skin the foot or its toe bone holds)
+#   JOINTS  each wrist and hock against the leg round it: how far to the side of the leg's middle it
+#           sits, in half widths, on a level slice through it. The dragon's wrists were at the skin and
+#           outside it, traced from one side toe, and every bend at them rolled the foot
+#   FLAT    how far each foot tips sideways from rest while it is down, over the clip: a foot takes the
+#           shin's lean unless it is held level (rk.level_feet; the dragon walked on the edges of its feet)
 #   CROSS   vertices weighted to two limbs at once (a front foot and the other front foot):
 #           in a clip they are pulled between the two, the sheet between two hooves. Those at the
 #           middle between a pair (a web the remesh fused, the cat's forearms) are counted apart:
@@ -143,6 +151,52 @@ for low, dig in (('hand', 'finger'), ('foot', 'toe')):
         flag = '   <- ONE FOOT\'S TOES LEFT BEHIND' if len(share) == 2 and min(m for _, _, m in row) >= 20 and abs(share[0] - share[1]) > 0.1 else ''
         print(f'   {dig}: ' + ', '.join(f'{side} {n} of {m} vertices' for side, n, m in row) + flag)
 
+# ---- ISLES: skin the torso holds, cut off from the torso's own by a leg's (rk.body_islands)
+_at, _twins = {}, {}
+for i, p in enumerate(co):
+    _twins.setdefault(tuple(round(c, 5) for c in p), []).append(i)
+_near = [set() for _ in co]
+for e in me.edges:
+    _near[e.vertices[0]].add(e.vertices[1])
+    _near[e.vertices[1]].add(e.vertices[0])
+for same in _twins.values():  # an imported GLB is split along its seams
+    for i in same:
+        _near[i].update(j for j in same if j != i)
+isles = [p for p in rk.body_islands(body, nbr=_near) if any(rk.part_of(n) != 'body' for i in p for _w, n in W[i])]
+isles = [(p, sum(sum(w for w, n in W[i] if n in rk.TORSO) for i in p) / len(p)) for p in isles]
+isles = [(p, w) for p, w in isles if len(p) >= 3 and w > 0.2]
+print('ISLES skin of a limb held by the torso: ' + ('none' if not isles else ''))
+for p, w in isles:
+    c = sum((co[i] for i in p), Vector()) / len(p)
+    print(f'   {len(p)} vertices, {100 * w:.0f}% on the torso, at x {c.x:+.2f} y {c.y:+.2f} z {c.z:+.2f}   <- LEFT BEHIND WHEN THE LIMB MOVES')
+
+# ---- JOINTS: wrists and hocks in the middle of their legs
+import bmesh
+_bm = bmesh.new()
+_bm.from_mesh(me)
+bmesh.ops.remove_doubles(_bm, verts=_bm.verts, dist=1e-5)
+_wm = bpy.data.meshes.new('welded')
+_bm.to_mesh(_wm)
+_bm.free()
+_wo = bpy.data.objects.new('welded', _wm)
+_wo.matrix_world = body.matrix_world
+_S = rk.Surface(_wo)
+print('JOINTS how far to the side of the middle of its leg each lies, in half widths (1 is at the skin)')
+for low in ('hand', 'foot'):
+    row = []
+    for side in 'LR':
+        n = f'{low}.{side}'
+        if n not in rig.data.bones:
+            continue
+        j = rig.matrix_world @ rig.data.bones[n].head_local
+        loops = [d for d in rk.slice_loops(_S, j.z) if d['c'].x * j.x > 0]
+        if not loops:
+            continue
+        d = min(loops, key=lambda d: max(d['x0'] - j.x, j.x - d['x1'], 0) + max(d['y0'] - j.y, j.y - d['y1'], 0) + 0.01 * (d['c'] - j).length)
+        row.append((side, abs(j.x - (d['x0'] + d['x1']) / 2) / max(1e-6, (d['x1'] - d['x0']) / 2)))
+    if row:
+        print(f'   {low}: ' + ', '.join(f'{s} {v:.2f}' for s, v in row) + ('   <- AT THE EDGE OF ITS LEG' if max(v for _, v in row) > 0.7 else ''))
+
 # ---- CROSS
 # how far from the middle each limb's skin lies, on average: a vertex between a pair at under a
 # third of that is in the web between them
@@ -212,6 +266,14 @@ for a_, b_, c_, bn in tris:
     vrest[bn] = vrest.get(bn, 0.0) + tet(co[a_], co[b_], co[c_], heads0[bn])
     ntri[bn] = ntri.get(bn, 0) + 1
 zero = Vector()
+# FLAT: each foot's own skin, for its turn from rest
+import numpy as np
+soles, tips = {}, {}
+for low, dig in (('hand', 'finger'), ('foot', 'toe')):
+    for side in 'LR':
+        ids = [i for i, gs in enumerate(W) if sum(w for w, n in gs if n in (f'{low}.{side}', f'{dig}.{side}')) > 0.8]
+        if len(ids) >= 8 and min(co[i].z for i in ids) < lo.z + 0.05 * (hi.z - lo.z):  # a foot that stands
+            soles[f'{low}.{side}'] = (ids, np.array([co[i] for i in ids]))
 total0 = sum(tet(co[a_], co[b_], co[c_], zero) for a_, b_, c_, _ in tris)
 vlow, vhigh, total, lost = {}, {}, [], {}
 for f in range(f0, f1 + 1, step):
@@ -228,6 +290,14 @@ for f in range(f0, f1 + 1, step):
         worst.setdefault(pt, []).append(s)
     for n in feet:
         track[n].append(rig.matrix_world @ rig.pose.bones[n].tail)
+    for n, (ids, P) in soles.items():
+        Q = np.array([pc[i] for i in ids])
+        if Q[:, 2].min() > lo.z + 0.02 * (hi.z - lo.z):
+            continue  # in the air
+        u, _s, vt = np.linalg.svd((P - P.mean(0)).T @ (Q - Q.mean(0)))
+        R = vt.T @ np.diag([1, 1, np.sign(np.linalg.det(vt.T @ u.T))]) @ u.T
+        out = R @ np.array([1.0 if n.endswith('.L') else -1.0, 0, 0])
+        tips.setdefault(n, []).append(math.degrees(math.asin(max(-1, min(1, out[2])))))
     heads = {n: rig.matrix_world @ rig.pose.bones[n].head for n in vol_bones}
     vnow = {}
     for a_, b_, c_, bn in tris:
@@ -243,6 +313,12 @@ for f in range(f0, f1 + 1, step):
             if bn not in vhigh or r > vhigh[bn][0]:
                 vhigh[bn] = (r, f)
     total.append(sum(tet(pc[a_], pc[b_], pc[c_], zero) for a_, b_, c_, _ in tris) / total0 if abs(total0) > 1e-12 else 1.0)
+print('FLAT how far each foot tips sideways from rest while it is down, degrees (outer edge up +)')
+for low in ('hand', 'foot'):
+    row = [(n, max(tips[n], key=abs), sorted(tips[n], key=abs)[len(tips[n]) // 2]) for n in (f'{low}.L', f'{low}.R') if n in tips]
+    if row:
+        flag = '   <- WALKS ON THE EDGE OF ITS FEET' if max(abs(m) for _, _, m in row) > 5 else ''
+        print('   ' + ', '.join(f'{n} {m:+.0f} (worst {w:+.0f})' for n, w, m in row) + flag)
 print(f'STRETCH over {act.name} ({f1 - f0} frames): per part, edge length against rest, p99 / worst')
 rows = {}
 for pt, ss in worst.items():

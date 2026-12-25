@@ -40,6 +40,19 @@ check(P['nose'].y < P['skull'].y < P['chest'].y < P['pelvis'].y < P['tail_tip'].
 check(P['hock.L'].y > P['paw.H.L'].y and P['stifle.L'].y < P['hock.L'].y, 'the hock behind the paw and the stifle in front of the hock')
 check(P['elbow.L'].z < P['shoulder.L'].z < P['scapula.L'].z, 'elbow, shoulder joint and shoulder-blade top rise in order')
 
+# a leg read by level slices: every joint down the middle of its leg, both sides alike
+_S = rk.Surface(dog)
+_paws = rk.find_paws(_S, lo, hi)
+_mark = {(e, s): rk.slice_landmarks(_S, rk.leg_slices(_S, _paws[e, s], 0.5 * hi.z), e == 'front') for e in ('front', 'hind') for s in 'LR'}
+_off = max(abs(abs(a[k].x) - abs(b[k].x)) + abs(a[k].y - b[k].y) * 0.5 + abs(a[k].z - b[k].z) * 0.5
+           for e in ('front', 'hind') for a, b in [(_mark[e, 'L'], _mark[e, 'R'])] for k in ('ball', 'low', 'mid'))
+check(_off < 0.12 * hi.z, f'slices find the same joints in both legs of a pair (at most {_off:.3f} m apart)')
+def _side(p):
+    d = min((d for d in rk.slice_loops(_S, p.z) if d['c'].x * p.x > 0), key=lambda d: (d['c'] - p).length)
+    return abs(p.x - (d['x0'] + d['x1']) / 2) / ((d['x1'] - d['x0']) / 2)
+check(all(_side(m['low']) < 0.5 for m in _mark.values()), f'and put each wrist and hock in the middle of its leg ({[round(_side(m["low"]), 2) for m in _mark.values()]} half widths off)')
+check(all(m['toe'].y < m['ball'].y < m['low'].y and m['ball'].z < m['low'].z < m['mid'].z for m in _mark.values()), 'toe, ball, wrist or hock, elbow or stifle in order')
+
 rig = rk.build_quadruped(P)
 check(len(rig.data.bones) == 38, f'38 bones ({len(rig.data.bones)})')
 # the tail chain runs down the tail's middle: no bone turns sharply against its neighbours
@@ -64,6 +77,20 @@ rk.toe_skin(dog, rig)
 check(_toes and all(_w(i, 'finger.R') > 0.95 * _foot[i] for i in _toes), f'toe_skin gives a toe left on the foot bone back to the toe bone ({len(_toes)} vertices)')
 check(all(abs(_w(i, 'hand.R') + _w(i, 'finger.R') - _foot[i]) < 1e-3 for i in _toes), 'and keeps the foot\'s whole weight')
 check(not any(rk.toe_skin(dog, rig).values()), 'and changes nothing the second time')
+# a toe held by the body (the dragon's outer right hind one, on the pelvis): body_islands finds it
+_limb = {n for n in _vg.keys() if rk.part_of(n) != 'body'}
+_isles = lambda: [p for p in rk.body_islands(dog) if any(_vg[g.group].name in _limb for i in p for g in dog.data.vertices[i].groups)]
+check(not _isles(), f'torso_skin leaves no patch of a leg on the torso ({[len(p) for p in _isles()]})')
+_was = {i: [(g.group, g.weight) for g in dog.data.vertices[i].groups] for i in _toes}
+for i in _toes:
+    for g, w in _was[i]:
+        _vg[g].add([i], 0.4 * w, 'REPLACE')
+    _vg['pelvis'].add([i], 0.6, 'REPLACE')
+check({i for p in _isles() for i in p} >= set(_toes), 'and body_islands finds a toe hung on the pelvis')
+for i in _toes:
+    _vg['pelvis'].remove([i])
+    for g, w in _was[i]:
+        _vg[g].add([i], w, 'REPLACE')
 bn = rig.data.bones
 y_front, y_back = bn['upper_arm.L'].tail_local.y, bn['thigh.L'].tail_local.y
 half = abs(bn['thigh.L'].head_local.x)
@@ -93,6 +120,23 @@ rk.pose_gait(rig, C, 'walk', 0.2, walk)
 z2, y2 = C['HL']['paw'].location.z, C['HL']['paw'].location.y
 check(abs(z1 - z2) < 1e-6 and abs((y2 - y1) / (0.1 * walk['cycle']) - walk['speed']) < 0.02 * walk['speed'],
       'a planted paw stays down and slides back at the walking speed')
+
+# a foot that is down stays flat from side to side, though the legs come in under the body (in the
+# air the wrist swings a little less far out than its paw, on purpose)
+def _tilt():
+    worst = 0.0
+    for t in (0.0, 0.2, 0.4, 0.6, 0.8):
+        rk.pose_gait(rig, C, 'walk', t, walk)
+        bpy.context.view_layer.update()
+        for n in (n for l, c in C.items() if (t - rk.GAITS['walk']['phases'][l]) % 1.0 < rk.GAITS['walk']['duty'] for n in c['bones'][2:]):
+            R = rig.pose.bones[n].matrix.to_3x3() @ bn[n].matrix_local.to_3x3().inverted()
+            worst = max(worst, abs(_m.degrees(_m.asin(max(-1, min(1, R.col[0].z))))))
+    return worst
+_level = _tilt()
+rk.LEVEL_FEET = False
+_loose = _tilt()
+rk.LEVEL_FEET = True
+check(_level < 3 < _loose, f'the feet that are down stay level through a walk ({_level:.1f} degrees at most; {_loose:.1f} left to the shins)')
 
 actions = [rk.bake_clip(rig, C, k, t['frames'], lambda r, c, x, k=k, t=t: rk.pose_gait(r, c, k, x, t), speed=t['speed'])
            for k, t in (('walk', walk), ('trot', trot))]

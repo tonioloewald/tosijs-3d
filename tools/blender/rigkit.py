@@ -309,6 +309,134 @@ class Surface:
         return out, None
 
 
+def slice_loops(S, z, tris=None):
+    """The closed outlines the mesh makes on the level plane at height z, longest first: dicts
+    with the outline's length, centre (by length) and extent (x0, x1, y0, y1)."""
+    if tris is None:
+        S.obj.data.calc_loop_triangles()
+        tris = [tuple(t.vertices) for t in S.obj.data.loop_triangles]
+    co, up = S.co, {}
+
+    def find(x):
+        while up[x] != x:
+            up[x] = up[up[x]]
+            x = up[x]
+        return x
+    pt, segs = {}, []
+    for t in tris:
+        over = [co[i].z > z for i in t]
+        if all(over) or not any(over):
+            continue
+        ends = []
+        for k in range(3):
+            i, j = t[k], t[(k + 1) % 3]
+            if over[k] != over[(k + 1) % 3]:
+                e = (min(i, j), max(i, j))
+                if e not in pt:
+                    a, b = co[e[0]], co[e[1]]
+                    pt[e] = a.lerp(b, (z - a.z) / (b.z - a.z))
+                    up[e] = e
+                ends.append(e)
+        if len(ends) == 2:
+            up[find(ends[0])] = find(ends[1])
+            segs.append(ends)
+    groups = {}
+    for a, b in segs:
+        groups.setdefault(find(a), []).append((pt[a], pt[b]))
+    out = []
+    for g in groups.values():
+        length = sum((b - a).length for a, b in g)
+        if length <= 1e-9:
+            continue
+        c = sum(((a + b) / 2 * (b - a).length for a, b in g), Vector()) / length
+        ps = [p for ab in g for p in ab]
+        out.append({'z': z, 'length': length, 'c': c, 'x0': min(p.x for p in ps), 'x1': max(p.x for p in ps),
+                    'y0': min(p.y for p in ps), 'y1': max(p.y for p in ps)})
+    return sorted(out, key=lambda d: -d['length'])
+
+
+def leg_slices(S, paw, top, levels=44, grow=1.6):
+    """A leg from the sole up as level slices (slice_loops), following the outline that lies over
+    the one below it until it joins the body: it crosses the middle or its outline grows by more
+    than `grow` in one level. `paw` is any vertex of the foot, `top` how high to look.
+
+    Surface.limb climbs a leg in rings from ONE claw tip, and on a wide foot with many toes the
+    first rings run along that toe: the dragon's front "ball" landed in a side toe and its left
+    wrist outside the leg, though the mesh is even to a centimetre, and its hind trace stopped at
+    the ankle with the hock on the sole. A level slice sees the whole leg, whatever the toes do."""
+    lo = S.zrange[0]
+    S.obj.data.calc_loop_triangles()
+    tris = [tuple(t.vertices) for t in S.obj.data.loop_triangles]
+    p = S.co[paw] if isinstance(paw, int) else paw
+    side = 1 if p.x > 0 else -1
+    step = (top - lo) / levels
+    out = []
+    for i in range(1, levels + 1):
+        found = slice_loops(S, lo + i * step, tris)
+        if not out:
+            # the foot: the longest outline near the paw, on its own side
+            near = [d for d in found if d['c'].x * side > 0 and (Vector((d['c'].x, d['c'].y)) - Vector((p.x, p.y))).length < 0.35 * (top - lo)
+                    and min(abs(d['x0']), abs(d['x1'])) > 0]
+            if near:
+                out.append(near[0])
+            continue
+        q = out[-1]
+
+        def lap(d):
+            return max(0.0, min(d['x1'], q['x1']) - max(d['x0'], q['x0'])) * max(0.0, min(d['y1'], q['y1']) - max(d['y0'], q['y0']))
+        best = max(found, key=lap, default=None)
+        if best is None or lap(best) <= 0:
+            break
+        # over the toes the outline may still join up (separate toes into one foot), so growth
+        # counts only once the leg is above its foot
+        if min(best['x0'] * side, best['x1'] * side) < 0 or (i > levels // 6 and best['length'] > grow * q['length']):
+            break
+        out.append(best)
+    return out
+
+
+def slice_landmarks(S, sl, front):
+    """The joints of a clawed or pawed leg from its slices (leg_slices): the toe tip (the foot's
+    foremost point), the ball (where the foot leaves the front of the leg, across the middle of the
+    sole), the wrist or, behind, the hock (the hindmost bend), and the elbow (hindmost bend above
+    the wrist) or stifle (foremost). A joint that shows as a bend lies a third of the way from the
+    leg's middle to that edge. Returns {'toe', 'ball', 'low', 'mid'}."""
+    depth = lambda d: d['y1'] - d['y0']
+    zs = [d['z'] for d in sl]
+    span = zs[-1] - zs[0]
+    foot = max((d for d in sl if d['z'] < zs[0] + 0.25 * span), key=depth)
+    above = [d for d in sl if d['z'] > foot['z']]
+    # the leg above its foot: the first slice no longer than 0.7 of the sole
+    ankle = next((d for d in above if depth(d) <= 0.7 * depth(foot)), above[len(above) // 6])
+    x0, x1 = min(d['x0'] for d in sl if d['z'] <= ankle['z']), max(d['x1'] for d in sl if d['z'] <= ankle['z'])
+    own = [p for p in S.co if x0 <= p.x <= x1 and foot['y0'] - 0.3 * depth(foot) <= p.y <= foot['y1'] and p.z < ankle['z']]
+    front_y = min(p.y for p in own)
+    ball = Vector(((x0 + x1) / 2, ankle['y0'] + 0.1 * depth(ankle), S.zrange[0] + 0.5 * (ankle['z'] - S.zrange[0])))
+    # the toes point where the middle of the foot's front half lies, not at whichever claw is longest
+    fx = [p.x for p in own if p.y < (ball.y + front_y) / 2]
+    ahead = (min(fx) + max(fx)) / 2
+    tip = Vector((ball.x + (ahead - ball.x) * (ball.y - front_y) / max(1e-6, 0.75 * (ball.y - front_y)), front_y, S.zrange[0] + 0.3 * (ankle['z'] - S.zrange[0])))
+    legs = [d for d in above if d['z'] >= ankle['z']]
+
+    def bend(ds, back):
+        d = max(ds, key=lambda d: d['y1']) if back else min(ds, key=lambda d: d['y0'])
+        edge = d['y1'] if back else d['y0']
+        return Vector((d['c'].x, d['c'].y + 0.35 * (edge - d['c'].y), d['z']))
+    zt = legs[-1]['z']
+    at = lambda f: zs[0] + f * (zt - zs[0])
+    if front:
+        thin = min(depth(d) for d in legs if d['z'] < at(0.6))
+        i = next(i for i, d in enumerate(legs) if depth(d) <= 1.25 * thin)
+        a, w = legs[max(0, i - 1)], legs[i]
+        f = (depth(a) - 1.25 * thin) / max(1e-9, depth(a) - depth(w)) if i else 1.0
+        low = a['c'].lerp(w['c'], max(0.0, min(1.0, f)))
+        mid = bend([d for d in legs if d['z'] > at(0.55)], True)
+    else:
+        low = bend([d for d in legs if d['z'] < at(0.75)], True)
+        mid = bend([d for d in legs if d['z'] > at(0.75)], False)
+    return {'toe': tip.copy(), 'ball': ball, 'low': low, 'mid': mid}
+
+
 def along(points, t):
     """The point a fraction t of the way along a polyline, by length."""
     seg = [(points[i + 1] - points[i]).length for i in range(len(points) - 1)]
@@ -874,6 +1002,34 @@ def armpit_blur(obj, rig, repeat=6, rings=2, max_influences=4):
     return len(region)
 
 
+def body_islands(obj, S=None, bones=None, share=0.05, nbr=None):
+    """Patches of skin held (more than `share`) by `bones` (the torso's) that are cut off from the
+    torso's own skin by skin that is not: every patch but the largest, when it has a border at all
+    (a separate piece of mesh has none, and is left alone). Lists of vertex indices."""
+    bones = set(bones or TORSO)
+    nbr = nbr or [[j for j, _d in row] for row in (S or Surface(obj)).nbr]
+    names = {g.index: g.name for g in obj.vertex_groups}
+    held = {v.index for v in obj.data.vertices if sum(g.weight for g in v.groups if names[g.group] in bones) > share}
+    seen, parts = set(), []
+    for i in held:
+        if i in seen:
+            continue
+        seen.add(i)
+        todo, part, border = [i], [], False
+        while todo:
+            j = todo.pop()
+            part.append(j)
+            for k in nbr[j]:
+                if k not in held:
+                    border = True
+                elif k not in seen:
+                    seen.add(k)
+                    todo.append(k)
+        parts.append((len(part), border, part))
+    parts.sort(key=lambda t: -t[0])
+    return [part for n, border, part in parts[1:] if border]
+
+
 def torso_skin(obj, rig, shoulder=0.6, reach=1.7, fade=1.6, smooth_repeat=2, max_influences=4):
     """Give the torso's skin back to the spine. Bone heat hands a four-legged body's whole
     belly and the lower half of its sides to the leg bones (on the cat, every belly
@@ -926,9 +1082,11 @@ def torso_skin(obj, rig, shoulder=0.6, reach=1.7, fade=1.6, smooth_repeat=2, max
     torso = [n_ for n_ in TORSO if n_ in obj.vertex_groups]
     vg = obj.vertex_groups
     moved = 0
+    before = {}
     for v in obj.data.vertices:
         p = S.co[v.index]
         removed = 0.0
+        was = {groups[g.group]: g.weight for g in v.groups if g.weight > 0}
         for g in list(v.groups):
             name = groups[g.group]
             if g.weight <= 0:
@@ -946,6 +1104,7 @@ def torso_skin(obj, rig, shoulder=0.6, reach=1.7, fade=1.6, smooth_repeat=2, max
                 g.weight *= m
         if removed > 1e-6:
             moved += 1
+            before[v.index] = was
             have = [g for g in v.groups if groups[g.group] in torso and g.weight > 1e-4]
             total = sum(g.weight for g in have)
             if total > 1e-3:
@@ -954,6 +1113,18 @@ def torso_skin(obj, rig, shoulder=0.6, reach=1.7, fade=1.6, smooth_repeat=2, max
             else:
                 near = min(torso, key=lambda n_: seg_dist(p, b[n_].head_local, b[n_].tail_local))
                 vg[near].add([v.index], removed, 'ADD')
+    # skin given to the torso that the torso's own skin does not reach is no belly: an outer toe
+    # spread wider than the leg is thick (the dragon's right hind one) went to the pelvis and was
+    # left behind on the ground as the foot lifted
+    back = 0
+    for isle in body_islands(obj, S, TORSO):
+        for i in isle:
+            if i in before:
+                for g in list(obj.data.vertices[i].groups):
+                    g.weight = before[i].get(groups[g.group], 0.0)
+                back += 1
+    if back:
+        print('TORSO skin: islands given back to the legs,', back, 'vertices')
     smooth_weights(obj, S, repeat=smooth_repeat)
     bpy.ops.object.mode_set(mode='OBJECT') if bpy.context.mode != 'OBJECT' else None
     bpy.ops.object.select_all(action='DESELECT')
@@ -1123,6 +1294,13 @@ def leg_controls(rig, legs=QUADRUPED_LEGS):
         ik = pb[mid].constraints.new('IK')
         ik.target, ik.chain_count = c['joint'], 2
         ik.pole_target = c['pole']
+        # a foot held level (level_feet; off until a pose asks): without it the foot takes its
+        # sideways tilt from the shin, by DAMPED_TRACK, which only aims
+        for n in (low, dig):
+            c[f'level.{"low" if n == low else "dig"}'] = e = empty(f'{leg}.level.{n}', mw @ bones[n].head_local, size * 0.1)
+            e.rotation_mode = 'QUATERNION'
+            t = pb[n].constraints.new('COPY_ROTATION')
+            t.name, t.target, t.influence = LEVEL, e, 0.0
         t = pb[low].constraints.new('DAMPED_TRACK')
         t.target, t.track_axis = c['paw'], 'TRACK_Y'
         t = pb[dig].constraints.new('DAMPED_TRACK')
@@ -1130,6 +1308,41 @@ def leg_controls(rig, legs=QUADRUPED_LEGS):
         controls[leg] = c
     fit_pole_angles(rig, controls)
     return controls
+
+
+LEVEL = 'level'
+LEVEL_FEET = True  # the gaits and the standing clips keep every foot flat from side to side (level_feet)
+
+
+def level_feet(rig, controls, on=1.0, yaw=0.0):
+    """Keep every foot flat from side to side whatever its leg does: the hand (foot) and digit bones
+    take their rest orientation, pitched about the body's side axis by as much as their targets are,
+    and no more. A foot otherwise inherits the shin's sideways lean: the legs come in under the body
+    in a walk, and the dragon walked with its hind feet rolled 11 degrees onto their outer edges
+    and its front feet 10 onto their inner ones (Tonio: the feet are rotated sideways). `on` fades
+    it out (a body going over takes its feet with it), `yaw` is the way the body faces, in degrees.
+    Call it once the targets are set; reset_pose turns it off again."""
+    import math
+    from mathutils import Matrix
+    mw = rig.matrix_world
+    facing = Matrix.Rotation(math.radians(yaw), 3, 'Z')
+    for c in controls.values():
+        for key, a, b, n in (('level.low', 'joint', 'paw', c['bones'][2]), ('level.dig', 'paw', 'toe', c['bones'][3])):
+            if key not in c:
+                continue
+            r, d = c['rest'][b] - c['rest'][a], facing.transposed() @ (c[b].location - c[a].location)
+            pitch = math.atan2(r.y * d.z - r.z * d.y, r.y * d.y + r.z * d.z)
+            q = (facing @ Matrix.Rotation(pitch, 3, 'X') @ (mw @ rig.data.bones[n].matrix_local).to_3x3()).to_quaternion()
+            c[key].rotation_quaternion = q
+            rig.pose.bones[n].constraints[LEVEL].influence = on
+
+
+def on_track(tr, *points):
+    """A foot's targets (joint, paw, toe) moved in toward the middle so the paw stands at `tr` of its
+    own distance from it. All three move by the same amount: scaled one by one, a foot whose toes
+    point outward was turned in."""
+    dx = points[1].x * (tr - 1)
+    return tuple(p + Vector((dx, 0, 0)) for p in points)
 
 
 def square_stance(controls, rig=None):
@@ -1189,6 +1402,9 @@ def square_bind(rig, body, others=(), chains=SQUARE_CHAINS):
     reset_pose(rig)
     bpy.context.view_layer.update()
     turned = {}
+    # a foot stands flat in the mesh, and stays so: its bones turn from their own rest, not from
+    # where the turned leg carried them (which tipped the dragon's feet 6 to 11 degrees)
+    feet = {n for chain in chains.values() for n in chain[2:]}
     for kind, chain in chains.items():
         for base in chain:
             if not all(f'{base}.{s}' in b for s in 'LR'):
@@ -1199,9 +1415,10 @@ def square_bind(rig, body, others=(), chains=SQUARE_CHAINS):
             for s, want in (('L', avg), ('R', Vector((-avg.x, avg.y, avg.z)))):
                 bpy.context.view_layer.update()
                 p = pb[f'{base}.{s}']
-                cur = (p.tail - p.head).normalized()
+                now = b[f'{base}.{s}'].matrix_local.to_3x3() if base in feet else p.matrix.to_3x3()
+                cur = (now @ Vector((0, 1, 0))).normalized()
                 q = cur.rotation_difference(want)
-                M = (q.to_matrix() @ p.matrix.to_3x3()).to_4x4()
+                M = (q.to_matrix() @ now).to_4x4()
                 M.translation = p.head
                 p.matrix = M
                 turned[base] = round(max(turned.get(base, 0.0), math.degrees(cur.angle(want))), 1)
@@ -1542,6 +1759,9 @@ def world_offset(pb, offset):
 
 def reset_pose(rig):
     for pb in rig.pose.bones:
+        lv = pb.constraints.get(LEVEL)
+        if lv is not None and lv.influence:
+            lv.influence = 0.0
         pb.rotation_mode = 'QUATERNION'
         pb.rotation_quaternion = (1, 0, 0, 0)
         pb.location = (0, 0, 0)
@@ -1797,7 +2017,7 @@ def front_swing(rig, controls, g, legs, sweep, S, centres, key):
 
         def state(ph):
             j, pw, to, _ = foot_state(c, g, ph % 1.0, sweep, S, True, centres[leg])
-            return tuple(Vector((v.x * tr, v.y, v.z)) for v in (j, pw, to))
+            return on_track(tr, j, pw, to)
         J = legs[leg]['joint']
         # the chain's lengths in the side view: the wrist sits a little in or out of the
         # shoulder, shared along the chain
@@ -1956,7 +2176,7 @@ def pose_gait(rig, controls, kind, t, timing):
         # feet most (a show stance stands them square; walking, they come in), and at speed
         # nearly under it (Muybridge 710, rear views)
         tr = g.get('track_hind' if not front else 'track', g.get('track', 1.0))
-        joint, paw, toe = (Vector((v.x * tr, v.y, v.z)) for v in (joint, paw, toe))
+        joint, paw, toe = on_track(tr, joint, paw, toe)
         down = phi < g['duty']
         # how much this leg is carrying: rises and falls over its stance
         carry = math.sin(math.pi * phi / g['duty']) ** 2 if down else 0.0
@@ -2107,6 +2327,8 @@ def pose_gait(rig, controls, kind, t, timing):
     if g.get('front_keys') and not _BOUNDS_PASS:
         front_swing(rig, controls, g, legs, sweep, S, centres, (kind, timing['frames'], round(timing['stride'], 6)))
     soft_reach(rig, controls, planted={leg: v['plant'] for leg, v in legs.items()})
+    if LEVEL_FEET:
+        level_feet(rig, controls)
 
 
 def soft_reach(rig, controls, start=0.92, cap=0.99, planted=None):
@@ -2198,6 +2420,8 @@ def pose_idle(rig, controls, t, timing=None):
     for k, n in enumerate(tails):
         f = k / max(1, len(tails) - 1)
         world_rotation(pb[n], (0, 0, 1), 4.5 * tail_share(f, 1 / 3) * math.sin(2 * math.pi * (t - 0.06 * k)))
+    if LEVEL_FEET:
+        level_feet(rig, controls)
 
 
 def pose_idle_look(rig, controls, t, timing=None):
@@ -2337,7 +2561,7 @@ def strip_controls(rig, controls):
         for c in list(pb.constraints):
             pb.constraints.remove(c)
     for c in controls.values():
-        for k in ('joint', 'paw', 'toe', 'pole'):
+        for k in ('joint', 'paw', 'toe', 'pole', 'level.low', 'level.dig'):
             if c.get(k) is not None and c[k].name in bpy.data.objects:
                 bpy.data.objects.remove(c[k], do_unlink=True)
     reset_pose(rig)
@@ -3706,6 +3930,8 @@ def pose_through(rig, controls, K, seq, t, lag=None, turn=0.0, pivot=None):
     if low is not None and low < -allowed - 0.002:
         pose_axial(rig, spec, pel + Vector((0, 0, -allowed - low)))
         poles_follow(rig, controls)
+    if LEVEL_FEET:  # flat while they stand; a lying body's legs fall as they fall
+        level_feet(rig, controls, on=max(0.0, min(1.0, 1 - wg)), yaw=turn)
     return spec
 
 
@@ -3741,7 +3967,9 @@ def snapshot(rig, controls):
     knee guide. For blending two poses."""
     pb = rig.pose.bones
     return {'bones': {p.name: (p.location.copy(), p.rotation_quaternion.copy()) for p in pb},
-            'legs': {leg: {k: c[k].location.copy() for k in ('joint', 'paw', 'toe', 'pole') if k in c} for leg, c in controls.items()}}
+            'legs': {leg: {k: c[k].location.copy() for k in ('joint', 'paw', 'toe', 'pole') if k in c} for leg, c in controls.items()},
+            'level': {(leg, k): (pb[n].constraints[LEVEL].influence, c[k].rotation_quaternion.copy())
+                      for leg, c in controls.items() for k, n in (('level.low', c['bones'][2]), ('level.dig', c['bones'][3])) if k in c}}
 
 
 def apply_blend(rig, controls, A, B, w):
@@ -3759,6 +3987,12 @@ def apply_blend(rig, controls, A, B, w):
     for leg, c in controls.items():
         for k, v in A['legs'][leg].items():
             c[k].location = v.lerp(B['legs'][leg][k], wf(leg))
+        for k, n in (('level.low', c['bones'][2]), ('level.dig', c['bones'][3])):
+            if k in c:
+                (ia, qa), (ib, qb) = A['level'][leg, k], B['level'][leg, k]
+                # the pose that has none (influence 0) says nothing about which way is level
+                c[k].rotation_quaternion = qa if not ib else qb if not ia else qa.slerp(qb, wf(leg))
+                pb[n].constraints[LEVEL].influence = ia + (ib - ia) * wf(leg)
 
 
 FRONT_PARTS = ('chest', 'neck', 'head', 'jaw', 'ear', 'eye', 'shoulder', 'scapula', 'upper_arm', 'forearm', 'hand', 'finger', 'FL', 'FR')
@@ -3811,6 +4045,10 @@ def pose_circle(rig, controls, tau, R, side=1, kind='walk', pace=0.8):
     M = Matrix.Translation(bend(hip)) @ Matrix.Rotation(theta, 4, 'Z') @ Matrix.Translation(-hip)
     pb['pelvis'].matrix = M @ pb['pelvis'].matrix
     for c in controls.values():
+        u = d - (c['paw'].location.y - y0)
+        for k in ('level.low', 'level.dig'):
+            if k in c:  # a foot held level turns with the path under it
+                c[k].rotation_quaternion = Matrix.Rotation(side * u / R, 3, 'Z').to_quaternion() @ c[k].rotation_quaternion
         for k in ('joint', 'paw', 'toe'):
             c[k].location = bend(c[k].location)
     poles_follow(rig, controls)

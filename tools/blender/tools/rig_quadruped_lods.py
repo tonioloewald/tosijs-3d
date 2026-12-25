@@ -37,6 +37,9 @@
 #                this body (as rig_bird's); old: every bone aimed along bk.FOLD_DIRS
 #   FOLD_OPEN    with WINGS: how open the folded wing hangs (bk.FLANK_FIT): 1 (default) as Tonio posed the
 #                manticore's, 0 tight along the side; what the fit starts from
+#   FOLD_TRIALS  with WINGS: extra tries, moving a few of the fold's settings together, after the search
+#                that moves them one by one (default 0; the dragon takes 1200)
+#   FOLD_POSES   with WINGS: how many moments of each gait the folded wing is fitted clear of the legs in (4)
 #   FOLD_RISE    with WINGS: degrees the wing is held up at the back while it folds (default 40), so it
 #                passes over the haunch
 #   FOLD_FIX     with WINGS: smoothing passes for the folded wing's corrective shapes (rig_bird's), one
@@ -56,6 +59,15 @@
 #                the rearmost point of the leg, put the hock there)
 #   HIND_FOLD    scales every gait's hind fold and lift (a hoofed hind leg swings with its hoof low
 #                under the hock; the dog's kicked the horse's cannon bone back level: 0.4)
+#   FRONT_FOLD   elbow,wrist: scales how far the forelegs' elbow, and wrist and toes, fold in every
+#                gait's swing; FRONT_FOLD_RUN (_WALK, _TROT) for one gait. The dragon's forearm came
+#                up level in the run with the paw held out ahead of it (elbow less, wrist more)
+#   LEG_TRACE    rings (default): each leg's joints from rings climbing it from a claw or hoof (S.limb);
+#                slices: from level slices of the leg (rk.leg_slices), for wide feet with many toes,
+#                where the rings follow one toe (the dragon)
+#   WING_HALF    with WINGS: the body's half width at the wings, in metres of the mesh (default: 1.25 of
+#                the elbows', or the trunk's own when that is wider; with LEG_TRACE=slices, whose elbows
+#                are in the middle of the arms and not beside the ribs, the trunk's own)
 #   SPINE_HEIGHT where the spine runs between the belly and the back on the midline (default 0.72; a
 #                bear's belly and the ridge behind its shoulders bent better higher, 0.82)
 #   TAIL_SWAY    scales every gait's tail sway (a rat's long tail thrashed at 1; 0.4)
@@ -147,6 +159,14 @@ if os.environ.get('HIND_FOLD'):
         if 'lift' in g:
             g['lift'] = (g['lift'][0], g['lift'][1] * hf)
     print('HIND_FOLD', hf)
+for gait, g in rk.GAITS.items():
+    # the same for the forelegs' key poses: how far the elbow, and the wrist and toes, fold in the swing
+    ff = os.environ.get(f'FRONT_FOLD_{gait.upper()}', os.environ.get('FRONT_FOLD'))
+    if ff and g.get('front_keys'):
+        fe, fw = (float(x) for x in (ff.split(',') if ',' in ff else (ff, ff)))
+        fk = g['front_keys']
+        g['front_keys'] = dict(fk, elbow=fk['elbow'] * fe, fold=fk['fold'] * fw, digit=fk['digit'] * fw)
+        print('FRONT_FOLD', gait, fe, fw)
 for key, which in (('TRACK_HIND', 'track_hind'), ('TRACK_FRONT', 'track')):
     if os.environ.get(key):
         floor = float(os.environ[key])
@@ -228,6 +248,18 @@ for side in 'LR':
                 P[f'hock.{side}'] = pts[-1]
             print(f'HIND {side}: trace {len(pts)} rings to z {top.z:.3f} (stop {_stop}), hock z {P[f"hock.{side}"].z:.3f}, paw z {paw.z:.3f}')
             P[f'stifle.{side}'] = Vector((top.x, max(top.y, paw.y - 0.045 * k), top.z))
+SLICES = os.environ.get('LEG_TRACE', 'rings') == 'slices'
+if SLICES:
+    # a wide foot with many toes: the joints from level slices of the leg (rk.leg_slices), not from
+    # rings climbing it from one claw tip
+    for side in 'LR':
+        for end, F, jlow, jmid in (('front', 'F', 'wrist', 'elbow'), ('hind', 'H', 'hock', 'stifle')):
+            sl = rk.leg_slices(S, paws[end, side], 0.6 * body_hi_z)
+            m = rk.slice_landmarks(S, sl, end == 'front')
+            P[f'toe_tip.{F}.{side}'], P[f'paw.{F}.{side}'], P[f'{jlow}.{side}'], P[f'{jmid}.{side}'] = m['toe'], m['ball'], m['low'], m['mid']
+            if end == 'hind':
+                P[f'_htrace.{side}'] = [m['ball'], m['low']]
+            print(f'SLICES {end} {side}: {len(sl)} to z {sl[-1]["z"]:.3f}', {n: tuple(round(x, 3) for x in v) for n, v in m.items()})
 front_y = (P['elbow.L'].y + P['elbow.R'].y) / 2
 hind_y = (P['stifle.L'].y + P['stifle.R'].y) / 2
 
@@ -277,7 +309,8 @@ for side in 'LR':
     hz, pz = P[f'hock.{side}'].z, pts[0].z
     want_z = pz + 0.12 * (hz - pz)
     below = [c for c in pts if c.z < hz] or pts
-    P[f'paw.H.{side}'] = min(below, key=lambda c: abs(c.z - want_z)).copy()
+    if not SLICES:
+        P[f'paw.H.{side}'] = min(below, key=lambda c: abs(c.z - want_z)).copy()
 P['pelvis'] = spine_at(hind_y + 0.04 * L_body)
 P['chest'] = spine_at(front_y + 0.08 * L_body)
 # the tail: its tip is the highest point behind the rump (a raised tail, the cat v2's), or with
@@ -371,7 +404,8 @@ print(f'NECK {neck_len:.3f} m ({ratio:.2f} of the body): {NECK_N} bones')
 rig = rk.build_quadruped(P)
 if WINGS:
     bk.PRIMARIES = int(os.environ.get('PRIMARIES', bk.PRIMARIES))
-    WINGP = bk.quad_wing_points(S, P, front_y, W, brisket, L_body)
+    WINGP = bk.quad_wing_points(S, P, front_y, W, brisket, L_body, half=float(os.environ.get('WING_HALF', '0')) or (bk.trunk_half(S, front_y, hind_y, brisket, W) if SLICES else None))
+    print(f'WING half width {WINGP["half"]:.3f} (trunk {bk.trunk_half(S, front_y, hind_y, brisket, W):.3f}, elbows {abs(P["elbow.L"].x):.3f})')
     print('WINGS', bk.add_wing_bones(rig, WINGP, P))
 tb = [rig.data.bones[f'tail.{i}'] for i in range(1, 7)]
 turns = [round(math.degrees((x.tail_local - x.head_local).angle(y.tail_local - y.head_local)), 1) for x, y in zip(tb, tb[1:])]
@@ -459,9 +493,12 @@ if WINGS and rig.get('fold_tip') is not None:
     # on the skin and the stance as they end up, and clear of the hind legs as they walk and run
     def _gait(kind, t, T):
         return lambda: rk.pose_gait(rig, C, kind, t, T)
+    FOLD_POSES = int(os.environ.get('FOLD_POSES', '4'))  # moments of each gait the wings must clear the legs in
     bk.FOLD_OPEN = float(os.environ.get('FOLD_OPEN', bk.FOLD_OPEN))
-    steps = [_gait(kind, t, rk.gait_timing(kind, leg)) for kind in ('walk', 'run') if kind in CLIPS.split(',') for t in (0.0, 0.25, 0.5, 0.75)]
-    print('FOLD fitted', bk.fit_fold(rig, low, wing=bk.QUAD_WING, poses=steps))
+    steps = [_gait(kind, t, rk.gait_timing(kind, leg)) for kind in ('walk', 'trot', 'run') if kind in CLIPS.split(',') for t in (i / FOLD_POSES for i in range(FOLD_POSES))]
+    if 'attack' in CLIPS.split(','):
+        steps += [lambda t=t: rk.pose_attack(rig, C, t) for t in (0.2, 0.32)]
+    print('FOLD fitted', bk.fit_flank(rig, low, bk.QUAD_WING, poses=steps, trials=int(os.environ.get('FOLD_TRIALS', '0'))))
     rig['fold_lay'] = 1  # laid flat on the way down (bk._laid_fold), held up at the back over the haunch
     rig['fold_rise'] = float(os.environ.get('FOLD_RISE', '40'))
     rk.reset_pose(rig)

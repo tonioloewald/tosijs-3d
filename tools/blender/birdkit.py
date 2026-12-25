@@ -898,9 +898,11 @@ FIT = (('elbow', PERCH_ELBOW, 5, 35), ('in', 15.0, 0, 40), ('rise', -15.0, -50, 
 # (`fan`, degrees from the finger to the innermost primary; the arm's a third more). `tight` is the fold
 # before it, which lay along the side and let the thigh through the membrane; FOLD_OPEN goes between
 # them. `rise` is over the back's slope here. (name, tight, open, lowest, highest)
-FLANK_FIT = (('elbow', 25, 41, 5, 60), ('in', 7.0, -15.0, -32, 15), ('rise', 0.0, 6.0, -8, 22), ('bow', 0.0, 9.0, 0, 25),
+FLANK_FIT = (('elbow', 25, 41, -10, 60), ('in', 7.0, -15.0, -32, 15), ('rise', 0.0, 6.0, -8, 22), ('bow', 0.0, 9.0, 0, 25),
              ('roof', 0.25, 0.25, 0.0, 0.8), ('out', 0.1, 0.24, 0.05, 0.45), ('lean', 0.3, 0.3, 0.0, 1.5),
-             ('arm', 0.0, 18.0, 0, 35), ('fan', 0.0, 23.0, 0, 35))
+             ('arm', 0.0, 18.0, 0, 65), ('fan', 0.0, 23.0, 0, 45))
+# (the arm may rise to 65 degrees: held to 35, the dragon's knees came up through its wings in the run
+# and the attack, however the rest was set)
 FOLD_OPEN = 1.0
 
 
@@ -1084,14 +1086,16 @@ def inside(T, v):
     return n >= 2
 
 
-def fit_flank(rig, body, wing, poses=(), rounds=3, sample=350, clear=0.012):
+def fit_flank(rig, body, wing, poses=(), rounds=3, sample=350, clear=0.012, trials=0):
     """fit_fold for a four-legged body: the folded wing hangs along the flank, half open, and passes
     OUTSIDE the haunch (FLANK_FIT). Scored on points spread over the wing's skin, not its vertices (the
     dragon's thigh came through the middle of a membrane with no vertex in it), against the body at rest
     and against its hind legs in each of `poses` (functions that pose the rig: a walk's and a run's
     extremes), seen from the chest, which carries the wings: how much is inside, or closer to a leg than
     `clear` body lengths; how far off the body it stands; how far under the knees it hangs; and how far
-    it strays from the pose it started from."""
+    it strays from the pose it started from. The search moves one setting at a time; `trials` more
+    then move a few together, in steps that shrink, and keep what scores better (the dragon's stopped
+    with its thigh through 8% of the wing and three settings at their limits)."""
     import random
     import numpy as np
     from mathutils.bvhtree import BVHTree
@@ -1200,6 +1204,15 @@ def fit_flank(rig, body, wing, poses=(), rounds=3, sample=350, clear=0.012):
                         break
                     v0, c0 = t, c
         step = [x / 2 for x in step]
+    for i in range(trials):
+        size = 0.25 * (0.1 ** (i / trials))
+        t = list(v0)
+        for k in rnd.sample(range(len(fit)), rnd.choice((1, 2, 2, 3, 4))):
+            _, _, lo, hi = fit[k]
+            t[k] = max(lo, min(hi, t[k] + rnd.gauss(0, size) * (hi - lo)))
+        c = score(t)
+        if c < c0:
+            v0, c0 = t, c
     now = score(v0, tell=True)
     rig['fold_fit'] = [float(v) for v in v0]
     for b in pb:
@@ -2492,11 +2505,13 @@ def trunk_half(S, front_y, hind_y, brisket_z, withers_z):
     return xs[int(0.8 * (len(xs) - 1))] if xs else 0.0
 
 
-def quad_wing_points(S, P, front_y, withers_z, brisket_z, L_body):
+def quad_wing_points(S, P, front_y, withers_z, brisket_z, L_body, half=None):
     """Wing points on a four-legged body with wings (a pegasus, a dragon, a manticore):
     where each wing leaves the body, the elbow, the wrist (the leading edge's forward-most
-    point), the hand's end and the tip, along the front third of the chord."""
+    point), the hand's end and the tip, along the front third of the chord. `half` gives the body's
+    half width there, when it is known."""
     co = S.co
+    given = half
     # the body's half width from the elbows: a slice near the shoulders takes in the wing roots
     # and came out as wide as the wings, which crammed the whole wing chain into the outer
     # part of the wing and left the inner membrane on one long bone (the manticore)
@@ -2506,6 +2521,8 @@ def quad_wing_points(S, P, front_y, withers_z, brisket_z, L_body):
         # skin (a slice across takes in a drooping wing): a horse's elbows stand close together, and
         # half the pegasus's belly counted as its wings and folded up with them
         half = max(half, trunk_half(S, front_y, (P['stifle.L'].y + P['stifle.R'].y) / 2, brisket_z, withers_z))
+    if given:
+        half = given
     out = {}
     for side, sx in (('L', 1), ('R', -1)):
         tip = co[S.extreme(0, sx)]
