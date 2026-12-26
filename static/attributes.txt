@@ -192,6 +192,7 @@ b3d-biped
   aimCurve  = 2  — While aiming, the sticks' response curve: 1 is linear, 2 turns at a quarter of the rate at half deflection (a nudge fine-tunes, full deflection is unchanged)
   aimAssist  = 0.5  — While aiming, how much the aim slows as it crosses something that can be hurt (another biped with `health`, a `<tosi-b3d-destroyable>`): 0 is off, 1 stops it. Above 0 the aim also STICKS: sweep near a target with the stick below `aimBreakout` and it locks on, following the target as it or you move ([aim-assist](/aim-assist/))
   aimBreakout  = 0.7  — While locked onto a target, a stick pushed less than this slides the aim slowly across it (onto the head, say) and one pushed past it lets go and swings freely. 0 never locks
+  xrAim  = 'hand'  — In a headset, what aims a raised gun or bow: the `'hand'` holding it (the shot goes where your hand points, the body turns to follow, and your view turns only with the stick), or the right `'stick'`. With no tracked hand, the stick
   eyeForward  = 0.13  — How far in front of the head bone the first-person eye sits, metres
   invertLookY  = 'off'  — `'on'` inverts the right stick's vertical (pushing up looks down, the aircraft mapping)
   cameraMinHeight  = 0.5  — Lowest the follow camera goes above the feet, metres (looking up lowers the camera; this keeps it above ground)

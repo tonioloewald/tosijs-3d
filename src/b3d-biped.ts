@@ -162,8 +162,12 @@ preview.append(
 **WASD** to move, **mouse / right stick** to aim, **F, the trigger or A** to shoot
 the cans off the wall. The white marker is where he is FACING; the orange one is
 where he is AIMING, and they are different things — which is the whole point of
-`aiming="on"`. In a headset the right stick aims while a weapon is raised and
-zooms the chase view while it is down.
+`aiming="on"`.
+
+In a headset the hand holding the weapon aims it (`xrAim`): the shot lands where
+your hand points, drop allowed for, and in first person the gun is in your hand.
+The body turns to follow, but your view turns only with the stick, and walking
+goes where you look.
 
 Watch the feet. Standing, the shoulders hold a twist of up to `aimFreeYaw` and
 the legs stay planted, because that is a pose a person holds. Start walking and
@@ -208,6 +212,7 @@ animation is doing with that hand.
 | `aimCurve` | `2` | While aiming, the sticks' response curve: 1 is linear, 2 turns at a quarter of the rate at half deflection (a nudge fine-tunes, full deflection is unchanged) |
 | `aimAssist` | `0.5` | While aiming, how much the aim slows as it crosses something that can be hurt (another biped with `health`, a `<tosi-b3d-destroyable>`): 0 is off, 1 stops it. Above 0 the aim also STICKS: sweep near a target with the stick below `aimBreakout` and it locks on, following the target as it or you move ([aim-assist](/aim-assist/)) |
 | `aimBreakout` | `0.7` | While locked onto a target, a stick pushed less than this slides the aim slowly across it (onto the head, say) and one pushed past it lets go and swings freely. 0 never locks |
+| `xrAim` | `'hand'` | In a headset, what aims a raised gun or bow: the `'hand'` holding it (the shot goes where your hand points, the body turns to follow, and your view turns only with the stick), or the right `'stick'`. With no tracked hand, the stick |
 | `invertLookY` | `'off'` | `'on'` inverts the right stick's vertical (pushing up looks down, the aircraft mapping) |
 | `aiming` | `'off'` | `'on'` gives the character an aim separate from its facing (see [aim](/aim/)). Nesting a weapon turns it on |
 | `aimFreeYaw` | `0` | Twist the shoulders hold before the body turns, degrees. `0` keeps aim and body together |
@@ -330,6 +335,7 @@ import * as BABYLON from '@babylonjs/core'
 import {
   XRStuff,
   collidable,
+  freshWorldMatrix,
   isOff,
   markUiMesh,
   pressWithEitherHand,
@@ -364,9 +370,11 @@ import {
   DEFAULT_AIM_LIMITS,
   aimDirection as aimToDirection,
   aimPoseWeights,
+  aimToward,
   bodyCatchUp,
   relaxAim,
   stepAim,
+  viewMove,
   wrapDeg,
   type Aim,
   type AimLimits,
@@ -388,7 +396,12 @@ import {
   type VirtualGamepad,
 } from './virtual-gamepad.js'
 import { layerOnUpperBody, type LayeredAnimation } from './animation-layers.js'
-import { predictPath, type BallisticParams, type Vec3 } from './ballistics.js'
+import {
+  ballisticAim,
+  predictPath,
+  type BallisticParams,
+  type Vec3,
+} from './ballistics.js'
 import {
   aimFriction,
   NO_LOCK,
@@ -838,6 +851,11 @@ export class B3dBiped extends B3dControllable {
     aimAssist: 0.5,
     /** While aiming: stick deflection past which a locked aim lets go (0 = no locking). */
     aimBreakout: 0.7,
+    /**
+     * In a headset, what aims a raised gun or bow: the `'hand'` holding it, or
+     * the right `'stick'` (as on a screen). Without a tracked hand, the stick.
+     */
+    xrAim: 'hand',
     /*
     NOT INVERTED, which is a changed default and the direct cause of a bug
     report: "when I fire it just fires into my feet".
@@ -1323,7 +1341,191 @@ export class B3dBiped extends B3dControllable {
    * the stick is the camera's again, where you left it.
    */
   get stickAims(): boolean {
-    return this._isAiming
+    return this._isAiming && this._viewYaw == null
+  }
+
+  /*
+  AIMING BY HAND, in a headset: the gun points where the hand that holds it
+  points. With the stick alone, aiming sideways turned the body and the body
+  carried your view round with it, so you could not look one way and shoot
+  another (Tonio: "moving your POV and aiming get tied together").
+
+  Three parts. The ray from the hand finds what you point at, and the aim is
+  from the character's shoulder to THAT, so in a chase view, where your hand is
+  metres behind the character, the shot still lands where you point. The body
+  turns to follow the gun, as it does for the stick, with more slack standing.
+  And the VIEW has a heading of its own (`chaseHeading`), which only the stick
+  turns; walking goes by it (`viewMove`). A view that followed the body would
+  spin for ever: the body turns to the hand, the view to the body, and the
+  hand, being in the view, turns with it.
+  */
+  /** The view's own heading while a hand aims, degrees; null, it is the body's. */
+  private _viewYaw: number | null = null
+  /** The world direction the hand asks for, smoothed; null, no hand is aiming. */
+  private _handAim: BABYLON.Vector3 | null = null
+  /** Where your two hands are, for the character's in first person (null, not tracked). */
+  private _handAt: BABYLON.Vector3 | null = null
+  private _otherHandAt: BABYLON.Vector3 | null = null
+  private _handRay = new BABYLON.Ray(
+    BABYLON.Vector3.Zero(),
+    BABYLON.Vector3.Forward(),
+    1
+  )
+  private _handPick = new BABYLON.Ray(
+    BABYLON.Vector3.Zero(),
+    BABYLON.Vector3.Forward(),
+    1
+  )
+
+  /** The tracked hand that holds the raised weapon, or null: then the stick aims. */
+  private _aimingHand(): BABYLON.WebXRInputSource | null {
+    if (!this.owner?.xrActive || !this.player || !this.gunplay) return null
+    if (this._swimming || (this as any).xrAim === 'stick') return null
+    const socket = (this._weapons()[0] as { socket?: string } | undefined)
+      ?.socket
+    // A bow is in the left hand; anything else that is raised is in the right.
+    const side = socket === 'left-hand' ? 'left' : 'right'
+    return (
+      this.owner.xrHelper?.input?.controllers?.find(
+        (c) => c.inputSource?.handedness === side && c.pointer != null
+      ) ?? null
+    )
+  }
+
+  /** Read the hand and turn the sticks from the view's terms into the body's. */
+  private _aimByHand(input: ControlInput, dt: number): ControlInput {
+    const node = this._rootNode()
+    const hand = this._aimingHand()
+    if (node == null || (hand == null && this._viewYaw == null)) {
+      this._handAim = null
+      return input
+    }
+    const facing = (Math.atan2(node.forward.x, node.forward.z) * 180) / Math.PI
+    this._viewYaw ??= wrapDeg(facing)
+    if (hand == null || this.owner?.scene == null) {
+      this._handAim = null
+      // Lowered (or the session ended): the body comes round to the view, not
+      // the view to the body, and then they are one again.
+      if (
+        !this.owner?.xrActive ||
+        Math.abs(wrapDeg(this._viewYaw - facing)) < 1
+      )
+        this._viewYaw = null
+    } else {
+      const want = this._handWants(hand, this.owner.scene, node)
+      const k = this._handAim == null ? 1 : 1 - Math.exp(-30 * dt)
+      const now = this._handAim ?? want.clone()
+      now.addInPlace(want.subtract(now).scaleInPlace(k))
+      this._handAim = now.lengthSquared() > 1e-9 ? now.normalize() : want
+    }
+    if (this._viewYaw == null) return input
+    // With strafing off the left stick turns too, and here that is the view.
+    const turns = isOff((this as any).strafing)
+    const turn = (input.turn ?? 0) + (turns ? input.strafe ?? 0 : 0)
+    this._viewYaw = wrapDeg(
+      this._viewYaw +
+        Math.max(-1, Math.min(1, turn)) * dt * Number((this as any).turnSpeed)
+    )
+    return {
+      ...input,
+      ...viewMove(
+        {
+          forward: input.forward ?? 0,
+          strafe: turns ? 0 : input.strafe ?? 0,
+        },
+        this._viewYaw,
+        facing,
+        {
+          back:
+            Number((this as any).backwardSpeed) /
+            Number((this as any).forwardSpeed),
+          side: Number((this as any).strafeSpeed),
+        }
+      ),
+      turn: 0,
+      // The hand says how high; up and down on the stick is the camera's.
+      lookY: 0,
+    }
+  }
+
+  /**
+   * Your two hands, now: read as the arms are posed, since the view has moved
+   * with the character since the aim was, and a gun a step behind your hand
+   * trails it as you walk.
+   */
+  private _trackHands(): void {
+    const hand = this._handAim != null ? this._aimingHand() : null
+    const at = (h: BABYLON.WebXRInputSource) =>
+      freshWorldMatrix(h.grip ?? h.pointer).getTranslation()
+    this._handAt = hand != null ? at(hand) : null
+    const other =
+      hand != null
+        ? this.owner?.xrHelper?.input?.controllers?.find(
+            (c) => c !== hand && c.pointer != null
+          )
+        : null
+    this._otherHandAt = other != null ? at(other) : null
+  }
+
+  /** From the character's shoulder to what the hand's ray lands on. */
+  private _handWants(
+    hand: BABYLON.WebXRInputSource,
+    scene: BABYLON.Scene,
+    node: BABYLON.TransformNode
+  ): BABYLON.Vector3 {
+    freshWorldMatrix(hand.pointer)
+    hand.getWorldPointerRayToRef(this._handRay)
+    const { origin, direction } = this._handRay
+    const from = this.aimOrigin
+    /*
+    PAST THE CHARACTER. In a chase view the hand is behind them, and what is
+    between (the ground at your feet, a wall you look over) is not what you are
+    pointing at.
+    */
+    const past = Math.max(
+      0.3,
+      BABYLON.Vector3.Dot(from.subtract(origin), direction) + 0.6
+    )
+    const reach = 80
+    this._handPick.origin.copyFrom(origin).addInPlace(direction.scale(past))
+    this._handPick.direction.copyFrom(direction)
+    this._handPick.length = reach
+    const hit = scene.pickWithRay(
+      this._handPick,
+      collidable((m) => m === node || m.isDescendantOf(node))
+    )
+    const at =
+      hit?.hit && hit.pickedPoint != null
+        ? hit.pickedPoint
+        : origin.add(direction.scale(past + reach))
+    const to = at.subtract(from)
+    // Right at the shoulder there is no line to it: point as the hand does.
+    if (to.lengthSquared() < 0.25) return direction.clone()
+    /*
+    ... AND HIGH ENOUGH TO GET THERE. A round drops on its way (30 cm over 25 m
+    for the pistol, metres for an arrow), so a gun laid straight on something
+    small and far shot under it. Out of range, or at the sky, it points.
+    */
+    const weapon = this._weapons()[0] as unknown as {
+      ballisticParams?: BallisticParams
+      muzzleSpeed?: number
+    }
+    const drop = weapon?.ballisticParams?.gravity.y
+    const lay =
+      hit?.hit && drop != null
+        ? ballisticAim(from, at, weapon.muzzleSpeed ?? 40, drop)
+        : null
+    return lay != null
+      ? new BABYLON.Vector3(lay.x, lay.y, lay.z)
+      : to.normalize()
+  }
+
+  /**
+   * The headset view's heading, radians, while a hand aims: the stick turns it
+   * and the body does not. Null: the view follows the facing.
+   */
+  chaseHeading(): number | null {
+    return this._viewYaw == null ? null : (this._viewYaw * Math.PI) / 180
   }
 
   /*
@@ -2701,6 +2903,7 @@ export class B3dBiped extends B3dControllable {
       weight: this._aimIkWeight,
     })
     const weapon = this._weapons().find((w) => w.socketed === true)
+    this._trackHands()
     this._shoulderGun(skeleton, held, weapon, this._aimIkWeight)
   }
 
@@ -2798,7 +3001,18 @@ export class B3dBiped extends B3dControllable {
     weight: number
   ): void {
     const gun = this._longGun(held, weapon)
-    if (gun == null || weight <= 0) return
+    /*
+    IN FIRST PERSON THE GUN IS IN YOUR HAND: where the tracked hand is, not in
+    the shoulder's pocket, with the character's arm reaching to it. A bow is
+    held in the left and drawn by the right, and stays as the clips have it.
+    */
+    const inHand =
+      this._handAim != null &&
+      this.cameraView === 'fpv' &&
+      (weapon as { socket?: string })?.socket !== 'left-hand'
+        ? this._handAt
+        : null
+    if ((gun == null && inHand == null) || weight <= 0) return
     if (this._armNodes?.of !== skeleton) {
       const node = (names: string[]) =>
         skeleton.bones
@@ -2838,6 +3052,7 @@ export class B3dBiped extends B3dControllable {
     const line0 = at(upL).subtract(at(upR))
     line0.y = 0
     if (
+      gun != null &&
       chain.length > 0 &&
       line0.lengthSquared() > 1e-9 &&
       level.lengthSquared() > 0
@@ -2899,12 +3114,17 @@ export class B3dBiped extends B3dControllable {
       q2.toRotationMatrix(roll)
       turn.multiplyToRef(roll, turn)
     }
-    const stockW = BABYLON.Vector3.TransformCoordinates(gun.stock, W)
+    // ... and about the hand instead, when it is your hand that has it.
+    const pivot =
+      inHand != null
+        ? at(handR)
+        : BABYLON.Vector3.TransformCoordinates(gun!.stock, W)
+    const seat = inHand ?? pocket
     const W2 = W.multiply(
-      BABYLON.Matrix.Translation(-stockW.x, -stockW.y, -stockW.z)
+      BABYLON.Matrix.Translation(-pivot.x, -pivot.y, -pivot.z)
     )
       .multiply(turn)
-      .multiply(BABYLON.Matrix.Translation(pocket.x, pocket.y, pocket.z))
+      .multiply(BABYLON.Matrix.Translation(seat.x, seat.y, seat.z))
     // The hand keeps its hold: the hand's place that puts the gun at W2.
     const H = handR.computeWorldMatrix(true)
     const H2 = H.multiply(W.clone().invert()).multiply(W2)
@@ -2923,6 +3143,19 @@ export class B3dBiped extends B3dControllable {
     for (const n of handR.getDescendants(false))
       (n as BABYLON.TransformNode).computeWorldMatrix?.(true)
     if ((weapon as { reloading?: boolean })?.reloading === true) return
+    if (gun == null) {
+      // One-handed: the other hand is where your other hand is.
+      if (this._otherHandAt != null)
+        reachLimb(
+          upL,
+          loL,
+          handL,
+          this._otherHandAt,
+          down.subtract(right.scale(0.6)),
+          { weight }
+        )
+      return
+    }
     const G = held.getWorldMatrix()
     const foregrip = BABYLON.Vector3.TransformCoordinates(gun.foregrip, G)
     /*
@@ -3234,6 +3467,7 @@ export class B3dBiped extends B3dControllable {
         return
       }
     }
+    input = this._aimByHand(input, dt)
 
     /*
     A CLIMB IN PROGRESS OWNS THE BODY.
@@ -3463,7 +3697,8 @@ export class B3dBiped extends B3dControllable {
     sidestep clips simply never play. Summed and clamped rather than picked
     between, so using both at once is not a fight.
     */
-    const strafeIsTurn = isOff((this as any).strafing)
+    // (With a view of its own, the turn has been taken out already.)
+    const strafeIsTurn = isOff((this as any).strafing) && this._viewYaw == null
     const rotation = strafeIsTurn
       ? Math.max(-1, Math.min(1, (input.turn ?? 0) + (input.strafe ?? 0)))
       : input.turn
@@ -3790,7 +4025,10 @@ export class B3dBiped extends B3dControllable {
           Math.abs(input.forward ?? 0) + Math.abs(input.strafe ?? 0) > 0.1
         const limits: AimLimits = {
           ...DEFAULT_AIM_LIMITS,
-          yawFree: attrs.aimFreeYaw * (moving ? 0.2 : 1),
+          // By hand, every movement of the wrist would shuffle the feet.
+          yawFree:
+            Math.max(attrs.aimFreeYaw, this._handAim != null ? 35 : 0) *
+            (moving ? 0.2 : 1),
           yawMax: attrs.aimMaxYaw,
           pitchUp: attrs.maxLookPitch,
           pitchDown: attrs.maxLookPitch,
@@ -3812,24 +4050,30 @@ export class B3dBiped extends B3dControllable {
         goes to zero and `bodyCatchUp` turns the whole character, which is the
         same thing every first-person game does.
         */
-        const firstPerson = this.cameraView === 'fpv'
+        // By hand the view has its own heading, so the gun may point aside.
+        const hand = this._handAim
+        const firstPerson = this.cameraView === 'fpv' && hand == null
         const facingDeg =
           (Math.atan2(node.forward.x, node.forward.z) * 180) / Math.PI
         // Locked onto a target: the aim is on it, wherever it goes, and the
         // stick (below the breakout) only slides across it. See aim-assist.
-        const locked = this.player
-          ? this._stickyAim(
-              { x: rotation, y: (input.lookY ?? 0) * lookYSign },
-              facingDeg,
-              dt
-            )
-          : null
+        const locked =
+          this.player && hand == null
+            ? this._stickyAim(
+                { x: rotation, y: (input.lookY ?? 0) * lookYSign },
+                facingDeg,
+                dt
+              )
+            : null
         if (locked != null)
           this._lookPitch = Math.max(
             -attrs.maxLookPitch,
             Math.min(attrs.maxLookPitch, -locked.pitchDeg)
           )
-        const want: Aim = {
+        // The look follows the hand, so lowering a hand is no jump for the stick.
+        const byHand = hand != null ? aimToward(facingDeg, hand, limits) : null
+        if (byHand != null) this._lookPitch = -byHand.pitchDeg
+        const want: Aim = byHand ?? {
           yawDeg: firstPerson
             ? 0
             : locked != null
@@ -3868,6 +4112,14 @@ export class B3dBiped extends B3dControllable {
       } else if (this._aim.yawDeg !== 0 || this._aim.pitchDeg !== 0) {
         // Lowering the weapon unwinds the twist rather than snapping it.
         this._aim = relaxAim(this._aim, dt, attrs.turnSpeed)
+      }
+      // Weapon down: the body comes round to where you are looking.
+      if (this._viewYaw != null && this._handAim == null) {
+        const facingDeg =
+          (Math.atan2(node.forward.x, node.forward.z) * 180) / Math.PI
+        const off = wrapDeg(this._viewYaw - facingDeg)
+        const step = attrs.turnSpeed * 2 * dt
+        bodyTurnDeg = Math.max(-step, Math.min(step, off))
       }
       node.rotate(BABYLON.Vector3.Up(), bodyTurnDeg * DEG_TO_RAD)
 

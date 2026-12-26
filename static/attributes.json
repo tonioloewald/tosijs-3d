@@ -787,6 +787,11 @@
         "description": "While locked onto a target, a stick pushed less than this slides the aim slowly across it (onto the head, say) and one pushed past it lets go and swings freely. 0 never locks"
       },
       {
+        "name": "xrAim",
+        "default": "'hand'",
+        "description": "In a headset, what aims a raised gun or bow: the `'hand'` holding it (the shot goes where your hand points, the body turns to follow, and your view turns only with the stick), or the right `'stick'`. With no tracked hand, the stick"
+      },
+      {
         "name": "eyeForward",
         "default": "0.13",
         "description": "How far in front of the head bone the first-person eye sits, metres"
