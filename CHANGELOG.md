@@ -10,6 +10,12 @@ versions may carry breaking peer-dependency changes. Each is called out in a
 **⚠️ Breaking** block on its version's page, with what a consumer must do.
 Upgrading across a minor? Start with [Migration](/Migration/).
 
+## Unreleased
+
+### Added
+
+- In a headset, the hand holding a gun aims it: the shot lands where your hand points (bullet drop allowed for), the character's body follows the gun, and your view turns only with the stick. You walk the way you look. In first person the gun is in your hand, the character's arm reaching to it and its other hand on the foregrip. `<tosi-b3d-biped xr-aim="stick">` aims with the right stick, as before ([biped](/b3d-biped/)).
+
 ## 0.15.0
 
 The latest release. A content library on the doc site (Tonio's creatures, bipeds and props, with a browser that plays their clips), a pose editor that drags a skinned model's joints on a paused frame, springs a GLB carries with it, and geo anchors (experimental): markers on real things in passthrough, found again on a later day. Nothing breaks. See [0.15.0](/v0.15.0/).
