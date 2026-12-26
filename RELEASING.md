@@ -322,14 +322,24 @@ tarballs packed into a session scratchpad.
    gh workflow run publish.yml -f tag=vX.Y.Z
    ```
 
+   Then start the watcher in the background, and don't tell Tonio yet:
+
+   ```sh
+   bun ../tosijs-coding-practices/tools/publish-watch.ts --tag vX.Y.Z --project tosijs-3d
+   ```
+
    The run checks the tag matches `package.json`, repeats every check, then
    **stages** the tarball (`npm stage publish`); it cannot publish on its own.
+   **npm validates a staged package before it can be approved** (minutes; 0.15.0
+   was asked for at once and could not be approved), so the stage job waits for
+   that, and only then does the watcher file the approval card and print `asked
+   the owner`: that is the moment to send the push notification.
    **Tonio approves it with 2FA**: npmjs.com → tosijs-3d → *Staged Packages*
-   (it works from a phone). The run waits up to an hour, then verifies that
+   (it works from a phone). The run waits about 5½ hours, then verifies that
    the published bytes equal the staged tarball, the dist-tag is right, and the
    consumer smoke passes on the registry's copy. **A green run is the statement
-   that it is published.** If the approval came after the hour, re-run with
-   `-f verify_only=true`.
+   that it is published.** Not approved in time ends red; after a later
+   approval, run it again with `-f verify_only=true`.
 
    **The dist-tag is derived, not chosen:** `-rc.N` → `rc`, `-beta.N` → `beta`,
    `-alpha.N` → `alpha`, otherwise `latest`. A prerelease can never take
