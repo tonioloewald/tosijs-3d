@@ -138,6 +138,102 @@ describe('attachSceneLayer', () => {
   })
 })
 
+describe('a panel that has grown since it was built', () => {
+  /*
+  A frame panel grows by STRETCHING its plane: the built height spans the whole
+  viewBox, however tall that is now. The Clothes tab, opened from a shorter
+  one, drew a material's popup at half size and below its swatch, because the
+  popup was measured against the plane's first height.
+  */
+  const grown = (nowH: number) => {
+    const r = rig()
+    r.svg.viewBox.baseVal = { width: 320, height: nowH }
+    r.svg.__layerHosts = r.registered
+    attachSceneLayer({
+      svg: r.svg,
+      owner: r.owner,
+      openerMesh: { name: 'panel' },
+      planeW: 0.32,
+      planeH: 0.2, // built at 320 × 200
+      screenRoom: () => ({ top: -70, bottom: 640 }),
+    })
+    return r
+  }
+  const sheet = (w: number, h: number): any => ({
+    getAttribute: (k: string) => String(k === 'width' ? w : h),
+    viewBox: { baseVal: { width: w, height: h } },
+  })
+  /** The top and bottom of what opened, in the panel's units now. */
+  const span = (o: any, w: number, h: number, nowH: number) => {
+    const scale = o.width / (0.32 * (w / 320))
+    const middle = (0.5 - o.offset.y / 0.2) * nowH
+    return {
+      scale,
+      top: middle - (h * scale) / 2,
+      bottom: middle + (h * scale) / 2,
+    }
+  }
+
+  test('its popup keeps its size and hangs from its field', () => {
+    for (const nowH of [200, 540]) {
+      const r = grown(nowH)
+      r.registered[0](sheet(240, 270), {
+        anchor: { x: 200, y: 100, width: 60, height: 30 },
+      })
+      const at = span(r.opened[0], 240, 270, nowH)
+      expect(at.scale).toBeCloseTo(1, 6)
+      expect(at.top).toBeCloseTo(130, 6)
+    }
+  })
+
+  test('its tip sits just under what it names', () => {
+    for (const nowH of [200, 540]) {
+      const r = grown(nowH)
+      showTipSurface(r.svg, sheet(80, 21), {
+        x: 100,
+        y: 100,
+        width: 30,
+        height: 30,
+      })
+      const at = span(r.opened[0], 80, 21, nowH)
+      expect(at.top).toBeCloseTo(133, 6)
+      expect(at.bottom).toBeCloseTo(154, 6)
+    }
+  })
+
+  test("a popup's own tip knows it is on a screen, as its panel does", () => {
+    const depth = (onScreen: boolean): number => {
+      const r = rig()
+      const inner: any = { ...sheet(240, 270), __layerHosts: [] }
+      inner.addLayerHost = (fn: any) => {
+        inner.__layerHosts.push(fn)
+        return () => {}
+      }
+      r.owner.openPopup = (o: any) => {
+        r.opened.push(o)
+        return { close: () => {}, plane: { mesh: { name: 'popup' } } }
+      }
+      r.owner.screenRoomOn = () => ({ left: -1, top: -1, right: 2, bottom: 2 })
+      attachSceneLayer({
+        svg: r.svg,
+        owner: r.owner,
+        openerMesh: { name: 'panel' },
+        planeW: 0.32,
+        planeH: 0.62,
+        screenRoom: onScreen ? () => ({ top: -70, bottom: 640 }) : undefined,
+      })
+      r.registered[0](inner, { anchor: { x: 0, y: 0, width: 9, height: 9 } })
+      showTipSurface(inner, sheet(80, 21), { x: 9, y: 9, width: 9, height: 9 })
+      return (r.opened[1].offset as { z: number }).z
+    }
+    // Flat, nearer the eye is parallax: a tip a hand's breadth out was drawn
+    // off to one side of its button.
+    expect(depth(true)).toBeCloseTo(-0.02, 6)
+    // In a headset there is no screen, and depth is what it looks like.
+    expect(depth(false)).toBeCloseTo(-0.1, 6)
+  })
+})
+
 describe('showTipSurface', () => {
   test('a tip opens on its own surface, unpickable, beside its anchor', () => {
     const r = rig()

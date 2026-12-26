@@ -166,7 +166,12 @@ import * as BABYLON from '@babylonjs/core'
 import { b3dSvgPlane, type B3dSvgPlane } from './b3d-svg-plane.js'
 import { claimPointer, panelLayerOf } from './frame-panel.js'
 import { iconGlyph } from './svg-icons.js'
-import { chromeLayout, chromeHit, uvToViewBox } from './popup-chrome.js'
+import {
+  chromeLayout,
+  chromeHit,
+  uvToViewBox,
+  stretchAbove,
+} from './popup-chrome.js'
 import { panelRim } from './panel-rim.js'
 
 /** Tag a node as belonging to the TEXTURE presentation only. */
@@ -1088,15 +1093,18 @@ export function openPopup(owner: B3d, opts: PopupSurfaceOptions): PopupSurface {
     different amounts across and down when its content changes shape, and a
     popup hung from it took the stretch too: the Tailor's outline came out half
     again too tall, off both ends of the screen. Each frame, the popup's height
-    scale cancels its opener's, so it inherits a size and keeps its own shape.
+    scale cancels its opener's (and its opener's openers': `stretchAbove`), so
+    it inherits a size and keeps its own shape.
     */
-    unstretch ??= mesh.getScene().onBeforeRenderObservable.add(() => {
-      const p = mesh.parent as BABYLON.TransformNode | null
-      const sx = p?.scaling?.x ?? 1
-      const sy = p?.scaling?.y ?? 1
+    const keepShape = (): void => {
       mesh.scaling.y =
-        mesh.scaling.x * (sy !== 0 ? sx / sy : 1) * (sheetAspect() / aspect)
-    })
+        mesh.scaling.x *
+        stretchAbove(mesh.parent as BABYLON.TransformNode | null) *
+        (sheetAspect() / aspect)
+    }
+    // Now too: it is measured against the screen below, before a frame passes.
+    keepShape()
+    unstretch ??= mesh.getScene().onBeforeRenderObservable.add(keepShape)
     plane.x = offset.x ?? 0
     plane.y = offset.y ?? 0
     plane.z = (offset.z ?? 0) - lift

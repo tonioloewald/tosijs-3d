@@ -4161,16 +4161,18 @@ export class B3d extends Component {
     const dropLayers = () => {
       for (const off of layerOffs.splice(0)) off()
     }
+    // As the plane was built: it stretches from here as its content changes.
+    const builtVb = svg.viewBox.baseVal
+    const planeW = this.xrActive ? (builtVb.width || 400) * 0.0018 : 0.3
+    const planeH = planeW * ((builtVb.height || 1) / (builtVb.width || 1))
     const layerFor = (c: SVGSVGElement) => {
-      const shownVb = svg.viewBox.baseVal
-      const planeW = this.xrActive ? (shownVb.width || 400) * 0.0018 : 0.3
       attachSceneLayer({
         svg: c,
         owner: this as unknown as PopupOwner,
         openerMesh: (panel as { drawn?: unknown }).drawn,
         detach: (off) => layerOffs.push(off),
         planeW,
-        planeH: planeW * ((shownVb.height || 1) / (shownVb.width || 1)),
+        planeH,
         // titled3d nests the content at its bar's height (its `y`).
         inFrame:
           titled != null
@@ -11414,7 +11416,7 @@ export class B3d extends Component {
           owner: this as unknown as PopupOwner,
           openerMesh: shown,
           planeW: PLANE_W,
-          planeH: planeH * sy,
+          planeH,
         })
         seatPanel(this._xrPanelSeat ?? wanted)
       },
