@@ -331,7 +331,13 @@ export function libraryBrowser(
     paused = !on
     if (!current) return
     if (on) current.play(true)
-    else current.pause()
+    else {
+      // Put on the frame it stands at, too: a clip paused before it has drawn one
+      // (Pose opening by itself on the next subject) left the body in its bind pose.
+      const at = current.animatables[0]?.masterFrame ?? current.from
+      current.pause()
+      current.goToFrame(Math.max(current.from, at))
+    }
   }
   function setSpeed(s: number): void {
     speed = s

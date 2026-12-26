@@ -133,6 +133,11 @@
       "src/library-catalogue.ts",
       "src/spring-vrm.ts",
       "src/character-file.ts",
+      "src/rig-build.ts",
+      "src/material-recipe.ts",
+      "src/material-apply.ts",
+      "src/b3d-checklist.ts",
+      "src/b3d-agent.ts",
       "bin/pose-notes.ts"
     ]
   }

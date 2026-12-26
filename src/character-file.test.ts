@@ -236,6 +236,57 @@ describe('character-file', () => {
       expect(characterOrigins()).toContain(new URL(a).origin)
   })
 
+  // A picture's address is checked wherever it is, and a good one beside it
+  // vouches for nothing: `inputs.image` once passed every other input unread.
+  for (const decoy of [
+    '/x.png',
+    'https://cdn.tosijs.net/x.png',
+    'data:image/png;base64,AA==',
+    'picture:abc.png',
+    '',
+  ])
+    test(`a picture beside the inputs (${
+      decoy || 'empty'
+    }) lets no other through`, () => {
+      const recipe = () => ({
+        type: 'cloth',
+        image: decoy,
+        inputs: {
+          image: decoy,
+          albedo: { image: 'https://tracker.example/p.png' },
+          normal: { image: { image: '//tracker.example/q.png' } },
+          list: [{ image: decoy, more: { image: '/\\tracker.example/r.png' } }],
+          roughness: { image: '/r.png' },
+        },
+      })
+      const doc = writeCharacter({
+        ...ada,
+        settings: { ...ada.settings, look: recipe() },
+        cloth: { top: { look: 'blue', material: recipe() as any } },
+      }) as any
+      const { character, warnings } = readCharacter(doc, defaults)
+      const read = [character.settings.look, character.cloth.top.material]
+      for (const r of read as any[]) {
+        expect(JSON.stringify(r)).not.toContain('tracker.example')
+        expect(r.inputs.albedo).toBeUndefined()
+        expect(r.inputs.roughness).toEqual({ image: '/r.png' })
+      }
+      expect(warnings.length).toBe(6)
+    })
+
+  test('a setting or a material that is itself a picture elsewhere is dropped', () => {
+    const away = { image: 'https://tracker.example/p.png', type: 'cloth' }
+    const doc = writeCharacter({
+      ...ada,
+      settings: { ...ada.settings, look: away },
+      cloth: { top: { look: 'blue', material: away as any } },
+    }) as any
+    const { character, warnings } = readCharacter(doc, defaults)
+    expect(JSON.stringify(character)).not.toContain('tracker.example')
+    expect(character.settings.look).toEqual(defaults.settings.look)
+    expect(warnings.length).toBe(2)
+  })
+
   test('a file nested very deep is read, the deep part dropped and said', () => {
     const doc = writeCharacter(ada) as any
     const top: any = {}

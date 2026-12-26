@@ -256,7 +256,7 @@ export interface SpringChainIn {
  */
 export function readSpringExtras(json: unknown): SpringChainIn[] {
   const nodes = nodesOf(json)
-  const nameOf = (i: number) => nodes[i]?.name ?? `node${i}`
+  const nameOf = namesOf(nodes)
   const out: SpringChainIn[] = []
   nodes.forEach((n, i) => {
     const x = n?.extras
@@ -277,7 +277,7 @@ export function readSpringExtras(json: unknown): SpringChainIn[] {
     const seen = new Set(joints)
     for (;;) {
       const next = nodes[joints[joints.length - 1]]?.children?.[0]
-      if (joints.length >= limit || next == null) break
+      if (joints.length >= limit || !isIndex(next, nodes)) break
       if (!nodes[next] || seen.has(next)) break
       seen.add(next)
       joints.push(next)
@@ -303,7 +303,8 @@ export function readSpringExtras(json: unknown): SpringChainIn[] {
 A FILE CAN COME FROM ANYONE, and its JSON can say anything: a bone that is its
 own child, ten thousand chains, a list where a word is. So the readers walk no
 bone twice, stop at more than any rig has, and take only what has the right
-type.
+type. An index is a whole number in range and nothing else: `[0]` and `'0'`
+find the same entry, but no `Set` knows they are the same one.
 */
 const MAX_CHAINS = 256
 const MAX_JOINTS = 128
@@ -312,12 +313,18 @@ const MAX_COLLIDERS = 64
 const finite = (v: unknown, otherwise: number): number =>
   typeof v === 'number' && isFinite(v) ? v : otherwise
 const listOf = (v: unknown): any[] => (Array.isArray(v) ? v : [])
+const isIndex = (v: unknown, list: unknown[]): v is number =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) < list.length
 const nodesOf = (json: unknown) =>
   listOf((json as { nodes?: unknown } | null)?.nodes) as Array<{
     name?: string
     children?: number[]
     extras?: Record<string, any>
   } | null>
+const namesOf = (nodes: Array<{ name?: string } | null>) => (i: number) => {
+  const name: unknown = nodes[i]?.name
+  return typeof name === 'string' ? name : `node${i}`
+}
 
 /**
  * The springs a glTF file carries: its `TOSIJS_spring_chains` (our own
@@ -341,16 +348,22 @@ function readSpringRecord(json: unknown): SpringChainIn[] {
   const extensions = (json as { extensions?: Record<string, any> } | null)
     ?.extensions
   const vrm = extensions?.VRMC_springBone
-  const nameOf = (i: number) => nodes[i]?.name ?? `node${i}`
+  const nameOf = namesOf(nodes)
   const groups = listOf(vrm?.colliderGroups)
   const spheres = listOf(vrm?.colliders)
   return listOf(extensions?.[TOSIJS_SPRINGS]?.springs)
-    .filter((s) => Array.isArray(s?.joints) && s.joints.length >= 2)
-    .slice(0, MAX_CHAINS)
     .map((s) => ({
-      name: String(s.name ?? 'spring'),
+      s,
+      joints: listOf(s?.joints)
+        .slice(0, MAX_JOINTS)
+        .filter((j) => isIndex(j, nodes)),
+    }))
+    .filter(({ joints }) => joints.length >= 2)
+    .slice(0, MAX_CHAINS)
+    .map(({ s, joints }) => ({
+      name: typeof s.name === 'string' ? s.name : 'spring',
       kind: s.kind === 'strand' ? 'strand' : 'bones',
-      joints: s.joints.slice(0, MAX_JOINTS).map(nameOf),
+      joints: joints.map(nameOf),
       settings: {
         stiffness: finite(s.stiffness, 0.15),
         damping: finite(s.damping, 0.6),
@@ -359,7 +372,10 @@ function readSpringRecord(json: unknown): SpringChainIn[] {
       },
       colliders: collidersOf(s, groups)
         .map((c) => spheres[c])
-        .filter((col) => col?.shape?.sphere)
+        .filter(
+          (col) =>
+            col?.shape?.sphere && (col.node == null || isIndex(col.node, nodes))
+        )
         .map((col) => {
           const sphere = col.shape.sphere
           const o = listOf(sphere.offset)
@@ -376,14 +392,18 @@ function readSpringRecord(json: unknown): SpringChainIn[] {
     }))
 }
 
-/** The spheres a spring's groups name, each once. */
+/** The spheres a spring's groups name, each once: no list read further than a rig's goes. */
 function collidersOf(spring: any, groups: any[]): number[] {
   const found = new Set<number>()
-  for (const g of new Set(listOf(spring.colliderGroups)))
-    for (const c of listOf(groups[g]?.colliders)) {
+  for (const g of new Set(
+    listOf(spring.colliderGroups).slice(0, MAX_COLLIDERS)
+  )) {
+    if (!isIndex(g, groups)) continue
+    for (const c of listOf(groups[g]?.colliders).slice(0, MAX_COLLIDERS)) {
       if (found.size >= MAX_COLLIDERS) return [...found]
-      found.add(c)
+      if (Number.isInteger(c)) found.add(c)
     }
+  }
   return [...found]
 }
 

@@ -220,6 +220,64 @@ describe('springs from a file that lies', () => {
     expect(chains[0].colliders.length).toBe(1)
   })
 
+  /*
+  An index is a whole number in range. `[0]` finds what `0` does, and no Set
+  knows they are the same, so 384 KB of them once took twelve seconds. The
+  reads are counted, not timed: a busy machine is not a failure.
+  */
+  test('an index spelled another way finds nothing, however often', () => {
+    let reads = 0
+    const colliders = new Proxy(Array(5000).fill(0), {
+      get(list, key, self) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+        return Reflect.get(list, key, self)
+      },
+    })
+    const read = (group: () => unknown) =>
+      readSpringChains({
+        nodes: [{ name: 'a' }, { name: 'b' }],
+        extensions: {
+          [TOSIJS_SPRINGS]: {
+            springs: [
+              {
+                joints: [0, 1],
+                colliderGroups: Array.from({ length: 5000 }, group),
+              },
+            ],
+          },
+          VRMC_springBone: {
+            colliderGroups: [{ colliders }],
+            colliders: [{ node: 0, shape: { sphere: { radius: 0.1 } } }],
+          },
+        },
+      })[0].colliders.length
+    expect(read(() => [0])).toBe(0)
+    expect(read(() => '0')).toBe(0)
+    expect(reads).toBe(0)
+    expect(read(() => 0)).toBe(1)
+    expect(reads).toBeLessThanOrEqual(64)
+  })
+
+  test('joints, names and nodes of the wrong type are left out or named by number', () => {
+    const lies = { toString: 5, valueOf: 5 }
+    let deep: unknown = 0
+    for (let i = 0; i < 100000; i++) deep = [deep]
+    const chains = readSpringChains({
+      nodes: [{ name: 'a' }, { name: lies }, { name: 'c', children: [lies] }],
+      extensions: {
+        [TOSIJS_SPRINGS]: {
+          springs: [
+            { name: lies, joints: [0, lies, deep, -1, 1.5, 99, '2', 1] },
+            { joints: [0, lies] },
+          ],
+        },
+      },
+    })
+    expect(chains.map((c) => [c.name, c.joints])).toEqual([
+      ['spring', ['a', 'node1']],
+    ])
+  })
+
   test('the wrong types are passed over, never thrown on', () => {
     for (const json of [
       null,
