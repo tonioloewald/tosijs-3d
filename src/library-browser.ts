@@ -50,12 +50,14 @@ Pointing at a dot colours what a drag on it would move, and the joint last
 pressed has arrows to move it along one axis (a click on empty space, or
 Escape, lets go of it). A wing's feathers and other bones a pose seldom needs are
 small and faint until you point at them, and the feathers sweep back by themselves as
-you fold the arm. Corrections are kept per frame (scrub away
-and back and they are still there) while the page is open. On the dev site **Send to Claude** posts
+you fold the arm. A correction belongs to ONE frame of the clip: play on, or scrub
+away, and the clip is as it was; **corrected** goes back to the frames you changed,
+one after another. They are kept while the page is open, for each subject: pick
+another and come back, and Pose opens on the last frame you corrected. On the dev site **Send to Claude** posts
 them, with a line of text, to the dev server's debug sink (`bun run pose-notes`
 reads them back); **Copy** gives the same JSON anywhere.
 */
-/*{ "parent": "library", "order": 10, "layout": "full-width" }*/
+/*{ "parent": "library", "order": 10, "layout": "full-width", "keywords": "creature, animal, monster, bestiary, beast, dinosaur, bird, fish, insect, dog, cat, horse, tiger, bear, rat, dragon, wyvern, pegasus, manticore, hydra, naga, sphinx, centaur, mermaid, owl, hawk, shark, whale, snake, spider, scorpion, elephant, gorilla, zombie, ghost, people, character, knight, goblin, soldier, robot, mech, spaceship, vehicle, weapon, sword, 3d model, mesh, glb, free, cc by" }*/
 
 import * as BABYLON from '@babylonjs/core'
 import { elements, StyleSheet } from 'tosijs'
@@ -436,6 +438,10 @@ export function libraryBrowser(
   // the file the editor's skeleton came from: its corrections are that file's, whatever
   // has been picked since
   let editingFile = ''
+  // Pose was open when another subject was picked: it opens again on the new one
+  let posing = false
+  // Pose has not been opened since this subject was shown
+  let unposed = false
   let poseComment = ''
   let afterAnimations: BABYLON.Observer<BABYLON.Scene> | null = null
   // the frames corrected, per file (a subject's level), kept while the page is open
@@ -456,6 +462,8 @@ export function libraryBrowser(
     const [clip, at] = editingKey.split('@')
     const bones = changedBones(editor.changes())
     const kept = fileNotes(editingFile)
+    // the one touched last is last: where coming back to this file goes
+    kept.delete(editingKey)
     if (Object.keys(bones).length)
       kept.set(editingKey, {
         clip,
@@ -463,7 +471,23 @@ export function libraryBrowser(
         bones,
         moves: editor.moves(),
       })
-    else kept.delete(editingKey)
+  }
+  /** Hold a clip still, `at` seconds in. */
+  function showFrame(clip: string, at: number): void {
+    play(clip)
+    setPlaying(false)
+    current?.goToFrame(current.from + at * clipFps())
+  }
+  /**
+   * The corrected frame to look at next: the one after this, round and round, or
+   * the last one touched when this frame has none.
+   */
+  function nextCorrected(): PoseFrameNote | undefined {
+    const kept = [...fileNotes()]
+    const here = kept.findIndex(([key]) => key === editingKey)
+    return (
+      here < 0 ? kept[kept.length - 1] : kept[(here + 1) % kept.length]
+    )?.[1]
   }
   function poseLines(): string[] {
     const kept = [...fileNotes().values()]
@@ -572,10 +596,11 @@ export function libraryBrowser(
         },
       }),
       textBlock3d({ lines }),
-      // one row of actions: undo, copy a branch across, put the frame back
+      // one row of actions: undo, copy a branch across, put the frame back, and go to
+      // a frame that was corrected (playing on leaves it, and it is one frame of many)
       iconGrid3d({
         mode: 'buttons',
-        columns: 3,
+        columns: 4,
         items: [
           {
             icon: 'cornerUpLeft',
@@ -594,11 +619,21 @@ export function libraryBrowser(
             label: 'put back',
             title: 'Put this frame back as the clip has it',
           },
+          {
+            icon: 'star',
+            label: 'corrected',
+            title: 'Show the next frame you corrected',
+            disabled: () => fileNotes().size === 0,
+          },
         ],
         handleActivate: (i: number) => {
           if (!editor) return
           if (i === 0) editor.undo()
-          else if (i === 1) {
+          else if (i === 3) {
+            stash()
+            const next = nextCorrected()
+            if (next) showFrame(next.clip, next.time)
+          } else if (i === 1) {
             const copied = editor.copyAcross()
             poseHint = !copied
               ? editor.selected
@@ -655,7 +690,12 @@ export function libraryBrowser(
       (n) => n instanceof BABYLON.TransformNode
     ) as BABYLON.TransformNode | undefined
     if (!skeleton || !model) return
-    setPlaying(false)
+    // back on a subject corrected before: the frame it was corrected on, not
+    // wherever the clip has got to, which looked as if the correction were lost
+    const last = unposed && !paused ? nextCorrected() : undefined
+    unposed = false
+    if (last) showFrame(last.clip, last.time)
+    else setPlaying(false)
     const joints = skeleton.bones
       .map((b) => b.getTransformNode())
       .filter((n): n is BABYLON.TransformNode => n != null)
@@ -829,6 +869,7 @@ export function libraryBrowser(
     levelBar.remove()
     playbackPanel.hide()
     playbackPanel.remove()
+    posing ||= posePanel.isOpen
     posePanel.hide()
     posePanel.remove()
     framing = null
@@ -919,7 +960,12 @@ export function libraryBrowser(
       clipNames = groups.map((g) => g.name)
       play(pick.name)
       viewer.append(clipBar, playbackPanel)
-      if (container.skeletons.length) viewer.append(posePanel)
+      unposed = true
+      if (container.skeletons.length) {
+        viewer.append(posePanel)
+        if (posing) posePanel.show()
+        posing = false
+      }
     }
   }
 
@@ -1252,11 +1298,8 @@ export function libraryBrowser(
       },
       /** Play a clip and pause it `at` seconds in (a pose to look at). */
       show(clip: string, at?: number) {
-        play(clip)
-        if (at != null) {
-          setPlaying(false)
-          current?.goToFrame(current.from + at * clipFps())
-        }
+        if (at != null) showFrame(clip, at)
+        else play(clip)
       },
     }),
   })
