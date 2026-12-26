@@ -24,9 +24,10 @@ shows none of it.
 for a host that places it somewhere else.
 */
 /*{ "parent": "ui", "description": "The dev server's test checklist on a scene's system bar: answer an agent's list with 👍, 👎 and a comment, flat and in a headset." }*/
-import { fetchChecklist, hasChecklistEndpoint, sendChecklistAnswer, } from './checklist-client.js';
+import { answerSender, fetchChecklist, hasChecklistEndpoint, sendChecklistAnswer, } from './checklist-client.js';
 export { setChecklistEndpoint } from './checklist-client.js';
 import { allowedUrl } from './allowed-url.js';
+import { sendDebug } from './debug-sink.js';
 import { b3dPanel } from './b3d-panel.js';
 import { BAR_HEIGHT } from './system-bar.js';
 import { iconGrid3d } from './icon-grid.js';
@@ -253,26 +254,38 @@ export function watchSceneChecklist(host) {
     cannot put the old answer back.
     */
     const unsaved = new Map();
-    let sending = Promise.resolve();
-    const send = (listId, change) => {
-        sending = sending.then(async () => {
-            await sendChecklistAnswer({
-                listId,
-                itemId: change.itemId,
-                verdict: change.verdict,
-                comment: change.comment,
-                page: location.href,
-                ...(change.changed === 'verdict'
-                    ? { schematic: sceneSchematic(!!host.xrActive) }
-                    : {}),
-            });
+    /*
+    A SEND THAT FAILED IS SENT AGAIN, on the next poll. It used to be dropped: the
+    answer was forgotten whatever the server said, so a comment typed in a headset
+    over a tunnel that blinked never arrived and nothing said so. Each send's
+    outcome goes to the debug sink (no text), which is how a headset says which
+    way it went.
+    */
+    const sender = answerSender({
+        post: (listId, change) => sendChecklistAnswer({
+            listId,
+            itemId: change.itemId,
+            verdict: change.verdict,
+            comment: change.comment,
+            page: location.href,
+            ...(change.changed === 'verdict'
+                ? { schematic: sceneSchematic(!!host.xrActive) }
+                : {}),
+        }),
+        report: (change, failed, tries) => sendDebug('checklist', {
+            send: failed == null ? 'ok' : 'failed',
+            kind: change.changed,
+            ...(failed == null ? {} : { error: failed.slice(0, 120), tries }),
+        }),
+        sent: (change) => {
             const kept = unsaved.get(change.itemId);
             if (!typing.has(change.itemId) &&
                 kept?.verdict === change.verdict &&
                 kept?.comment === change.comment)
                 unsaved.delete(change.itemId);
-        });
-    };
+        },
+    });
+    const send = (listId, change) => void sender.send(listId, change);
     const show = (state) => {
         const list = state.list;
         if (shownId !== list.id) {
@@ -339,6 +352,7 @@ export function watchSceneChecklist(host) {
         shownAnswers = answersKey(state.answers);
     };
     const refresh = async () => {
+        void sender.retry();
         const state = await fetchChecklist();
         if (stopped)
             return;

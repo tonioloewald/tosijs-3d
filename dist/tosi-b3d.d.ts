@@ -398,7 +398,16 @@ export declare class B3d extends Component {
         };
         ':host([data-assistive]) .scene-lozenge[data-mirror]': {
             opacity: string;
-            pointerEvents: string;
+        };
+        '@media (pointer: coarse)': {
+            ':host([data-assistive]) .scene-lozenge[data-mirror]': {
+                pointerEvents: string;
+            };
+        };
+        '@media (pointer: fine)': {
+            ':host([data-assistive]) .scene-lozenge[data-mirror]': {
+                pointerEvents: string;
+            };
         };
         ':host([data-assistive]) .scene-lozenge[data-mirror] .lozenge-button': {
             background: string;
@@ -413,7 +422,7 @@ export declare class B3d extends Component {
         ':host .lozenge-button[data-attention]': {
             background: string;
         };
-        ':host .lozenge-button:not([hidden]) + .lozenge-button:not([hidden])': {
+        ':host .scene-lozenge:not([data-mirror]) .lozenge-button:not([hidden]) + .lozenge-button:not([hidden])': {
             borderLeft: string;
         };
         ':host .lozenge-button:disabled': {
@@ -527,6 +536,10 @@ export declare class B3d extends Component {
         ar: boolean;
     };
     private _xrFrameObs;
+    /** The free viewer has yet to be turned to face what the flat view showed. */
+    private _xrYawNeeded;
+    /** What `xrFrame` framed this session, and where it left the viewer. */
+    private _xrFramed;
     /** True from ENTERING_XR to the end of EXITING_XR: wider than `xrActive`. */
     private _xrPresenting;
     /** Whether a page is holding the spinner up (`setLoading`). */
@@ -1147,6 +1160,8 @@ export declare class B3d extends Component {
      */
     private _carrySystemPanels;
     private _closeSystemPanel;
+    /** The system panels' buttons last put in the HTML bar. */
+    private _seatedButtons;
     private _sceneToolbarSpec;
     private _disposeFlatPanels;
     private _updateFlatPanels;
@@ -1624,7 +1639,10 @@ export declare class B3d extends Component {
      * scene is untouched. The default AR session frames what the flat view was
      * looking at; call it again (on `xrenter`, or from a "look at") to choose.
      * `ms` eases there from what is in front of you now (the camera glides
-     * rather than jumps); 0 (the default) goes at once.
+     * rather than jumps); 0 (the default) goes at once. `height` puts the centre
+     * that many metres over your floor instead of `above` below your eyes: with
+     * `across` equal to `radius` (life size) and `height` the centre's height
+     * over its ground, a thing stands on your floor.
      */
     xrFrame(centre: {
         x: number;
@@ -1634,8 +1652,14 @@ export declare class B3d extends Component {
         across?: number;
         distance?: number;
         above?: number;
+        height?: number;
         ms?: number;
     }): void;
+    /**
+     * The headset was recentred: what `xrFrame` framed goes ahead of you again.
+     * Not once you have walked, turned or dragged it somewhere: that is yours.
+     */
+    private _xrReframe;
     /** The session Enter VR starts: AR where passthrough is asked for and offered. */
     private _xrSessionMode;
     /** Start a session (`mode`, else what Enter VR starts), or end the one running. */
@@ -1686,9 +1710,12 @@ export declare class B3d extends Component {
     private _holdSideways;
     private _pressedAt;
     private _notePointer;
+    private _focusAtBlur;
+    private _noteWindowBlur;
     private _wakeOnFocus;
     private _traceBuffer;
     private _traceInput;
+    private _traceOff;
     private _wakeOnClick;
     private _ariaMirror;
     private _syncAriaMirror;

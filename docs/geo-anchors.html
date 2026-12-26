@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=d394380e9f88" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>geo anchors — tosijs-3d</title>
+  <meta name="description" content="Markers left on real things outdoors, found again on a later day. Walk up to a tree with a headset in passthrough, touch it with a controller and pull the…" />
+  <link rel="canonical" href="https://3d.tosijs.net/geo-anchors/" />
+  <link rel="alternate" type="text/markdown" href="index.md" title="geo anchors — tosijs-3d (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-3d" />
+  <meta property="og:title" content="geo anchors — tosijs-3d" />
+  <meta property="og:description" content="Markers left on real things outdoors, found again on a later day. Walk up to a tree with a headset in passthrough, touch it with a controller and pull the…" />
+  <meta property="og:url" content="https://3d.tosijs.net/geo-anchors/" />
+  <meta name="twitter:card" content="summary" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"geo anchors","description":"Markers left on real things outdoors, found again on a later day. Walk up to a tree with a headset in passthrough, touch it with a controller and pull the…","url":"https://3d.tosijs.net/geo-anchors/","inLanguage":"en","dateModified":"2026-12-25T14:45:13+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"UI","item":"https://3d.tosijs.net/ui/"},{"@type":"ListItem","position":2,"name":"In the scene and XR","item":"https://3d.tosijs.net/ui-in-scene/"},{"@type":"ListItem","position":3,"name":"b3d-panel","item":"https://3d.tosijs.net/b3d-panel/"},{"@type":"ListItem","position":4,"name":"xr-frames","item":"https://3d.tosijs.net/xr-frames/"},{"@type":"ListItem","position":5,"name":"geo anchors","item":"https://3d.tosijs.net/geo-anchors/"}]}</script>
+  <link rel="icon" href="favicon.svg" />
+<script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=5a97fd7f166f" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <article class="doc-content" data-doc="geo-anchors.ts">
+<h1 id="geo-anchors">geo anchors</h1>
+<p>Markers left on real things outdoors, found again on a later day. Walk up to
+a tree with a headset in passthrough, touch it with a controller and pull the
+trigger: a marker stays on the tree. Come back another day and it is there
+again, within a few metres; put it back on the tree and every marker you left
+that day snaps into place with it. With no GPS at all, pick a marker&#39;s number
+and touch its tree, then a second: the whole day&#39;s set is back.</p>
+<blockquote>
+<p><strong>Experimental, and paused.</strong> This works on a Quest 3 in passthrough, with a
+stand-in location service you set by hand, because a Quest has no GPS a web
+page can read. Expect rough edges, mostly in the headset demo&#39;s steps. The
+next steps wait for a headset to try them on that is better at this:
+satellite positioning a browser can read (the XREAL Aura lists it), a
+see-through display, and good hand tracking.</p>
+</blockquote>
+<pre><code class="language-js">import { geoFrame, driftingGps } from &#39;tosijs-3d&#39;
+
+const NS = &#39;http://www.w3.org/2000/svg&#39;
+const make = (tag, attrs, parent) =&gt; {
+  const e = document.createElementNS(NS, tag)
+  for (const k in attrs) e.setAttribute(k, attrs[k])
+  if (parent) parent.append(e)
+  return e
+}
+// The headset&#39;s own walk, in its room: these metres it knows exactly.
+const corners = [[0, 0], [0, 32], [26, 32], [26, 8], [10, 8]]
+const legs = corners.slice(1).map((c, i) =&gt; Math.hypot(c[0] - corners[i][0], c[1] - corners[i][1]))
+const total = legs.reduce((a, b) =&gt; a + b, 0)
+const along = (d) =&gt; {
+  for (let i = 0; i &lt; legs.length; i++) {
+    if (d &lt;= legs[i] || i === legs.length - 1) {
+      const k = Math.min(d / legs[i], 1)
+      const [ax, az] = corners[i]
+      const [bx, bz] = corners[i + 1]
+      return { x: ax + (bx - ax) * k, y: 0, z: az + (bz - az) * k }
+    }
+    d -= legs[i]
+  }
+}
+const tree = { x: 1.2, y: 1, z: 12 } // touched on the way past
+
+const size = 340
+const tall = 250
+const svg = make(&#39;svg&#39;, {
+  viewBox: `${-size / 2} ${-tall / 2} ${size} ${tall}`,
+  style: &#39;width: 100%; max-width: 420px; display: block; background: #1f2b22; border-radius: 8px&#39;,
+})
+const say = document.createElement(&#39;p&#39;)
+const again = document.createElement(&#39;button&#39;)
+again.textContent = &#39;Walk again&#39;
+preview.append(svg, say, again)
+
+let timer = null
+let run = 0
+const walk = () =&gt; {
+  clearInterval(timer)
+  svg.replaceChildren()
+  run += 1
+  // What the headset does not know: which way its room faces.
+  const truth = { yaw: (run * 137 + 50) % 360, east: 0, north: 0, sigma: 0, yawSigma: 0, centre: { x: 0, y: 0, z: 0 }, pairs: 0, rms: 0 }
+  const mid = geoFrame.roomToEnu(truth, { x: 13, y: 0, z: 16 })
+  const scale = 3.2
+  const px = (g) =&gt; [(g.east - mid.east) * scale, -(g.north - mid.north) * scale]
+  const pathOf = (points) =&gt; points.map((p) =&gt; px(p).join(&#39;,&#39;)).join(&#39; &#39;)
+  make(&#39;text&#39;, { x: -size / 2 + 10, y: -tall / 2 + 20, fill: &#39;#9ab0a0&#39;, &#39;font-size&#39;: 13 }, svg).textContent = &#39;map, north up&#39;
+  const [tx, ty] = px(geoFrame.roomToEnu(truth, tree))
+  make(&#39;text&#39;, { x: tx, y: ty + 6, &#39;font-size&#39;: 18, &#39;text-anchor&#39;: &#39;middle&#39; }, svg).textContent = &#39;🌳&#39;
+  const real = make(&#39;polyline&#39;, { fill: &#39;none&#39;, stroke: &#39;#7d9183&#39;, &#39;stroke-width&#39;: 2, &#39;stroke-dasharray&#39;: &#39;4 4&#39; }, svg)
+  const dots = make(&#39;g&#39;, {}, svg)
+  const fitted = make(&#39;polyline&#39;, { fill: &#39;none&#39;, stroke: &#39;#4ce08a&#39;, &#39;stroke-width&#39;: 2.5 }, svg)
+  const ring = make(&#39;circle&#39;, { fill: &#39;#f0b03033&#39;, stroke: &#39;#f0b030&#39;, &#39;stroke-width&#39;: 1, r: 0 }, svg)
+  const marker = make(&#39;circle&#39;, { fill: &#39;#4ce08a&#39;, r: 0 }, svg)
+  const walker = make(&#39;circle&#39;, { r: 5, fill: &#39;#fff&#39; }, svg)
+  // The compass: up is true north; the needle is where the fit thinks north is.
+  const compass = make(&#39;g&#39;, { transform: `translate(${size / 2 - 40} ${-tall / 2 + 42})` }, svg)
+  make(&#39;circle&#39;, { r: 28, fill: &#39;#00000055&#39;, stroke: &#39;#9ab0a0&#39; }, compass)
+  make(&#39;text&#39;, { y: -31, fill: &#39;#9ab0a0&#39;, &#39;font-size&#39;: 11, &#39;text-anchor&#39;: &#39;middle&#39; }, compass).textContent = &#39;N&#39;
+  const wedge = make(&#39;path&#39;, { fill: &#39;#4ce08a44&#39; }, compass)
+  const needle = make(&#39;line&#39;, { x1: 0, y1: 0, x2: 0, y2: -24, stroke: &#39;#4ce08a&#39;, &#39;stroke-width&#39;: 3, &#39;stroke-linecap&#39;: &#39;round&#39; }, compass)
+  const gps = driftingGps(run, 3, 20)
+  const pairs = []
+  const track = []
+  let last = null
+  let walked = 0
+  timer = setInterval(() =&gt; {
+    if (!svg.isConnected) return clearInterval(timer)
+    walked = Math.min(walked + 1.4, total) // a second of walking, a fix a second
+    const room = along(walked)
+    track.push(room)
+    const ground = geoFrame.roomToEnu(truth, room)
+    const err = gps(1)
+    const fix = { east: ground.east + err.east, north: ground.north + err.north }
+    const [fx, fy] = px(fix)
+    make(&#39;circle&#39;, { cx: fx, cy: fy, r: 2, fill: &#39;#f0b030&#39; }, dots)
+    real.setAttribute(&#39;points&#39;, pathOf(track.map((r) =&gt; geoFrame.roomToEnu(truth, r))))
+    const [wx, wy] = px(ground)
+    walker.setAttribute(&#39;cx&#39;, wx)
+    walker.setAttribute(&#39;cy&#39;, wy)
+    const time = (walked / 1.4) * 1000
+    if (geoFrame.keepPair(last, { room, time })) {
+      last = { room, time }
+      pairs.push({ room, enu: fix, sigma: 3 })
+    }
+    const fit = geoFrame.fitFrame(pairs, { correlated: 20 })
+    if (fit == null) {
+      say.textContent = &#39;Walking: the first fixes are in, north is not known yet.&#39;
+    } else {
+      fitted.setAttribute(&#39;points&#39;, pathOf(track.map((r) =&gt; geoFrame.roomToEnu(fit, r))))
+      const off = ((fit.yaw - truth.yaw + 540) % 360) - 180
+      const spread = Math.min(fit.yawSigma, 179)
+      const a = (deg) =&gt; [Math.sin((deg * Math.PI) / 180) * 24, -Math.cos((deg * Math.PI) / 180) * 24]
+      const [lx, ly] = a(-off - spread)
+      const [rx, ry] = a(-off + spread)
+      wedge.setAttribute(&#39;d&#39;, `M0 0 L${lx} ${ly} A24 24 0 ${spread &gt; 90 ? 1 : 0} 1 ${rx} ${ry} Z`)
+      const [nx, ny] = a(-off)
+      needle.setAttribute(&#39;x2&#39;, nx)
+      needle.setAttribute(&#39;y2&#39;, ny)
+      if (walked &gt; 12) {
+        const [mx, my] = px(geoFrame.roomToEnu(fit, tree))
+        marker.setAttribute(&#39;cx&#39;, mx)
+        marker.setAttribute(&#39;cy&#39;, my)
+        marker.setAttribute(&#39;r&#39;, 4)
+        ring.setAttribute(&#39;cx&#39;, mx)
+        ring.setAttribute(&#39;cy&#39;, my)
+        ring.setAttribute(&#39;r&#39;, geoFrame.positionSigma(fit, tree) * scale)
+      }
+      say.textContent = `Walked ${Math.round(walked)} m. North ±${Math.round(fit.yawSigma)}° (off by ${Math.abs(Math.round(off))}°); the marker on the tree ±${geoFrame.positionSigma(fit, tree).toFixed(1)} m.`
+    }
+    if (walked &gt;= total) clearInterval(timer)
+  }, 200)
+}
+again.addEventListener(&#39;click&#39;, walk)
+walk()
+</code></pre>
+<p>This is the idea, simulated. The headset knows where it is to the centimetre
+and has no idea where north is: WebXR has no geospatial anchors, and a Quest
+has no GPS and no compass. GPS knows where you are to a few metres and
+nothing about which way you face. The dashed line is the walk, the yellow
+dots are GPS fixes wandering a few metres round it, and the green line is the
+headset&#39;s own exact track laid on the map by the fit. Every metre walked is a
+lever arm for the turn between the two, so the compass needle settles on north
+as you go, its wedge narrowing; the marker left on the tree early on settles
+onto the tree with it, because a day&#39;s markers are placed by the best fit of
+that day (<a href="geo-anchors/geo-frame/">geo-frame</a> does the sums).</p>
+<p><strong>Markers keep their day.</strong> The markers made in one session are a SURVEY: their
+positions relative to each other are the headset&#39;s (exact), and only where the
+set sits on the globe is GPS. Coming back, a survey is placed from that day&#39;s
+GPS and today&#39;s, so it lands metres off, with an amber ring under each marker
+the size of the doubt (they appear once you have walked enough for north to
+be known). Put one marker back on its thing (touch the marker with the
+controller, hold the trigger, touch the thing, let go) and the whole survey
+moves with it; put back a second, a few metres from the first, and it turns
+too. The corrected placement is kept and averaged with what was known, so the
+survey lands closer on each visit. Markers you add once a survey is snapped
+and turned join that survey.</p>
+<p><strong>Built for a better location service than browsers have.</strong> A Quest has no
+GPS: it finds itself by Wi-Fi, which outdoors is tens of metres or nothing.
+Headsets with satellite positioning exist (the XREAL Aura lists it), but none
+has been tried here, and GPS alone gives a few metres and no heading, so north
+takes a walk. A good location service (a phone&#39;s visual positioning does
+this) knows where you are to centimetres and
+which way you face; given one, north is known at once and markers come back
+within centimetres. Until a browser has one, <a href="geo-anchors/geo-source/"><code>fauxGeo</code></a>
+stands in for it: you tell it where you are and which way you face, by hand
+or from a kept place, and it reports that plus the headset&#39;s own tracking.</p>
+<p><strong>No location at all works too.</strong> Markers are kept with whatever location
+there was, and a survey is found again by hand: every marker has a number,
+and the panel lists the surveys near you (all of them, with no location)
+with their markers. Pick one and touch its thing: the survey moves there.
+Pick a second a few metres away and touch its thing: the survey turns, and
+the rest appear where they belong.</p>
+<h2 id="in-a-headset">In a headset</h2>
+<pre><code class="language-js">import { b3d, b3dLight, b3dPanel, geoAnchors, geoCompass, geoStore, geoPlaces, fauxGeo, trackedPose, geoStatusLines, panel3d, label3d, textBlock3d, button3d, row3d, ui } from &#39;tosijs-3d&#39;
+
+let geo = null
+let compass = null // the floor compass&#39;s dispose
+let standIn = null // the location service, a stand-in set by hand
+let babylon = null
+let armed = null // what the next trigger press does: put a marker back, or set a place
+let lines = [&#39;Enter passthrough, then set where you are from this panel.&#39;]
+const kept = geoPlaces()
+let places = []
+kept.all().then((all) =&gt; { places = all; show() })
+const typed = { lat: &#39;&#39;, lon: &#39;&#39;, bearing: &#39;0&#39; }
+// The controls are a panel on the system bar that stays open while you work:
+// a trigger pulled on the room goes to the room (the settings panel would
+// close on it, and spend the pull doing so).
+const panel = b3dPanel({ icon: &#39;map&#39;, title: &#39;Geo anchors&#39;, exclusive: &#39;off&#39;, open: true })
+panel.screenAnchor = { left: 8, top: 66 }
+// The status changes several times a second, and a panel rebuilt under a finger
+// loses the press: new numbers go into the lines already there, and the panel
+// is rebuilt only when what it offers, or the wording, changes.
+let shown = &#39;&#39;
+let status = null
+const show = () =&gt; {
+  if (geo != null) lines = geoStatusLines(geo.status)
+  const wording = lines.map((text) =&gt; text.replace(/[\d.]+/g, &#39;#&#39;))
+  const key = JSON.stringify([geo != null, wording, armed?.place?.id, armed?.fresh, armed?.marker?.marker.id, places.length, standIn?.feed != null, geo?.surveys.map((s) =&gt; s.found)])
+  if (key === shown) {
+    status?.update(lines)
+    return
+  }
+  shown = key
+  status = textBlock3d({ lines })
+  panel.svg = panel3d({ width: 320 }, ...rows())
+}
+// When a survey was made, to the minute: two from one day are told apart.
+const made = (ms) =&gt; new Date(ms).toLocaleString(undefined, { month: &#39;short&#39;, day: &#39;numeric&#39;, hour: &#39;numeric&#39;, minute: &#39;2-digit&#39; })
+const field = (label, key) =&gt;
+  row3d({ weights: [1, 2] },
+    label3d({ text: label }),
+    ui.inputField({ value: typed[key], type: &#39;number&#39;, handleChange: (v) =&gt; { typed[key] = v } })
+  )
+const newPlace = () =&gt; {
+  const lat = Number(typed.lat)
+  const lon = Number(typed.lon)
+  if (typed.lat === &#39;&#39; || typed.lon === &#39;&#39; || !Number.isFinite(lat + lon)) return null
+  const n = places.length + 1
+  return { id: `place-${n}-${Math.round(lat * 1e5)}-${Math.round(lon * 1e5)}`, label: `place ${n}`, lat, lon, heading: Number(typed.bearing) || 0, made: Date.now() }
+}
+const locationRows = () =&gt; {
+  if (armed?.place != null)
+    return [
+      label3d({ text: armed.fresh
+        ? &#39;Stand on a spot you can find again, point at something far away, pull the trigger&#39;
+        : `Stand on ${armed.place.label}&#39;s spot, point where you pointed, pull the trigger` }),
+      button3d({ label: &#39;cancel&#39;, handleClick: () =&gt; { armed = null; show() } }),
+    ]
+  return [
+    label3d({ text: standIn?.feed != null ? &#39;Location: set by hand&#39; : &#39;Location: not set&#39; }),
+    ...(places.length &gt; 0
+      ? [row3d({}, ...places.slice(0, 4).map((place) =&gt;
+          button3d({ label: place.label, title: `I&#39;m at ${place.label}`, handleClick: () =&gt; { armed = { place }; show() } })
+        ))]
+      : []),
+    field(&#39;latitude&#39;, &#39;lat&#39;),
+    field(&#39;longitude&#39;, &#39;lon&#39;),
+    field(&#39;bearing of what you point at&#39;, &#39;bearing&#39;),
+    row3d({},
+      button3d({
+        label: &#39;this device&#39;,
+        title: &quot;fill in this device&#39;s location&quot;,
+        handleClick: () =&gt; navigator.geolocation?.getCurrentPosition((p) =&gt; {
+          typed.lat = p.coords.latitude.toFixed(6)
+          typed.lon = p.coords.longitude.toFixed(6)
+          shown = &#39;&#39; // the fields are made again with them in
+          show()
+        }),
+      }),
+      button3d({
+        label: &#39;new place&#39;,
+        handleClick: () =&gt; {
+          const place = newPlace()
+          if (place == null) { lines = [&#39;Type a latitude and longitude first (or press &quot;this device&quot;).&#39;]; shown = &#39;&#39;; show(); return }
+          armed = { place, fresh: true }
+          show()
+        },
+      })
+    ),
+  ]
+}
+// Surveys still to find, newest first, and their markers as numbered buttons.
+const toFind = () =&gt; {
+  if (geo == null) return []
+  if (armed?.marker != null)
+    return [
+      label3d({ text: `Touch where ${armed.marker.marker.label} belongs and pull the trigger` }),
+      button3d({ label: &#39;cancel&#39;, handleClick: () =&gt; { armed = null; show() } }),
+    ]
+  return geo.surveys
+    .filter((s) =&gt; s.found === &#39;hidden&#39; || s.found === &#39;turning&#39;)
+    .slice(0, 3)
+    .flatMap((s) =&gt; [
+      label3d({ text: `${made(s.made)}${s.distance != null ? `, ${Math.round(s.distance)} m` : &#39;&#39;}: pick one` }),
+      row3d({}, ...s.markers.slice(0, 8).map((m) =&gt;
+        button3d({ label: m.marker.label, title: `put back ${m.marker.label} (${made(s.made)})`, handleClick: () =&gt; { armed = { marker: m }; show() } })
+      )),
+    ])
+}
+const rows = () =&gt; [
+  status,
+  ...locationRows(),
+  ...toFind(),
+  button3d({
+    label: &#39;undo last marker&#39;,
+    handleClick: () =&gt; {
+      const last = geo?.markers.at(-1)
+      if (last != null) geo.remove(last)
+    },
+  }),
+  // Outside a session: start again with nothing kept in this browser.
+  ...(geo == null
+    ? [button3d({
+        label: &#39;forget markers and places&#39;,
+        handleClick: async () =&gt; {
+          const surveys = geoStore()
+          for (const s of await surveys.all()) await surveys.delete(s.id)
+          for (const p of await kept.all()) await kept.delete(p.id)
+          places = []
+          lines = [&#39;Nothing kept. Enter passthrough, then set where you are from this panel.&#39;]
+          show()
+        },
+      })]
+    : []),
+]
+const scene = b3d({
+  xrPassthrough: &#39;on&#39;,
+  sceneCreated(el, BABYLON) {
+    babylon = BABYLON
+  },
+}, b3dLight(), panel)
+preview.append(scene)
+show()
+
+const camera = () =&gt; scene.scene.activeCamera
+const ray = (controller) =&gt; {
+  const r = new babylon.Ray(babylon.Vector3.Zero(), babylon.Vector3.Forward())
+  controller.getWorldPointerRayToRef(r)
+  return r
+}
+// The controller&#39;s tip: a little ahead of where its ray starts.
+const tipOf = (controller) =&gt; {
+  const r = ray(controller)
+  return r.origin.add(r.direction.scale(0.03))
+}
+const press = (controller) =&gt; {
+  const tip = tipOf(controller)
+  if (armed?.marker != null) {
+    geo.putBack(armed.marker, tip)
+  } else if (armed?.place != null) {
+    // Where you stand, and what the controller points at.
+    const at = trackedPose(scene.xrFrames.room, camera().globalPosition, ray(controller).direction)
+    standIn.set(armed.place, at)
+    geo.resetFit()
+    // Felt as well as seen: the compass at your feet now points north.
+    scene.rumble?.(&#39;tick&#39;, controller.inputSource.handedness)
+    if (armed.fresh) kept.put(armed.place).then(() =&gt; kept.all()).then((all) =&gt; { places = all; show() })
+  } else {
+    return false
+  }
+  armed = null
+  show()
+  return true
+}
+// Each controller once: the headset&#39;s input outlives a session, and a second
+// handler on the same trigger would place a marker with the pull the first
+// one spent setting a place.
+const watched = new WeakSet()
+let added = null
+const watch = (controller) =&gt; {
+  if (watched.has(controller)) return
+  watched.add(controller)
+  controller.onMotionControllerInitObservable.add((motion) =&gt; {
+    const trigger = motion.getComponent(&#39;xr-standard-trigger&#39;)
+    if (trigger == null) return
+    const hand = controller.inputSource.handedness
+    let down = false
+    let held = null
+    let follow = null
+    trigger.onButtonStateChangedObservable.add(() =&gt; {
+      if (geo == null) return
+      if (trigger.pressed &amp;&amp; !down) {
+        down = true
+        // A press with its ray on a panel is the panel&#39;s: look a frame later.
+        scene.scene.onAfterRenderObservable.addOnce(() =&gt; {
+          if (!down || scene.uiHolds(hand) || press(controller)) return
+          const tip = tipOf(controller)
+          held = geo.nearest(tip)
+          if (held == null) {
+            geo.place(tip)
+            return
+          }
+          // Carry it to where it belongs; it is put back on release.
+          follow = scene.scene.onBeforeRenderObservable.add(() =&gt; {
+            held.pin.node.setAbsolutePosition(tipOf(controller))
+          })
+        })
+      } else if (!trigger.pressed &amp;&amp; down) {
+        down = false
+        if (follow != null) scene.scene.onBeforeRenderObservable.remove(follow)
+        follow = null
+        if (held != null) geo.putBack(held, tipOf(controller))
+        held = null
+      }
+    })
+  })
+}
+scene.addEventListener(&#39;xrenter&#39;, () =&gt; {
+  const room = scene.xrFrames.room
+  standIn = fauxGeo({
+    pose: () =&gt; camera() &amp;&amp; trackedPose(room, camera().globalPosition, camera().getDirection(babylon.Vector3.Forward())),
+  })
+  geo = geoAnchors({
+    room,
+    head: () =&gt; camera()?.globalPosition ?? null,
+    facing: () =&gt; camera()?.getDirection(babylon.Vector3.Forward()) ?? null,
+    source: standIn,
+    handleChange: show,
+  })
+  // A compass on the floor at your feet, once north is known.
+  compass = geoCompass(geo, { room, head: () =&gt; camera()?.globalPosition ?? null })
+  // on the element, for the console
+  scene.geo = geo
+  scene.standIn = standIn
+  const input = scene.xrHelper.input
+  input.controllers.forEach(watch)
+  added = input.onControllerAddedObservable.add(watch)
+  show()
+})
+scene.addEventListener(&#39;xrexit&#39;, () =&gt; {
+  scene.xrHelper?.input.onControllerAddedObservable.remove(added)
+  compass?.()
+  compass = null
+  geo?.dispose()
+  geo = null
+  standIn = null
+  armed = null
+  lines = [&#39;Enter passthrough, then set where you are from this panel.&#39;]
+  show()
+})
+</code></pre>
+<p>The location here is a stand-in for a good location service (one that knows
+where you are to centimetres and which way you face), set by hand from the
+Geo anchors panel (the map on the system bar; it opens with the scene and
+stays open while you work, so a trigger pulled on the room goes to the room).
+Type the latitude and longitude of a spot
+you can find again (or press <strong>this device</strong> for the headset&#39;s own rough
+idea) and the compass bearing of something far away you can point at (0 if
+you do not know it: north is then wherever you point), press <strong>new place</strong>,
+stand on the spot, point the controller at that thing and pull the trigger.
+From then on the stand-in reports where you are from that and the headset&#39;s
+own tracking, and north is known at once: the controller buzzes, a compass
+appears on the floor at your feet with its needle on north, and the panel&#39;s
+second line gives north&#39;s doubt in degrees. Touch something with a controller
+and pull the trigger to leave a marker; each has a number. On a later day,
+press the place&#39;s name in the panel, stand on its spot, point at the same
+thing and pull the trigger: the markers come back, amber with rings, and
+putting one back (touch it, hold the trigger, carry it to its thing, let go)
+snaps the rest. With no location set, the panel lists the markers to find by
+number: pick one, touch its thing, then a second. Outside a session,
+<strong>forget markers and places</strong> starts again with nothing kept.</p>
+<h2 id="using-it">Using it</h2>
+<pre><code class="language-javascript" data-highlighted><span class="token keyword">import</span> <span class="token punctuation">{</span> geoAnchors<span class="token punctuation">,</span> deviceGeo <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'tosijs-3d'</span>
+
+scene<span class="token punctuation">.</span><span class="token function">addEventListener</span><span class="token punctuation">(</span><span class="token string">'xrenter'</span><span class="token punctuation">,</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+  <span class="token keyword">const</span> camera <span class="token operator">=</span> scene<span class="token punctuation">.</span>scene<span class="token punctuation">.</span>activeCamera
+  geo <span class="token operator">=</span> <span class="token function">geoAnchors</span><span class="token punctuation">(</span><span class="token punctuation">{</span>
+    <span class="token literal-property property">room</span><span class="token operator">:</span> scene<span class="token punctuation">.</span>xrFrames<span class="token punctuation">.</span>room<span class="token punctuation">,</span>
+    <span class="token function-variable function">head</span><span class="token operator">:</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> camera<span class="token punctuation">.</span>globalPosition<span class="token punctuation">,</span>
+    <span class="token function-variable function">facing</span><span class="token operator">:</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> camera<span class="token punctuation">.</span><span class="token function">getDirection</span><span class="token punctuation">(</span><span class="token constant">BABYLON</span><span class="token punctuation">.</span>Vector3<span class="token punctuation">.</span><span class="token function">Forward</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">,</span> <span class="token comment">// to use headings</span>
+    <span class="token literal-property property">source</span><span class="token operator">:</span> <span class="token function">deviceGeo</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">,</span> <span class="token comment">// or fauxGeo, or a better service when there is one</span>
+  <span class="token punctuation">}</span><span class="token punctuation">)</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span>
+scene<span class="token punctuation">.</span><span class="token function">addEventListener</span><span class="token punctuation">(</span><span class="token string">'xrexit'</span><span class="token punctuation">,</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> geo<span class="token punctuation">.</span><span class="token function">dispose</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span> <span class="token comment">// saves</span>
+<span class="token comment">// a trigger pulled with a controller's tip against something:</span>
+<span class="token keyword">const</span> near <span class="token operator">=</span> geo<span class="token punctuation">.</span><span class="token function">nearest</span><span class="token punctuation">(</span>tip<span class="token punctuation">)</span>
+<span class="token keyword">if</span> <span class="token punctuation">(</span>near <span class="token operator">==</span> <span class="token keyword">null</span><span class="token punctuation">)</span> geo<span class="token punctuation">.</span><span class="token function">place</span><span class="token punctuation">(</span>tip<span class="token punctuation">)</span>
+<span class="token keyword">else</span> geo<span class="token punctuation">.</span><span class="token function">putBack</span><span class="token punctuation">(</span>near<span class="token punctuation">,</span> whereItBelongs<span class="token punctuation">)</span>
+</code></pre>
+<p><code>geo.status</code> says what it knows (fixes, accuracy, how sure north is), and
+<code>geoStatusLines(geo.status)</code> puts that as lines for a panel;
+<code>geoCompass(geo, { room, head })</code> shows north in the room, a compass on the
+floor at your feet once north is known. <code>geo.surveys</code>
+lists the surveys in play, newest first, each with how far it is <code>found</code>
+(<code>here</code>, <code>turning</code>, <code>gps</code>, <code>hidden</code>) and its markers; <code>geo.putBack(marker, point)</code> takes any of them, shown or not. Surveys are kept
+in the browser that made them (IndexedDB <code>tosijs-geo</code>; <code>memoryGeoStore()</code>
+keeps nothing). Those near the first fix come back; with no fix within
+<code>waitForFix</code> seconds (20), all of them. Fixes come from a
+<a href="geo-anchors/geo-source/">geo source</a>. The browser
+asks before giving a page its location, so ask from a press on the flat page
+before entering a session. Nothing about where you are goes to the debug sink,
+only accuracies and the fit&#39;s sigmas.</p>
+<h2 id="how-far-off">How far off</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>a place set by hand (the stand-in)</td>
+<td>how well you stand on its spot (centimetres if it is marked, about 20 cm if not) and point at the same thing (about 1°, so 17 cm at 10 m)</td>
+</tr>
+<tr>
+<td>one GPS fix</td>
+<td>3 to 5 m in the open, worse by buildings and under trees</td>
+</tr>
+<tr>
+<td>north, after walking 20 m / 40 m / 80 m</td>
+<td>about 8° / 3° / 1° with 3 m GPS, worse where the GPS error drifts with you</td>
+</tr>
+<tr>
+<td>a marker placed by GPS</td>
+<td>its survey&#39;s doubt plus today&#39;s, more the farther it is from where you walked</td>
+</tr>
+<tr>
+<td>a survey with one marker put back</td>
+<td>each marker&#39;s distance from that one × how sure north is (with no GPS the others wait for a second)</td>
+</tr>
+<tr>
+<td>put back twice, a few metres apart</td>
+<td>centimetres, as far as the headset&#39;s tracking holds</td>
+</tr>
+<tr>
+<td>a survey with no location</td>
+<td>found only by putting markers back; listed with every other survey</td>
+</tr>
+</tbody></table>
+<p>Heights are kept from the floor of the day the marker was made, so on a slope
+a marker can come back above or below its thing; putting one back fixes that
+for the survey.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">tosijs-3d</a></li>
+    <li><a class="doc-link" href="getting-started/">Getting started</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-demos" aria-label="Demos"></button><a class="doc-link" href="demos/">Demos</a></div>
+    <ul id="tosi-nav-demos">
+      <li><a class="doc-link" href="playground/">Biped Playground</a></li>
+      <li><a class="doc-link" href="solar-system/">Solar System</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-weapon-fit" aria-label="Weapon Fit"></button><a class="doc-link" href="weapon-fit/">Weapon Fit</a></div>
+      <ul id="tosi-nav-weapon-fit">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-hold-grip" aria-label="hold grips"></button><a class="doc-link" href="hold-grip/">hold grips</a></div>
+        <ul id="tosi-nav-hold-grip">
+          <li><a class="doc-link" href="hand-socket/">hand socket</a></li>
+        </ul></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rig-tool" aria-label="Rig tool"></button><a class="doc-link" href="rig-tool/">Rig tool</a></div>
+      <ul id="tosi-nav-rig-tool">
+        <li><a class="doc-link" href="strand-skin/">strand skin</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="effect-tool/">Effect tool</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character-builder" aria-label="Character Builder"></button><a class="doc-link" href="character-builder/">Character Builder</a></div>
+      <ul id="tosi-nav-character-builder">
+        <li><a class="doc-link" href="human-pack/">human-pack</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character-file" aria-label="character-file"></button><a class="doc-link" href="character-file/">character-file</a></div>
+        <ul id="tosi-nav-character-file">
+          <li><a class="doc-link" href="character-store/">character-store</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="human-morph/">human-morph</a></li>
+        <li><a class="doc-link" href="human-rig/">human-rig</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-tailor-tool" aria-label="tailor tool"></button><a class="doc-link" href="tailor-tool/">tailor tool</a></div>
+        <ul id="tosi-nav-tailor-tool">
+          <li><a class="doc-link" href="tailor-recipe/">tailor-recipe</a></li>
+          <li><a class="doc-link" href="tailor-panel/">tailor panel</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="skin-tone/">skin-tone</a></li>
+        <li><a class="doc-link" href="skin-shading/">skin-shading</a></li>
+        <li><a class="doc-link" href="human-face/">human-face</a></li>
+        <li><a class="doc-link" href="human-expression/">human-expression</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-human-hair" aria-label="human-hair"></button><a class="doc-link" href="human-hair/">human-hair</a></div>
+        <ul id="tosi-nav-human-hair">
+          <li><a class="doc-link" href="hair-shading/">hair-shading</a></li>
+          <li><a class="doc-link" href="hair-fit/">hair-fit</a></li>
+        </ul></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-human-proxy" aria-label="human-proxy"></button><a class="doc-link" href="human-proxy/">human-proxy</a></div>
+        <ul id="tosi-nav-human-proxy">
+          <li><a class="doc-link" href="proxy-fit/">proxy-fit</a></li>
+          <li><a class="doc-link" href="cloth-shading/">cloth-shading</a></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-garment-cut" aria-label="garment-cut"></button><a class="doc-link" href="garment-cut/">garment-cut</a></div>
+          <ul id="tosi-nav-garment-cut">
+            <li><a class="doc-link" href="outline-field/">outline field</a></li>
+            <li><a class="doc-link" href="remesh/">remesh</a></li>
+            <li><a class="doc-link" href="cloth-drape/">cloth drape</a></li>
+            <li><a class="doc-link" href="body-sweep/">body-sweep</a></li>
+          </ul></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-garment-bind" aria-label="garment-bind"></button><a class="doc-link" href="garment-bind/">garment-bind</a></div>
+          <ul id="tosi-nav-garment-bind">
+            <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-garment-file" aria-label="garment-file"></button><a class="doc-link" href="garment-file/">garment-file</a></div>
+            <ul id="tosi-nav-garment-file">
+              <li><a class="doc-link" href="uv-unwrap/">uv-unwrap</a></li>
+              <li><a class="doc-link" href="garment-proxy/">garment proxy</a></li>
+            </ul></li>
+            <li><a class="doc-link" href="proxy-rigid/">proxy-rigid</a></li>
+          </ul></li>
+        </ul></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character" aria-label="character"></button><a class="doc-link" href="character/">character</a></div>
+        <ul id="tosi-nav-character">
+          <li><a class="doc-link" href="character-sources/">character sources</a></li>
+        </ul></li>
+      </ul></li>
+      <li><a class="doc-link" href="skybox-baker/">Skybox Baker</a></li>
+      <li><a class="doc-link" href="land-and-sky/">Land and Sky</a></li>
+      <li><a class="doc-link" href="city-drive/">City Drive</a></li>
+      <li><a class="doc-link" href="cross-country/">Cross Country</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-library" aria-label="Content library"></button><a class="doc-link" href="library/">Content library</a></div>
+    <ul id="tosi-nav-library">
+      <li><a class="doc-link" href="library-browser/">Library browser</a></li>
+      <li><a class="doc-link" href="library-catalogue/">library-catalogue</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-core" aria-label="Core"></button><a class="doc-link" href="core/">Core</a></div>
+    <ul id="tosi-nav-core">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-tosi-b3d" aria-label="b3d"></button><a class="doc-link" href="tosi-b3d/">b3d</a></div>
+      <ul id="tosi-nav-tosi-b3d">
+        <li><a class="doc-link" href="demo-utils/">demo-utils</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-loader" aria-label="b3d-loader"></button><a class="doc-link" href="b3d-loader/">b3d-loader</a></div>
+      <ul id="tosi-nav-b3d-loader">
+        <li><a class="doc-link" href="asset-url/">asset-url</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-primitives/">Primitives: box, sphere, ground</a></li>
+      <li><a class="doc-link" href="make-mesh/">make-mesh</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-library" aria-label="b3d-library"></button><a class="doc-link" href="b3d-library/">b3d-library</a></div>
+      <ul id="tosi-nav-b3d-library">
+        <li><a class="doc-link" href="glb-manifest/">glb-manifest</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-agent" aria-label="agents"></button><a class="doc-link" href="b3d-agent/">agents</a></div>
+      <ul id="tosi-nav-b3d-agent">
+        <li><a class="doc-link" href="agent-driver/">agent driver</a></li>
+        <li><a class="doc-link" href="scene-description/">scene description</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-prop/">b3d-prop</a></li>
+      <li><a class="doc-link" href="b3d-utils/">Material Conventions</a></li>
+      <li><a class="doc-link" href="scene-schemas/">Scene schemas</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-sky-and-light" aria-label="Sky and light"></button><a class="doc-link" href="sky-and-light/">Sky and light</a></div>
+    <ul id="tosi-nav-sky-and-light">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-skybox" aria-label="b3d-skybox"></button><a class="doc-link" href="b3d-skybox/">b3d-skybox</a></div>
+      <ul id="tosi-nav-b3d-skybox">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-moon" aria-label="b3d-moon"></button><a class="doc-link" href="b3d-moon/">b3d-moon</a></div>
+        <ul id="tosi-nav-b3d-moon">
+          <li><a class="doc-link" href="moon-light/">moon light</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="starfield-codec/">starfield-codec</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="light-pollution/">light pollution</a></li>
+      <li><a class="doc-link" href="b3d-shadows/">Sun and shadows (b3d-shadows)</a></li>
+      <li><a class="doc-link" href="b3d-light/">Ambient light (b3d-light)</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-lamp" aria-label="Lamps"></button><a class="doc-link" href="b3d-lamp/">Lamps</a></div>
+      <ul id="tosi-nav-b3d-lamp">
+        <li><a class="doc-link" href="curve-program/">Light program editor</a></li>
+        <li><a class="doc-link" href="light-modulation/">Light programs</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-light-shafts/">b3d-light-shafts</a></li>
+      <li><a class="doc-link" href="b3d-fog/">b3d-fog</a></li>
+      <li><a class="doc-link" href="b3d-reflections/">b3d-reflections</a></li>
+      <li><a class="doc-link" href="b3d-ssao/">Ambient occlusion (SSAO)</a></li>
+      <li><a class="doc-link" href="environment/">environment</a></li>
+      <li><a class="doc-link" href="shadow-decal/">shadow-decal</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-weather-and-clouds" aria-label="Weather and clouds"></button><a class="doc-link" href="weather-and-clouds/">Weather and clouds</a></div>
+    <ul id="tosi-nav-weather-and-clouds">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-cloud-deck" aria-label="b3d-cloud-deck"></button><a class="doc-link" href="b3d-cloud-deck/">b3d-cloud-deck</a></div>
+      <ul id="tosi-nav-b3d-cloud-deck">
+        <li><a class="doc-link" href="cloud-shadows/">cloud-shadows</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-clouds/">b3d-clouds</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-weather-cell" aria-label="b3d-weather-cell"></button><a class="doc-link" href="b3d-weather-cell/">b3d-weather-cell</a></div>
+      <ul id="tosi-nav-b3d-weather-cell">
+        <li><a class="doc-link" href="weather/">weather</a></li>
+        <li><a class="doc-link" href="wind/">wind</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-lightning/">b3d-lightning</a></li>
+      <li><a class="doc-link" href="b3d-ambient/">b3d-ambient</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-terrain" aria-label="Terrain"></button><a class="doc-link" href="terrain/">Terrain</a></div>
+    <ul id="tosi-nav-terrain">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-terrain" aria-label="b3d-terrain"></button><a class="doc-link" href="b3d-terrain/">b3d-terrain</a></div>
+      <ul id="tosi-nav-b3d-terrain">
+        <li><a class="doc-link" href="biome-chart/">biome-chart</a></li>
+        <li><a class="doc-link" href="biome-plugin/">biome-plugin</a></li>
+        <li><a class="doc-link" href="slope-profile/">slope-profile</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-landform" aria-label="landform"></button><a class="doc-link" href="landform/">landform</a></div>
+        <ul id="tosi-nav-landform">
+          <li><a class="doc-link" href="landform-schemas/">landform schemas</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="province-climate/">Province climate</a></li>
+        <li><a class="doc-link" href="terrain-editor/">terrainEditor3d</a></li>
+        <li><a class="doc-link" href="gradient-filter/">gradient-filter</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-decorator" aria-label="b3d-decorator"></button><a class="doc-link" href="b3d-decorator/">b3d-decorator</a></div>
+      <ul id="tosi-nav-b3d-decorator">
+        <li><a class="doc-link" href="scatter/">scatter</a></li>
+        <li><a class="doc-link" href="procedural-rock/">procedural-rock</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-sdf-lattice" aria-label="Carved landforms"></button><a class="doc-link" href="sdf-lattice/">Carved landforms</a></div>
+      <ul id="tosi-nav-sdf-lattice">
+        <li><a class="doc-link" href="carve/">carve</a></li>
+        <li><a class="doc-link" href="patch-field/">patch-field</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="city-layout/">city-layout</a></li>
+      <li><a class="doc-link" href="b3d-city/">b3d-city</a></li>
+      <li><a class="doc-link" href="city-traffic/">city-traffic</a></li>
+      <li><a class="doc-link" href="window-lights/">window-lights</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-water" aria-label="Water"></button><a class="doc-link" href="water/">Water</a></div>
+    <ul id="tosi-nav-water">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-water" aria-label="b3d-water"></button><a class="doc-link" href="b3d-water/">b3d-water</a></div>
+      <ul id="tosi-nav-b3d-water">
+        <li><a class="doc-link" href="medium/">medium</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-effects" aria-label="Effects"></button><a class="doc-link" href="effects/">Effects</a></div>
+    <ul id="tosi-nav-effects">
+      <li><a class="doc-link" href="b3d-effect/">b3d-effect</a></li>
+      <li><a class="doc-link" href="b3d-particles/">b3d-particles</a></li>
+      <li><a class="doc-link" href="b3d-sound/">b3d-sound</a></li>
+      <li><a class="doc-link" href="b3d-trail/">b3d-trail</a></li>
+      <li><a class="doc-link" href="b3d-exploder/">b3d-exploder</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-characters-and-vehicles" aria-label="Characters and vehicles"></button><a class="doc-link" href="characters-and-vehicles/">Characters and vehicles</a></div>
+    <ul id="tosi-nav-characters-and-vehicles">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-biped" aria-label="b3d-biped"></button><a class="doc-link" href="b3d-biped/">b3d-biped</a></div>
+      <ul id="tosi-nav-b3d-biped">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-npc" aria-label="b3d-npc"></button><a class="doc-link" href="b3d-npc/">b3d-npc</a></div>
+        <ul id="tosi-nav-b3d-npc">
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-conversation" aria-label="b3d-conversation"></button><a class="doc-link" href="b3d-conversation/">b3d-conversation</a></div>
+          <ul id="tosi-nav-b3d-conversation">
+            <li><a class="doc-link" href="balloon-layout/">balloon layout</a></li>
+            <li><a class="doc-link" href="speech/">speech</a></li>
+          </ul></li>
+          <li><a class="doc-link" href="conversation/">conversation</a></li>
+          <li><a class="doc-link" href="noise/">noise</a></li>
+          <li><a class="doc-link" href="npc-brain/">npc-brain</a></li>
+          <li><a class="doc-link" href="sensorium/">sensorium</a></li>
+        </ul></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-aim" aria-label="aim"></button><a class="doc-link" href="aim/">aim</a></div>
+        <ul id="tosi-nav-aim">
+          <li><a class="doc-link" href="aim-ik/">aim IK</a></li>
+          <li><a class="doc-link" href="aim-assist/">aim-assist</a></li>
+          <li><a class="doc-link" href="pose-editor/">pose editor</a></li>
+          <li><a class="doc-link" href="pose-solve/">pose solve</a></li>
+          <li><a class="doc-link" href="two-bone-ik/">two-bone IK</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="animation-layers/">animation-layers</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-character-core" aria-label="character core"></button><a class="doc-link" href="character-core/">character core</a></div>
+        <ul id="tosi-nav-character-core">
+          <li><a class="doc-link" href="character-settings/">character settings</a></li>
+          <li><a class="doc-link" href="proxy-cover/">proxy-cover</a></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-skinned-glb" aria-label="skinned-glb"></button><a class="doc-link" href="skinned-glb/">skinned-glb</a></div>
+          <ul id="tosi-nav-skinned-glb">
+            <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rigged-body-glb" aria-label="rigged-body-glb"></button><a class="doc-link" href="rigged-body-glb/">rigged-body-glb</a></div>
+            <ul id="tosi-nav-rigged-body-glb">
+              <li><a class="doc-link" href="spring-vrm/">spring-vrm</a></li>
+              <li><a class="doc-link" href="body-export/">body export</a></li>
+              <li><a class="doc-link" href="glb-textures/">glb textures</a></li>
+            </ul></li>
+          </ul></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-chunks" aria-label="glb-chunks"></button><a class="doc-link" href="glb-chunks/">glb-chunks</a></div>
+          <ul id="tosi-nav-glb-chunks">
+            <li><a class="doc-link" href="glb-rig/">glb-rig</a></li>
+          </ul></li>
+          <li><a class="doc-link" href="skin-paint/">skin paint</a></li>
+          <li><a class="doc-link" href="cloth-bake/">cloth bake</a></li>
+          <li><a class="doc-link" href="jpeg/">jpeg</a></li>
+          <li><a class="doc-link" href="eye-art/">eye art</a></li>
+          <li><a class="doc-link" href="hair-place/">hair place</a></li>
+          <li><a class="doc-link" href="mesh-sdf/">mesh sdf</a></li>
+          <li><a class="doc-link" href="fit-extremes/">fit extremes</a></li>
+        </ul></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-retarget" aria-label="retarget"></button><a class="doc-link" href="retarget/">retarget</a></div>
+        <ul id="tosi-nav-retarget">
+          <li><a class="doc-link" href="clip-edit/">clip editing</a></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-glb-clips" aria-label="glb clips"></button><a class="doc-link" href="glb-clips/">glb clips</a></div>
+          <ul id="tosi-nav-glb-clips">
+            <li><a class="doc-link" href="bvh/">bvh</a></li>
+            <li><a class="doc-link" href="clip-store/">clip-store</a></li>
+          </ul></li>
+        </ul></li>
+        <li><a class="doc-link" href="rigged-body/">rigged-body</a></li>
+        <li><a class="doc-link" href="surroundings/">surroundings</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-rig-build" aria-label="auto-rig"></button><a class="doc-link" href="rig-build/">auto-rig</a></div>
+        <ul id="tosi-nav-rig-build">
+          <li><a class="doc-link" href="rig-markers/">rig markers</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="spring-chain-babylon/">spring bones</a></li>
+        <li><a class="doc-link" href="fall/">fall</a></li>
+        <li><a class="doc-link" href="melee-stroke/">melee stroke</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-aircraft" aria-label="b3d-aircraft"></button><a class="doc-link" href="b3d-aircraft/">b3d-aircraft</a></div>
+      <ul id="tosi-nav-b3d-aircraft">
+        <li><a class="doc-link" href="fly-by-wire/">fly-by-wire</a></li>
+        <li><a class="doc-link" href="b3d-hud/">b3d-hud</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="ground-vehicle/">ground-vehicle</a></li>
+      <li><a class="doc-link" href="b3d-car/">b3d-car</a></li>
+      <li><a class="doc-link" href="b3d-tank/">b3d-tank</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-elevator" aria-label="b3d-elevator"></button><a class="doc-link" href="b3d-elevator/">b3d-elevator</a></div>
+      <ul id="tosi-nav-b3d-elevator">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-spatial-transform" aria-label="spatial-transform"></button><a class="doc-link" href="spatial-transform/">spatial-transform</a></div>
+        <ul id="tosi-nav-spatial-transform">
+          <li><a class="doc-link" href="portal-transform/">portal-transform</a></li>
+        </ul></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-crowd" aria-label="b3d-crowd"></button><a class="doc-link" href="b3d-crowd/">b3d-crowd</a></div>
+      <ul id="tosi-nav-b3d-crowd">
+        <li><a class="doc-link" href="vertex-animation/">vertex-animation</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-input" aria-label="Input"></button><a class="doc-link" href="input/">Input</a></div>
+    <ul id="tosi-nav-input">
+      <li><a class="doc-link" href="b3d-controller/">b3d-controller</a></li>
+      <li><a class="doc-link" href="b3d-input-focus/">b3d-input-focus</a></li>
+      <li><a class="doc-link" href="glass-gamepad/">glass-gamepad (b3dGamepad)</a></li>
+      <li><a class="doc-link" href="touch-orbit/">touch-orbit</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-inspect-view" aria-label="inspect-view"></button><a class="doc-link" href="inspect-view/">inspect-view</a></div>
+      <ul id="tosi-nav-inspect-view">
+        <li><a class="doc-link" href="seam-material/">seam-material</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="game-controller/">game-controller</a></li>
+      <li><a class="doc-link" href="rumble/">rumble</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-input-internals" aria-label="How input works"></button><a class="doc-link" href="input-internals/">How input works</a></div>
+      <ul id="tosi-nav-input-internals">
+        <li><a class="doc-link" href="control-input/">control-input</a></li>
+        <li><a class="doc-link" href="b3d-controllable/">b3d-controllable</a></li>
+        <li><a class="doc-link" href="virtual-gamepad/">virtual-gamepad</a></li>
+        <li><a class="doc-link" href="touch-gamepad/">touch-gamepad</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-interacting" aria-label="Interacting with the world"></button><a class="doc-link" href="interacting/">Interacting with the world</a></div>
+    <ul id="tosi-nav-interacting">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-interactive" aria-label="b3d-interactive"></button><a class="doc-link" href="b3d-interactive/">b3d-interactive</a></div>
+      <ul id="tosi-nav-b3d-interactive">
+        <li><a class="doc-link" href="interaction/">interaction</a></li>
+        <li><a class="doc-link" href="b3d-pickup/">b3d-pickup</a></li>
+        <li><a class="doc-link" href="interactive-behavior/">interactive-behavior</a></li>
+        <li><a class="doc-link" href="b3d-door/">b3d-door</a></li>
+        <li><a class="doc-link" href="b3d-chest/">b3d-chest</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-trigger/">b3d-trigger</a></li>
+      <li><a class="doc-link" href="b3d-collisions/">b3d-collisions</a></li>
+      <li><a class="doc-link" href="b3d-physics/">b3d-physics</a></li>
+      <li><a class="doc-link" href="b3d-beacon/">b3d-beacon</a></li>
+      <li><a class="doc-link" href="b3d-manipulator/">b3d-manipulator</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-combat" aria-label="Combat"></button><a class="doc-link" href="combat/">Combat</a></div>
+    <ul id="tosi-nav-combat">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-destroyable" aria-label="b3d-destroyable"></button><a class="doc-link" href="b3d-destroyable/">b3d-destroyable</a></div>
+      <ul id="tosi-nav-b3d-destroyable">
+        <li><a class="doc-link" href="destroyable-behavior/">destroyable-behavior</a></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-launcher" aria-label="b3d-launcher"></button><a class="doc-link" href="b3d-launcher/">b3d-launcher</a></div>
+      <ul id="tosi-nav-b3d-launcher">
+        <li><a class="doc-link" href="ballistics/">ballistics</a></li>
+        <li><a class="doc-link" href="guidance/">guidance</a></li>
+        <li><a class="doc-link" href="gun-sound/">gun-sound</a></li>
+        <li><a class="doc-link" href="magazine/">magazine</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-warhead/">b3d-warhead</a></li>
+      <li><a class="doc-link" href="b3d-turret/">b3d-turret</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-radar" aria-label="b3d-radar"></button><a class="doc-link" href="b3d-radar/">b3d-radar</a></div>
+      <ul id="tosi-nav-b3d-radar">
+        <li><a class="doc-link" href="b3d-radar-blip/">b3d-radar-blip</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-world-sim" aria-label="World Sim"></button><a class="doc-link" href="world-sim/">World Sim</a></div>
+    <ul id="tosi-nav-world-sim">
+      <li><a class="doc-link" href="world-contract/">world-contract</a></li>
+      <li><a class="doc-link" href="world-store/">world-store</a></li>
+      <li><a class="doc-link" href="world-view/">world-view</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-inventory" aria-label="inventory"></button><a class="doc-link" href="inventory/">inventory</a></div>
+      <ul id="tosi-nav-inventory">
+        <li><a class="doc-link" href="inventory-box/">inventory-box</a></li>
+        <li><a class="doc-link" href="trade/">trade</a></li>
+        <li><a class="doc-link" href="inventory-trade/">inventory-trade</a></li>
+        <li><a class="doc-link" href="currency/">currency</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="min-sim-conformance/">min-sim-conformance</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-spawner" aria-label="b3d-spawner"></button><a class="doc-link" href="b3d-spawner/">b3d-spawner</a></div>
+      <ul id="tosi-nav-b3d-spawner">
+        <li><a class="doc-link" href="formations/">formations</a></li>
+        <li><a class="doc-link" href="prefab/">prefab</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-death/">b3d-death</a></li>
+    </ul></li>
+    <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-ui" aria-label="UI"></button><a class="doc-link" href="ui/">UI</a></div>
+    <ul id="tosi-nav-ui">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-widgets3d" aria-label="widgets3d"></button><a class="doc-link" href="widgets3d/">widgets3d</a></div>
+      <ul id="tosi-nav-widgets3d">
+        <li><a class="doc-link" href="playback-field/">Playback</a></li>
+        <li><a class="doc-link" href="widget-box/">widget-box</a></li>
+        <li><a class="doc-link" href="pager-field/">Pager</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-widget-semantics" aria-label="widget semantics"></button><a class="doc-link" href="widget-semantics/">widget semantics</a></div>
+        <ul id="tosi-nav-widget-semantics">
+          <li><a class="doc-link" href="aria-mirror/">aria mirror</a></li>
+        </ul></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-carry" aria-label="carry"></button><a class="doc-link" href="carry/">carry</a></div>
+      <ul id="tosi-nav-carry">
+        <li><a class="doc-link" href="carry-box/">carry-box</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="dials/">dials</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-controls" aria-label="Controls"></button><a class="doc-link" href="ui-controls/">Controls</a></div>
+      <ul id="tosi-nav-ui-controls">
+        <li><a class="doc-link" href="vector-field/">Coordinate fields</a></li>
+        <li><a class="doc-link" href="angle-field/">angle-field</a></li>
+        <li><a class="doc-link" href="curve-field/">Curve editor</a></li>
+        <li><a class="doc-link" href="footprint-field/">Footprint editor</a></li>
+        <li><a class="doc-link" href="color-picker/">colorPicker3d</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-material-picker" aria-label="materialPicker3d"></button><a class="doc-link" href="material-picker/">materialPicker3d</a></div>
+        <ul id="tosi-nav-material-picker">
+          <li><a class="doc-link" href="fabric-textures/">fabric textures</a></li>
+          <li><a class="doc-link" href="material-pictures/">material pictures</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="material-recipe/">material-recipe</a></li>
+        <li><a class="doc-link" href="icon-grid/">Icon grid</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-color-field" aria-label="color3d"></button><a class="doc-link" href="color-field/">color3d</a></div>
+        <ul id="tosi-nav-color-field">
+          <li><a class="doc-link" href="color/">color</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="picker/">picker</a></li>
+        <li><a class="doc-link" href="keyboard/">keyboard</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-table" aria-label="table"></button><a class="doc-link" href="table/">table</a></div>
+        <ul id="tosi-nav-table">
+          <li><a class="doc-link" href="selection/">selection</a></li>
+        </ul></li>
+      </ul></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-containers" aria-label="Containers"></button><a class="doc-link" href="ui-containers/">Containers</a></div>
+      <ul id="tosi-nav-ui-containers">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-box" aria-label="box"></button><a class="doc-link" href="box/">box</a></div>
+        <ul id="tosi-nav-box">
+          <li><a class="doc-link" href="flow-layout/">flow-layout</a></li>
+          <li><a class="doc-link" href="anchor-layout/">anchor-layout</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="surface/">surface</a></li>
+        <li><a class="doc-link" href="popup-surface/">popup-surface</a></li>
+      </ul></li>
+      <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-ui-in-scene" aria-label="In the scene and XR"></button><a class="doc-link" href="ui-in-scene/">In the scene and XR</a></div>
+      <ul id="tosi-nav-ui-in-scene">
+        <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-b3d-panel" aria-label="b3d-panel"></button><a class="doc-link" href="b3d-panel/">b3d-panel</a></div>
+        <ul id="tosi-nav-b3d-panel">
+          <li><a class="doc-link" href="frame-panel/">frame-panel</a></li>
+          <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-xr-frames" aria-label="xr-frames"></button><a class="doc-link" href="xr-frames/">xr-frames</a></div>
+          <ul id="tosi-nav-xr-frames">
+            <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-geo-anchors" aria-label="geo anchors"></button><a class="doc-link current" href="geo-anchors/" aria-current="page">geo anchors</a></div>
+            <ul id="tosi-nav-geo-anchors">
+              <li><a class="doc-link" href="geo-frame/">geo-frame</a></li>
+              <li><a class="doc-link" href="geo-source/">geo-source</a></li>
+            </ul></li>
+            <li><a class="doc-link" href="xr-grab/">xr-grab</a></li>
+          </ul></li>
+          <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-system-bar" aria-label="system-bar"></button><a class="doc-link" href="system-bar/">system-bar</a></div>
+          <ul id="tosi-nav-system-bar">
+            <li><a class="doc-link" href="bar-menu/">bar-menu</a></li>
+          </ul></li>
+          <li><a class="doc-link" href="edge-tab/">edge-tab</a></li>
+          <li><a class="doc-link" href="view-comfort/">view-comfort</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="b3d-svg-plane/">b3d-svg-plane</a></li>
+        <li><a class="doc-link" href="svg-texture/">svg-texture</a></li>
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-gamepad-focus" aria-label="gamepad-focus"></button><a class="doc-link" href="gamepad-focus/">gamepad-focus</a></div>
+        <ul id="tosi-nav-gamepad-focus">
+          <li><a class="doc-link" href="pad-ui/">pad-ui</a></li>
+        </ul></li>
+      </ul></li>
+      <li><a class="doc-link" href="radial-menu/">radial menu</a></li>
+      <li><a class="doc-link" href="b3d-checklist/">test checklist in the scene</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-ui-theme" aria-label="Theme and icons"></button><a class="doc-link" href="ui-theme/">Theme and icons</a></div>
+      <ul id="tosi-nav-ui-theme">
+        <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-w3d-theme" aria-label="w3d-theme"></button><a class="doc-link" href="w3d-theme/">w3d-theme</a></div>
+        <ul id="tosi-nav-w3d-theme">
+          <li><a class="doc-link" href="theme-editor/">theme-editor</a></li>
+        </ul></li>
+        <li><a class="doc-link" href="svg-icons/">svg-icons</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-space" aria-label="Space"></button><a class="doc-link" href="space/">Space</a></div>
+    <ul id="tosi-nav-space">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-galaxy" aria-label="b3d-galaxy"></button><a class="doc-link" href="b3d-galaxy/">b3d-galaxy</a></div>
+      <ul id="tosi-nav-b3d-galaxy">
+        <li><a class="doc-link" href="voxel-galaxy/">voxel-galaxy</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="b3d-star-system/">b3d-star-system</a></li>
+      <li><a class="doc-link" href="b3d-star/">b3d-star</a></li>
+      <li><a class="doc-link" href="b3d-planet/">b3d-planet</a></li>
+      <li><a class="doc-link" href="gas-giant/">gas-giant</a></li>
+      <li><a class="doc-link" href="rocky-world/">rocky-world</a></li>
+      <li><a class="doc-link" href="b3d-black-hole/">b3d-black-hole</a></li>
+      <li><a class="doc-link" href="sphere-map/">sphere-map</a></li>
+      <li><a class="doc-link" href="planet-map/">planet-map</a></li>
+      <li><a class="doc-link" href="space-backdrop/">space-backdrop</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-performance" aria-label="Performance"></button><a class="doc-link" href="performance/">Performance</a></div>
+    <ul id="tosi-nav-performance">
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-b3d-probe" aria-label="b3d-probe"></button><a class="doc-link" href="b3d-probe/">b3d-probe</a></div>
+      <ul id="tosi-nav-b3d-probe">
+        <li><a class="doc-link" href="perf-probe/">perf-probe</a></li>
+        <li><a class="doc-link" href="b3d-quality/">b3d-quality</a></li>
+      </ul></li>
+      <li><a class="doc-link" href="cost-sweep/">Cost sweep</a></li>
+      <li><a class="doc-link" href="draw-order/">Draw order</a></li>
+      <li><a class="doc-link" href="debug-sink/">debug-sink</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-utilities" aria-label="utilities"></button><a class="doc-link" href="utilities/">utilities</a></div>
+    <ul id="tosi-nav-utilities">
+      <li><a class="doc-link" href="clock/">clock</a></li>
+      <li><a class="doc-link" href="allowed-url/">allowed-url</a></li>
+      <li><a class="doc-link" href="xr-emulate/">emulated headset</a></li>
+      <li><a class="doc-link" href="undo-history/">undo history</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-notes-and-methods" aria-label="Notes and methods"></button><a class="doc-link" href="notes-and-methods/">Notes and methods</a></div>
+    <ul id="tosi-nav-notes-and-methods">
+      <li><a class="doc-link" href="mesh-reduction-for-rigging/">Mesh reduction for rigging</a></li>
+      <li><a class="doc-link" href="springs-over-clips/">Springs over clips</a></li>
+      <li><a class="doc-link" href="clothing-methods/">Clothing on characters</a></li>
+      <li><a class="doc-link" href="retargeting-methods/">Retargeting and rigging</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="upgrading/">Upgrading</a></div>
+    <ul id="tosi-nav-upgrading">
+      <li><a class="doc-link" href="Migration/">Migration</a></li>
+      <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="CHANGELOG/">Changelog</a></div>
+      <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="v0.15.0/">0.15.0</a></li>
+        <li><a class="doc-link" href="v0.14.2/">0.14.2</a></li>
+        <li><a class="doc-link" href="v0.14.1/">0.14.1</a></li>
+        <li><a class="doc-link" href="v0.14.0/">0.14.0</a></li>
+        <li><a class="doc-link" href="v0.13.4/">0.13.4</a></li>
+        <li><a class="doc-link" href="v0.13.3/">0.13.3</a></li>
+        <li><a class="doc-link" href="v0.13.2/">0.13.2</a></li>
+        <li><a class="doc-link" href="v0.13.1/">0.13.1</a></li>
+        <li><a class="doc-link" href="v0.13.0/">0.13.0</a></li>
+        <li><a class="doc-link" href="v0.12.6/">0.12.6</a></li>
+        <li><a class="doc-link" href="v0.12.5/">0.12.5</a></li>
+        <li><a class="doc-link" href="v0.12.4/">0.12.4</a></li>
+        <li><a class="doc-link" href="v0.12.3/">0.12.3</a></li>
+        <li><a class="doc-link" href="v0.12.2/">0.12.2</a></li>
+        <li><a class="doc-link" href="v0.12.1/">0.12.1</a></li>
+        <li><a class="doc-link" href="v0.12.0/">0.12.0</a></li>
+        <li><a class="doc-link" href="v0.11.6/">0.11.6</a></li>
+        <li><a class="doc-link" href="v0.11.5/">0.11.5</a></li>
+        <li><a class="doc-link" href="v0.11.4/">0.11.4</a></li>
+        <li><a class="doc-link" href="v0.11.3/">0.11.3</a></li>
+        <li><a class="doc-link" href="v0.11.2/">0.11.2</a></li>
+        <li><a class="doc-link" href="v0.11.1/">0.11.1</a></li>
+        <li><a class="doc-link" href="v0.11.0/">0.11.0</a></li>
+        <li><a class="doc-link" href="v0.10.20/">0.10.20</a></li>
+        <li><a class="doc-link" href="v0.10.19/">0.10.19</a></li>
+        <li><a class="doc-link" href="v0.10.18/">0.10.18</a></li>
+        <li><a class="doc-link" href="v0.10.17/">0.10.17</a></li>
+        <li><a class="doc-link" href="v0.10.16/">0.10.16</a></li>
+        <li><a class="doc-link" href="v0.10.15/">0.10.15</a></li>
+        <li><a class="doc-link" href="v0.10.14/">0.10.14</a></li>
+        <li><a class="doc-link" href="v0.10.13/">0.10.13</a></li>
+        <li><a class="doc-link" href="v0.10.12/">0.10.12</a></li>
+        <li><a class="doc-link" href="v0.10.11/">0.10.11</a></li>
+        <li><a class="doc-link" href="v0.10.10/">0.10.10</a></li>
+        <li><a class="doc-link" href="v0.10.9/">0.10.9</a></li>
+        <li><a class="doc-link" href="v0.10.8/">0.10.8</a></li>
+        <li><a class="doc-link" href="v0.10.7/">0.10.7</a></li>
+        <li><a class="doc-link" href="v0.10.6/">0.10.6</a></li>
+        <li><a class="doc-link" href="v0.10.5/">0.10.5</a></li>
+        <li><a class="doc-link" href="v0.10.4/">0.10.4</a></li>
+        <li><a class="doc-link" href="v0.10.3/">0.10.3</a></li>
+        <li><a class="doc-link" href="v0.10.2/">0.10.2</a></li>
+        <li><a class="doc-link" href="v0.10.1/">0.10.1</a></li>
+        <li><a class="doc-link" href="v0.10.0/">0.10.0</a></li>
+        <li><a class="doc-link" href="v0.9.0/">0.9.0</a></li>
+        <li><a class="doc-link" href="v0.8.15/">0.8.15</a></li>
+        <li><a class="doc-link" href="v0.8.14/">0.8.14</a></li>
+        <li><a class="doc-link" href="v0.8.13/">0.8.13</a></li>
+        <li><a class="doc-link" href="v0.8.12/">0.8.12</a></li>
+        <li><a class="doc-link" href="v0.8.11/">0.8.11</a></li>
+        <li><a class="doc-link" href="v0.8.10/">0.8.10</a></li>
+        <li><a class="doc-link" href="v0.8.9/">0.8.9</a></li>
+        <li><a class="doc-link" href="v0.8.8/">0.8.8</a></li>
+        <li><a class="doc-link" href="v0.8.7/">0.8.7</a></li>
+        <li><a class="doc-link" href="v0.8.6/">0.8.6</a></li>
+        <li><a class="doc-link" href="v0.8.5/">0.8.5</a></li>
+        <li><a class="doc-link" href="v0.8.4/">0.8.4</a></li>
+        <li><a class="doc-link" href="v0.8.3/">0.8.3</a></li>
+        <li><a class="doc-link" href="v0.8.2/">0.8.2</a></li>
+        <li><a class="doc-link" href="v0.8.1/">0.8.1</a></li>
+        <li><a class="doc-link" href="v0.8.0/">0.8.0</a></li>
+        <li><a class="doc-link" href="v0.7.8/">0.7.8</a></li>
+        <li><a class="doc-link" href="v0.7.7/">0.7.7</a></li>
+        <li><a class="doc-link" href="v0.7.6/">0.7.6</a></li>
+        <li><a class="doc-link" href="v0.7.5/">0.7.5</a></li>
+        <li><a class="doc-link" href="v0.7.4/">0.7.4</a></li>
+        <li><a class="doc-link" href="v0.7.3/">0.7.3</a></li>
+        <li><a class="doc-link" href="v0.7.2/">0.7.2</a></li>
+        <li><a class="doc-link" href="v0.7.1/">0.7.1</a></li>
+        <li><a class="doc-link" href="v0.7.0/">0.7.0</a></li>
+        <li><a class="doc-link" href="v0.7.0-rc.1/">0.7.0-rc.1</a></li>
+        <li><a class="doc-link" href="v0.6.2/">0.6.2</a></li>
+        <li><a class="doc-link" href="v0.6.1/">0.6.1</a></li>
+        <li><a class="doc-link" href="v0.6.0/">0.6.0</a></li>
+        <li><a class="doc-link" href="v0.5.2/">0.5.2</a></li>
+        <li><a class="doc-link" href="v0.5.1/">0.5.1</a></li>
+        <li><a class="doc-link" href="v0.5.0/">0.5.0</a></li>
+      </ul></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-reference" aria-label="Reference"></button><a class="doc-link" href="reference/">Reference</a></div>
+    <ul id="tosi-nav-reference">
+      <li><a class="doc-link" href="mersenne-twister/">Pseudo Random Numbers</a></li>
+      <li><a class="doc-link" href="perlin-noise/">perlin-noise</a></li>
+      <li><a class="doc-link" href="noise-texture/">Noise texture</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="design-notes/">Design notes</a></li>
+    <li><a class="doc-link" href="acknowledgements/">Acknowledgements</a></li>
+  </ul>
+  </nav>
+  <ul class="doc-navbar">
+    <li><a href="https://tosijs.net" data-icon="tosi">tosijs</a></li>
+    <li><a href="https://github.com/tonioloewald/tosijs-3d" data-icon="github">github</a></li>
+    <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
+  </ul>
+  </tosi-doc-system>
+  <script type="module" src="hydrate-mh0w2y00.js"></script>
+</body>
+</html>

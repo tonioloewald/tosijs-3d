@@ -2,7 +2,7 @@
 
 > Declarative 3D/XR framework built on Babylon.js and the tosijs web component framework.
 
-Version 0.14.2.
+Version 0.15.0.
 
 - Docs: https://3d.tosijs.net/
 - Source: https://github.com/tonioloewald/tosijs-3d
@@ -69,6 +69,12 @@ don't clobber each other; the `iframe` attribute isolates DOM/CSS, not state.
 - [Land and Sky](https://3d.tosijs.net/land-and-sky/index.md): THE KITCHEN SINK — one world that grows with the world-sim layer. Terrain (with live dials), a sea, weather over both, and the encoded sky behind.
 - [City Drive](https://3d.tosijs.net/city-drive/index.md): A city in a landscape. A seeded city of Kenney's kits stands on ground flattened for it, with traffic, street lights, and lit windows at night.
 - [Cross Country](https://3d.tosijs.net/cross-country/index.md): A small tank in open country: rolling hills, woods, lakes and the whole sky. Its tracks are forty links a side, carried round by the model's own animation…
+
+## Content library
+
+- [Content library](https://3d.tosijs.net/library/index.md): Creatures, bipeds and props, free to use. Tonio Loewald's models and the reference sheets they were made from: a bestiary of animals and monsters, people
+- [Library browser](https://3d.tosijs.net/library-browser/index.md): Search Tonio's creatures, bipeds and props, turn each model round, play its clips, and download it.
+- [library-catalogue](https://3d.tosijs.net/library-catalogue/index.md): The data behind the library browser: Tonio's content library on cdn.tosijs.net (tonio/creatures/, tonio/bipeds/, tonio/props/), each section
 
 ## Core
 
@@ -173,6 +179,8 @@ don't clobber each other; the `iframe` attribute isolates DOM/CSS, not state.
 - [aim](https://3d.tosijs.net/aim/index.md): Where a character is pointing, as opposed to where it is facing. Pure — degrees and plain {x, y, z}, no Babylon — so the whole of walk-and-aim can be
 - [aim IK](https://3d.tosijs.net/aim-ik/index.md): Point what is held where the aim goes, by turning the spine after the clips have posed the body.
 - [aim-assist](https://3d.tosijs.net/aim-assist/index.md): Aiming a stick at a person, two helpers. Pure: plain {x, y, z}.
+- [pose editor](https://3d.tosijs.net/pose-editor/index.md): Drag a skinned model's joints on a paused frame, three ways (pose-solve): reach moves a joint and the bones above it bend to follow (two, or chain of…
+- [pose solve](https://3d.tosijs.net/pose-solve/index.md): The three ways to pose a skeleton by its joints, as pure functions on joint positions, and the note a correction becomes. pose-editor drags joints with
 - [two-bone IK](https://3d.tosijs.net/two-bone-ik/index.md): A limb of two bones reaches a point: a leg puts its ankle on the floor, an arm puts its hand on a rifle's foregrip.
 - [animation-layers](https://3d.tosijs.net/animation-layers/index.md): Play two clips on one skeleton, split by a bone mask. The Babylon half of walk-and-aim: legs keep the locomotion, arms and head take the aim, and the…
 - [character core](https://3d.tosijs.net/character-core/index.md): The character creator's working parts, for any engine. Twenty-nine modules make a character without Babylon or a DOM: they read MakeHuman's body, shape
@@ -319,6 +327,9 @@ don't clobber each other; the `iframe` attribute isolates DOM/CSS, not state.
 - [b3d-panel](https://3d.tosijs.net/b3d-panel/index.md): A declarative spatial-UI panel you drop into the scene as a child of <tosi-b3d>, instead of hard-wiring panels in code.
 - [frame-panel](https://3d.tosijs.net/frame-panel/index.md): A spatial UI panel pinned to an XR reference frame (see xr-frames). You give it a frame, a position (or a preset), and a placeholder title or your own
 - [xr-frames](https://3d.tosijs.net/xr-frames/index.md): Reference frames for spatial XR UI. "Stable" in XR isn't one thing — there are several distinct frames a piece of UI can be anchored to, and WebXR only…
+- [geo anchors](https://3d.tosijs.net/geo-anchors/index.md): Markers left on real things outdoors, found again on a later day. Walk up to a tree with a headset in passthrough, touch it with a controller and pull the…
+- [geo-frame](https://3d.tosijs.net/geo-frame/index.md): The pure half of geo anchors: where a place on the globe is in a headset's room, and back. No Babylon, no clock and no DOM, so all of it is tested…
+- [geo-source](https://3d.tosijs.net/geo-source/index.md): Where geo anchors get their fixes: a stream of positions on the globe, each with how far off it may be.
 - [xr-grab](https://3d.tosijs.net/xr-grab/index.md): Grabbing the world in a headset, the AR way: hold a grip and drag, and the scene comes with your hand; hold both and pull apart, and it grows, twist and…
 - [system-bar](https://3d.tosijs.net/system-bar/index.md): The scene's system bar: one row of buttons, flat and in a headset. Flat it sits centred at the top of the screen; in a headset, ahead of you at the top
 - [bar-menu](https://3d.tosijs.net/bar-menu/index.md): A button on the system bar that is a menu. Press it and a short list drops from that button, just under the bar, a notch on its top edge pointing at the…
@@ -368,11 +379,20 @@ don't clobber each other; the `iframe` attribute isolates DOM/CSS, not state.
 - [emulated headset](https://3d.tosijs.net/xr-emulate/index.md): Does a controller press reach this? Is the frame stereo? An emulated headset answers both without a headset, in a test that runs in CI.
 - [undo history](https://3d.tosijs.net/undo-history/index.md): A list of states and a place in it: the one undo model behind the character builder and the rig tool. A tool records its whole state after each change that
 
+## Notes and methods
+
+- [Notes and methods](https://3d.tosijs.net/notes-and-methods/index.md): How we went at some hard problems: what we tried, in the order we tried it, what it looked like, how we measured it, what worked, what did not and why…
+- [Mesh reduction for rigging](https://3d.tosijs.net/mesh-reduction-for-rigging/index.md): An AI model generator (we use Meshy) turns a reference sheet into a textured mesh of about a million triangles.
+- [Springs over clips](https://3d.tosijs.net/springs-over-clips/index.md): Tails, ears, hair, capes and loose clothing look dead when they only ever do what a clip says. A spring makes them follow through: lag behind a turn…
+- [Clothing on characters](https://3d.tosijs.net/clothing-methods/index.md): A character's clothes have to fit every body its sliders can make, and bodies imported from elsewhere too.
+- [Retargeting and rigging](https://3d.tosijs.net/retargeting-methods/index.md): Our animation library is Quaternius' Universal Animation Library: about 250 clips made on the Unreal mannequin's 65 bones.
+
 ## Upgrading
 
 - [Upgrading](https://3d.tosijs.net/upgrading/index.md): What changed, and what to do about it. Migration lists the changes you have to make in your own code, minor by minor.
 - [Migration](https://3d.tosijs.net/Migration/index.md): What to change when upgrading. Only breaking changes are listed — everything else is additive. The full detail for each is in CHANGELOG.md.
 - [Changelog](https://3d.tosijs.net/CHANGELOG/index.md): All notable changes to tosijs-3d, one page per version: each lives in changelog/v<version>.md (on the site at /v<version>/), and this page is the index…
+- [0.15.0](https://3d.tosijs.net/v0.15.0/index.md): A content library, a way to correct a creature's pose by dragging it, springs that travel in the file, and markers on real things.
 - [0.14.2](https://3d.tosijs.net/v0.14.2/index.md): Walking without sliding, scenes that pause only when asked, and the system bar at the top middle.
 - [0.14.1](https://3d.tosijs.net/v0.14.1/index.md): Headset view: in a headset, the view is a box whose edges you drag to where you see comfortably, kept for the whole site.
 - [0.14.0](https://3d.tosijs.net/v0.14.0/index.md): People you can hear: conversation lines spoken by the browser in a voice per speaker, or recorded and heard from the speaker's mouth, and NPCs that go…
@@ -461,3 +481,5 @@ don't clobber each other; the `iframe` attribute isolates DOM/CSS, not state.
 
 - [Design notes](https://3d.tosijs.net/design-notes/index.md): Remarks of Tonio Loewald's that decided how something works. The reference pages say what is true now and why; this page keeps the original words, with a…
 - [Acknowledgements](https://3d.tosijs.net/acknowledgements/index.md): Tosijs-3d stands on other people's work: models, maps, measurements, icons, libraries and ideas.
+
+<!-- generated by tosijs-ui/site: every build rewrites this file. Remove this line to keep your own. -->

@@ -124,4 +124,20 @@ export function chromeHit(x, y, layout) {
 export function uvToViewBox(u, v, vbWidth, vbHeight) {
     return { x: u * vbWidth, y: (1 - v) * vbHeight };
 }
+/**
+ * How much wider than tall everything ABOVE a node stretches it: what its own
+ * height scale must be multiplied by to keep its shape. The whole chain, not
+ * the parent alone: a tip in a popup in a stretched panel cancelled only the
+ * popup's (itself cancelling the panel's), which put the panel's back, and the
+ * tip was drawn three times too tall.
+ */
+export function stretchAbove(parent) {
+    let ratio = 1;
+    for (let n = parent; n != null; n = (n.parent ?? null)) {
+        const { x = 1, y = 1 } = n.scaling ?? {};
+        if (x !== 0 && y !== 0)
+            ratio *= x / y;
+    }
+    return ratio;
+}
 //# sourceMappingURL=popup-chrome.js.map

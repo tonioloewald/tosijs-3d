@@ -129,6 +129,16 @@ export function showOverSurface(root, sheet, anchor, options = {}) {
     return { close: closeAll };
 }
 /**
+ * How tall `units` of a panel's viewBox are on its plane, in the plane's own
+ * (built) units. A PANEL GROWS BY STRETCHING its plane, so the whole viewBox,
+ * however tall it is now, always spans the height the plane was built at. A
+ * popup measured in units of its own width instead was right only until the
+ * panel's first change of height: after it, too small and hung too low.
+ */
+export function planeUnits(units, panelH, planeH) {
+    return (units / panelH) * planeH;
+}
+/**
  * Give a panel-on-a-plane somewhere to put its popups.
  *
  * Registered with `addLayerHost`, not `setLayerHost`: a panel is usually shown
@@ -222,7 +232,6 @@ export function attachSceneLayer(opts) {
         */
         const beside = config.side === 'right' || config.side === 'left';
         let worldW = Math.min(width * (beside ? 2 : 0.95), width * (popW / panelVbW));
-        let worldH = worldW * (popH / popW);
         /*
           PROJECT THE ANCHOR into the plane's own space.
     
@@ -257,7 +266,7 @@ export function attachSceneLayer(opts) {
             keyboard looked a third taller than it was, so it was pushed up over
             the field it types into.
             */
-            let drawnH = (worldH / planeH) * panelH;
+            let drawnH = popH * (worldW / (width * (popW / panelVbW)));
             /*
             NO ROOM BELOW, THEN ABOVE. Where neither fits (a short scene on a page),
             it is drawn smaller, down to half its size, on the side with more room:
@@ -270,7 +279,6 @@ export function attachSceneLayer(opts) {
             if (!beside && drawnH > roomBelow && drawnH > roomAbove) {
                 const k = Math.max(0.5, Math.max(roomBelow, roomAbove) / drawnH);
                 worldW *= k;
-                worldH *= k;
                 drawnH *= k;
             }
             const above = frameTop + a.y - GAP - drawnH;
@@ -281,6 +289,9 @@ export function attachSceneLayer(opts) {
             topVb = Math.max(room.top + MARGIN, Math.min(topVb, room.bottom - MARGIN - drawnH));
         }
         const anchorBottomY = (0.5 - topVb / panelH) * planeH;
+        const worldH = worldW * (popH / popW);
+        // Its height where it hangs, on a plane that may be stretched.
+        const hungH = planeUnits(popH * (worldW / (width * (popW / panelVbW))), panelH, planeH);
         const pop = owner.openPopup({
             // Tell the layer when the popup's OWN × closes it, so every other
             // presentation goes with it and the opener is not left believing it
@@ -331,7 +342,7 @@ export function attachSceneLayer(opts) {
                     ? (config.side === 'right' ? 1 : -1) *
                         (width / 2 + worldW / 2 + width * 0.03)
                     : 0,
-                y: anchorBottomY - worldH / 2,
+                y: anchorBottomY - hungH / 2,
                 // NEARER the viewer — the z-separation is the point, not a nicety:
                 // coplanar panels re-sort as you orbit.
                 // On a screen a smaller step: nearer is BIGGER in perspective, and
@@ -352,6 +363,21 @@ export function attachSceneLayer(opts) {
             openerMesh: () => pop.plane?.mesh,
             planeW: worldW,
             planeH: worldH,
+            /*
+            ON A SCREEN, SO IS WHAT IT OPENS. Without this a popup's own tips and
+            popups were placed as in a headset, a hand's breadth nearer the eye:
+            flat, that is parallax, so they were drawn bigger and off to one side.
+            */
+            screenRoom: opts.screenRoom == null
+                ? undefined
+                : () => {
+                    const mesh = pop.plane?.mesh;
+                    const f = mesh == null ? null : owner.screenRoomOn?.(mesh);
+                    const tall = sheet.viewBox?.baseVal?.height;
+                    return f == null || !(tall > 0)
+                        ? null
+                        : { top: f.top * tall, bottom: f.bottom * tall };
+                },
             detach: (off) => (offInner = off),
         });
         return {
@@ -376,7 +402,6 @@ export function attachSceneLayer(opts) {
         const panelW = vb && vb.width > 0 ? vb.width : popW;
         const panelH = vb && vb.height > 0 ? vb.height : popH;
         const worldW = width * (popW / panelW);
-        const worldH = worldW * (popH / popW);
         const GAP = side === 'right' ? 8 : 3;
         let left = side === 'right' ? a.x + a.width + GAP : a.x + a.width / 2 - popW / 2;
         let top = frameTop + (side === 'right' ? a.y : a.y + a.height + GAP);
@@ -395,7 +420,7 @@ export function attachSceneLayer(opts) {
             width: worldW,
             offset: {
                 x: ((left + popW / 2) / panelW - 0.5) * width,
-                y: (0.5 - top / panelH) * planeH - worldH / 2,
+                y: (0.5 - (top + popH / 2) / panelH) * planeH,
                 z: room != null ? -0.02 : -0.1,
             },
         });

@@ -152,9 +152,18 @@ plays the Universal Animation Library's clips on a Mixamo, Kenney or
 Blender-named rig, A-pose or T-pose. A mesh with no skeleton at all is
 [auto-rigged](https://3d.tosijs.net/rig-build/) from eight markers, fingers and
 tail found from its shape and bound by bone heat. Hair, tails and capes hang on
-[spring bones](https://3d.tosijs.net/spring-chain-babylon/). The
+[spring bones](https://3d.tosijs.net/spring-chain-babylon/), and a GLB can carry
+its own springs with it. The
 [rig tool](https://3d.tosijs.net/rig-tool/) does it in the browser and saves a
 recipe a game applies in one call, and an editor can mount it in its own scene.
+
+**Creatures to put in it** — a [content library](https://3d.tosijs.net/library/)
+of animals, monsters, people and props, free to use with credit (CC BY 4.0). The
+[library browser](https://3d.tosijs.net/library-browser/) shows each one, plays
+the clips of those that are rigged, and has the downloads; it is a component a
+page of yours can show a copy of the library with. Its
+[pose editor](https://3d.tosijs.net/pose-editor/) drags a skinned model's
+joints on a paused frame, to show how a pose should look.
 
 **People you can talk to** — [NPCs](https://3d.tosijs.net/b3d-npc/) that stand
 guard, patrol or wander, notice you by sight and sound, chase, search and go
@@ -194,6 +203,11 @@ A [system bar](https://3d.tosijs.net/system-bar/) of buttons, tool groups and
 [cascading menus](https://3d.tosijs.net/bar-menu/) sits at the top flat and
 up ahead in VR, and the panels it opens come back where you left them.
 
+**Markers on real things** (experimental) — [geo
+anchors](https://3d.tosijs.net/geo-anchors/) leave a marker on a tree or a gate
+in passthrough and find it again on a later day, from the headset's tracking
+and whatever location the device has.
+
 **SVG textures** — [draw with SVG](https://3d.tosijs.net/svg-texture/), use it as
 a live texture. Designer artwork becomes a HUD, a gauge, or a control surface
 without a round-trip through a bitmap.
@@ -225,6 +239,11 @@ classification, layout and text editing are engine-free and unit-tested (about
 4,200 tests, run in about a minute and a half with no GPU). If it can be a function of its inputs,
 it is.
 
+**How we went at the hard parts** — [notes and
+methods](https://3d.tosijs.net/notes-and-methods/): mesh reduction for rigging,
+springs over clips, clothing and retargeting, with the measurements and the dead
+ends.
+
 ## Development
 
 Requires [Bun](https://bun.sh).
@@ -241,8 +260,11 @@ The dev server runs on https://localhost:8030.
 ## Licence
 
 Code is [Apache-2.0](LICENSE). Documentation, images, icons, models and other
-content, including the code samples in the docs, are [CC0 1.0](LICENSE-CONTENT):
-public domain, no attribution needed. Third-party material keeps its own licence
+content in this repository, including the code samples in the docs, are
+[CC0 1.0](LICENSE-CONTENT): public domain, no attribution needed. The models in
+the [content library](https://3d.tosijs.net/library/) are not in this repository
+and are CC BY 4.0, which asks for credit, unless an entry says it is CC0.
+Third-party material keeps its own licence
 (see the [acknowledgements](https://3d.tosijs.net/acknowledgements/)). What you
 make with it is yours.
 
@@ -6359,6 +6381,146 @@ panel sets the hour, the speed and the cloud.
   [b3d-skybox](/b3d-skybox/) the day and night.
 
 Source: https://3d.tosijs.net/cross-country/
+
+---
+
+# Content library
+
+**Creatures, bipeds and props, free to use.** Tonio Loewald's models and the
+reference sheets they were made from: a bestiary of animals and monsters, people
+and other things that walk on two legs, and vehicles, weapons and scenery. Each
+subject has a page in the [library browser](/library-browser/), with its sheet, a
+view of its mesh to turn round (or a note that there isn't one yet), its clips
+when it is rigged, and downloads. CC BY 4.0, with credit to Tonio Loewald; some
+released earlier are CC0, and say so. Subjects made for Prince of Destruction 3D
+say that too.
+
+## What is in it
+
+- **Creatures:** animals (dogs, cats, a tiger, bears, rats, horses, a giraffe, a
+  gorilla, an elephant, owls and other birds, fish, sharks and whales, snakes, frogs,
+  spiders, scorpions and beetles), dinosaurs, and monsters: a dragon, a wyvern,
+  Pegasus, a manticore, a hydra, nagas, a sphinx, a centaur, a mermaid, a giant
+  zombie rat.
+- **Bipeds:** people of many places and ages, peasants, knights, princesses and
+  troubadours, goblins, ogres and demons, space soldiers and astronauts, robots and
+  mechs, and a set drawn as manga.
+- **Props:** warships and other spacecraft, a jeep, a Sopwith Camel, walkers, guns, a
+  sword and a bow, an altar, a monolith.
+
+Many are still a reference sheet, waiting for a mesh; the browser's second menu
+shows only those with a model, or with clips.
+
+The models load in any engine that reads glTF. In tosijs-3d, a rigged creature's
+clips carry their speed (m/s) and whether they play once, in each animation's
+`extras`.
+
+<!-- toc -->
+
+<!-- toc -->
+- [Library browser](/library-browser/)
+- [library-catalogue](/library-catalogue/)
+<!-- /toc -->
+
+Source: https://3d.tosijs.net/library/
+
+---
+
+# Library browser
+
+Search Tonio's creatures, bipeds and props, turn each model round, play its clips,
+and download it.
+
+```js
+import { libraryBrowser } from 'tosijs-3d/library-browser'
+import { tosiSelect } from 'tosijs-ui'
+
+preview.closest('tosi-example')?.style.setProperty('--tosi-example-height', '780px')
+preview.append(libraryBrowser({ select: tosiSelect }))
+```
+
+In a page of your own, say where the library is:
+
+```javascript
+document.body.append(libraryBrowser({ base: 'https://your-site.example/library' }))
+```
+
+The CDN lets browsers on tosijs.net and localhost read the library, and no other
+site, so a published page needs its own copy: host a folder holding
+`tonio/creatures/`, `tonio/bipeds/` and `tonio/props/` (each with its
+`catalogue.json` and the files it names, with credit as their licence asks), and
+give that folder as `base`. While you develop on localhost,
+`base: 'https://cdn.tosijs.net'` works as it is.
+
+`libraryBrowser({ base, section, select })`: `base` is where the library is (default:
+`assetUrl`'s base, which is your own site unless you called `setAssetBase`; the doc site
+points it at cdn.tosijs.net), `section` the section to
+open on (default: all), `select` the element creator for the two menus (tosijs-ui's
+`tosiSelect` here: options as `{ caption, value }`, a `value`, a `change` event; the
+library does not depend on tosijs-ui), a plain `<select>` without it. To review a local
+copy before it is published, put `?library=http://127.0.0.1:8099/assets` in the page's
+address (this machine, or tosijs.net over https). The data is
+[library-catalogue](/library-catalogue/).
+
+**Pose** (the skeleton button on the view's bar, for a rigged subject): show how a
+clip should look instead of describing it. It pauses the clip and draws the
+skeleton, a dot at every joint; drag a dot to correct the frame
+([pose-editor](/pose-editor/)): **reach** moves a joint and the bones above it
+follow (two, or as many as **reach bones** says, never past where the limb meets
+the body), **bend** swings an elbow or knee with both ends held, **turn** turns the
+bone above the dot. With **mirror** on, a drag on one side moves the other side's
+bones the same way; **across** does on the other side what your drag did on
+this one: the same joint goes to the same place, mirrored, by bending as many bones
+as **reach bones** says (for a whole wing: its fingertip, and all of them). In bend
+and turn it copies the bones those drags turn.
+Pointing at a dot colours what a drag on it would move, and the joint last
+pressed has arrows to move it along one axis (a click on empty space, or
+Escape, lets go of it). A wing's feathers and other bones a pose seldom needs are
+small and faint until you point at them, and the feathers sweep back by themselves as
+you fold the arm. A correction belongs to ONE frame of the clip: play on, or scrub
+away, and the clip is as it was; **corrected** goes back to the frames you changed,
+one after another. They are kept while the page is open, for each subject: pick
+another and come back, and Pose opens on the last frame you corrected. On the dev site **Send to Claude** posts
+them, with a line of text, to the dev server's debug sink (`bun run pose-notes`
+reads them back); **Copy** gives the same JSON anywhere.
+
+Source: https://3d.tosijs.net/library-browser/
+
+---
+
+# library-catalogue
+
+The data behind the [library browser](/library-browser/): Tonio's content library on
+cdn.tosijs.net (`tonio/creatures/`, `tonio/bipeds/`, `tonio/props/`), each section
+described by a `catalogue.json` (static-assets `bin/library.ts`). Every subject has an
+entry, whether it has a mesh yet or only its reference sheet; an entry lists its
+reference sheets, its meshes by triangle count with the one to preview (nearest 10k),
+the full-detail original's size, any rig and its clips, its license and what it was
+made for. No DOM, no engine: load, search and describe entries anywhere.
+
+```javascript
+import { loadCatalogue, filterEntries, entryStatus } from 'tosijs-3d/library-catalogue'
+
+const base = 'https://cdn.tosijs.net' // from localhost; a published site reads its own copy
+const bestiary = await loadCatalogue('creatures', base)
+const birds = filterEntries(bestiary.entries, 'bird')
+console.log(birds.map((e) => `${e.name}: ${entryStatus(e)}`))
+```
+
+`loadLibrary(base?)` reads all three sections at once and returns one list, sorted by
+name, each entry carrying its `section`; `filterEntries(entries, query, level,
+section)` narrows it. The levels build on each other: `reference` (a sheet: every
+entry has one), `model` (a mesh), `rig` (a skeleton), `animations` (clips).
+
+`loadCatalogue(section, base?)` reads `<base>/tonio/<section>/catalogue.json`;
+without a base it uses `assetUrl`, so a page that has called `setAssetBase` (the doc
+site points at the CDN) reads the published library. `entryUrl(path, base?)` turns an
+entry's paths into URLs the same way, and `meshUrl(mesh, base?)` a mesh's, with its
+version: the CDN lets browsers keep every file for a year, and a rig is replaced at the
+same name when it improves, so a mesh is fetched as `<path>?v=<v>` (the first 10 hex
+digits of its sha256) and the catalogue itself is read with `cache: 'no-cache'`.
+
+Source: https://3d.tosijs.net/library-catalogue/
 
 ---
 
@@ -13553,7 +13715,8 @@ preview.append(
 **WASD** to move, **mouse / right stick** to aim, **F, the trigger or A** to shoot
 the cans off the wall. The white marker is where he is FACING; the orange one is
 where he is AIMING, and they are different things — which is the whole point of
-`aiming="on"`.
+`aiming="on"`. In a headset the right stick aims while a weapon is raised and
+zooms the chase view while it is down.
 
 Watch the feet. Standing, the shoulders hold a twist of up to `aimFreeYaw` and
 the legs stay planted, because that is a pose a person holds. Start walking and
@@ -14364,6 +14527,125 @@ Source: https://3d.tosijs.net/aim-assist/
 
 ---
 
+# pose editor
+
+**Drag a skinned model's joints on a paused frame**, three ways
+([[pose-solve]]): **reach** moves a joint and the bones above it bend to
+follow (two, or `chain` of them), **bend** swings a middle joint (an elbow, a knee) round the line
+through the joints either side of it, **turn** turns the bone above a joint
+toward the pointer, what hangs from it coming along. The skeleton is drawn
+over the body: a dot at every joint and at the tip of every last bone, the
+same size on screen however far away the model is.
+
+```javascript
+import { poseEditor } from 'tosijs-3d/pose-editor'
+
+const editor = poseEditor({ scene, camera, joints, model, size })
+editor.drag = 'bend'
+scene.onAfterAnimationsObservable.add(() => editor.apply())
+```
+
+`joints` are the skin's bone nodes (`skeleton.bones.map(b => b.getTransformNode())`),
+`model` the node whose space is the file's (a glTF's `__root__`), `size` the
+model's largest extent.
+
+Every change is a local rotation on a bone's node, kept as an OVERRIDE:
+`apply()` puts them back after a clip has written its frame, so call it from
+`onAfterAnimationsObservable`. `changes()` and `moves()` say what was done in
+the file's own terms (node rotations; points in the model's space), which is
+what a `PoseNote` carries. `clear()` puts the frame back (`clear(false)`
+only forgets: the clip has written another frame), `load()` restores
+changes kept earlier, `undo()` takes back the last drag.
+
+**Chain** (`editor.chain`, default 2) is how many bones a reach bends. Two
+always works as it always has; a longer chain is shared along the bones
+(`reachChain`) and stops where the limb meets the body: at the root bone, or at
+a bone with two or more branches hanging from it (a chest with a neck and two
+arms, a hand with fingers, a beholder's body with its stalks). `Infinity`
+bends everything up to there.
+
+**Mirror** (`editor.mirror = true`) makes every drag on one side the other
+side's too: each bone the drag turned whose name has a side (`forearm.L`,
+`upperarm_r`, `LeftHand`: `mirrorName`) passes its turn, reflected across the
+model's middle (the file's x = 0 plane), to the bone named for the other side.
+**`copyAcross()`** copies what is there instead: it does on the other side what a
+drag on the selected dot (or the one moved last) does on this one. In reach the
+dot is the target: the other side's joint goes to the same place, mirrored, by
+bending `chain` bones, which take this side's shape (an elbow points the same
+way). In bend it copies the two bones either side of the joint, in turn the one
+bone above it. What hangs further out rides along with its own pose, and what is
+further in stays. For a whole limb: reach, its last dot, and a chain that takes
+it all in. It needs `rest` (each bone's rest rotation).
+
+The dots say what a drag will do. Point at one (or press it) and it turns
+yellow, the bones the drag will bend are drawn solid green from joint to joint
+(what `copyAcross` copies, too), and what hangs from it keeps its colour; branches that only ride along fade a little and the rest fade to 60%.
+The joint last pressed stays selected and carries a move handle, three arrows
+along the scene's axes: dragging an arrow moves the joint along that axis only
+(dragging the dot moves it in the plane facing you). A click on empty space (or
+Escape) lets go of it.
+
+**Minor bones** are the ones a pose seldom needs: a wing's feathers, helper
+bones that follow a limb. A file marks them with `"pose": "minor"` in the bone
+node's glTF `extras` (`isMinorBone`), and their dots and lines are small and
+faint until pointed at, pressed or turned by a drag. Where two dots overlap,
+a press takes the major one.
+
+**Followers** go with the bone they hang from, as a wing's feathers sweep back
+while its arm folds. A file marks one with `"follow": "fold"` in the same
+`extras`: the clip that shows the movement, whose first and last frames say how
+far the follower turns for how far its parent does (`followTurn`). Give the
+editor the file's `clips`. A follower can still be dragged on its own.
+
+**Rolls**: dragging a joint says where a bone points, not how it turns about
+itself. A bone marked `"roll": "fold"` (a wing's arm) takes that from the clip
+too (`rollWith`), in reach and turn: point the arm back and the wing lies down
+against the body, where it would otherwise stand on edge.
+
+A press on a dot is the editor's and the camera never sees it; a press
+anywhere else orbits as before. Mouse and touch; a headset's controllers do
+not drag yet.
+
+Source: https://3d.tosijs.net/pose-editor/
+
+---
+
+# pose solve
+
+**The three ways to pose a skeleton by its joints**, as pure functions on joint
+positions, and the note a correction becomes. [[pose-editor]] drags joints with
+them; the library browser's Pose panel uses that to show how a clip should look
+instead of describing it.
+
+- **reach** moves a joint, and the two bones above it bend to follow (two-bone
+  IK, the middle joint bending the way it already bends). `reachChain` does
+  the same for a longer chain (a tail, a neck, an eye stalk).
+- **bend** swings a middle joint (an elbow, a knee) round the line through the
+  joints either side of it, which stay put: what a pole does.
+- **turn** turns one bone about its own head toward the pointer; what hangs
+  from it comes along.
+
+```javascript
+import { reachTurn, bendTurn, turnToward, mirrorName } from 'tosijs-3d/pose-solve'
+
+const r = reachTurn(shoulder, elbow, wrist, goal) // { first, second, mid, end }
+const joints = reachChain([base, j1, j2, j3, tip], goal) // where each joint goes
+const pole = bendTurn(shoulder, elbow, wrist, pointer) // a world turn about the shoulder
+const aim = turnToward(elbow, wrist, pointer) // a world turn about the elbow
+mirrorName('forearm.L') // 'forearm.R': the bone a mirrored drag also turns
+```
+
+Every turn is in world space; the caller puts it on its bones. A `PoseNote` is
+what a person sends: per frame of a clip, each bone's local rotation before and
+after, the joints they moved and where to, and the camera they looked through,
+so the pose can be rebuilt exactly.
+
+Pure: no Babylon.
+
+Source: https://3d.tosijs.net/pose-solve/
+
+---
+
 # two-bone IK
 
 **A limb of two bones reaches a point**: a leg puts its ankle on the floor, an
@@ -14807,6 +15089,13 @@ in those engines with no setup. Beside it goes `TOSIJS_spring_chains`, which
 holds the springs exactly as our model has them, so a file read back here
 swings as it did when it was made. `riggedBodyGlb` writes both (pass it the
 rig recipe); this module is the conversion and the schema, pure.
+`readSpringChains(json)` reads `TOSIJS_spring_chains` back from a file's
+parsed JSON, joints by NODE NAME so it finds its bones in any loader
+(`springChainsOn` in spring-chain-babylon applies them), plus chains marked
+as a custom property on their first bone (`readSpringExtras`: `spring` is the
+stiffness, with `springDamping`, `springGravity`, `springRadius`,
+`springJoints`), which Blender exports as node `extras` when the property is
+on the bone in Object or Edit mode.
 
 ## Where the two models differ
 
@@ -16087,6 +16376,21 @@ them every frame after animations run. Options:
 | `colliders` | spheres the chain stays out of: `{ node, radius, offset? }` |
 
 It returns `{ nodes, params, skinTube(options), reset(), dispose() }`.
+
+`springNodes(scene, nodes, options)` simulates a chain a rig already has (a
+tail, ears): `nodes` root first, the first one's parent the anchor. With
+`follow: true` the spring aims at the pose the clip gives the chain each
+frame rather than its rest pose, so a tail the clip lifts and lashes still
+lags, overshoots and settles; a joint the clip does not key aims at its rest.
+For a cat's tail that the clip carries, stiffness 0.9 with damping 0.93 gives
+follow-through without jiggle (0.4 let it curl over the back; 0.85 with less
+damping whipped the tip); stiff ears 0.97.
+
+`springChainsOn(scene, container.transformNodes, readSpringChains(json),
+{ follow: true })` puts the springs a file carries (see `spring-vrm`) on a
+loaded model, finding each chain's bones by name. The library browser does
+this for every subject whose file has springs; `bin/glb-springs.ts in.glb
+out.glb spec.json` writes them into a rigged GLB.
 `nodes` are the chain's joints, to parent your own meshes to; `skinTube`
 builds a tube skinned to them (pass `boneHeat` to weight it). Call `reset()`
 after a teleport. The pure model is `spring-chain`: Verlet at a fixed 120 Hz
@@ -27178,6 +27482,609 @@ Source: https://3d.tosijs.net/xr-frames/
 
 ---
 
+# geo anchors
+
+Markers left on real things outdoors, found again on a later day. Walk up to
+a tree with a headset in passthrough, touch it with a controller and pull the
+trigger: a marker stays on the tree. Come back another day and it is there
+again, within a few metres; put it back on the tree and every marker you left
+that day snaps into place with it. With no GPS at all, pick a marker's number
+and touch its tree, then a second: the whole day's set is back.
+
+> **Experimental, and paused.** This works on a Quest 3 in passthrough, with a
+> stand-in location service you set by hand, because a Quest has no GPS a web
+> page can read. Expect rough edges, mostly in the headset demo's steps. The
+> next steps wait for a headset to try them on that is better at this:
+> satellite positioning a browser can read (the XREAL Aura lists it), a
+> see-through display, and good hand tracking.
+
+```js
+import { geoFrame, driftingGps } from 'tosijs-3d'
+
+const NS = 'http://www.w3.org/2000/svg'
+const make = (tag, attrs, parent) => {
+  const e = document.createElementNS(NS, tag)
+  for (const k in attrs) e.setAttribute(k, attrs[k])
+  if (parent) parent.append(e)
+  return e
+}
+// The headset's own walk, in its room: these metres it knows exactly.
+const corners = [[0, 0], [0, 32], [26, 32], [26, 8], [10, 8]]
+const legs = corners.slice(1).map((c, i) => Math.hypot(c[0] - corners[i][0], c[1] - corners[i][1]))
+const total = legs.reduce((a, b) => a + b, 0)
+const along = (d) => {
+  for (let i = 0; i < legs.length; i++) {
+    if (d <= legs[i] || i === legs.length - 1) {
+      const k = Math.min(d / legs[i], 1)
+      const [ax, az] = corners[i]
+      const [bx, bz] = corners[i + 1]
+      return { x: ax + (bx - ax) * k, y: 0, z: az + (bz - az) * k }
+    }
+    d -= legs[i]
+  }
+}
+const tree = { x: 1.2, y: 1, z: 12 } // touched on the way past
+
+const size = 340
+const tall = 250
+const svg = make('svg', {
+  viewBox: `${-size / 2} ${-tall / 2} ${size} ${tall}`,
+  style: 'width: 100%; max-width: 420px; display: block; background: #1f2b22; border-radius: 8px',
+})
+const say = document.createElement('p')
+const again = document.createElement('button')
+again.textContent = 'Walk again'
+preview.append(svg, say, again)
+
+let timer = null
+let run = 0
+const walk = () => {
+  clearInterval(timer)
+  svg.replaceChildren()
+  run += 1
+  // What the headset does not know: which way its room faces.
+  const truth = { yaw: (run * 137 + 50) % 360, east: 0, north: 0, sigma: 0, yawSigma: 0, centre: { x: 0, y: 0, z: 0 }, pairs: 0, rms: 0 }
+  const mid = geoFrame.roomToEnu(truth, { x: 13, y: 0, z: 16 })
+  const scale = 3.2
+  const px = (g) => [(g.east - mid.east) * scale, -(g.north - mid.north) * scale]
+  const pathOf = (points) => points.map((p) => px(p).join(',')).join(' ')
+  make('text', { x: -size / 2 + 10, y: -tall / 2 + 20, fill: '#9ab0a0', 'font-size': 13 }, svg).textContent = 'map, north up'
+  const [tx, ty] = px(geoFrame.roomToEnu(truth, tree))
+  make('text', { x: tx, y: ty + 6, 'font-size': 18, 'text-anchor': 'middle' }, svg).textContent = '🌳'
+  const real = make('polyline', { fill: 'none', stroke: '#7d9183', 'stroke-width': 2, 'stroke-dasharray': '4 4' }, svg)
+  const dots = make('g', {}, svg)
+  const fitted = make('polyline', { fill: 'none', stroke: '#4ce08a', 'stroke-width': 2.5 }, svg)
+  const ring = make('circle', { fill: '#f0b03033', stroke: '#f0b030', 'stroke-width': 1, r: 0 }, svg)
+  const marker = make('circle', { fill: '#4ce08a', r: 0 }, svg)
+  const walker = make('circle', { r: 5, fill: '#fff' }, svg)
+  // The compass: up is true north; the needle is where the fit thinks north is.
+  const compass = make('g', { transform: `translate(${size / 2 - 40} ${-tall / 2 + 42})` }, svg)
+  make('circle', { r: 28, fill: '#00000055', stroke: '#9ab0a0' }, compass)
+  make('text', { y: -31, fill: '#9ab0a0', 'font-size': 11, 'text-anchor': 'middle' }, compass).textContent = 'N'
+  const wedge = make('path', { fill: '#4ce08a44' }, compass)
+  const needle = make('line', { x1: 0, y1: 0, x2: 0, y2: -24, stroke: '#4ce08a', 'stroke-width': 3, 'stroke-linecap': 'round' }, compass)
+  const gps = driftingGps(run, 3, 20)
+  const pairs = []
+  const track = []
+  let last = null
+  let walked = 0
+  timer = setInterval(() => {
+    if (!svg.isConnected) return clearInterval(timer)
+    walked = Math.min(walked + 1.4, total) // a second of walking, a fix a second
+    const room = along(walked)
+    track.push(room)
+    const ground = geoFrame.roomToEnu(truth, room)
+    const err = gps(1)
+    const fix = { east: ground.east + err.east, north: ground.north + err.north }
+    const [fx, fy] = px(fix)
+    make('circle', { cx: fx, cy: fy, r: 2, fill: '#f0b030' }, dots)
+    real.setAttribute('points', pathOf(track.map((r) => geoFrame.roomToEnu(truth, r))))
+    const [wx, wy] = px(ground)
+    walker.setAttribute('cx', wx)
+    walker.setAttribute('cy', wy)
+    const time = (walked / 1.4) * 1000
+    if (geoFrame.keepPair(last, { room, time })) {
+      last = { room, time }
+      pairs.push({ room, enu: fix, sigma: 3 })
+    }
+    const fit = geoFrame.fitFrame(pairs, { correlated: 20 })
+    if (fit == null) {
+      say.textContent = 'Walking: the first fixes are in, north is not known yet.'
+    } else {
+      fitted.setAttribute('points', pathOf(track.map((r) => geoFrame.roomToEnu(fit, r))))
+      const off = ((fit.yaw - truth.yaw + 540) % 360) - 180
+      const spread = Math.min(fit.yawSigma, 179)
+      const a = (deg) => [Math.sin((deg * Math.PI) / 180) * 24, -Math.cos((deg * Math.PI) / 180) * 24]
+      const [lx, ly] = a(-off - spread)
+      const [rx, ry] = a(-off + spread)
+      wedge.setAttribute('d', `M0 0 L${lx} ${ly} A24 24 0 ${spread > 90 ? 1 : 0} 1 ${rx} ${ry} Z`)
+      const [nx, ny] = a(-off)
+      needle.setAttribute('x2', nx)
+      needle.setAttribute('y2', ny)
+      if (walked > 12) {
+        const [mx, my] = px(geoFrame.roomToEnu(fit, tree))
+        marker.setAttribute('cx', mx)
+        marker.setAttribute('cy', my)
+        marker.setAttribute('r', 4)
+        ring.setAttribute('cx', mx)
+        ring.setAttribute('cy', my)
+        ring.setAttribute('r', geoFrame.positionSigma(fit, tree) * scale)
+      }
+      say.textContent = `Walked ${Math.round(walked)} m. North ±${Math.round(fit.yawSigma)}° (off by ${Math.abs(Math.round(off))}°); the marker on the tree ±${geoFrame.positionSigma(fit, tree).toFixed(1)} m.`
+    }
+    if (walked >= total) clearInterval(timer)
+  }, 200)
+}
+again.addEventListener('click', walk)
+walk()
+```
+
+This is the idea, simulated. The headset knows where it is to the centimetre
+and has no idea where north is: WebXR has no geospatial anchors, and a Quest
+has no GPS and no compass. GPS knows where you are to a few metres and
+nothing about which way you face. The dashed line is the walk, the yellow
+dots are GPS fixes wandering a few metres round it, and the green line is the
+headset's own exact track laid on the map by the fit. Every metre walked is a
+lever arm for the turn between the two, so the compass needle settles on north
+as you go, its wedge narrowing; the marker left on the tree early on settles
+onto the tree with it, because a day's markers are placed by the best fit of
+that day ([geo-frame](?geo-frame.ts) does the sums).
+
+**Markers keep their day.** The markers made in one session are a SURVEY: their
+positions relative to each other are the headset's (exact), and only where the
+set sits on the globe is GPS. Coming back, a survey is placed from that day's
+GPS and today's, so it lands metres off, with an amber ring under each marker
+the size of the doubt (they appear once you have walked enough for north to
+be known). Put one marker back on its thing (touch the marker with the
+controller, hold the trigger, touch the thing, let go) and the whole survey
+moves with it; put back a second, a few metres from the first, and it turns
+too. The corrected placement is kept and averaged with what was known, so the
+survey lands closer on each visit. Markers you add once a survey is snapped
+and turned join that survey.
+
+**Built for a better location service than browsers have.** A Quest has no
+GPS: it finds itself by Wi-Fi, which outdoors is tens of metres or nothing.
+Headsets with satellite positioning exist (the XREAL Aura lists it), but none
+has been tried here, and GPS alone gives a few metres and no heading, so north
+takes a walk. A good location service (a phone's visual positioning does
+this) knows where you are to centimetres and
+which way you face; given one, north is known at once and markers come back
+within centimetres. Until a browser has one, [`fauxGeo`](?geo-source.ts)
+stands in for it: you tell it where you are and which way you face, by hand
+or from a kept place, and it reports that plus the headset's own tracking.
+
+**No location at all works too.** Markers are kept with whatever location
+there was, and a survey is found again by hand: every marker has a number,
+and the panel lists the surveys near you (all of them, with no location)
+with their markers. Pick one and touch its thing: the survey moves there.
+Pick a second a few metres away and touch its thing: the survey turns, and
+the rest appear where they belong.
+
+## In a headset
+
+```js
+import { b3d, b3dLight, b3dPanel, geoAnchors, geoCompass, geoStore, geoPlaces, fauxGeo, trackedPose, geoStatusLines, panel3d, label3d, textBlock3d, button3d, row3d, ui } from 'tosijs-3d'
+
+let geo = null
+let compass = null // the floor compass's dispose
+let standIn = null // the location service, a stand-in set by hand
+let babylon = null
+let armed = null // what the next trigger press does: put a marker back, or set a place
+let lines = ['Enter passthrough, then set where you are from this panel.']
+const kept = geoPlaces()
+let places = []
+kept.all().then((all) => { places = all; show() })
+const typed = { lat: '', lon: '', bearing: '0' }
+// The controls are a panel on the system bar that stays open while you work:
+// a trigger pulled on the room goes to the room (the settings panel would
+// close on it, and spend the pull doing so).
+const panel = b3dPanel({ icon: 'map', title: 'Geo anchors', exclusive: 'off', open: true })
+panel.screenAnchor = { left: 8, top: 66 }
+// The status changes several times a second, and a panel rebuilt under a finger
+// loses the press: new numbers go into the lines already there, and the panel
+// is rebuilt only when what it offers, or the wording, changes.
+let shown = ''
+let status = null
+const show = () => {
+  if (geo != null) lines = geoStatusLines(geo.status)
+  const wording = lines.map((text) => text.replace(/[\d.]+/g, '#'))
+  const key = JSON.stringify([geo != null, wording, armed?.place?.id, armed?.fresh, armed?.marker?.marker.id, places.length, standIn?.feed != null, geo?.surveys.map((s) => s.found)])
+  if (key === shown) {
+    status?.update(lines)
+    return
+  }
+  shown = key
+  status = textBlock3d({ lines })
+  panel.svg = panel3d({ width: 320 }, ...rows())
+}
+// When a survey was made, to the minute: two from one day are told apart.
+const made = (ms) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const field = (label, key) =>
+  row3d({ weights: [1, 2] },
+    label3d({ text: label }),
+    ui.inputField({ value: typed[key], type: 'number', handleChange: (v) => { typed[key] = v } })
+  )
+const newPlace = () => {
+  const lat = Number(typed.lat)
+  const lon = Number(typed.lon)
+  if (typed.lat === '' || typed.lon === '' || !Number.isFinite(lat + lon)) return null
+  const n = places.length + 1
+  return { id: `place-${n}-${Math.round(lat * 1e5)}-${Math.round(lon * 1e5)}`, label: `place ${n}`, lat, lon, heading: Number(typed.bearing) || 0, made: Date.now() }
+}
+const locationRows = () => {
+  if (armed?.place != null)
+    return [
+      label3d({ text: armed.fresh
+        ? 'Stand on a spot you can find again, point at something far away, pull the trigger'
+        : `Stand on ${armed.place.label}'s spot, point where you pointed, pull the trigger` }),
+      button3d({ label: 'cancel', handleClick: () => { armed = null; show() } }),
+    ]
+  return [
+    label3d({ text: standIn?.feed != null ? 'Location: set by hand' : 'Location: not set' }),
+    ...(places.length > 0
+      ? [row3d({}, ...places.slice(0, 4).map((place) =>
+          button3d({ label: place.label, title: `I'm at ${place.label}`, handleClick: () => { armed = { place }; show() } })
+        ))]
+      : []),
+    field('latitude', 'lat'),
+    field('longitude', 'lon'),
+    field('bearing of what you point at', 'bearing'),
+    row3d({},
+      button3d({
+        label: 'this device',
+        title: "fill in this device's location",
+        handleClick: () => navigator.geolocation?.getCurrentPosition((p) => {
+          typed.lat = p.coords.latitude.toFixed(6)
+          typed.lon = p.coords.longitude.toFixed(6)
+          shown = '' // the fields are made again with them in
+          show()
+        }),
+      }),
+      button3d({
+        label: 'new place',
+        handleClick: () => {
+          const place = newPlace()
+          if (place == null) { lines = ['Type a latitude and longitude first (or press "this device").']; shown = ''; show(); return }
+          armed = { place, fresh: true }
+          show()
+        },
+      })
+    ),
+  ]
+}
+// Surveys still to find, newest first, and their markers as numbered buttons.
+const toFind = () => {
+  if (geo == null) return []
+  if (armed?.marker != null)
+    return [
+      label3d({ text: `Touch where ${armed.marker.marker.label} belongs and pull the trigger` }),
+      button3d({ label: 'cancel', handleClick: () => { armed = null; show() } }),
+    ]
+  return geo.surveys
+    .filter((s) => s.found === 'hidden' || s.found === 'turning')
+    .slice(0, 3)
+    .flatMap((s) => [
+      label3d({ text: `${made(s.made)}${s.distance != null ? `, ${Math.round(s.distance)} m` : ''}: pick one` }),
+      row3d({}, ...s.markers.slice(0, 8).map((m) =>
+        button3d({ label: m.marker.label, title: `put back ${m.marker.label} (${made(s.made)})`, handleClick: () => { armed = { marker: m }; show() } })
+      )),
+    ])
+}
+const rows = () => [
+  status,
+  ...locationRows(),
+  ...toFind(),
+  button3d({
+    label: 'undo last marker',
+    handleClick: () => {
+      const last = geo?.markers.at(-1)
+      if (last != null) geo.remove(last)
+    },
+  }),
+  // Outside a session: start again with nothing kept in this browser.
+  ...(geo == null
+    ? [button3d({
+        label: 'forget markers and places',
+        handleClick: async () => {
+          const surveys = geoStore()
+          for (const s of await surveys.all()) await surveys.delete(s.id)
+          for (const p of await kept.all()) await kept.delete(p.id)
+          places = []
+          lines = ['Nothing kept. Enter passthrough, then set where you are from this panel.']
+          show()
+        },
+      })]
+    : []),
+]
+const scene = b3d({
+  xrPassthrough: 'on',
+  sceneCreated(el, BABYLON) {
+    babylon = BABYLON
+  },
+}, b3dLight(), panel)
+preview.append(scene)
+show()
+
+const camera = () => scene.scene.activeCamera
+const ray = (controller) => {
+  const r = new babylon.Ray(babylon.Vector3.Zero(), babylon.Vector3.Forward())
+  controller.getWorldPointerRayToRef(r)
+  return r
+}
+// The controller's tip: a little ahead of where its ray starts.
+const tipOf = (controller) => {
+  const r = ray(controller)
+  return r.origin.add(r.direction.scale(0.03))
+}
+const press = (controller) => {
+  const tip = tipOf(controller)
+  if (armed?.marker != null) {
+    geo.putBack(armed.marker, tip)
+  } else if (armed?.place != null) {
+    // Where you stand, and what the controller points at.
+    const at = trackedPose(scene.xrFrames.room, camera().globalPosition, ray(controller).direction)
+    standIn.set(armed.place, at)
+    geo.resetFit()
+    // Felt as well as seen: the compass at your feet now points north.
+    scene.rumble?.('tick', controller.inputSource.handedness)
+    if (armed.fresh) kept.put(armed.place).then(() => kept.all()).then((all) => { places = all; show() })
+  } else {
+    return false
+  }
+  armed = null
+  show()
+  return true
+}
+// Each controller once: the headset's input outlives a session, and a second
+// handler on the same trigger would place a marker with the pull the first
+// one spent setting a place.
+const watched = new WeakSet()
+let added = null
+const watch = (controller) => {
+  if (watched.has(controller)) return
+  watched.add(controller)
+  controller.onMotionControllerInitObservable.add((motion) => {
+    const trigger = motion.getComponent('xr-standard-trigger')
+    if (trigger == null) return
+    const hand = controller.inputSource.handedness
+    let down = false
+    let held = null
+    let follow = null
+    trigger.onButtonStateChangedObservable.add(() => {
+      if (geo == null) return
+      if (trigger.pressed && !down) {
+        down = true
+        // A press with its ray on a panel is the panel's: look a frame later.
+        scene.scene.onAfterRenderObservable.addOnce(() => {
+          if (!down || scene.uiHolds(hand) || press(controller)) return
+          const tip = tipOf(controller)
+          held = geo.nearest(tip)
+          if (held == null) {
+            geo.place(tip)
+            return
+          }
+          // Carry it to where it belongs; it is put back on release.
+          follow = scene.scene.onBeforeRenderObservable.add(() => {
+            held.pin.node.setAbsolutePosition(tipOf(controller))
+          })
+        })
+      } else if (!trigger.pressed && down) {
+        down = false
+        if (follow != null) scene.scene.onBeforeRenderObservable.remove(follow)
+        follow = null
+        if (held != null) geo.putBack(held, tipOf(controller))
+        held = null
+      }
+    })
+  })
+}
+scene.addEventListener('xrenter', () => {
+  const room = scene.xrFrames.room
+  standIn = fauxGeo({
+    pose: () => camera() && trackedPose(room, camera().globalPosition, camera().getDirection(babylon.Vector3.Forward())),
+  })
+  geo = geoAnchors({
+    room,
+    head: () => camera()?.globalPosition ?? null,
+    facing: () => camera()?.getDirection(babylon.Vector3.Forward()) ?? null,
+    source: standIn,
+    handleChange: show,
+  })
+  // A compass on the floor at your feet, once north is known.
+  compass = geoCompass(geo, { room, head: () => camera()?.globalPosition ?? null })
+  // on the element, for the console
+  scene.geo = geo
+  scene.standIn = standIn
+  const input = scene.xrHelper.input
+  input.controllers.forEach(watch)
+  added = input.onControllerAddedObservable.add(watch)
+  show()
+})
+scene.addEventListener('xrexit', () => {
+  scene.xrHelper?.input.onControllerAddedObservable.remove(added)
+  compass?.()
+  compass = null
+  geo?.dispose()
+  geo = null
+  standIn = null
+  armed = null
+  lines = ['Enter passthrough, then set where you are from this panel.']
+  show()
+})
+```
+
+The location here is a stand-in for a good location service (one that knows
+where you are to centimetres and which way you face), set by hand from the
+Geo anchors panel (the map on the system bar; it opens with the scene and
+stays open while you work, so a trigger pulled on the room goes to the room).
+Type the latitude and longitude of a spot
+you can find again (or press **this device** for the headset's own rough
+idea) and the compass bearing of something far away you can point at (0 if
+you do not know it: north is then wherever you point), press **new place**,
+stand on the spot, point the controller at that thing and pull the trigger.
+From then on the stand-in reports where you are from that and the headset's
+own tracking, and north is known at once: the controller buzzes, a compass
+appears on the floor at your feet with its needle on north, and the panel's
+second line gives north's doubt in degrees. Touch something with a controller
+and pull the trigger to leave a marker; each has a number. On a later day,
+press the place's name in the panel, stand on its spot, point at the same
+thing and pull the trigger: the markers come back, amber with rings, and
+putting one back (touch it, hold the trigger, carry it to its thing, let go)
+snaps the rest. With no location set, the panel lists the markers to find by
+number: pick one, touch its thing, then a second. Outside a session,
+**forget markers and places** starts again with nothing kept.
+
+## Using it
+
+```javascript
+import { geoAnchors, deviceGeo } from 'tosijs-3d'
+
+scene.addEventListener('xrenter', () => {
+  const camera = scene.scene.activeCamera
+  geo = geoAnchors({
+    room: scene.xrFrames.room,
+    head: () => camera.globalPosition,
+    facing: () => camera.getDirection(BABYLON.Vector3.Forward()), // to use headings
+    source: deviceGeo(), // or fauxGeo, or a better service when there is one
+  })
+})
+scene.addEventListener('xrexit', () => geo.dispose()) // saves
+// a trigger pulled with a controller's tip against something:
+const near = geo.nearest(tip)
+if (near == null) geo.place(tip)
+else geo.putBack(near, whereItBelongs)
+```
+
+`geo.status` says what it knows (fixes, accuracy, how sure north is), and
+`geoStatusLines(geo.status)` puts that as lines for a panel;
+`geoCompass(geo, { room, head })` shows north in the room, a compass on the
+floor at your feet once north is known. `geo.surveys`
+lists the surveys in play, newest first, each with how far it is `found`
+(`here`, `turning`, `gps`, `hidden`) and its markers; `geo.putBack(marker,
+point)` takes any of them, shown or not. Surveys are kept
+in the browser that made them (IndexedDB `tosijs-geo`; `memoryGeoStore()`
+keeps nothing). Those near the first fix come back; with no fix within
+`waitForFix` seconds (20), all of them. Fixes come from a
+[geo source](?geo-source.ts). The browser
+asks before giving a page its location, so ask from a press on the flat page
+before entering a session. Nothing about where you are goes to the debug sink,
+only accuracies and the fit's sigmas.
+
+## How far off
+
+| | |
+|---|---|
+| a place set by hand (the stand-in) | how well you stand on its spot (centimetres if it is marked, about 20 cm if not) and point at the same thing (about 1°, so 17 cm at 10 m) |
+| one GPS fix | 3 to 5 m in the open, worse by buildings and under trees |
+| north, after walking 20 m / 40 m / 80 m | about 8° / 3° / 1° with 3 m GPS, worse where the GPS error drifts with you |
+| a marker placed by GPS | its survey's doubt plus today's, more the farther it is from where you walked |
+| a survey with one marker put back | each marker's distance from that one × how sure north is (with no GPS the others wait for a second) |
+| put back twice, a few metres apart | centimetres, as far as the headset's tracking holds |
+| a survey with no location | found only by putting markers back; listed with every other survey |
+
+Heights are kept from the floor of the day the marker was made, so on a slope
+a marker can come back above or below its thing; putting one back fixes that
+for the survey.
+
+Source: https://3d.tosijs.net/geo-anchors/
+
+---
+
+# geo-frame
+
+The pure half of [geo anchors](?geo-anchors.ts): where a place on the globe
+is in a headset's room, and back. No Babylon, no clock and no DOM, so all of
+it is tested headless.
+
+A headset tracks itself to the centimetre and has no idea where north is. A
+GPS fix says where you are on the globe to a few metres and nothing about
+which way you face. Put the two together while you walk and you get both:
+every metre walked is a lever arm for the turn between the room and the
+ground.
+
+- **Geodesy.** `toEnu(origin, place)` gives a place as metres east, north and
+  up of an origin (WGS84, through earth-centred coordinates, so it holds over
+  kilometres); `fromEnu` is the way back.
+- **The fit.** `fitFrame(pairs)` takes pairs (where the headset was in its
+  room, where a fix put it) and gives the turn and offset between the room and
+  the ground, with how sure it is. `keepPair` decides which fixes become pairs:
+  one GPS error lasts for many fixes, so a fix only counts once you have moved
+  or waited. A location service that also says which way the device faces
+  (`headings`) gives the turn at once, from a single fix.
+- **Surveys.** A survey is the markers made in one session, in their exact
+  relative positions, plus where that set sits on the globe. `surveyInRoom`
+  places a stored survey in this session's room from the two fits (metres
+  off: each fit is as good as its GPS); `snapSurvey` places it from markers
+  put back on their objects (one fixes where, two fix the turn too), and
+  `regeoSurvey` folds that placement back into the survey, so it lands
+  closer on the next visit.
+- **No GPS needed.** A survey made with no fit is placed by the best rough
+  fix there was (`roughSurvey`: Wi-Fi's tens of metres, and no turn), or not
+  at all (`origin: null`). Putting its markers back finds it all the same;
+  the location only says which surveys are nearby.
+
+Conventions: room coordinates are a Babylon room frame's, in metres, `x` to
+the right of `z` seen from above, `y` up. A **yaw** is the compass bearing of
+the room's +z, in degrees clockwise from north: a room at yaw 90 looks east
+down +z. A **sigma** is one standard deviation, in metres (or degrees for a
+yaw).
+
+```javascript
+import { toEnu, fitFrame } from 'tosijs-3d/geo-frame'
+const ref = { lat: 51.5007, lon: -0.1246 }
+const fix = toEnu(ref, { lat: 51.5008, lon: -0.1246 }) // { east: 0, north: 11.1, up: 0 }
+// walking north-east in a room whose +z is east:
+const fit = fitFrame([
+  { room: { x: 0, y: 0, z: 0 }, enu: { east: 0, north: 0 }, sigma: 3 },
+  { room: { x: 0, y: 0, z: 40 }, enu: { east: 40, north: 0 }, sigma: 3 },
+])
+// fit.yaw ≈ 90, fit.yawSigma a few degrees
+```
+
+Source: https://3d.tosijs.net/geo-frame/
+
+---
+
+# geo-source
+
+Where [geo anchors](?geo-anchors.ts) get their fixes: a stream of positions on
+the globe, each with how far off it may be.
+
+- **`deviceGeo()`**: the page's own `navigator.geolocation`, asking for the
+  best it has. A phone has GPS (a few metres outdoors). A Quest has no GPS
+  and finds itself by the Wi-Fi networks it can see, which outdoors is often
+  tens of metres or nothing; geo anchors uses such a fix only to say which
+  surveys are near (`worstFix`). The browser asks the person first, so start
+  it from a press on the flat page, before entering a session.
+- **`fauxGeo({ pose })`**: a stand-in for a location service better than
+  any a browser has today (one that knows where you are to centimetres and
+  which way you face, as a phone's visual positioning does). You tell it where
+  the device is and which way it faces (`set`), by hand or from a saved
+  place; from then on it reports that, plus how far the device has moved and
+  turned by its own tracking. Geo anchors is built against such a service, so
+  when a real one exists it is a different source, not a different design.
+- **`manualGeo()`**: a source you `push` fixes into, for a demo, a test or a
+  fix that arrives some other way.
+- **`driftingGps(seed, sigma, seconds)`**: GPS-like error for a simulation,
+  seeded: each fix's error is mostly the last one's, so it wanders slowly as
+  real GPS does instead of jumping about.
+
+A fix's `time` is when it was measured, in epoch milliseconds, so it can be
+matched with where the headset was at that moment. A fix may carry a
+`heading` (which way the device faces); then geo anchors knows north at once,
+with no walking.
+
+```javascript
+import { fauxGeo } from 'tosijs-3d'
+const standIn = fauxGeo({ pose: () => headPose() }) // { x, y, z, yaw } in the room
+// standing on the doorstep, facing the chimney (bearing 250°):
+standIn.set({ lat: 51.5007, lon: -0.1246, heading: 250 })
+```
+
+Source: https://3d.tosijs.net/geo-source/
+
+---
+
 # xr-grab
 
 Grabbing the world in a headset, the AR way: hold a grip and drag, and the
@@ -31034,6 +31941,669 @@ Source: https://3d.tosijs.net/undo-history/
 
 ---
 
+# Notes and methods
+
+How we went at some hard problems: what we tried, in the order we tried it,
+what it looked like, how we measured it, what worked, what did not and why,
+and what is still open. The reference pages say what the library does now;
+these say how it got there, including the ideas we dropped, because a dropped
+idea is sometimes the right idea in a different place.
+
+A lot of the best work in 3D graphics is done in the open. The scripts behind
+these pages are in the repository too, under
+[tools/blender](https://github.com/tonioloewald/tosijs-3d/tree/main/tools/blender). If one of these
+problems is yours too, the measurements and the dead ends here should save you
+some time, and if you find a better way, we would like to hear about it.
+
+<!-- toc -->
+- [Mesh reduction for rigging](/mesh-reduction-for-rigging/)
+- [Springs over clips](/springs-over-clips/)
+- [Clothing on characters](/clothing-methods/)
+- [Retargeting and rigging](/retargeting-methods/)
+<!-- /toc -->
+
+Source: https://3d.tosijs.net/notes-and-methods/
+
+---
+
+# Mesh reduction for rigging
+
+An AI model generator (we use Meshy) turns a reference sheet into a textured
+mesh of about a million triangles. A game wants 3,000 to 10,000, and they
+have to bend cleanly when the creature is skinned to a skeleton and animated.
+This page follows one creature, a British shorthair cat, through every way we
+tried to get from the first to the second, with the same skeleton, the same
+skinning and the same nine animation clips each time, so that the mesh was the
+only thing that changed.
+
+The short version: **the way a mesh is reduced matters less than we expected.**
+Every reduction crushed the inside of a bending joint about as badly as every
+other, because that is a property of the skinning, not the triangles. What
+topology did change was how much the skin stretched, and there a mesh built
+from rings round the bones was a third better than anything else, most of all
+at low polygon counts. It also cost far more effort than it returned. In the
+end the bigger win was elsewhere: letting springs move tails and ears on top
+of the clips (see [Springs over clips](/springs-over-clips/)).
+
+## How we measured
+
+Each candidate mesh was rigged to the same skeleton and skinned the same way
+(bone heat, then a pass that gives the belly back to the spine, helper bones
+at the shoulders and hips, a blend at the armpits), and the same nine clips
+were baked onto it: walk, trot, run, sneak, two idles, an attack, a hit and a
+death. A script then sampled every clip at sixteen moments and compared each
+triangle with its rest shape:
+
+- **crushed**: its area under half of what it was at rest;
+- **stretched**: its area over double;
+- **folded**: its normal turned against its neighbours' (a crease or flap).
+
+The figures are the **share of the skin's area** that was crushed, stretched or
+folded, over all clips. (We first counted triangles, which flatters a mesh
+that puts more of its triangles where joints bend.)
+
+We also looked, every time: posed meshes with their edges drawn, the weights
+in colour, and the textured head, because a number cannot tell a crease from
+a design choice.
+
+## The candidates
+
+1. **Meshy's own reduction** (its 10k and 3k remeshes, which re-bake the
+   texture). Very uneven triangles: about one in seven longer than six times
+   its width, long ones across the belly and clumps by the elbows. Skinned,
+   the cat's deformation was catastrophic.
+2. **A voxel remesh and a bake.** Rebuild the surface as an even, watertight
+   quad mesh at the budget (Blender's voxel remesher), relax it onto the
+   original, and bake the original's colour and surface detail (as a normal
+   map) onto new UVs. It does not care what shape the thing is: ears, wings,
+   anything. This became the published cat.
+3. **A skeleton-aware cage**, our own: rings of points round each bone, three
+   loops at every joint, the legs joined to patches of the torso. Described
+   below.
+4. **Cutting rings into an existing mesh.** Take a reduced mesh as it is, UVs
+   and texture included, and cut it with three planes at every joint, normal
+   to the bones and only through that joint's own limb, so the triangles have
+   edges to fold along. Much simpler than the cage, and it needs no re-bake.
+5. **Weights from the rings.** Split each joint's weight between its two
+   bones by position along the joint, across the three loops, instead of
+   leaving it to bone heat.
+
+## Results
+
+At about 10,000 triangles, share of the skin's area over all nine clips:
+
+| mesh | crushed | stretched | folded |
+| --- | --- | --- | --- |
+| Meshy's 10k | 2.28% | 1.59% | 0.55% |
+| Meshy's 10k with ring cuts | 2.09% | 1.53% | 0.50% |
+| voxel remesh | 2.16% | 1.56% | 0.17% |
+| voxel remesh with ring cuts | 2.19% | 1.59% | 0.19% |
+| voxel remesh, weights from rings | 2.22 to 2.43% | 1.74 to 2.11% | 0.23 to 0.32% |
+| skeleton-aware cage | 2.03% | 1.09% | 0.40% |
+| cage, weights from rings | 2.32 to 2.44% | 1.19 to 1.42% | 0.55 to 0.61% |
+
+At about 3,000 triangles:
+
+| mesh | triangles | crushed | stretched | folded |
+| --- | --- | --- | --- | --- |
+| Meshy's 3k | 3,000 | 2.26% | 1.21% | 0.47% |
+| voxel remesh | 3,154 | 2.45% | 1.26% | 0.30% |
+| skeleton-aware cage | 2,098 | 2.22% | 0.85% | 0.48% |
+
+What the numbers say:
+
+- **Crushing is a skinning problem.** By area, every mesh is within about 10%
+  of the others. The inside of an elbow folding through 90 degrees crushes
+  under linear blend skinning (what glTF and nearly every engine use) however
+  the surface is cut up.
+- **The cage's gain is stretch:** about 30% less than any other mesh at 10k,
+  and at 3k it beat the voxel remesh on both crushing (9%) and stretch (a
+  third) with a third fewer triangles. Rings put the loops where joints bend,
+  which matters most when there are few loops to go round.
+- **Its cost is folds**, about twice the voxel remesh's, mostly static: where
+  the ear shells meet the head and at the root of the tail.
+- **Ring cuts help a poor mesh a little and an even one not at all**, at least
+  with bone heat's weights, which blend smoothly whatever the loops are doing.
+- **Weights from the rings were worse at every width we tried.** A split by
+  distance along the joint is the same all the way round the limb; bone heat
+  follows the body's actual shape. Beating bone heat and a standard rig without
+  tweaking by hand turned out to be very hard.
+
+![The walk at 0.54 s with edges drawn: the voxel remesh above, the cage below](/notes/mesh-reduction/09-walk-edges-v19-v20.jpg)
+
+## The cage, and what it took
+
+The cage builds the low mesh from the skeleton outward, the way a modeller
+box-models a creature. For every bone chain (torso, neck and head as one;
+each leg; the tail) it places rings: a ring at every joint and one each side
+of it, the rest spaced evenly between. Each ring's points are found by casting
+rays outward from the bone's axis onto a smoothed copy of the original and
+spacing them evenly round the section, 16 round the torso and 8 round a leg or
+the tail. Each leg's top ring is joined to a 2 by 2 patch of the torso's quads,
+so the loops round the shoulder and hip come for free; the tail joins the
+rump's cap the same way. The 3k level is this cage; the 10k level is the same
+cage subdivided once and laid back onto the original, so both share their
+loops.
+
+![The first cage: rings round each bone](/notes/mesh-reduction/01-first-cage.jpg)
+
+Each of these was a visible failure first:
+
+- **Where does a leg come free of the body?** The first test, the longest ray
+  in a section, calls a flat part like an ear joined everywhere. Testing which
+  bone each ring point is nearest calls a cat's hip free, because the haunch
+  really is nearest the thigh bone, and the thigh's ring at the hip is then a
+  slice across the whole body. What worked: scan from the tip of the limb up,
+  and stop at the first ring that grows by more than 1.45 times over the one
+  below it, or whose points stop lying nearest the limb's own bones.
+
+  ![Bone ownership alone: the thigh's rings slice through the body](/notes/mesh-reduction/03-hip-slices-body.jpg)
+
+- **The joins tore.** Points settled onto whichever surface was nearest, and
+  next to a leg that is often the wrong one. What worked: a ring point stays
+  where its ray put it; the bridge between a patch and a leg gets two loops
+  of its own; and a point settling onto the surface only accepts surface
+  facing the same way as itself (a chest point does not land on the leg beside
+  it).
+
+  ![The first joins: torn where legs meet the body](/notes/mesh-reduction/02-junctions-torn.jpg)
+
+- **Rings crossed** at sharp bends (the cat's first tail bone drops straight
+  down before the tail turns back). The ring planes are smoothed along the
+  chain until a ring of radius r turned by angle a against its neighbour
+  satisfies r a < 0.7 of their spacing, and a chain's root bone that points
+  more than 50 degrees away from the rest of the chain is dropped.
+- **Building the 10k directly tore** at the hind legs, where a 16-point leg
+  meets a 4 by 4 patch across a long flank. Subdividing the clean 3k cage and
+  laying it on gives a 10k that is clean wherever the 3k is.
+
+  ![The 10k level: the 3k cage subdivided and laid on](/notes/mesh-reduction/04-fine-level-by-subdivision.jpg)
+
+- **Ears.** An 8-point tube round a cat's wide, short ear only comes free
+  near the tip, which gives a little horn on a messy bridge. A cat's ears
+  barely move: they ride the head, with at most a little spring wobble. So an
+  ear became a separate rigid shell, cut from the original where it is
+  nearest an ear bone, simplified, pushed slightly into the head at its base,
+  and bound wholly to its ear bone. A part that does not bend needs its shape,
+  not good topology. (Dogs' ears range from floppy to erect ears they can
+  swivel through half a circle; those need other answers.)
+
+  ![Ear tubes: little horns](/notes/mesh-reduction/05-ear-tubes.jpg)
+  ![Textured heads: the voxel remesh above, the cage with rigid ear shells below](/notes/mesh-reduction/08-heads-v19-v20b.jpg)
+
+- **A crack where the forelegs meet the chest** turned out to be the shape at
+  rest, not the weights (blending them twice as wide changed nothing). Where
+  a torso ring passed a leg's root, some rays hit the leg and some the chest,
+  so alternate points sat on each: a sawtooth that a swinging leg opened into
+  a crack. Two fixes: a torso ray that lands nearest a lower limb bone counts
+  as having run into the limb and is filled in from its neighbours, and
+  points in a junction settle on a coarser smoothed copy (about 1 cm on the
+  cat) where the crease is a smooth fillet. The bake puts the sharp crease
+  back as a normal map.
+
+  ![The sawtooth along the front of a foreleg](/notes/mesh-reduction/06-foreleg-sawtooth.jpg)
+  ![The same place with both fixes](/notes/mesh-reduction/07-foreleg-fixed.jpg)
+
+- **The low mesh sat inside the original.** Vertices on a curved surface put
+  every face's middle on a chord: 82% of the original lay outside the cage, by
+  0.34 mm at the median. A last pass moves each vertex along its normal until
+  the original lies as much inside each face as outside (0.05 mm).
+
+![The walk in weight colours: the voxel remesh, the cage, and the cage's head](/notes/mesh-reduction/10-walk-weights-and-head.jpg)
+
+## Small detail goes into the normal map
+
+A standard mesh reducer keeps whatever changes the surface's normals most, so
+a mass of small geometry (fur clumps, whisker roots, wrinkles) eats the
+budget. It is better to throw small detail away and bake it into the normal
+map. The cage works that way already: its rings are cast onto a smoothed copy
+of the original, and the bake keeps what the smoothing removed. The smoothing
+should follow the level (about half an edge length) rather than being fixed,
+so a 3k mesh also hands everything it cannot hold to the normal map.
+
+## Open problems
+
+If you want to pick one of these up:
+
+- **Helper bones at elbows and knees.** Half-turn helpers (as we have at the
+  shoulders and hips) are the usual game-engine answer to a crushing joint.
+  The ring cuts would give such a helper a clean place to take its weight.
+  Untried.
+- **The cage's stretch gain without its machinery.** An isotropic remesh
+  (Botsch and Kobbelt's, which tosijs-3d has as `remesh`) might get most of
+  it with no junctions to build.
+- **A hybrid.** A shape-agnostic reduction for everything that is not a tube
+  (heads, ears, wings), rings only for long limbs and tails.
+- **The cage's folds**: the seam where a rigid ear shell meets the head, and
+  the root of the tail.
+- **In the browser.** All of this is ordinary geometry: rays, nearest points,
+  relaxing, a bake. Ported to TypeScript it would run in a few seconds in a
+  web worker and belong in the character builder.
+
+Springs turned out to be a better use of the effort for the parts that move
+most: [Springs over clips](/springs-over-clips/).
+
+## The scripts
+
+Everything on this page ran as Blender Python scripts, published in the
+repository under [tools/blender](https://github.com/tonioloewald/tosijs-3d/tree/main/tools/blender):
+the rigging library, the cage (`remesher/cage.py`), its bake, the ring cuts and
+ring weights, and the measurement (`experiments/deform_metric.py`), with a
+README giving the order to run them in.
+
+Source: https://3d.tosijs.net/mesh-reduction-for-rigging/
+
+---
+
+# Springs over clips
+
+Tails, ears, hair, capes and loose clothing look dead when they only ever do
+what a clip says. A spring makes them follow through: lag behind a turn,
+overshoot when the body stops, settle. This page is about putting springs on
+top of animation clips in glTF files, where springs have no native place.
+
+![The cat's walk: the clip alone (left) and the clip with springs on its tail and ears (right)](/notes/mesh-reduction/11-cat-walk-springs.gif)
+
+## The problem: glTF has no springs
+
+A glTF file can carry a skeleton, skinning and keyed animation, and that is
+all every loader agrees on. Springs need code running every frame. There is
+an extension, `VRMC_springBone`, that VRM loaders (three-vrm, UniVRM, Godot's
+VRM importer) read, but a generic glTF viewer or engine ignores it. So any
+spring needs a helper at runtime, and a file has to make sense without one.
+
+## Our approach: the clip stays, the spring follows it
+
+The clips go on keying the tail and ears as they always did. The file also
+carries the spring chains, one of two ways: marked on the bones, as [the
+library's](/library/) creatures are ([below](#marking-springs-where-the-rig-is-made)),
+or as a record beside the skeleton, `TOSIJS_spring_chains` (our own settings,
+exactly), which `bin/glb-springs.ts` and `riggedBodyGlb` write together with
+`VRMC_springBone`, for VRM loaders. Then:
+
+- **A loader that knows nothing about springs** plays the clips: the tail does
+  exactly what the animator keyed. Nothing breaks and nothing is missing.
+- **tosijs-3d** reads the chains and runs them in *follow* mode: each frame,
+  after the clip has posed the bones, the spring takes that pose as its target
+  and pulls toward it. The tail still lifts and lashes where the clip says,
+  and lags, overshoots and settles on top. A bone the clip does not key aims at
+  its rest pose instead, so a spring needs no animation at all if you want it
+  to hang free.
+
+The same split serves clothing: a garment can have its own keyed animation
+that keeps it clear of the limbs, and a spring on top gives it the freedom to
+flutter. Wind would be one more force on the spring (the model already takes
+gravity as a vector); it is not built yet.
+
+## Settings, found by measuring
+
+How far each sprung bone swung away from where the clip pointed it, over two
+seconds of the cat's walk (an unsprung foreleg, as a check, read 0 every time):
+
+| tail spring | root | middle | tip |
+| --- | --- | --- | --- |
+| stiffness 0.4, damping 0.5, gravity 2 | 11° | 26° | 53° (up to 121°) |
+| stiffness 0.85, damping 0.7, no gravity | 4° | 7° | 17° (up to 37°) |
+| stiffness 0.95, damping 0.8, no gravity | 2° | 4° | 9° (up to 18°) |
+| stiffness 0.9, damping 0.93, no gravity (cat v1, passed) | 2° | 4° | 7° (up to 24°) |
+| stiffness 0.97, damping 0.97, no gravity (cat v2, raised tail) | 2° | 4° | 9° (up to 20°) |
+
+At 0.4 the tail was a wet noodle that curled over the cat's back. At 0.85 the
+numbers looked right, but watched in the viewer the tail was far too jiggly:
+the tip whipped. Sprung on its first four bones only, stiff and well damped, it
+read as "completely stiff for half its length". The whole tail at 0.9, damped
+0.93, passed. The rebuilt cat (v2) holds its tail raised, and there 0.95 / 0.95
+was a little springy at the tip: more damping barely changed the tip, more
+stiffness did, so it springs at 0.97 / 0.97 (the tip's worst lag 25° to 18–20°,
+the root unchanged).
+
+But the stiffness was never what made the first half look rigid. Three things
+under the spring did:
+
+- **The chain zigzagged.** Its bones ran 65 degrees down, 29 up, 4 down and 43
+  up through a tail that is a straight tube: the ring trace that found the tail
+  wobbled, and resampling kept the wobble. A first half shaped like a V cannot
+  bend like a tail. The chain is now fitted down the tail's middle, keeping only
+  surface that faces away from it, so a thigh beside a hanging tail cannot pull
+  it off.
+- **The tail was a rod.** The model was made with its tail straight out, and
+  the clips carried it that way. They now carry it in a curve, as the reference
+  draws it: down from the rump, levelling toward the tip. The sway starts at
+  the root as well, where a cat swings its tail from.
+- **The droop was a hinge.** Put on the first joint alone, 45 degrees made the
+  tail leave the rump level and turn a corner (the skin over one big bend folds
+  to a point). Shared over the first four bones, it curves out of the back, and
+  the skin measured better too: stretched 1.58% of its area over the clips
+  against 1.75%.
+
+A spring adds follow-through to a tail that already moves; it cannot make a
+stiff one bend. Our shepherd's tail is its first four bones at 0.92 and 0.9.
+A cat's ears are stiff (0.97); the shepherd's 0.8
+with a little gravity, since its ears are floppy for a shepherd. Ears in
+general map onto the same few numbers: rigid ears near 1, erect ears an animal
+can turn keyed by the clips with a stiff spring on top, floppy ears a soft
+spring with gravity on a chain of their own.
+
+Measuring told us which settings were broken; only watching told us which one
+was right, and watching the spring is what sent us looking under it.
+
+## Using it
+
+- `bin/glb-springs.ts in.glb out.glb spec.json` writes spring chains into any
+  rigged GLB from a short spec: each chain's name, its bones (root first), and
+  its stiffness, damping, gravity and radius.
+  (It is in the [repository](https://github.com/tonioloewald/tosijs-3d), not in
+  the npm package.)
+- `readSpringChains(json)` ([spring-vrm](/spring-vrm/)) reads them back from a
+  file's JSON, joints by name, so they are found in any loader.
+- `springChainsOn(scene, nodes, chains, { follow: true })`
+  ([spring bones](/spring-chain-babylon/)) puts them on a loaded model, and
+  `springNodes(scene, nodes, { follow: true })` does it for a chain you name
+  yourself.
+
+Babylon hands over a file's JSON as it loads, to `onParsed`:
+
+```javascript
+import * as BABYLON from '@babylonjs/core'
+import { readSpringChains, springChainsOn } from 'tosijs-3d'
+
+let json = null
+const container = await BABYLON.LoadAssetContainerAsync(url, scene, {
+  pluginOptions: {
+    gltf: { onParsed: (data) => { json = data.json } },
+  },
+})
+container.addAllToScene()
+const springs = springChainsOn(
+  scene,
+  container.transformNodes,
+  readSpringChains(json),
+  { follow: true }
+)
+// with the model: springs.forEach((s) => s.dispose())
+```
+
+Nothing runs a file's springs unless you do this: the
+[library browser](/library-browser/) does, for every subject whose file has
+them; `<tosi-b3d-biped>` and `<tosi-b3d-loader>` do not (a biped runs the springs
+of its [rig recipe](/rig-tool/)). Copies made with
+`instantiateModelsToScene` take springs the same way: pass that copy's nodes.
+
+## Marking springs where the rig is made
+
+No tool is needed: mark a chain with a **custom property on its first bone**,
+and glTF exporters write it into the file as that node's `extras`, which
+`readSpringChains` reads.
+
+| property | |
+| --- | --- |
+| `spring` | the stiffness, 0 (hangs free) to 1 (holds the clip's pose); `true` for the default 0.9 |
+| `springDamping` | velocity lost per second (default 0.93) |
+| `springGravity` | metres per second squared, downward (default 0) |
+| `springRadius` | the chain's thickness, for colliders (default 0.02) |
+| `springJoints` | how many bones the chain has; otherwise it runs down the bone's first children to the end of the line |
+
+In Blender, add the property on the bone in **Object or Edit mode** (the Bone
+tab's Custom Properties) and export with *Include: Custom Properties* on. A
+property added in Pose mode belongs to the pose bone and is not exported; we
+checked. A loader that does not know the property ignores it and plays the
+keyed animation, and no bone is renamed, so clips shared between creatures by
+bone name keep working. (A naming convention, as tosijs-3d uses for meshes,
+would have renamed bones, so we did not use one.)
+
+Source: https://3d.tosijs.net/springs-over-clips/
+
+---
+
+# Clothing on characters
+
+A character's clothes have to fit every body its sliders can make, and
+bodies imported from elsewhere too. They have to bend with every animation
+clip without skin showing through, they should be makeable by a user in the
+browser (a headset included), and they have to leave in an export that other
+engines read. By default nothing is simulated while the game runs, because a
+standalone headset cannot afford it.
+
+This page goes through what we tried, in order, and what each taught us. The
+live place to try it is the [character builder](/character-builder/), whose
+tailor is the scissors on the system bar.
+
+## One binding underneath everything
+
+Every garment, however it is made, ends up as the same kind of binding:
+each garment vertex is a weighted point on a triangle of the body plus an
+offset, scaled by how far apart two reference points are on the body it is
+fitted to (MakeHuman's `.mhclo` format; see [proxy-fit](/proxy-fit/)). Morph
+the body and the garment follows, at no cost per body. Skin weights are
+borrowed from the body underneath, and skin a garment covers is tucked in
+just under it so it cannot show through.
+
+## What we tried
+
+1. **Borrowing garments: MakeHuman's library.** The method worked; the
+   content did not. A sweep fitting every garment and hairstyle to 133 bodies
+   at the corners of the sliders found that 45 of 131 MakeHuman garments hold
+   up on every body, and of all 174 items, 48 are already broken on the default
+   body. The red in the sheet below is skin showing through.
+
+   ![The worst fits from the sweep: skin through the garment in red](/notes/clothing/extremes-sheet.jpg)
+
+2. **Bringing your own, through Blender.** A garment goes out as a file with
+   the body beside it as a translucent helper, is modelled there, and comes
+   back bound to the body by its nearest skin. Hard parts (a buckle, a visor,
+   armour) can be kept rigid with a 0 to 1 dial. It works, and stays as the
+   escape hatch. Its known weakness: a loose part between two limbs can follow
+   the wrong one.
+
+3. **Cutting from the skin (the tailor).** Draw an outline in the front view;
+   it becomes a prism through the body, the skin inside it is cut out along
+   the outline, pushed out by a thickness, eased across creases and hemmed.
+   This is the cheapest and most reliable method we found, and the default.
+   Making it good took a series of fixes: cuts round a limb are made square
+   to it, a level neckline is cut 15 degrees lower in front, a body's UV seams
+   are welded before cutting (a bodysuit went from 649 pieces to 11 loops),
+   and the edges are smoothed along the skin (a strapped top's neckline went
+   from 24 sharp turns to 5). Still open: between the toes, cloth comes within
+   a millimetre of the skin or through it.
+
+4. **Skirts as rings.** At each height a ring goes round the outline of the
+   body inside the cut, and each point is bound to the nearest skin on the
+   left and the right, blended. On a walking body it crumples: at a 30 degree
+   stride, 245 of 2,688 triangles fold and ring edges stretch up to 5.8 times,
+   and smoothing the weights only trades folds for skin showing through. The
+   conclusion: **linear blend skinning cannot do a skirt.** A skirt point has to
+   follow whichever leg pushes it, which is a maximum, and no fixed blend of two
+   legs gives a maximum. (The same limit shows in [mesh reduction](/mesh-reduction-for-rigging/):
+   some deformations belong to the skinning, not the mesh.)
+
+5. **Real cloth.** A quick test on Jolt's soft bodies hung a knee-length skirt
+   that swung and kept the legs out, with the waist pinned by skinned
+   constraints and convex hulls per bone as colliders (capsules were thinner
+   than the thighs and let them through). It cost 4 to 5 ms a step for about
+   1,400 vertices: too much for a headset, fine as a choice a user makes on a
+   desktop. Not built yet.
+
+6. **An even surface to cut from.** Bodies from elsewhere can have terrible
+   triangles. An isotropic remesh (Botsch and Kobbelt's, [remesh](/remesh/))
+   turned one with 7% slivers and edges up to 24 cm into one with none and
+   edges under 3.1 cm, in 0.64 s; grading it finer where the body is thin gave
+   gloves fingers instead of mittens. An option in the tailor.
+
+7. **Draping.** Flat front and back pieces meshed from the outline, lifted
+   onto the body, sewn at the sides, pinned where they touch, and settled with
+   position-based dynamics ([cloth-drape](/cloth-drape/)). A dress is about
+   3,900 vertices and settles in about three seconds, now in slices so the page
+   stays responsive. It has real promise but is too rigid where it leaves the
+   body and poor over the hips and upper arms, and between the legs it binds
+   to the nearer leg. An option.
+
+8. **The same garment on any body.** A garment cut on one body would land in
+   the wrong place on another, because outlines are in metres. A cut now
+   records where the drawing body's joints were, and is carried to a new body
+   by a thin-plate spline through its joints ([tailor-recipe](/tailor-recipe/)):
+   a hem drawn over the knee stays over the knee, within 3 cm, on a tall body, a
+   short heavy one and an AI-made mesh.
+
+9. **Sweeps: the direction now.** A garment as a profile along a path: rings
+   along a chain of bones, each the outline of the body's slice there plus a
+   thickness and an ease ([body-sweep](/body-sweep/)). It rebuilds from whatever
+   body wears it, with no binding step and no settling, and UVs come free. This
+   is the same rings-round-the-bones idea as the [skeleton-aware cage](/mesh-reduction-for-rigging/).
+   The loft is built; it is not yet in the tailor.
+
+## What we learned
+
+- **One binding path** made every other method cheap to add: each new way of
+  making a garment only has to produce that binding.
+- **Content can fail where the method works.** Measure the library you inherit
+  before building on it.
+- **Cutting from the skin** is simple, fast and dependable; most garments
+  people want are some version of it.
+- **Some motion is beyond skinning.** A skirt needs either a deformer that
+  pushes it out of the legs or real cloth; springs over keyed clothing (see
+  [Springs over clips](/springs-over-clips/)) cover the flutter.
+
+## Open problems, and ideas not yet tried
+
+- **Skirts:** a skirt deformer, carried by the pelvis and pushed out of
+  capsules round the legs each frame (cheap, but a plain glTF export would not
+  carry it); or rings below the waist and drape above.
+- **Draping:** fewer constraints off the body (more settling steps, some
+  compression allowed, softer seams).
+- **Toes:** cap each row's offset by the clearance along its normal.
+- **Cutting:** one relaxed tailoring pose (arms down, legs apart) with the
+  binding carrying the cut back to rest; separate back outlines; asymmetric
+  outlines; snapping an outline to the body's edge.
+- **Looser clothes:** drape a whole garment and then crop it; spring chains for
+  droop on long sleeves and ragged hems.
+- **Shoes:** lasts as colliders and as the surface a shoe is cut from.
+
+Source: https://3d.tosijs.net/clothing-methods/
+
+---
+
+# Retargeting and rigging
+
+Our animation library is Quaternius' Universal Animation Library: about 250
+clips made on the Unreal mannequin's 65 bones. We want them on bodies that
+differ from that mannequin in every way that matters: bone names (Mixamo,
+Kenney, Blender, motion capture), how many bones there are (a Kenney chibi
+has seven), the rest pose (arms out in a T, or down in an A), and
+proportions (any body the character builder makes, AI-made meshes, a weasel
+with a tail). And meshes with no skeleton at all should get one, fitted and
+skinned, in the browser.
+
+See it live: the [retarget](/retarget/) page plays one clip on four bodies,
+and the [rig tool](/rig-tool/) and [character builder](/character-builder/)
+do the whole job.
+
+## Retargeting
+
+**The core** ([retarget](/retarget/)) gives each bone a role from its name,
+whichever naming scheme it uses. Each target bone then takes the world-space
+rotation its source bone made since *its own* rest pose, after first being
+lined up with the source's rest direction, so an A-pose clip plays as shown
+on a T-pose rig. The hips travel scaled by the ratio of hip heights. Where one
+target bone stands for several source bones (a chibi's whole arm), it is aimed
+along the source's chain to the joint it actually reaches.
+
+**Arm space.** A Kenney chibi first looked as if it were kneeling: its long
+arms put its hands half a metre through the floor. Turning the upper arms out
+55 degrees made it walk like Kenney's own walk, side by side. The turn is now
+applied in proportion to how far the clip hangs the arm, because a stocky
+weasel needed 60 to 70 degrees to walk, and the same turn pushed an aimed
+pistol out to the side, where 40 looked right.
+
+**The main lesson: what not to line up.** Lining a target up with the source
+is the whole trick, and it is easy to line up too much:
+
+- **The body's axis:** lined up, a weasel's forward-leaning neck was pulled
+  upright and tipped its head back.
+- **The collarbones:** the mannequin's runs back 38 degrees, MakeHuman's lies
+  flat. Lined up, every clip shrugged and folded a V into the upper back.
+- **Posture:** an option to straighten a body's spine to the clip's lasted a
+  day. Building that body's spine the way the mannequin's is built fixed it at
+  the source.
+- **The feet**, three tries: lined up by direction, a MakeHuman body stood on
+  tiptoe (the foot bone slopes 31 degrees on the mannequin, 18 on MakeHuman and
+  40 on Blender's base meshes); lined up by heading, the toes swept inward;
+  finally not lined up at all, with a dial for a mesh modelled with splayed
+  feet.
+- **The hands** are lined up by a finger both rigs have plus the palm's
+  normal, because a direction alone closed fists sideways and bent thumbs
+  backwards.
+
+**Feet on the floor.** On a body whose thigh-to-shin ratio differs from the
+mannequin's, copied rotations put the feet in the wrong place. Swapping one
+group of joints at a time into the mannequin showed it was the knees. A
+two-bone IK on the legs, fading out as the source's foot lifts, took one body
+from 4 and 0 frames of 49 planted on a forward crouch (left, right) to 37 and
+26, exactly the mannequin's own count. Setting only the foot's height, and
+bending a nearly straight leg toward its front, took out the last twitches.
+
+**Clips as data.** Clips are read straight from a GLB with no engine, motion
+capture comes in as BVH (a round trip within 0.024 degrees), clips can be
+trimmed and looped (every loop seam under a degree), and mirrored.
+
+## Rigging a mesh with no skeleton
+
+1. **Markers.** Eight points on the front view (chin, groin, wrists,
+   elbows, knees), guessed from the silhouette and dragged into place: the
+   guess lands within 10% of the body's height of hand-placed ones, mostly
+   within 3%.
+2. **Fitting.** Rays through the mesh place each joint at the middle of its
+   thickness. The torso follows the body's median front, so a tail fused to
+   the body is not taken for the hips. A ninth marker grows a tail chain.
+3. **Bone heat** (Baran and Popović's method): each bone's weights are the
+   solution of a heat equation over the surface. We first thought this too
+   heavy for a browser, and were wrong: it binds 1,000 to 6,000 vertices in a
+   fraction of a second. Seams must be welded first, or they become islands
+   the heat cannot cross. With visibility (a bone heats only skin it can see)
+   it takes about 0.7 s for 4,000 vertices and 5 s for 22,000.
+4. **Hands**, a long series of cases: fingers found from above, mittens and
+   claws followed down their middle, a finger the mesh does not show invented
+   by proportion, bumps on a glove read as a mitten, a knotted thumb placed by
+   proportion.
+5. **Fixing what bone heat gets wrong** on a four-legged or bulky body: the
+   lower chest narrowed whenever the arms came down, and on one AI-made weasel
+   80% of the skin above the hips went to the thighs. Each became a rule that
+   hands that skin back to the torso.
+6. **Joints placed as the mannequins have them**: the pelvis slightly behind
+   and below the thighs, the neck far enough up, the knees at the right height.
+   After that, footing matched the mannequin frame for frame.
+
+MakeHuman bodies take a shortcut: their joints are placed from the body's own
+joint markers, and the skin is bound by bone heat. MakeHuman's own skin
+weights, folded onto the mannequin's bones, were compared on the walk and were
+no better.
+
+## What we learned
+
+- **Line up as little as possible.** Every extra thing lined up made some clip
+  worse on some body.
+- **Measure against the source.** Comparing frames planted, joint by joint,
+  against the mannequin playing the same clip turned vague wrongness into a
+  number, and found the knees.
+- **Bone heat is very hard to beat** without tweaking by hand; the cases where
+  it fails are better fixed with targeted rules than replaced.
+
+## Open problems, and ideas not yet tried
+
+- Poses the rigger handles badly should be flagged, not guessed (a tail
+  hanging between the legs is taken for the groin; hanging arms swap wrist and
+  elbow; a bulky spacesuit hides its elbows).
+- Slicing long triangles at the joints' planes before binding.
+- Heat diffusion in a voxel grid, for meshes that are not watertight.
+- Markers in three views, with finger markers; finding the groin from the side.
+- Joint limits from range-of-motion tables, and a whole-body pose solver.
+- A webcam solver that records a pose or a short clip onto the skeleton.
+- Body plans other than the biped (four-legged, bird, serpent) with their own
+  retargeting.
+
+Source: https://3d.tosijs.net/retargeting-methods/
+
+---
+
 # Upgrading
 
 **What changed, and what to do about it.** [Migration](/Migration/) lists the
@@ -31058,6 +32628,11 @@ else is additive. The full detail for each is in [CHANGELOG.md](https://3d.tosij
 This file ships **inside the package**, because a migration table you can only
 read on GitHub does not exist for someone who has already installed the thing
 and is staring at an error.
+
+## 0.14.2 → 0.15.0
+
+Nothing to change. The peer ranges are unchanged, nothing was removed or
+renamed, and no default moves.
 
 ## 0.14.1 → 0.14.2
 
@@ -31608,15 +33183,14 @@ versions may carry breaking peer-dependency changes. Each is called out in a
 **⚠️ Breaking** block on its version's page, with what a consumer must do.
 Upgrading across a minor? Start with [Migration](/Migration/).
 
-## Unreleased
+## 0.15.0
 
-## 0.14.2
-
-The latest release. Walking without sliding, scenes that pause only when asked, and the system bar at the top middle: a biped's gaits play at the speed it moves, with new default walk and sprint speeds; a scene no longer pauses itself when its tab is hidden or when you leave VR; a bar menu drops from its own button; in a headset, a node can be pinned to the real room. See [0.14.2](/v0.14.2/); five defaults move, listed in [Migration](/Migration/).
+The latest release. A content library on the doc site (Tonio's creatures, bipeds and props, with a browser that plays their clips), a pose editor that drags a skinned model's joints on a paused frame, springs a GLB carries with it, and geo anchors (experimental): markers on real things in passthrough, found again on a later day. Nothing breaks. See [0.15.0](/v0.15.0/).
 
 ## Every version
 
 <!-- toc -->
+- [0.15.0](/v0.15.0/)
 - [0.14.2](/v0.14.2/)
 - [0.14.1](/v0.14.1/)
 - [0.14.0](/v0.14.0/)
@@ -31696,6 +33270,39 @@ The latest release. Walking without sliding, scenes that pause only when asked, 
 <!-- /toc -->
 
 Source: https://3d.tosijs.net/CHANGELOG/
+
+---
+
+# 0.15.0
+
+A content library, a way to correct a creature's pose by dragging it, springs that travel in the file, and markers on real things. The doc site has Tonio's creatures, bipeds and props to browse, play and download. A skinned model's joints can be dragged on a paused frame. A GLB's own spring chains swing its tail and ears over its clips. Geo anchors (experimental) leave markers on real things in passthrough and find them again another day.
+
+Size: barrel (min, packages external) 1955.1 KB raw / 682.9 KB gz, up 30.1 KB / 11.1 KB gz (+1.6%) on 0.14.2: mostly geo anchors, then reading springs from a file. The library browser and the pose editor are subpaths, not in the barrel.
+
+Nothing breaks: the peer ranges are unchanged, nothing is removed or renamed, and no default moves.
+
+### Added
+
+- **Content library** on the doc site: the [library browser](/library-browser/) shows Tonio's creatures, bipeds and props from `cdn.tosijs.net/tonio/*/catalogue.json` (search, a live view that plays a rigged subject's clips, its levels of detail, reference sheets, downloads, licence and credit on every entry). `libraryBrowser({ base })` (`tosijs-3d/library-browser`) shows a copy of the library in a page of your own (the CDN answers only tosijs.net and localhost). [`tosijs-3d/library-catalogue`](/library-catalogue/) is its engine-free half: load, search and describe entries anywhere; `meshUrl` fetches a mesh under its version, so one replaced at the same name is fetched again.
+- **Pose editor** ([`tosijs-3d/pose-editor`](/pose-editor/), and its pure half [`tosijs-3d/pose-solve`](/pose-solve/)): drag a skinned model's joints on a paused frame, by reach (two bones or a longer chain), bend or turn, mirrored if you like, or copy a joint across: the other side's goes to the same place, mirrored, by bending as many bones. A file can help through each bone node's glTF `extras`: `"pose": "minor"` draws it small and faint, `"roll": "fold"` rolls a wing's arm and `"follow": "fold"` sweeps its feathers as the named clip does, so a wing folds with two drags. It is the library browser's Pose panel, which goes back to the frames you corrected (**corrected**, and by itself when you come back to a subject).
+- **Springs from a file**: a rigged GLB's spring chains (`TOSIJS_spring_chains`, which `riggedBodyGlb` already writes) now read back: `readSpringChains` ([spring-vrm](/spring-vrm/)) gives them by joint name, `springChainsOn` puts them on a loaded model, and `springNodes({ follow: true })` aims a chain at the pose its clip gives it, so a tail a clip lifts still lags and settles, and keeps the clip's pose while it is paused. [Springs over clips](/springs-over-clips/) has the whole example. Or mark a chain where the rig is made: a custom property on its first bone (`spring` = stiffness, or `true` for 0.9 with damping 0.93; `springDamping`, `springGravity`, `springRadius`, `springJoints`), which Blender exports as node `extras` (set it in Object or Edit mode; Pose-mode properties are not exported). In the repo, `bin/glb-springs.ts` writes springs into any rigged GLB from a spec.
+- **Geo anchors** (experimental; [`geoAnchors`](/geo-anchors/), the `geoFrame` namespace, `deviceGeo`): markers left on real things in passthrough, kept as surveys and brought back on a later day. GPS fixes and the headset's own track together give north; putting one marker back snaps that day's set. It is built against a location service better than browsers have (position and heading: north at once, no walking), with `fauxGeo` standing in for one: set where you are and which way you face, by hand or from a kept place (`geoPlaces`), and it reports that plus the headset's tracking. With no location at all, pick a marker's number and touch its thing, then a second. `geoCompass` puts a compass on the floor at your feet once north is known.
+- `b3d.xrFrame(centre, radius, { height })` puts the centre that many metres over your real floor instead of below your eyes, so a life-size thing stands on the floor. `frameViewer` (`tosijs-3d/xr-grab`) takes the same.
+- **Notes and methods** in the docs: how we went at hard problems, with the measurements and the dead ends: [mesh reduction for rigging](/mesh-reduction-for-rigging/), [springs over clips](/springs-over-clips/), [clothing on characters](/clothing-methods/) and [retargeting and rigging](/retargeting-methods/).
+- **Blender tools**, in the repo under `tools/blender` (not in the npm package): the creature rigging library and pipeline the content library's creatures are made with, and the remesher experiments with their measurements.
+
+### Fixed
+
+- **Security: a character file could still make the page fetch a picture from any site** (0.14.0 to 0.14.2). An `image` beside a recipe's inputs switched off the check on the rest, so opening a crafted file told another site it had been opened; no code ran. Every picture's address is now checked, wherever it is in the file. If your page opens characters it did not write (`readCharacter`), update.
+- What a panel opens keeps its size, shape and place after the panel changes height (another tab, a list that grew), flat and in a headset: a popup's own tooltips and pickers were drawn tall and narrow, and the popup itself small or below its control.
+- In a headset, aiming a raised weapon no longer moves the camera: tilting the aim with the right stick also zoomed the chase view, and turning it peeked. With the weapon down the stick zooms as before (`B3dBiped.stickAims`).
+- `b3d.xrFrame` waits for the headset's first head position, so what it frames is in front of you. On a real headset it could be placed too early and end up behind you, seen from the back. The headset's own recentre brings it in front of you again, unless you have moved since.
+- The [dials](/dials/) page's compass and watch start: the example could not find its module.
+- The flat system bar's buttons stay under the pointer. Coming back to the window no longer counts as a screen reader arriving; a mouse always presses the drawn bar, never the HTML buttons laid over it for a screen reader; and a `<tosi-b3d-panel>` taken out of the scene takes its HTML button with it. Together these put clicks half a button out of place.
+- The system bar no longer shows thin divider lines between its buttons after a screen reader, or the Tab key, has been in the scene.
+- An answer or comment the scene's test checklist failed to send is sent again on its next poll, up to five times. Before, it was dropped without a word.
+
+Source: https://3d.tosijs.net/v0.15.0/
 
 ---
 
@@ -38659,7 +40266,8 @@ headers, so a file found on its own still says where it came from.
   from ([fabric textures](/fabric-textures/)). CC0.
 - **Tonio Loewald**: omnidude, the weasels, the space marine and the other
   meshes under `cdn.tosijs.net/tonio/`.
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), except those the
+  [library](/library/) lists as CC0 and the eye art.
 
 ## Sound
 

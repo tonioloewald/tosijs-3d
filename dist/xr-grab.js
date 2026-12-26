@@ -81,18 +81,30 @@ export function grabTwo(viewer, heldA, heldB, a, b, limits = {}) {
  * as `across` metres (default 0.75: a thing a metre and a half wide), with
  * the eye `above` metres over it. `eye` is the head in the room (metres),
  * `facing` the head's yaw in the room (radians, Babylon's convention: 0 looks
- * along +Z). The viewer keeps its turn.
+ * along +Z). The viewer keeps its turn. `height` puts the centre that many
+ * metres over the room's floor instead of below the eye: with `across` equal to
+ * `radius` (life size) and `height` the centre's height over its ground, a
+ * thing stands on your floor.
  */
 export function frameViewer(viewer, centre, radius, eye, facing, opts = {}) {
     const scale = Math.max(1e-6, radius / (opts.across ?? 0.75));
     const distance = opts.distance ?? 1.2;
     const above = opts.above ?? 0.35;
-    // Where the centre should be, in the room: ahead of the eye, below it.
+    // Where the centre should be, in the room: ahead of the eye, below it (or at
+    // `height` over the floor).
     const spot = {
         x: eye.x + Math.sin(facing) * distance,
-        y: eye.y - above,
+        y: opts.height ?? eye.y - above,
         z: eye.z + Math.cos(facing) * distance,
     };
     return grabOne({ ...viewer, scale }, centre, spot);
+}
+/** Are two viewers in the same place, turned the same way, at the same scale? */
+export function sameViewer(a, b) {
+    const near = 0.01 * Math.max(a.scale, b.scale);
+    const turn = Math.abs(Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw)));
+    return (Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y, a.position.z - b.position.z) < near &&
+        turn < 0.01 &&
+        Math.abs(a.scale - b.scale) < near);
 }
 //# sourceMappingURL=xr-grab.js.map

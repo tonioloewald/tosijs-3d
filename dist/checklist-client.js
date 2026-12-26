@@ -65,4 +65,37 @@ export async function sendChecklistAnswer(body, fetcher = fetch) {
         return e.message;
     }
 }
+/**
+ * Send answers one after another, and one that failed again when `retry` is
+ * called (the next poll), a few times. Only an item's NEWEST answer is ever
+ * sent again: an older one that failed while a newer was waiting its turn is
+ * dropped, or it would go last and undo it.
+ */
+export function answerSender(options) {
+    const most = options.tries ?? 5;
+    let sending = Promise.resolve();
+    let count = 0;
+    const newest = new Map();
+    const again = new Map();
+    const queue = (listId, change, tries) => {
+        const mine = ++count;
+        newest.set(change.itemId, mine);
+        again.delete(change.itemId);
+        sending = sending.then(async () => {
+            const failed = await (async () => options.post(listId, change))().catch((err) => String(err));
+            options.report?.(change, failed, tries);
+            if (failed == null)
+                options.sent?.(change);
+            else if (tries < most && newest.get(change.itemId) === mine)
+                again.set(change.itemId, { listId, change, tries: tries + 1 });
+        });
+        return sending;
+    };
+    return {
+        send: (listId, change) => queue(listId, change, 0),
+        retry: async () => {
+            await Promise.all([...again.values()].map((a) => queue(a.listId, a.change, a.tries)));
+        },
+    };
+}
 //# sourceMappingURL=checklist-client.js.map

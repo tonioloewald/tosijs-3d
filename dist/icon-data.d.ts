@@ -101,6 +101,7 @@ declare const _default: {
     resize: string;
     rigAlone: string;
     rigMarkers: string;
+    rigMirror: string;
     rigMove: string;
     rigTurn: string;
     rotateCcw: string;

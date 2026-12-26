@@ -119,6 +119,21 @@ them every frame after animations run. Options:
 | `colliders` | spheres the chain stays out of: `{ node, radius, offset? }` |
 
 It returns `{ nodes, params, skinTube(options), reset(), dispose() }`.
+
+`springNodes(scene, nodes, options)` simulates a chain a rig already has (a
+tail, ears): `nodes` root first, the first one's parent the anchor. With
+`follow: true` the spring aims at the pose the clip gives the chain each
+frame rather than its rest pose, so a tail the clip lifts and lashes still
+lags, overshoots and settles; a joint the clip does not key aims at its rest.
+For a cat's tail that the clip carries, stiffness 0.9 with damping 0.93 gives
+follow-through without jiggle (0.4 let it curl over the back; 0.85 with less
+damping whipped the tip); stiff ears 0.97.
+
+`springChainsOn(scene, container.transformNodes, readSpringChains(json),
+{ follow: true })` puts the springs a file carries (see `spring-vrm`) on a
+loaded model, finding each chain's bones by name. The library browser does
+this for every subject whose file has springs; `bin/glb-springs.ts in.glb
+out.glb spec.json` writes them into a rigged GLB.
 `nodes` are the chain's joints, to parent your own meshes to; `skinTube`
 builds a tube skinned to them (pass `boneHeat` to weight it). Call `reset()`
 after a teleport. The pure model is `spring-chain`: Verlet at a fixed 120 Hz

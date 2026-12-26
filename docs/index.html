@@ -18,13 +18,11 @@
       if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
         document.documentElement.classList.add('darkmode')
       if (p.highContrast) document.documentElement.classList.add('high-contrast')
-      if (p.style && /^[a-z-]+$/.test(p.style))
-        document.documentElement.classList.add('tosi-style-' + p.style)
     } catch (e) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=e1c770452f29" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=d394380e9f88" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>tosijs-3d</title>
   <meta name="description" content="Tosijs-3d is a library for building 3D web apps — and standalone apps, if that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB" />
@@ -36,12 +34,12 @@
   <meta property="og:description" content="Tosijs-3d is a library for building 3D web apps — and standalone apps, if that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB" />
   <meta property="og:url" content="https://3d.tosijs.net/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/","description":"Tosijs-3d is a library for building 3D web apps — and standalone apps, if that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB","inLanguage":"en","dateModified":"2026-12-10T09:32:51+02:00"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/","description":"Tosijs-3d is a library for building 3D web apps — and standalone apps, if that is what you want. Under the hood it uses Babylon.js for rendering, glTF/GLB","inLanguage":"en","dateModified":"2026-12-25T14:45:13+02:00"}</script>
   <link rel="icon" href="favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=5d2468fcb6d5" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="docs.json?v=5a97fd7f166f" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="README.md">
 <h1 id="tosijs-3d">tosijs-3d</h1>
 <p><a href="https://github.com/tonioloewald/tosijs-3d/">github</a> | <a href="https://3d.tosijs.net">live demo</a> | <a href="https://www.npmjs.com/package/tosijs-3d">npm</a></p>
@@ -159,9 +157,17 @@ plays the Universal Animation Library&#39;s clips on a Mixamo, Kenney or
 Blender-named rig, A-pose or T-pose. A mesh with no skeleton at all is
 <a href="https://3d.tosijs.net/rig-build/">auto-rigged</a> from eight markers, fingers and
 tail found from its shape and bound by bone heat. Hair, tails and capes hang on
-<a href="https://3d.tosijs.net/spring-chain-babylon/">spring bones</a>. The
+<a href="https://3d.tosijs.net/spring-chain-babylon/">spring bones</a>, and a GLB can carry
+its own springs with it. The
 <a href="https://3d.tosijs.net/rig-tool/">rig tool</a> does it in the browser and saves a
 recipe a game applies in one call, and an editor can mount it in its own scene.</p>
+<p><strong>Creatures to put in it</strong> — a <a href="https://3d.tosijs.net/library/">content library</a>
+of animals, monsters, people and props, free to use with credit (CC BY 4.0). The
+<a href="https://3d.tosijs.net/library-browser/">library browser</a> shows each one, plays
+the clips of those that are rigged, and has the downloads; it is a component a
+page of yours can show a copy of the library with. Its
+<a href="https://3d.tosijs.net/pose-editor/">pose editor</a> drags a skinned model&#39;s
+joints on a paused frame, to show how a pose should look.</p>
 <p><strong>People you can talk to</strong> — <a href="https://3d.tosijs.net/b3d-npc/">NPCs</a> that stand
 guard, patrol or wander, notice you by sight and sound, chase, search and go
 back, or go about their business and stop to talk. A
@@ -195,6 +201,10 @@ a data table, and an on-screen keyboard — because a headset has nowhere to typ
 A <a href="https://3d.tosijs.net/system-bar/">system bar</a> of buttons, tool groups and
 <a href="https://3d.tosijs.net/bar-menu/">cascading menus</a> sits at the top flat and
 up ahead in VR, and the panels it opens come back where you left them.</p>
+<p><strong>Markers on real things</strong> (experimental) — <a href="https://3d.tosijs.net/geo-anchors/">geo
+anchors</a> leave a marker on a tree or a gate
+in passthrough and find it again on a later day, from the headset&#39;s tracking
+and whatever location the device has.</p>
 <p><strong>SVG textures</strong> — <a href="https://3d.tosijs.net/svg-texture/">draw with SVG</a>, use it as
 a live texture. Designer artwork becomes a HUD, a gauge, or a control surface
 without a round-trip through a bitmap.</p>
@@ -219,6 +229,10 @@ or a server imports them without Babylon.</p>
 classification, layout and text editing are engine-free and unit-tested (about
 4,200 tests, run in about a minute and a half with no GPU). If it can be a function of its inputs,
 it is.</p>
+<p><strong>How we went at the hard parts</strong> — <a href="https://3d.tosijs.net/notes-and-methods/">notes and
+methods</a>: mesh reduction for rigging,
+springs over clips, clothing and retargeting, with the measurements and the dead
+ends.</p>
 <h2 id="development">Development</h2>
 <p>Requires <a href="https://bun.sh">Bun</a>.</p>
 <pre><code class="language-bash" data-highlighted>bun <span class="token function">install</span>
@@ -229,8 +243,11 @@ bun <span class="token builtin class-name">test</span>
 <p>The dev server runs on <a href="https://localhost:8030">https://localhost:8030</a>.</p>
 <h2 id="licence">Licence</h2>
 <p>Code is <a href="LICENSE">Apache-2.0</a>. Documentation, images, icons, models and other
-content, including the code samples in the docs, are <a href="LICENSE-CONTENT">CC0 1.0</a>:
-public domain, no attribution needed. Third-party material keeps its own licence
+content in this repository, including the code samples in the docs, are
+<a href="LICENSE-CONTENT">CC0 1.0</a>: public domain, no attribution needed. The models in
+the <a href="https://3d.tosijs.net/library/">content library</a> are not in this repository
+and are CC BY 4.0, which asks for credit, unless an entry says it is CC0.
+Third-party material keeps its own licence
 (see the <a href="https://3d.tosijs.net/acknowledgements/">acknowledgements</a>). What you
 make with it is yours.</p>
 <!--{ "pin": "top" }-->
@@ -309,6 +326,11 @@ make with it is yours.</p>
       <li><a class="doc-link" href="land-and-sky/">Land and Sky</a></li>
       <li><a class="doc-link" href="city-drive/">City Drive</a></li>
       <li><a class="doc-link" href="cross-country/">Cross Country</a></li>
+    </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-library" aria-label="Content library"></button><a class="doc-link" href="library/">Content library</a></div>
+    <ul id="tosi-nav-library">
+      <li><a class="doc-link" href="library-browser/">Library browser</a></li>
+      <li><a class="doc-link" href="library-catalogue/">library-catalogue</a></li>
     </ul></li>
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-core" aria-label="Core"></button><a class="doc-link" href="core/">Core</a></div>
     <ul id="tosi-nav-core">
@@ -440,6 +462,8 @@ make with it is yours.</p>
         <ul id="tosi-nav-aim">
           <li><a class="doc-link" href="aim-ik/">aim IK</a></li>
           <li><a class="doc-link" href="aim-assist/">aim-assist</a></li>
+          <li><a class="doc-link" href="pose-editor/">pose editor</a></li>
+          <li><a class="doc-link" href="pose-solve/">pose solve</a></li>
           <li><a class="doc-link" href="two-bone-ik/">two-bone IK</a></li>
         </ul></li>
         <li><a class="doc-link" href="animation-layers/">animation-layers</a></li>
@@ -642,6 +666,11 @@ make with it is yours.</p>
           <li><a class="doc-link" href="frame-panel/">frame-panel</a></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-xr-frames" aria-label="xr-frames"></button><a class="doc-link" href="xr-frames/">xr-frames</a></div>
           <ul id="tosi-nav-xr-frames">
+            <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-geo-anchors" aria-label="geo anchors"></button><a class="doc-link" href="geo-anchors/">geo anchors</a></div>
+            <ul id="tosi-nav-geo-anchors">
+              <li><a class="doc-link" href="geo-frame/">geo-frame</a></li>
+              <li><a class="doc-link" href="geo-source/">geo-source</a></li>
+            </ul></li>
             <li><a class="doc-link" href="xr-grab/">xr-grab</a></li>
           </ul></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-system-bar" aria-label="system-bar"></button><a class="doc-link" href="system-bar/">system-bar</a></div>
@@ -703,11 +732,19 @@ make with it is yours.</p>
       <li><a class="doc-link" href="xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="undo-history/">undo history</a></li>
     </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-notes-and-methods" aria-label="Notes and methods"></button><a class="doc-link" href="notes-and-methods/">Notes and methods</a></div>
+    <ul id="tosi-nav-notes-and-methods">
+      <li><a class="doc-link" href="mesh-reduction-for-rigging/">Mesh reduction for rigging</a></li>
+      <li><a class="doc-link" href="springs-over-clips/">Springs over clips</a></li>
+      <li><a class="doc-link" href="clothing-methods/">Clothing on characters</a></li>
+      <li><a class="doc-link" href="retargeting-methods/">Retargeting and rigging</a></li>
+    </ul></li>
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="upgrading/">Upgrading</a></div>
     <ul id="tosi-nav-upgrading">
       <li><a class="doc-link" href="Migration/">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="v0.15.0/">0.15.0</a></li>
         <li><a class="doc-link" href="v0.14.2/">0.14.2</a></li>
         <li><a class="doc-link" href="v0.14.1/">0.14.1</a></li>
         <li><a class="doc-link" href="v0.14.0/">0.14.0</a></li>
@@ -802,6 +839,6 @@ make with it is yours.</p>
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="hydrate-pdmft21a.js"></script>
+  <script type="module" src="hydrate-mh0w2y00.js"></script>
 </body>
 </html>

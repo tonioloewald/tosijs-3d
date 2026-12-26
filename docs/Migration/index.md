@@ -9,6 +9,11 @@ This file ships **inside the package**, because a migration table you can only
 read on GitHub does not exist for someone who has already installed the thing
 and is staring at an error.
 
+## 0.14.2 → 0.15.0
+
+Nothing to change. The peer ranges are unchanged, nothing was removed or
+renamed, and no default moves.
+
 ## 0.14.1 → 0.14.2
 
 The peer ranges are unchanged. Five defaults move:

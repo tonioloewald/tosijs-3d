@@ -38,11 +38,17 @@ export declare function grabTwo(viewer: XrViewer, heldA: XrVec, heldB: XrVec, a:
  * as `across` metres (default 0.75: a thing a metre and a half wide), with
  * the eye `above` metres over it. `eye` is the head in the room (metres),
  * `facing` the head's yaw in the room (radians, Babylon's convention: 0 looks
- * along +Z). The viewer keeps its turn.
+ * along +Z). The viewer keeps its turn. `height` puts the centre that many
+ * metres over the room's floor instead of below the eye: with `across` equal to
+ * `radius` (life size) and `height` the centre's height over its ground, a
+ * thing stands on your floor.
  */
 export declare function frameViewer(viewer: XrViewer, centre: XrVec, radius: number, eye: XrVec, facing: number, opts?: {
     across?: number;
     distance?: number;
     above?: number;
+    height?: number;
 }): XrViewer;
+/** Are two viewers in the same place, turned the same way, at the same scale? */
+export declare function sameViewer(a: XrViewer, b: XrViewer): boolean;
 //# sourceMappingURL=xr-grab.d.ts.map

@@ -412,7 +412,7 @@ import { ProjectedAoController } from './b3d-ssao-projected.js';
 import { reticleSvg } from './dial-art.js';
 import { costSweep, formatRuns, formatSweep, recordRun, } from './cost-sweep.js';
 import { nearFirst } from './draw-order.js';
-import { frameViewer, grabOne, grabTwo, roomToWorld, worldToRoom, } from './xr-grab.js';
+import { frameViewer, grabOne, grabTwo, roomToWorld, sameViewer, worldToRoom, } from './xr-grab.js';
 import { setBiomeLite, biomeLite, setBiomeComputedNoise, biomeComputedNoise, } from './biome-plugin.js';
 const SWEEP_KEY = 'tosi-b3d-cost-sweep';
 import { allocateAmbient, ratchetPool, recoverPool, } from './ambient-budget.js';
@@ -994,11 +994,22 @@ export class B3d extends Component {
         /*
         In use by a screen reader (\`assistive\`), the bar's real buttons are touch
         targets over the drawn ones, unpainted: VoiceOver finds what a finger is
-        on by hit-testing, and skipped them while they were transparent.
+        on by hit-testing, and skipped them while they were transparent. A mouse
+        never lands on them, as it never does on the panels' copies
+        (\`aria-mirror\`): its presses are the drawn bar's.
         */
         ':host([data-assistive]) .scene-lozenge[data-mirror]': {
             opacity: '1',
-            pointerEvents: 'auto',
+        },
+        '@media (pointer: coarse)': {
+            ':host([data-assistive]) .scene-lozenge[data-mirror]': {
+                pointerEvents: 'auto',
+            },
+        },
+        '@media (pointer: fine)': {
+            ':host([data-assistive]) .scene-lozenge[data-mirror]': {
+                pointerEvents: 'none',
+            },
         },
         ':host([data-assistive]) .scene-lozenge[data-mirror] .lozenge-button': {
             background: 'transparent',
@@ -1015,8 +1026,8 @@ export class B3d extends Component {
             background: ATTENTION_FILL,
         },
         // A hairline divider only between two VISIBLE buttons (so a lone button reads
-        // as a clean single-icon pill).
-        ':host .lozenge-button:not([hidden]) + .lozenge-button:not([hidden])': {
+        // as a clean single-icon pill). Not over the drawn bar, which has none.
+        ':host .scene-lozenge:not([data-mirror]) .lozenge-button:not([hidden]) + .lozenge-button:not([hidden])': {
             borderLeft: '1px solid rgba(255,255,255,0.2)',
         },
         // Buttons are disabled (dimmed, inert) until the scene has loaded.
@@ -1247,6 +1258,10 @@ export class B3d extends Component {
         return { vr: this._vrSupported, ar: this._arSupported };
     }
     _xrFrameObs = null;
+    /** The free viewer has yet to be turned to face what the flat view showed. */
+    _xrYawNeeded = true;
+    /** What `xrFrame` framed this session, and where it left the viewer. */
+    _xrFramed = null;
     /** True from ENTERING_XR to the end of EXITING_XR: wider than `xrActive`. */
     _xrPresenting = false;
     /** Whether a page is holding the spinner up (`setLoading`). */
@@ -3601,16 +3616,18 @@ export class B3d extends Component {
             for (const off of layerOffs.splice(0))
                 off();
         };
+        // As the plane was built: it stretches from here as its content changes.
+        const builtVb = svg.viewBox.baseVal;
+        const planeW = this.xrActive ? (builtVb.width || 400) * 0.0018 : 0.3;
+        const planeH = planeW * ((builtVb.height || 1) / (builtVb.width || 1));
         const layerFor = (c) => {
-            const shownVb = svg.viewBox.baseVal;
-            const planeW = this.xrActive ? (shownVb.width || 400) * 0.0018 : 0.3;
             attachSceneLayer({
                 svg: c,
                 owner: this,
                 openerMesh: panel.drawn,
                 detach: (off) => layerOffs.push(off),
                 planeW,
-                planeH: planeW * ((shownVb.height || 1) / (shownVb.width || 1)),
+                planeH,
                 // titled3d nests the content at its bar's height (its `y`).
                 inFrame: titled != null
                     ? () => ({ svg: titled, top: Number(c.getAttribute('y')) || 0 })
@@ -3797,6 +3814,8 @@ export class B3d extends Component {
         this._syncGamepadCover();
         this._panelToggled(key, false, p.byUser);
     }
+    /** The system panels' buttons last put in the HTML bar. */
+    _seatedButtons = [];
     _sceneToolbarSpec() {
         const lozenge = this.parts.sceneToolbar;
         /*
@@ -3807,7 +3826,14 @@ export class B3d extends Component {
         */
         const gearEl = this.parts.scenePanelGear;
         let after = gearEl;
-        for (const b of this._systemButtons()) {
+        const system = this._systemButtons();
+        // A panel taken out of the scene takes its button with it: one left here
+        // pushed the rest out of line with the drawn bar, and Tab still found it.
+        for (const b of this._seatedButtons)
+            if (!system.includes(b))
+                b.remove();
+        this._seatedButtons = system;
+        for (const b of system) {
             if (lozenge != null &&
                 after != null &&
                 b.previousElementSibling !== after)
@@ -3826,7 +3852,7 @@ export class B3d extends Component {
         const part = (p) => this.parts[p];
         const buttons = [
             part('scenePanelGear'),
-            ...this._systemButtons(),
+            ...system,
             part('enterVrButton'),
             part('fullscreenButton'),
         ].filter((b) => b != null);
@@ -6279,6 +6305,7 @@ export class B3d extends Component {
         this.addEventListener('pointerdown', () => this.takeInputFocus());
         window.addEventListener('pointerup', this._freeTouchSlot, true);
         window.addEventListener('pointercancel', this._freeTouchSlot, true);
+        window.addEventListener('blur', this._noteWindowBlur);
         /*
         NEVER TWO ENGINES ON ONE CANVAS.
     
@@ -6692,7 +6719,10 @@ export class B3d extends Component {
      * scene is untouched. The default AR session frames what the flat view was
      * looking at; call it again (on `xrenter`, or from a "look at") to choose.
      * `ms` eases there from what is in front of you now (the camera glides
-     * rather than jumps); 0 (the default) goes at once.
+     * rather than jumps); 0 (the default) goes at once. `height` puts the centre
+     * that many metres over your floor instead of `above` below your eyes: with
+     * `across` equal to `radius` (life size) and `height` the centre's height
+     * over its ground, a thing stands on your floor.
      */
     xrFrame(centre, radius, opts = {}) {
         const base = this.xrHelper?.baseExperience;
@@ -6709,6 +6739,10 @@ export class B3d extends Component {
         const across = opts.across ?? 0.75;
         const distance = opts.distance ?? 1.2;
         const above = opts.above ?? 0.35;
+        const framed = (this._xrFramed = {
+            show: [at, radius, { ...opts, ms: 0 }],
+            left: null,
+        });
         /*
         A GLIDE eases the framed centre and size from what is in front of you
         now (the world point at the spot the frame puts its centre, and the
@@ -6723,20 +6757,33 @@ export class B3d extends Component {
         world turned with every movement of your head until it settled.
         */
         let from = null;
-        const started = realNow();
+        let started = 0;
         this._xrFrameObs = sm.onXRFrameObservable.add(() => {
             if (rig.parent != null)
                 return;
+            /*
+            NOT BEFORE THE VIEWER HAS BEEN TURNED to face what the flat view showed,
+            which waits for a real head pose. A headset has none for its first
+            frames: framed then, the thing was put ahead of a head that was not
+            there yet, and the turn that followed swung it round behind you with
+            its back to you.
+            */
+            if (this._xrYawNeeded)
+                return;
             const viewer = rigViewer(rig, sm.worldScalingFactor);
             if (from == null) {
+                started = realNow();
                 const cam = base.camera;
+                // Turned this very frame: the head's place in the world is a step old.
+                rig.computeWorldMatrix(true);
+                cam.getViewMatrix(true);
                 const eye = worldToRoom(viewer, cam.globalPosition);
                 const look = cam.getDirection(BABYLON.Axis.Z);
                 const facing = Math.atan2(look.x, look.z) - viewer.yaw;
                 from = {
                     c: roomToWorld(viewer, {
                         x: eye.x + Math.sin(facing) * distance,
-                        y: eye.y - above,
+                        y: opts.height ?? eye.y - above,
                         z: eye.z + Math.cos(facing) * distance,
                     }),
                     r: viewer.scale * across,
@@ -6762,8 +6809,23 @@ export class B3d extends Component {
                 ? radius
                 : from.r *
                     Math.pow(Math.max(1e-9, radius) / Math.max(1e-9, from.r), e);
-            applyViewer(rig, sm, frameViewer(viewer, c, r, eye, facing, opts));
+            framed.left = frameViewer(viewer, c, r, eye, facing, opts);
+            applyViewer(rig, sm, framed.left);
         });
+    }
+    /**
+     * The headset was recentred: what `xrFrame` framed goes ahead of you again.
+     * Not once you have walked, turned or dragged it somewhere: that is yours.
+     */
+    _xrReframe() {
+        const framed = this._xrFramed;
+        const rig = this._xrRig;
+        const sm = this.xrHelper?.baseExperience?.sessionManager;
+        // Nothing framed, or it has not been shown yet and is still to come.
+        if (framed?.left == null || rig == null || sm == null)
+            return;
+        if (sameViewer(framed.left, rigViewer(rig, sm.worldScalingFactor)))
+            this.xrFrame(...framed.show);
     }
     /** The session Enter VR starts: AR where passthrough is asked for and offered. */
     _xrSessionMode() {
@@ -7420,7 +7482,7 @@ export class B3d extends Component {
         let yawCaptureNeeded = false;
         // Same, for FREE locomotion (no piloted entity) — see the capture below.
         // Armed on entry so the first posed frame seats you facing the subject.
-        let freeYawNeeded = true;
+        this._xrYawNeeded = true;
         // The head yaw the free seed captured. The eye frame (which the scene panel
         // hangs off) takes its yaw from `eyeYawOffset`, NOT from the head — so it
         // must carry the same offset or the panel sits `headYaw` away from where
@@ -7496,7 +7558,7 @@ export class B3d extends Component {
       
             There are three, and each has its own capture: COCKPIT bakes
             `cockpitYawOffset` (gated on `yawCaptureNeeded`), FREE locomotion seeds
-            `rig.rotation.y` (gated on `freeYawNeeded`), and CHASE/FPV derives
+            `rig.rotation.y` (gated on `_xrYawNeeded`), and CHASE/FPV derives
             `chaseYawOffset` — gated on `chaseFirstFrame`, which re-seat used to leave
             alone. So re-seating in an aircraft's chase view did NOTHING, while the
             identical button worked in a cockpit and in an orbit demo.
@@ -7511,11 +7573,12 @@ export class B3d extends Component {
             yawCaptureNeeded = true;
             // Orbit demos too, or the Meta button appears to do nothing in exactly
             // the scenes where you cannot fly out of a bad heading.
-            freeYawNeeded = true;
+            this._xrYawNeeded = true;
             // Chase/FPV. Also re-anchors `chasePos`, which is what a re-seat means
             // for a third-person camera.
             chaseFirstFrame = true;
             seatReason = 're-armed';
+            this._xrReframe();
             if (debugSink.url !== '')
                 sendDebug('xr', { seat: 're-armed' });
         };
@@ -7638,7 +7701,7 @@ export class B3d extends Component {
                     `${fmt('left')}  ${fmt('right')}`,
                     `lift L${squeezeDbg('left').toFixed(1)} R${squeezeDbg('right').toFixed(1)}`,
                     `rig ${rig.position.x.toFixed(1)},${rig.position.y.toFixed(1)},${rig.position.z.toFixed(1)} yaw ${deg(rig.rotation.y)}°`,
-                    `seed ${freeYawNeeded ? 'PENDING' : 'done'} · parent ${rig.parent ? 'piloted' : 'world'} · x${MOVE_SCALE.toFixed(0)}`,
+                    `seed ${this._xrYawNeeded ? 'PENDING' : 'done'} · parent ${rig.parent ? 'piloted' : 'world'} · x${MOVE_SCALE.toFixed(0)}`,
                 ];
             },
         });
@@ -8126,7 +8189,7 @@ export class B3d extends Component {
             Forward is the flat camera's view direction (an ArcRotateCamera looks at
             its target), so you arrive looking at what you were looking at.
             */
-            if (freeYawNeeded && hasViewerPose()) {
+            if (this._xrYawNeeded && hasViewerPose()) {
                 const flat = this.camera;
                 if (flat != null) {
                     const tgt = flat.target;
@@ -8140,7 +8203,7 @@ export class B3d extends Component {
                         freeYawOffset = headYaw;
                     }
                 }
-                freeYawNeeded = false;
+                this._xrYawNeeded = false;
             }
             // An open ring points with the sticks: they do not also walk or turn.
             const ringUp = this._radial?.isOpen === true;
@@ -8316,6 +8379,7 @@ export class B3d extends Component {
                     base.sessionManager.onXRFrameObservable.remove(this._xrFrameObs);
                     this._xrFrameObs = null;
                 }
+                this._xrFramed = null;
                 /*
                 The next session starts life-size. This runs as the session ENDS:
                 Babylon's setter stores the value, then tells the depth range, which
@@ -9002,7 +9066,20 @@ export class B3d extends Component {
     _notePointer = () => {
         this._pressedAt = realNow();
     };
+    /*
+    NOR IS THE BROWSER GIVING FOCUS BACK. Leave the window and return, and what
+    had the focus gets it again, with no press: every mouse user who had
+    clicked the scene woke all this by switching apps.
+    */
+    _focusAtBlur = null;
+    _noteWindowBlur = () => {
+        this._focusAtBlur = this.shadowRoot?.activeElement ?? null;
+    };
     _wakeOnFocus = (e) => {
+        const returned = e.target === this._focusAtBlur;
+        this._focusAtBlur = null;
+        if (returned)
+            return;
         if (realNow() - this._pressedAt < 1000)
             return;
         this._goAssistive(e);
@@ -9020,7 +9097,14 @@ export class B3d extends Component {
             if (e?.tagName == null)
                 return String(n);
             const bits = [e.tagName.toLowerCase()];
-            for (const a of ['part', 'data-part', 'data-key', 'role', 'aria-label'])
+            for (const a of [
+                'part',
+                'data-part',
+                'data-key',
+                'role',
+                'aria-label',
+                'title',
+            ])
                 if (e.getAttribute(a))
                     bits.push(`${a}=${e.getAttribute(a)}`);
             const style = e.style?.pointerEvents;
@@ -9043,6 +9127,14 @@ export class B3d extends Component {
                 target: name(ev.composedPath()[0]),
                 focus: name(this.shadowRoot?.activeElement ?? undefined),
                 assistive: this._assistive,
+                // The page's own scroll, and the visible part's place in it: apart,
+                // a touch and its click land in two places.
+                page: [
+                    Math.round(window.scrollY),
+                    Math.round(window.visualViewport?.offsetTop ?? 0),
+                    window.innerHeight,
+                    document.documentElement.scrollHeight,
+                ],
             });
             if (this._traceBuffer.length === 1)
                 setTimeout(() => {
@@ -9061,9 +9153,36 @@ export class B3d extends Component {
             'mousedown',
             'click',
             'focusin',
+            'touchcancel',
+            'pointercancel',
         ])
             this.addEventListener(type, record, { capture: true, passive: true });
+        /*
+        A press OVER the scene that the page took: a panel of the page lying on
+        it (the checklist), whose touch and click can land on different things
+        once Safari's scroll and the page's are out of step.
+        */
+        const over = (ev) => {
+            if (ev.composedPath().includes(this))
+                return;
+            const t = ev;
+            const p = t.touches?.[0] ?? t.changedTouches?.[0] ?? t;
+            const r = this.getBoundingClientRect();
+            if (p.clientX >= r.left &&
+                p.clientX <= r.right &&
+                p.clientY >= r.top &&
+                p.clientY <= r.bottom)
+                record(ev);
+        };
+        const presses = 'touchstart touchend touchcancel pointerdown pointerup pointercancel click'.split(' ');
+        for (const type of presses)
+            window.addEventListener(type, over, { capture: true, passive: true });
+        this._traceOff = () => {
+            for (const type of presses)
+                window.removeEventListener(type, over, true);
+        };
     }
+    _traceOff = null;
     /*
     iOS VoiceOver presses a button WITHOUT focusing it, so focus alone never
     woke the scene there. A real (trusted) click on one of the hidden HTML
@@ -10219,7 +10338,7 @@ export class B3d extends Component {
                     owner: this,
                     openerMesh: shown,
                     planeW: PLANE_W,
-                    planeH: planeH * sy,
+                    planeH,
                 });
                 seatPanel(this._xrPanelSeat ?? wanted);
             },
@@ -10296,8 +10415,11 @@ export class B3d extends Component {
         this._originOffset = { x: 0, z: 0 };
         this._errorCaptureOff?.();
         this._errorCaptureOff = null;
+        this._traceOff?.();
+        this._traceOff = null;
         window.removeEventListener('pointerup', this._freeTouchSlot, true);
         window.removeEventListener('pointercancel', this._freeTouchSlot, true);
+        window.removeEventListener('blur', this._noteWindowBlur);
         this._pauseWatch?.();
         this._pauseWatch = null;
         if (B3d._active === this)

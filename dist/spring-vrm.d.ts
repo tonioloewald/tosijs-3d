@@ -54,6 +54,40 @@ export declare const TOSIJS_SPRINGS = "TOSIJS_spring_chains";
  * `positions` gives each node's place in the file at rest, for segment lengths.
  */
 export declare function springExtensions(chains: SpringChainOut[], positions: ReadonlyArray<readonly [number, number, number]>): Record<string, unknown>;
+/** A spring chain as read back from a file: joints by node NAME, so it finds its bones in any loader. */
+export interface SpringChainIn {
+    name: string;
+    kind: 'bones' | 'strand';
+    /** The joints' node names, root first; the last is the tip. */
+    joints: string[];
+    settings: SpringSettings;
+    /** Spheres on joints, the offset in the joint's own frame (VRM's collider shape). */
+    colliders: Array<{
+        node: string;
+        offset: [number, number, number];
+        radius: number;
+    }>;
+}
+/**
+ * Springs marked where the rig is made: a custom property on a chain's FIRST
+ * bone, which glTF exporters write as that node's `extras` (Blender: on the
+ * bone in Object or Edit mode; a Pose-mode property is not exported).
+ * `spring` is the stiffness (or `true` for the default, 0.9 with damping 0.93:
+ * what a cat's tail needed to follow its clip without jiggling), with optional
+ * `springDamping`, `springGravity`, `springRadius` and `springJoints` (how
+ * many bones, else the line of first children to its end). An object
+ * `spring: { stiffness, damping, gravity, radius, joints }` reads the same.
+ */
+export declare function readSpringExtras(json: unknown): SpringChainIn[];
+/**
+ * The springs a glTF file carries: its `TOSIJS_spring_chains` (our own
+ * record), plus any chains marked on bones as custom properties
+ * (`readSpringExtras`) that the record does not already hold. A file with
+ * only `VRMC_springBone` reads as none, since VRM's stiffness does not
+ * convert back exactly. `json` is the file's parsed JSON; whatever it says,
+ * this returns (at most 256 chains of 128 joints).
+ */
+export declare function readSpringChains(json: unknown): SpringChainIn[];
 /** JSON Schema of `TOSIJS_spring_chains`: the one definition the builder and the exports share. */
 export declare function springChainsSchema(): Record<string, unknown>;
 //# sourceMappingURL=spring-vrm.d.ts.map

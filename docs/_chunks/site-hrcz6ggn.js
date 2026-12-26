@@ -1,0 +1,5 @@
+import{g}from"./site-cy120v48.js";class B{}B.POINTERDOWN=1;B.POINTERUP=2;B.POINTERMOVE=4;B.POINTERWHEEL=8;B.POINTERPICK=16;B.POINTERTAP=32;B.POINTERDOUBLETAP=64;class O0{constructor(s,t){this.type=s,this.event=t}}class Yp extends O0{constructor(s,t,i,e){super(s,t);this.ray=null,this.originalPickingInfo=null,this.skipOnPointerObservable=!1,this.localPosition=new g(i,e)}}class pn extends O0{get pickInfo(){if(!this._pickInfo)this._generatePickInfo();return this._pickInfo}constructor(s,t,i,e=null){super(s,t);this._pickInfo=i,this._inputManager=e}_generatePickInfo(){if(this._inputManager)this._pickInfo=this._inputManager._pickMove(this.event),this._inputManager._setRayOnPointerInfo(this._pickInfo,this.event),this._inputManager=null}}class Hr{}Hr.KEYDOWN=1;Hr.KEYUP=2;class th{constructor(s,t){this.type=s,this.event=t}}class Sd extends th{get skipOnPointerObservable(){return this.skipOnKeyboardObservable}set skipOnPointerObservable(s){this.skipOnKeyboardObservable=s}constructor(s,t){super(s,t);this.type=s,this.event=t,this.skipOnKeyboardObservable=!1}}
+export{B,O0,Yp,pn,Hr,th,Sd};
+
+//# debugId=2002C9B36864B2E264756E2164756E21
+//# sourceMappingURL=site-hrcz6ggn.js.map

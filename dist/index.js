@@ -109,6 +109,14 @@ export { B3dGamepad, b3dGamepad, parseGamepadControls, } from './glass-gamepad.j
 export { XrGamepadSource } from './xr-gamepad.js';
 // XR reference frames & spatial UI
 export { XrFrames, EntityFrame, angleDelta, dampYaw, facingYaw, gazeReveal, } from './xr-frames.js';
+/*
+GEO ANCHORS: markers on real things outdoors, kept as surveys. The pure maths
+(geodesy, the room-to-ground fit, surveys) is the `geoFrame` namespace: its
+names (`toEnu`, `fitFrame`, `applyRigid`) are too plain to stand bare here.
+*/
+export * as geoFrame from './geo-frame.js';
+export { deviceGeo, manualGeo, driftingGps, fauxGeo, readGeoFix, readGeoPlace, } from './geo-source.js';
+export { geoAnchors, geoStore, geoPlaces, memoryGeoStore, geoPin, geoCompass, geoStatusLines, trackedPose, } from './geo-anchors.js';
 export { attachFramePanel, panelLayerScene, pointerLayerScene, xrPointerOptions, pickPanelLayers, placeholderPanelSvg, opacityWeightedGlow, excludeFromGlow, viewSpanAt, pointerClaimedByPanel, } from './frame-panel.js';
 export { B3dPanel, b3dPanel } from './b3d-panel.js';
 export { barMenu, barTools, barAction, viewMenu, } from './bar-menu.js';
@@ -558,7 +566,9 @@ export { humanFace, bodyEyes, eyeGaze, eyeTexture, eyeMaterial, lashMaterial, HM
 export { EYE_STYLES, EYE_VERSION, ONE_EYE_LAYOUT, eyePngUrl, eyeSvgUrl, eyeStyle, eyeAsset, recolourIris, recolourEyePng, gltfEyeUvs, } from './eye-art.js';
 export { humanRig, humanSkin, stiffenHead, armsOffTorso, humanBodyMaker, bodyDetailProxy, BODY_DETAILS, HM08_UAL, } from './human-rig.js';
 export { springChain, stepSpringChain, resetSpringChain, shiftSpringChain, SPRING_DEFAULTS, } from './spring-chain.js';
-export { springBones, springNodes } from './spring-chain-babylon.js';
+export { springBones, springNodes, springChainsOn, } from './spring-chain-babylon.js';
+// what `springChainsOn` takes: a file's springs, from its JSON
+export { readSpringChains } from './spring-vrm.js';
 export { realNow, wallMs, wallDate } from './clock.js';
 export { makeCharacter, loadCharacterAssets, DEFAULT_CHARACTER, CHARACTER_SLOTS, } from './character.js';
 export { CHARACTER_SOURCES, AI_CHARACTER_SOURCES, rigFromMarkers, } from './character-sources.js';

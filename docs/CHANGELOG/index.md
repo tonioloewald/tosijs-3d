@@ -10,15 +10,14 @@ versions may carry breaking peer-dependency changes. Each is called out in a
 **⚠️ Breaking** block on its version's page, with what a consumer must do.
 Upgrading across a minor? Start with [Migration](/Migration/).
 
-## Unreleased
+## 0.15.0
 
-## 0.14.2
-
-The latest release. Walking without sliding, scenes that pause only when asked, and the system bar at the top middle: a biped's gaits play at the speed it moves, with new default walk and sprint speeds; a scene no longer pauses itself when its tab is hidden or when you leave VR; a bar menu drops from its own button; in a headset, a node can be pinned to the real room. See [0.14.2](/v0.14.2/); five defaults move, listed in [Migration](/Migration/).
+The latest release. A content library on the doc site (Tonio's creatures, bipeds and props, with a browser that plays their clips), a pose editor that drags a skinned model's joints on a paused frame, springs a GLB carries with it, and geo anchors (experimental): markers on real things in passthrough, found again on a later day. Nothing breaks. See [0.15.0](/v0.15.0/).
 
 ## Every version
 
 <!-- toc -->
+- [0.15.0](/v0.15.0/)
 - [0.14.2](/v0.14.2/)
 - [0.14.1](/v0.14.1/)
 - [0.14.0](/v0.14.0/)

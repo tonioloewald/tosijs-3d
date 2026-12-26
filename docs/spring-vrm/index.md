@@ -8,6 +8,13 @@ in those engines with no setup. Beside it goes `TOSIJS_spring_chains`, which
 holds the springs exactly as our model has them, so a file read back here
 swings as it did when it was made. `riggedBodyGlb` writes both (pass it the
 rig recipe); this module is the conversion and the schema, pure.
+`readSpringChains(json)` reads `TOSIJS_spring_chains` back from a file's
+parsed JSON, joints by NODE NAME so it finds its bones in any loader
+(`springChainsOn` in spring-chain-babylon applies them), plus chains marked
+as a custom property on their first bone (`readSpringExtras`: `spring` is the
+stiffness, with `springDamping`, `springGravity`, `springRadius`,
+`springJoints`), which Blender exports as node `extras` when the property is
+on the bone in Object or Edit mode.
 
 ## Where the two models differ
 

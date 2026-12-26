@@ -162,7 +162,8 @@ preview.append(
 **WASD** to move, **mouse / right stick** to aim, **F, the trigger or A** to shoot
 the cans off the wall. The white marker is where he is FACING; the orange one is
 where he is AIMING, and they are different things — which is the whole point of
-`aiming="on"`.
+`aiming="on"`. In a headset the right stick aims while a weapon is raised and
+zooms the chase view while it is down.
 
 Watch the feet. Standing, the shoulders hold a twist of up to `aimFreeYaw` and
 the legs stay planted, because that is a pose a person holds. Start walking and
@@ -1152,6 +1153,15 @@ export class B3dBiped extends B3dControllable {
      */
     get _isAiming() {
         return this.gunplay || !isOff(this.aiming);
+    }
+    /**
+     * The right stick is aiming, so a headset's chase view leaves it alone (as
+     * it does a tank's): otherwise tilting the aim also zoomed the camera, from
+     * five metres behind you to one, and turning it peeked. Lower the weapon and
+     * the stick is the camera's again, where you left it.
+     */
+    get stickAims() {
+        return this._isAiming;
     }
     /*
     WHAT THIS CHARACTER IS CARRYING.

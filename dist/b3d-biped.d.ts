@@ -454,6 +454,13 @@ export declare class B3dBiped extends B3dControllable {
      * fact and left no way to walk with the gun down.
      */
     private get _isAiming();
+    /**
+     * The right stick is aiming, so a headset's chase view leaves it alone (as
+     * it does a tank's): otherwise tilting the aim also zoomed the camera, from
+     * five metres behind you to one, and turning it peeked. Lower the weapon and
+     * the stick is the camera's again, where you left it.
+     */
+    get stickAims(): boolean;
     private _weaponCache;
     private _weaponCacheAge;
     private _weapons;

@@ -161,7 +161,8 @@ preview.append(
 **WASD** to move, **mouse / right stick** to aim, **F, the trigger or A** to shoot
 the cans off the wall. The white marker is where he is FACING; the orange one is
 where he is AIMING, and they are different things — which is the whole point of
-`aiming="on"`.
+`aiming="on"`. In a headset the right stick aims while a weapon is raised and
+zooms the chase view while it is down.
 
 Watch the feet. Standing, the shoulders hold a twist of up to `aimFreeYaw` and
 the legs stay planted, because that is a pose a person holds. Start walking and

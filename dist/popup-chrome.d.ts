@@ -50,4 +50,18 @@ export declare function uvToViewBox(u: number, v: number, vbWidth: number, vbHei
     x: number;
     y: number;
 };
+/**
+ * How much wider than tall everything ABOVE a node stretches it: what its own
+ * height scale must be multiplied by to keep its shape. The whole chain, not
+ * the parent alone: a tip in a popup in a stretched panel cancelled only the
+ * popup's (itself cancelling the panel's), which put the panel's back, and the
+ * tip was drawn three times too tall.
+ */
+export declare function stretchAbove(parent: {
+    scaling?: {
+        x: number;
+        y: number;
+    };
+    parent?: unknown;
+} | null): number;
 //# sourceMappingURL=popup-chrome.d.ts.map

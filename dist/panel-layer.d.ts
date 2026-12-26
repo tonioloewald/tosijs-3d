@@ -64,6 +64,14 @@ export interface PopupOwner {
     /** Where the screen is on a plane, as fractions of it (u across, v down). */
     screenRoomOn?: (mesh: unknown) => RoomRect | null;
 }
+/**
+ * How tall `units` of a panel's viewBox are on its plane, in the plane's own
+ * (built) units. A PANEL GROWS BY STRETCHING its plane, so the whole viewBox,
+ * however tall it is now, always spans the height the plane was built at. A
+ * popup measured in units of its own width instead was right only until the
+ * panel's first change of height: after it, too small and hung too low.
+ */
+export declare function planeUnits(units: number, panelH: number, planeH: number): number;
 /** The bit of a panel element a layer registers through. */
 export interface LayerHostTarget {
     addLayerHost?: (fn: unknown) => () => void;
@@ -91,7 +99,7 @@ export declare function attachSceneLayer(opts: {
      * after it is made).
      */
     openerMesh: unknown;
-    /** The panel plane's world width and height. */
+    /** The panel plane's width and height AS BUILT, before any stretch as it grew. */
     planeW: number;
     planeH: number;
     /**

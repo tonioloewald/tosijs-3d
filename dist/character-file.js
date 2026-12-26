@@ -157,20 +157,23 @@ function trustedPictures(value, origins, where, warnings, depth = 0) {
         return value;
     const out = {};
     for (const [key, v] of Object.entries(value)) {
-        const at = `${where}.${key}`;
-        if (isObject(v) &&
-            typeof v.image === 'string' &&
-            v.image !== '' &&
-            !v.image.startsWith('picture:')) {
-            const url = allowedUrl(v.image, origins);
+        // the picture this object names, wherever the object is
+        if (key === 'image' &&
+            typeof v === 'string' &&
+            v !== '' &&
+            !v.startsWith('picture:')) {
+            const url = allowedUrl(v, origins);
             if (url == null) {
-                warnings.push(`${at}: picture ${v.image} is on another site, so it is not fetched; dropped`);
-                continue;
+                warnings.push(`${where}: picture ${v} is on another site, so it is not fetched; dropped`);
+                return undefined;
             }
-            out[key] = { ...v, image: url };
+            out.image = url;
             continue;
         }
-        out[key] = trustedPictures(v, origins, at, warnings, depth + 1);
+        // and every other key too: an `image` beside them vouches for nothing
+        const kept = trustedPictures(v, origins, `${where}.${key}`, warnings, depth + 1);
+        if (kept !== undefined)
+            out[key] = kept;
     }
     return out;
 }
@@ -199,8 +202,10 @@ export function readCharacter(input, defaults) {
             continue;
         }
         const v = given[key];
-        if (sameKind(v, fallback))
-            settings[key] = trustedPictures(v, origins, key, warnings);
+        if (sameKind(v, fallback)) {
+            const kept = trustedPictures(v, origins, key, warnings);
+            settings[key] = kept === undefined ? fallback : kept;
+        }
         else {
             settings[key] = fallback;
             warnings.push(`${key}: expected ${kind(fallback)}, got ${kind(v)}; kept the default`);
@@ -214,7 +219,7 @@ export function readCharacter(input, defaults) {
     const wellFormed = (v) => isObject(v) && typeof v.look === 'string' && isObject(v.material);
     const lookOf = (slot, v) => ({
         look: v.look,
-        material: trustedPictures(v.material, origins, `cloth.${slot}.material`, warnings),
+        material: trustedPictures(v.material, origins, `cloth.${slot}.material`, warnings) ?? {},
     });
     if (defaults.slots) {
         for (const [slot, fallback] of Object.entries(defaults.slots)) {

@@ -120,6 +120,21 @@ them every frame after animations run. Options:
 | `colliders` | spheres the chain stays out of: `{ node, radius, offset? }` |
 
 It returns `{ nodes, params, skinTube(options), reset(), dispose() }`.
+
+`springNodes(scene, nodes, options)` simulates a chain a rig already has (a
+tail, ears): `nodes` root first, the first one's parent the anchor. With
+`follow: true` the spring aims at the pose the clip gives the chain each
+frame rather than its rest pose, so a tail the clip lifts and lashes still
+lags, overshoots and settles; a joint the clip does not key aims at its rest.
+For a cat's tail that the clip carries, stiffness 0.9 with damping 0.93 gives
+follow-through without jiggle (0.4 let it curl over the back; 0.85 with less
+damping whipped the tip); stiff ears 0.97.
+
+`springChainsOn(scene, container.transformNodes, readSpringChains(json),
+{ follow: true })` puts the springs a file carries (see `spring-vrm`) on a
+loaded model, finding each chain's bones by name. The library browser does
+this for every subject whose file has springs; `bin/glb-springs.ts in.glb
+out.glb spec.json` writes them into a rigged GLB.
 `nodes` are the chain's joints, to parent your own meshes to; `skinTube`
 builds a tube skinned to them (pass `boneHeat` to weight it). Call `reset()`
 after a teleport. The pure model is `spring-chain`: Verlet at a fixed 120 Hz
@@ -165,11 +180,44 @@ export function springBones(scene, anchor, points, options = {}) {
     };
     return made;
 }
+const topOf = (n) => {
+    let top = n;
+    while (top.parent)
+        top = top.parent;
+    return top;
+};
+/**
+ * Whether the clip on now has nothing to say about a joint: something is
+ * turning other parts of its model, and nothing, playing or paused, turns it.
+ */
+function leftAlone(scene, joint) {
+    const top = topOf(joint);
+    let others = false;
+    for (const animatable of scene.animatables) {
+        const target = animatable.target;
+        if (target === joint) {
+            if (animatable
+                .getAnimations()
+                .some((a) => a.animation.targetProperty.startsWith('rotation')))
+                return false;
+        }
+        else if (!others &&
+            target instanceof BABYLON.TransformNode &&
+            topOf(target) === top)
+            others = true;
+    }
+    return others;
+}
 /**
  * Simulate an EXISTING chain of nodes (a tail or hair a rig already has):
  * each node the parent of the next, the first's parent the anchor the chain
  * hangs from, the last the tip. Rest rotations are kept: the simulation
  * only swings each bone away from its own rest direction.
+ *
+ * With `follow`, the spring's target is the pose the clip gives the chain
+ * each frame, so a tail a clip lifts and lashes still lags, overshoots and
+ * settles; paused, or over, the clip's last pose stays the target. A joint the
+ * clip does not key aims at its rest.
  */
 export function springNodes(scene, nodes, options = {}) {
     const anchor = nodes[0].parent;
@@ -219,11 +267,45 @@ export function springNodes(scene, nodes, options = {}) {
         }
         nodes[nodes.length - 1].computeWorldMatrix(true);
     };
+    /*
+    FOLLOW: what a joint aims at is a LOCAL rotation, and the whole chain is put
+    in that pose before a direction is read, so a joint the clip leaves alone
+    rides on the ones it moves (aimed at its rest in the ANCHOR's frame it
+    straightened, and left a kink). Whose rotation:
+  
+    - changed since the spring last wrote it: the clip's, and it is remembered;
+    - not changed: the clip has STOPPED WRITING (paused, held on a frame, or
+      played once and over), so it aims at the pose the clip last gave it. Taken
+      for "not keyed", a paused clip's tail fell to its rest;
+    - never given one, or the clip has given way to one that leaves the joint
+      alone: its rest.
+    */
+    const written = nodes.map(() => null);
+    const clipPose = nodes.map(() => null);
+    const followTargets = () => {
+        for (let i = 0; i + 1 < nodes.length; i++) {
+            const q = nodes[i].rotationQuaternion;
+            if (!(q && written[i] && q.equals(written[i])))
+                clipPose[i] = q?.clone() ?? null;
+            else if (clipPose[i] && leftAlone(scene, nodes[i]))
+                clipPose[i] = null;
+            nodes[i].rotationQuaternion = (clipPose[i] ?? restRot[i]).clone();
+        }
+        freshen(nodes[nodes.length - 1]);
+        const toAnchor = dirTo(anchor.getWorldMatrix().clone().invert());
+        for (let i = 0; i + 1 < nodes.length; i++) {
+            const a = nodes[i].getAbsolutePosition();
+            const b = nodes[i + 1].getAbsolutePosition();
+            chain.rest[i] = toAnchor(v3(b.subtract(a)));
+        }
+    };
     let first = true;
     let paused = false;
     const obs = scene.onAfterAnimationsObservable.add(() => {
         if (paused)
             return;
+        if (options.follow)
+            followTargets();
         freshen(anchor);
         nodes[0].computeWorldMatrix(true);
         const a = nodes[0].getAbsolutePosition();
@@ -235,6 +317,9 @@ export function springNodes(scene, nodes, options = {}) {
         const dt = Math.min(0.1, sceneDelta(scene));
         stepSpringChain(chain, v3(a), orient, dt, params, colliders());
         apply();
+        if (options.follow)
+            for (let i = 0; i + 1 < nodes.length; i++)
+                written[i] = nodes[i].rotationQuaternion?.clone() ?? null;
     });
     return {
         nodes,
@@ -258,6 +343,54 @@ export function springNodes(scene, nodes, options = {}) {
             scene.onAfterAnimationsObservable.remove(obs);
         },
     };
+}
+/**
+ * Put a file's springs (`readSpringChains`) on a loaded model: each `bones`
+ * chain's joints found by name among `nodes` (a container's transformNodes),
+ * simulated with `springNodes`. With `follow`, a chain follows the pose its
+ * clip gives it and adds the lag (a tail a clip lashes, ears a clip leaves
+ * alone). Strands (`kind: 'strand'`) are made by rig recipes, not here. An
+ * instantiated copy's nodes ("Clone of tail.1") are found by their own names;
+ * a chain whose joints are not there is left out, with a warning.
+ */
+export function springChainsOn(scene, nodes, chains, options = {}) {
+    // what `instantiateModelsToScene` calls a copy, unless told otherwise
+    const byName = new Map(nodes.map((n) => [n.name.replace(/^Clone of /, ''), n]));
+    for (const n of nodes)
+        byName.set(n.name, n);
+    const out = [];
+    for (const c of chains) {
+        if (c.kind !== 'bones')
+            continue;
+        const joints = c.joints.map((n) => byName.get(n));
+        const missing = c.joints.filter((n) => !byName.has(n));
+        if (missing.length) {
+            console.warn(`springChainsOn: ${c.name} left out, no node named ${missing.join(', ')} among the ${nodes.length} given`);
+            continue;
+        }
+        if (!joints[0].parent)
+            continue;
+        const colliders = [];
+        for (const k of c.colliders) {
+            const node = byName.get(k.node);
+            if (!node)
+                continue;
+            node.computeWorldMatrix(true);
+            const offset = BABYLON.Vector3.TransformNormal(new BABYLON.Vector3(...k.offset), node.getWorldMatrix());
+            colliders.push({ node, radius: k.radius, offset });
+        }
+        out.push(springNodes(scene, joints, {
+            params: {
+                stiffness: c.settings.stiffness,
+                damping: c.settings.damping,
+                gravity: { x: 0, y: -c.settings.gravity, z: 0 },
+                radius: c.settings.radius,
+            },
+            colliders,
+            follow: options.follow,
+        }));
+    }
+    return out;
 }
 /*
 A TUBE SKINNED TO THE CHAIN. The mesh hangs under the anchor with the

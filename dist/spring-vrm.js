@@ -9,6 +9,13 @@ in those engines with no setup. Beside it goes `TOSIJS_spring_chains`, which
 holds the springs exactly as our model has them, so a file read back here
 swings as it did when it was made. `riggedBodyGlb` writes both (pass it the
 rig recipe); this module is the conversion and the schema, pure.
+`readSpringChains(json)` reads `TOSIJS_spring_chains` back from a file's
+parsed JSON, joints by NODE NAME so it finds its bones in any loader
+(`springChainsOn` in spring-chain-babylon applies them), plus chains marked
+as a custom property on their first bone (`readSpringExtras`: `spring` is the
+stiffness, with `springDamping`, `springGravity`, `springRadius`,
+`springJoints`), which Blender exports as node `extras` when the property is
+on the bone in Object or Edit mode.
 
 ## Where the two models differ
 
@@ -158,6 +165,149 @@ export function springExtensions(chains, positions) {
         },
         [TOSIJS_SPRINGS]: ours,
     };
+}
+/**
+ * Springs marked where the rig is made: a custom property on a chain's FIRST
+ * bone, which glTF exporters write as that node's `extras` (Blender: on the
+ * bone in Object or Edit mode; a Pose-mode property is not exported).
+ * `spring` is the stiffness (or `true` for the default, 0.9 with damping 0.93:
+ * what a cat's tail needed to follow its clip without jiggling), with optional
+ * `springDamping`, `springGravity`, `springRadius` and `springJoints` (how
+ * many bones, else the line of first children to its end). An object
+ * `spring: { stiffness, damping, gravity, radius, joints }` reads the same.
+ */
+export function readSpringExtras(json) {
+    const nodes = nodesOf(json);
+    const nameOf = namesOf(nodes);
+    const out = [];
+    nodes.forEach((n, i) => {
+        const x = n?.extras;
+        if (!x || x.spring == null || x.spring === false)
+            return;
+        if (out.length >= MAX_CHAINS)
+            return;
+        const o = typeof x.spring === 'object' ? x.spring : {};
+        const stiffness = finite(typeof x.spring === 'number' ? x.spring : o.stiffness, 0.9);
+        const limit = Math.min(finite(o.joints ?? x.springJoints, MAX_JOINTS), MAX_JOINTS);
+        // down the line of first children, never through a bone twice: a file can
+        // say a bone is its own descendant
+        const joints = [i];
+        const seen = new Set(joints);
+        for (;;) {
+            const next = nodes[joints[joints.length - 1]]?.children?.[0];
+            if (joints.length >= limit || !isIndex(next, nodes))
+                break;
+            if (!nodes[next] || seen.has(next))
+                break;
+            seen.add(next);
+            joints.push(next);
+        }
+        if (joints.length < 2)
+            return;
+        out.push({
+            name: nameOf(i),
+            kind: 'bones',
+            joints: joints.map(nameOf),
+            settings: {
+                stiffness: Math.min(1, Math.max(0, stiffness)),
+                damping: finite(o.damping ?? x.springDamping, 0.93),
+                gravity: finite(o.gravity ?? x.springGravity, 0),
+                radius: finite(o.radius ?? x.springRadius, 0.02),
+            },
+            colliders: [],
+        });
+    });
+    return out;
+}
+/*
+A FILE CAN COME FROM ANYONE, and its JSON can say anything: a bone that is its
+own child, ten thousand chains, a list where a word is. So the readers walk no
+bone twice, stop at more than any rig has, and take only what has the right
+type. An index is a whole number in range and nothing else: `[0]` and `'0'`
+find the same entry, but no `Set` knows they are the same one.
+*/
+const MAX_CHAINS = 256;
+const MAX_JOINTS = 128;
+const MAX_COLLIDERS = 64;
+const finite = (v, otherwise) => typeof v === 'number' && isFinite(v) ? v : otherwise;
+const listOf = (v) => (Array.isArray(v) ? v : []);
+const isIndex = (v, list) => Number.isInteger(v) && v >= 0 && v < list.length;
+const nodesOf = (json) => listOf(json?.nodes);
+const namesOf = (nodes) => (i) => {
+    const name = nodes[i]?.name;
+    return typeof name === 'string' ? name : `node${i}`;
+};
+/**
+ * The springs a glTF file carries: its `TOSIJS_spring_chains` (our own
+ * record), plus any chains marked on bones as custom properties
+ * (`readSpringExtras`) that the record does not already hold. A file with
+ * only `VRMC_springBone` reads as none, since VRM's stiffness does not
+ * convert back exactly. `json` is the file's parsed JSON; whatever it says,
+ * this returns (at most 256 chains of 128 joints).
+ */
+export function readSpringChains(json) {
+    const fromRecord = readSpringRecord(json);
+    const taken = new Set(fromRecord.map((c) => c.joints[0]));
+    return [
+        ...fromRecord,
+        ...readSpringExtras(json).filter((c) => !taken.has(c.joints[0])),
+    ].slice(0, MAX_CHAINS);
+}
+function readSpringRecord(json) {
+    const nodes = nodesOf(json);
+    const extensions = json
+        ?.extensions;
+    const vrm = extensions?.VRMC_springBone;
+    const nameOf = namesOf(nodes);
+    const groups = listOf(vrm?.colliderGroups);
+    const spheres = listOf(vrm?.colliders);
+    return listOf(extensions?.[TOSIJS_SPRINGS]?.springs)
+        .map((s) => ({
+        s,
+        joints: listOf(s?.joints)
+            .slice(0, MAX_JOINTS)
+            .filter((j) => isIndex(j, nodes)),
+    }))
+        .filter(({ joints }) => joints.length >= 2)
+        .slice(0, MAX_CHAINS)
+        .map(({ s, joints }) => ({
+        name: typeof s.name === 'string' ? s.name : 'spring',
+        kind: s.kind === 'strand' ? 'strand' : 'bones',
+        joints: joints.map(nameOf),
+        settings: {
+            stiffness: finite(s.stiffness, 0.15),
+            damping: finite(s.damping, 0.6),
+            gravity: finite(s.gravity, 9.8),
+            radius: finite(s.radius, 0.03),
+        },
+        colliders: collidersOf(s, groups)
+            .map((c) => spheres[c])
+            .filter((col) => col?.shape?.sphere && (col.node == null || isIndex(col.node, nodes)))
+            .map((col) => {
+            const sphere = col.shape.sphere;
+            const o = listOf(sphere.offset);
+            return {
+                node: nameOf(col.node ?? 0),
+                offset: [finite(o[0], 0), finite(o[1], 0), finite(o[2], 0)],
+                radius: finite(sphere.radius, 0),
+            };
+        }),
+    }));
+}
+/** The spheres a spring's groups name, each once: no list read further than a rig's goes. */
+function collidersOf(spring, groups) {
+    const found = new Set();
+    for (const g of new Set(listOf(spring.colliderGroups).slice(0, MAX_COLLIDERS))) {
+        if (!isIndex(g, groups))
+            continue;
+        for (const c of listOf(groups[g]?.colliders).slice(0, MAX_COLLIDERS)) {
+            if (found.size >= MAX_COLLIDERS)
+                return [...found];
+            if (Number.isInteger(c))
+                found.add(c);
+        }
+    }
+    return [...found];
 }
 /** JSON Schema of `TOSIJS_spring_chains`: the one definition the builder and the exports share. */
 export function springChainsSchema() {

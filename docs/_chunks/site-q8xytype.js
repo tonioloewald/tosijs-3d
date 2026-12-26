@@ -1,0 +1,5 @@
+import{rg,gi}from"./site-7g1e6stt.js";import{_i,Qe}from"./site-5xw92ewf.js";class zc extends gi{constructor(t){super(t);this.key=this.registerDataInput("key",_i),this.keyCode=this.registerDataOutput("keyCode",_i),this.keyValue=this.registerDataOutput("keyValue",_i),this.shiftKey=this.registerDataOutput("shiftKey",Qe),this.ctrlKey=this.registerDataOutput("ctrlKey",Qe),this.altKey=this.registerDataOutput("altKey",Qe),this.metaKey=this.registerDataOutput("metaKey",Qe),this.commandOrCtrl=this.registerDataOutput("commandOrCtrl",Qe)}_executeEvent(t,a){let e=a.event,s=this.key.getValue(t);if(s&&s!==e.code)return!0;return this.keyCode.setValue(e.code,t),this.keyValue.setValue(e.key,t),this.shiftKey.setValue(e.shiftKey,t),this.ctrlKey.setValue(e.ctrlKey,t),this.altKey.setValue(e.altKey,t),this.metaKey.setValue(e.metaKey,t),this.commandOrCtrl.setValue(rg?e.metaKey:e.ctrlKey,t),this._execute(t),!this.config?.stopPropagation}_preparePendingTasks(t){}_cancelPendingTasks(t){}}
+export{zc};
+
+//# debugId=9C4DDC71F2473B9164756E2164756E21
+//# sourceMappingURL=site-q8xytype.js.map

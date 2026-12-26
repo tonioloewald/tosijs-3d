@@ -21,7 +21,7 @@
   --tosi-shadow-color: #0004;
   --tosi-surface: var(--background);
   --tosi-hover-bg: color-mix(in srgb, var(--text-color) 13%, transparent);
-  --tosi-press-bg: color-mix(in srgb, var(--text-color) 27%, transparent);
+  --tosi-press-bg: color-mix(in srgb, var(--text-color) 16%, transparent);
   --menu-item-active-color: var(--text-color);
   --menu-item-icon-active-color: var(--text-color);
   --menu-item-active-bg: color-mix(in srgb, var(--text-color) 37%, var(--background));
@@ -508,6 +508,8 @@ pre, code {
 
 .transparent, .iconic {
   background: none;
+  background-image: linear-gradient(color-mix(in srgb, var(--tosi-press-bg, color-mix(in srgb, currentColor 12%, transparent)) var(--tosi-press-amount, 0%), transparent), color-mix(in srgb, var(--tosi-press-bg, color-mix(in srgb, currentColor 12%, transparent)) var(--tosi-press-amount, 0%), transparent));
+  transition: --tosi-press-amount var(--tosi-press-release, 0.25s) ease-out, opacity var(--tosi-press-release, 0.25s) ease-out;
 }
 
 .iconic {
@@ -520,15 +522,18 @@ pre, code {
 }
 
 .transparent:hover, .iconic:hover {
-  background: var(--tosi-hover-bg);
+  background-color: var(--tosi-hover-bg);
   box-shadow: none;
   color: var(--text-color);
 }
 
 .transparent:active, .iconic:active {
-  background: var(--tosi-press-bg);
+  background-color: var(--tosi-hover-bg);
   box-shadow: none;
   color: var(--text-color);
+  --tosi-press-amount: 100%;
+  opacity: var(--tosi-press-opacity, 1);
+  transition-duration: 0s;
 }
 
 .current, .nav-branch-head:has(.current) {

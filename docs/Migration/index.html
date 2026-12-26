@@ -18,13 +18,11 @@
       if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
         document.documentElement.classList.add('darkmode')
       if (p.highContrast) document.documentElement.classList.add('high-contrast')
-      if (p.style && /^[a-z-]+$/.test(p.style))
-        document.documentElement.classList.add('tosi-style-' + p.style)
     } catch (e) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=e1c770452f29" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=d394380e9f88" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Migration — tosijs-3d</title>
   <meta name="description" content="What to change when upgrading. Only breaking changes are listed — everything else is additive. The full detail for each is in CHANGELOG.md." />
@@ -36,13 +34,13 @@
   <meta property="og:description" content="What to change when upgrading. Only breaking changes are listed — everything else is additive. The full detail for each is in CHANGELOG.md." />
   <meta property="og:url" content="https://3d.tosijs.net/Migration/" />
   <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Migration","description":"What to change when upgrading. Only breaking changes are listed — everything else is additive. The full detail for each is in CHANGELOG.md.","url":"https://3d.tosijs.net/Migration/","inLanguage":"en","dateModified":"2026-12-09T23:45:43.000Z","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Migration","description":"What to change when upgrading. Only breaking changes are listed — everything else is additive. The full detail for each is in CHANGELOG.md.","url":"https://3d.tosijs.net/Migration/","inLanguage":"en","dateModified":"2026-12-25T14:00:36+02:00","author":{"@type":"Person","name":"Tonio Loewald"},"isPartOf":{"@type":"WebSite","name":"tosijs-3d","url":"https://3d.tosijs.net/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Upgrading","item":"https://3d.tosijs.net/upgrading/"},{"@type":"ListItem","position":2,"name":"Migration","item":"https://3d.tosijs.net/Migration/"}]}</script>
   <link rel="icon" href="../favicon.svg" />
 <script type="importmap">{"imports":{"jolt-physics":"/jolt-physics.wasm-compat.js"}}</script><style>tosi-doc-system tosi-example .preview{padding:0}</style><script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=5d2468fcb6d5" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
+  <tosi-doc-system docs="../docs.json?v=5a97fd7f166f" config="{&quot;projectName&quot;:&quot;tosijs-3d&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;,&quot;github&quot;:&quot;https://github.com/tonioloewald/tosijs-3d&quot;},&quot;logo&quot;:&quot;tosiXr&quot;,&quot;bookVolumes&quot;:&quot;/epub-volumes.json&quot;,&quot;ebooks&quot;:[{&quot;title&quot;:&quot;tosijs-3d&quot;,&quot;url&quot;:&quot;/tosijs-3d.epub&quot;}]}">
   <article class="doc-content" data-doc="Migration.md">
 <h1 id="migration">Migration</h1>
 <!--{ "parent": "upgrading", "order": 10 }--><p>What to change when upgrading. Only breaking changes are listed — everything
@@ -50,6 +48,9 @@ else is additive. The full detail for each is in <a href="https://3d.tosijs.net/
 <p>This file ships <strong>inside the package</strong>, because a migration table you can only
 read on GitHub does not exist for someone who has already installed the thing
 and is staring at an error.</p>
+<h2 id="0142--0150">0.14.2 → 0.15.0</h2>
+<p>Nothing to change. The peer ranges are unchanged, nothing was removed or
+renamed, and no default moves.</p>
 <h2 id="0141--0142">0.14.1 → 0.14.2</h2>
 <p>The peer ranges are unchanged. Five defaults move:</p>
 <ol>
@@ -730,6 +731,11 @@ semver sorts beta below rc, so <code>@next</code> resolved <em>backwards</em> to
       <li><a class="doc-link" href="../city-drive/">City Drive</a></li>
       <li><a class="doc-link" href="../cross-country/">Cross Country</a></li>
     </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-library" aria-label="Content library"></button><a class="doc-link" href="../library/">Content library</a></div>
+    <ul id="tosi-nav-library">
+      <li><a class="doc-link" href="../library-browser/">Library browser</a></li>
+      <li><a class="doc-link" href="../library-catalogue/">library-catalogue</a></li>
+    </ul></li>
     <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-core" aria-label="Core"></button><a class="doc-link" href="../core/">Core</a></div>
     <ul id="tosi-nav-core">
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-tosi-b3d" aria-label="b3d"></button><a class="doc-link" href="../tosi-b3d/">b3d</a></div>
@@ -860,6 +866,8 @@ semver sorts beta below rc, so <code>@next</code> resolved <em>backwards</em> to
         <ul id="tosi-nav-aim">
           <li><a class="doc-link" href="../aim-ik/">aim IK</a></li>
           <li><a class="doc-link" href="../aim-assist/">aim-assist</a></li>
+          <li><a class="doc-link" href="../pose-editor/">pose editor</a></li>
+          <li><a class="doc-link" href="../pose-solve/">pose solve</a></li>
           <li><a class="doc-link" href="../two-bone-ik/">two-bone IK</a></li>
         </ul></li>
         <li><a class="doc-link" href="../animation-layers/">animation-layers</a></li>
@@ -1062,6 +1070,11 @@ semver sorts beta below rc, so <code>@next</code> resolved <em>backwards</em> to
           <li><a class="doc-link" href="../frame-panel/">frame-panel</a></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-xr-frames" aria-label="xr-frames"></button><a class="doc-link" href="../xr-frames/">xr-frames</a></div>
           <ul id="tosi-nav-xr-frames">
+            <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-geo-anchors" aria-label="geo anchors"></button><a class="doc-link" href="../geo-anchors/">geo anchors</a></div>
+            <ul id="tosi-nav-geo-anchors">
+              <li><a class="doc-link" href="../geo-frame/">geo-frame</a></li>
+              <li><a class="doc-link" href="../geo-source/">geo-source</a></li>
+            </ul></li>
             <li><a class="doc-link" href="../xr-grab/">xr-grab</a></li>
           </ul></li>
           <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-system-bar" aria-label="system-bar"></button><a class="doc-link" href="../system-bar/">system-bar</a></div>
@@ -1123,11 +1136,19 @@ semver sorts beta below rc, so <code>@next</code> resolved <em>backwards</em> to
       <li><a class="doc-link" href="../xr-emulate/">emulated headset</a></li>
       <li><a class="doc-link" href="../undo-history/">undo history</a></li>
     </ul></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-notes-and-methods" aria-label="Notes and methods"></button><a class="doc-link" href="../notes-and-methods/">Notes and methods</a></div>
+    <ul id="tosi-nav-notes-and-methods">
+      <li><a class="doc-link" href="../mesh-reduction-for-rigging/">Mesh reduction for rigging</a></li>
+      <li><a class="doc-link" href="../springs-over-clips/">Springs over clips</a></li>
+      <li><a class="doc-link" href="../clothing-methods/">Clothing on characters</a></li>
+      <li><a class="doc-link" href="../retargeting-methods/">Retargeting and rigging</a></li>
+    </ul></li>
     <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-upgrading" aria-label="Upgrading"></button><a class="doc-link" href="../upgrading/">Upgrading</a></div>
     <ul id="tosi-nav-upgrading">
       <li><a class="doc-link current" href="../Migration/" aria-current="page">Migration</a></li>
       <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-CHANGELOG" aria-label="Changelog"></button><a class="doc-link" href="../CHANGELOG/">Changelog</a></div>
       <ul id="tosi-nav-CHANGELOG">
+        <li><a class="doc-link" href="../v0.15.0/">0.15.0</a></li>
         <li><a class="doc-link" href="../v0.14.2/">0.14.2</a></li>
         <li><a class="doc-link" href="../v0.14.1/">0.14.1</a></li>
         <li><a class="doc-link" href="../v0.14.0/">0.14.0</a></li>
@@ -1222,6 +1243,6 @@ semver sorts beta below rc, so <code>@next</code> resolved <em>backwards</em> to
     <li><a href="https://www.npmjs.com/package/tosijs-3d" data-icon="npm">npmjs</a></li>
   </ul>
   </tosi-doc-system>
-  <script type="module" src="../hydrate-pdmft21a.js"></script>
+  <script type="module" src="../hydrate-mh0w2y00.js"></script>
 </body>
 </html>
