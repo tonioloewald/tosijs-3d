@@ -298,6 +298,37 @@ export function aimDirection(bodyYawDeg: number, aim: Aim): AimVec {
   return { x: Math.sin(yaw) * c, y: -Math.sin(pitch), z: Math.cos(yaw) * c }
 }
 
+/**
+ * A stick pushed as the VIEW sees it, given as the BODY moves: `forward` is
+ * away from you whichever way the body is turned. For a view with a heading of
+ * its own (a headset, where the hand aims and the body follows the hand):
+ * walking by the body's facing would steer you by where the gun points.
+ *
+ * `back` and `side` are how fast the body goes backwards and sideways, as a
+ * share of forwards. A body half turned is doing some of each, so without them
+ * it drifts off the line you walk along.
+ */
+export function viewMove(
+  move: { forward: number; strafe: number },
+  viewYawDeg: number,
+  bodyYawDeg: number,
+  speeds: { back?: number; side?: number } = {}
+): { forward: number; strafe: number } {
+  const back = speeds.back || 1
+  const side = speeds.side || 1
+  const d = ((viewYawDeg - bodyYawDeg) * Math.PI) / 180
+  const s = Math.sin(d)
+  const c = Math.cos(d)
+  // As fast as the stick would take you with the body facing your way.
+  const ahead = move.forward < 0 ? move.forward * back : move.forward
+  const right = move.strafe * side
+  const f = ahead * c - right * s
+  return {
+    forward: f < 0 ? f / back : f,
+    strafe: (ahead * s + right * c) / side,
+  }
+}
+
 export interface AimStep {
   /** Degrees per second the aim may move. The skill dial — see the module doc. */
   slewDeg?: number

@@ -8263,6 +8263,11 @@ export class B3d extends Component {
          * world-space follow below. */
         getChaseAnchor?: () => BABYLON.TransformNode | null
         stickAims?: boolean
+        /**
+         * A view heading of its own, radians (0 = +Z), when it is not simply
+         * behind the thing: null for "follow my facing".
+         */
+        chaseHeading?: () => number | null
         chaseView?: () => number
         lastInput?: {
           cameraZoom: number
@@ -8900,6 +8905,9 @@ export class B3d extends Component {
           )
         }
         piloted.getDirectionToRef(XR_FORWARD, fwd) // world forward
+        // One that aims by hand turns its body to the hand, not your view.
+        const heading = entity?.chaseHeading?.() ?? null
+        if (heading != null) fwd.set(Math.sin(heading), 0, Math.cos(heading))
         const targetYaw = Math.atan2(fwd.x, fwd.z)
         // fpv: anchor to the actual head bone if the entity exposes it.
         const headPos = isFpv ? entity?.getHeadPosition?.() ?? null : null

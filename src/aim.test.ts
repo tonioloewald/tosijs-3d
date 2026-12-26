@@ -10,6 +10,7 @@ import {
   clampAim2,
   relaxAim,
   stepAim,
+  viewMove,
   wrapDeg,
   type Aim,
   type AimLimits,
@@ -418,5 +419,60 @@ describe('the whole loop: a shooter tracking a target', () => {
       return Math.abs(90 - wrapDeg(bodyYaw + aim.yawDeg))
     }
     expect(run(400, 360)).toBeLessThan(run(40, 45))
+  })
+})
+
+describe('viewMove: walking by the view, with the body turned to the gun', () => {
+  /** Where a body at `yaw` goes for a move, at its own three speeds, as x/z. */
+  const goes = (
+    m: { forward: number; strafe: number },
+    yaw: number,
+    back: number,
+    side: number
+  ) => {
+    const a = (yaw * Math.PI) / 180
+    const f = m.forward < 0 ? m.forward * back : m.forward
+    const r = m.strafe * side
+    return {
+      x: Math.sin(a) * f + Math.cos(a) * r,
+      z: Math.cos(a) * f - Math.sin(a) * r,
+    }
+  }
+
+  test('body and view the same way: the stick is unchanged', () => {
+    const m = viewMove({ forward: 0.7, strafe: -0.4 }, 130, 130, {
+      back: 0.6,
+      side: 0.75,
+    })
+    expect(m.forward).toBeCloseTo(0.7, 9)
+    expect(m.strafe).toBeCloseTo(-0.4, 9)
+  })
+
+  test('forward is where you look, whichever way the gun has turned the body', () => {
+    const speeds = { back: 0.6, side: 0.75 }
+    for (const view of [0, 90, -135])
+      for (const body of [-170, -60, 0, 45, 100]) {
+        const at = goes(
+          viewMove({ forward: 1, strafe: 0 }, view, body, speeds),
+          body,
+          speeds.back,
+          speeds.side
+        )
+        // As far as facing that way, and exactly that way.
+        expect(at.x).toBeCloseTo(Math.sin((view * Math.PI) / 180), 9)
+        expect(at.z).toBeCloseTo(Math.cos((view * Math.PI) / 180), 9)
+      }
+  })
+
+  test('a sidestep is still to your right, at a sidestep’s speed', () => {
+    const speeds = { back: 0.6, side: 0.75 }
+    const at = goes(
+      viewMove({ forward: 0, strafe: 1 }, 0, 80, speeds),
+      80,
+      speeds.back,
+      speeds.side
+    )
+    expect(at.x).toBeCloseTo(0.75, 9)
+    expect(at.z).toBeCloseTo(0, 9)
   })
 })
