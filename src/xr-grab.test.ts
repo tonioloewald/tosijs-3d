@@ -5,6 +5,7 @@ import {
   grabOne,
   grabTwo,
   frameViewer,
+  sameViewer,
   type XrViewer,
   type XrVec,
 } from './xr-grab'
@@ -120,5 +121,19 @@ describe('xr-grab', () => {
     })
     // so the ground under it is the room's floor
     expect(worldToRoom(v, { x: 2, y: 0, z: 3 }).y).toBeCloseTo(0, 6)
+  })
+
+  test('sameViewer: a recentre brings back what was framed, not what you moved', () => {
+    // A whole turn round is the same way; so is a hair's breadth, at its scale.
+    expect(sameViewer(viewer, { ...viewer, yaw: 0.7 + 2 * Math.PI })).toBe(true)
+    expect(
+      sameViewer(viewer, { ...viewer, position: { x: 3.01, y: 1, z: -2 } })
+    ).toBe(true)
+    // Walked, turned, or pulled bigger: yours.
+    expect(
+      sameViewer(viewer, { ...viewer, position: { x: 3.4, y: 1, z: -2 } })
+    ).toBe(false)
+    expect(sameViewer(viewer, { ...viewer, yaw: 0.8 })).toBe(false)
+    expect(sameViewer(viewer, { ...viewer, scale: 5 })).toBe(false)
   })
 })

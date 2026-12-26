@@ -154,3 +154,20 @@ export function frameViewer(
   }
   return grabOne({ ...viewer, scale }, centre, spot)
 }
+
+/** Are two viewers in the same place, turned the same way, at the same scale? */
+export function sameViewer(a: XrViewer, b: XrViewer): boolean {
+  const near = 0.01 * Math.max(a.scale, b.scale)
+  const turn = Math.abs(
+    Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw))
+  )
+  return (
+    Math.hypot(
+      a.position.x - b.position.x,
+      a.position.y - b.position.y,
+      a.position.z - b.position.z
+    ) < near &&
+    turn < 0.01 &&
+    Math.abs(a.scale - b.scale) < near
+  )
+}

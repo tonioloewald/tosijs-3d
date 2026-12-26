@@ -547,6 +547,7 @@ import {
   grabOne,
   grabTwo,
   roomToWorld,
+  sameViewer,
   worldToRoom,
   type XrVec,
   type XrViewer,
@@ -1573,6 +1574,13 @@ export class B3d extends Component {
     return { vr: this._vrSupported, ar: this._arSupported }
   }
   private _xrFrameObs: BABYLON.Observer<XRFrame> | null = null
+  /** The free viewer has yet to be turned to face what the flat view showed. */
+  private _xrYawNeeded = true
+  /** What `xrFrame` framed this session, and where it left the viewer. */
+  private _xrFramed: {
+    show: Parameters<B3d['xrFrame']>
+    left: XrViewer | null
+  } | null = null
   /** True from ENTERING_XR to the end of EXITING_XR: wider than `xrActive`. */
   private _xrPresenting = false
 
@@ -7495,6 +7503,10 @@ export class B3d extends Component {
     const across = opts.across ?? 0.75
     const distance = opts.distance ?? 1.2
     const above = opts.above ?? 0.35
+    const framed = (this._xrFramed = {
+      show: [at, radius, { ...opts, ms: 0 }],
+      left: null as XrViewer | null,
+    })
     /*
     A GLIDE eases the framed centre and size from what is in front of you
     now (the world point at the spot the frame puts its centre, and the
@@ -7514,12 +7526,24 @@ export class B3d extends Component {
       eye: XrVec
       facing: number
     } | null = null
-    const started = realNow()
+    let started = 0
     this._xrFrameObs = sm.onXRFrameObservable.add(() => {
       if (rig.parent != null) return
+      /*
+      NOT BEFORE THE VIEWER HAS BEEN TURNED to face what the flat view showed,
+      which waits for a real head pose. A headset has none for its first
+      frames: framed then, the thing was put ahead of a head that was not
+      there yet, and the turn that followed swung it round behind you with
+      its back to you.
+      */
+      if (this._xrYawNeeded) return
       const viewer = rigViewer(rig, sm.worldScalingFactor)
       if (from == null) {
+        started = realNow()
         const cam = base.camera
+        // Turned this very frame: the head's place in the world is a step old.
+        rig.computeWorldMatrix(true)
+        cam.getViewMatrix(true)
         const eye = worldToRoom(viewer, cam.globalPosition)
         const look = cam.getDirection(BABYLON.Axis.Z)
         const facing = Math.atan2(look.x, look.z) - viewer.yaw
@@ -7554,8 +7578,23 @@ export class B3d extends Component {
           ? radius
           : from.r *
             Math.pow(Math.max(1e-9, radius) / Math.max(1e-9, from.r), e)
-      applyViewer(rig, sm, frameViewer(viewer, c, r, eye, facing, opts))
+      framed.left = frameViewer(viewer, c, r, eye, facing, opts)
+      applyViewer(rig, sm, framed.left)
     })
+  }
+
+  /**
+   * The headset was recentred: what `xrFrame` framed goes ahead of you again.
+   * Not once you have walked, turned or dragged it somewhere: that is yours.
+   */
+  private _xrReframe(): void {
+    const framed = this._xrFramed
+    const rig = this._xrRig
+    const sm = this.xrHelper?.baseExperience?.sessionManager
+    // Nothing framed, or it has not been shown yet and is still to come.
+    if (framed?.left == null || rig == null || sm == null) return
+    if (sameViewer(framed.left, rigViewer(rig, sm.worldScalingFactor)))
+      this.xrFrame(...framed.show)
   }
 
   /** The session Enter VR starts: AR where passthrough is asked for and offered. */
@@ -8262,7 +8301,7 @@ export class B3d extends Component {
     let yawCaptureNeeded = false
     // Same, for FREE locomotion (no piloted entity) — see the capture below.
     // Armed on entry so the first posed frame seats you facing the subject.
-    let freeYawNeeded = true
+    this._xrYawNeeded = true
     // The head yaw the free seed captured. The eye frame (which the scene panel
     // hangs off) takes its yaw from `eyeYawOffset`, NOT from the head — so it
     // must carry the same offset or the panel sits `headYaw` away from where
@@ -8349,7 +8388,7 @@ export class B3d extends Component {
 
       There are three, and each has its own capture: COCKPIT bakes
       `cockpitYawOffset` (gated on `yawCaptureNeeded`), FREE locomotion seeds
-      `rig.rotation.y` (gated on `freeYawNeeded`), and CHASE/FPV derives
+      `rig.rotation.y` (gated on `_xrYawNeeded`), and CHASE/FPV derives
       `chaseYawOffset` — gated on `chaseFirstFrame`, which re-seat used to leave
       alone. So re-seating in an aircraft's chase view did NOTHING, while the
       identical button worked in a cockpit and in an orbit demo.
@@ -8364,11 +8403,12 @@ export class B3d extends Component {
       yawCaptureNeeded = true
       // Orbit demos too, or the Meta button appears to do nothing in exactly
       // the scenes where you cannot fly out of a bad heading.
-      freeYawNeeded = true
+      this._xrYawNeeded = true
       // Chase/FPV. Also re-anchors `chasePos`, which is what a re-seat means
       // for a third-person camera.
       chaseFirstFrame = true
       seatReason = 're-armed'
+      this._xrReframe()
       if (debugSink.url !== '') sendDebug('xr', { seat: 're-armed' })
     }
     let resetSpace: XRReferenceSpace | null = null
@@ -8501,7 +8541,7 @@ export class B3d extends Component {
           `rig ${rig.position.x.toFixed(1)},${rig.position.y.toFixed(
             1
           )},${rig.position.z.toFixed(1)} yaw ${deg(rig.rotation.y)}°`,
-          `seed ${freeYawNeeded ? 'PENDING' : 'done'} · parent ${
+          `seed ${this._xrYawNeeded ? 'PENDING' : 'done'} · parent ${
             rig.parent ? 'piloted' : 'world'
           } · x${MOVE_SCALE.toFixed(0)}`,
         ]
@@ -9056,7 +9096,7 @@ export class B3d extends Component {
       Forward is the flat camera's view direction (an ArcRotateCamera looks at
       its target), so you arrive looking at what you were looking at.
       */
-      if (freeYawNeeded && hasViewerPose()) {
+      if (this._xrYawNeeded && hasViewerPose()) {
         const flat = this.camera as BABYLON.ArcRotateCamera | null
         if (flat != null) {
           const tgt = (flat as any).target as BABYLON.Vector3 | undefined
@@ -9070,7 +9110,7 @@ export class B3d extends Component {
             freeYawOffset = headYaw
           }
         }
-        freeYawNeeded = false
+        this._xrYawNeeded = false
       }
 
       // An open ring points with the sticks: they do not also walk or turn.
@@ -9256,6 +9296,7 @@ export class B3d extends Component {
           base.sessionManager.onXRFrameObservable.remove(this._xrFrameObs)
           this._xrFrameObs = null
         }
+        this._xrFramed = null
         /*
         The next session starts life-size. This runs as the session ENDS:
         Babylon's setter stores the value, then tells the depth range, which
