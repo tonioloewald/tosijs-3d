@@ -269,8 +269,11 @@ flying it caught them. That's where the leverage is.
 
 **Wasm-shaped (batch, buffer-out, SIMD-friendly) — when measurement demands it:**
 
+- **bone heat's solve** — the first one measured (2026-12-27, `reviews/wasm-kernel-2026-12-27.md`): four
+  bones a lane, 320 ms → 19 on a 10k body, 5 to 9 times the best plain JS that is as accurate.
 - **noise sampling in bulk** — `sampleGrid`-style. Serves terrain, `b3d-planet`,
-  `b3d-star-system`; the widest-leverage kernel we have.
+  `b3d-star-system`. Measured the same day: 1.6 times in V8 with doubles, bit-identical; f32 SIMD would
+  change the terrain. Not worth a kernel until there is `f64x2`.
 - **heightfield collision queries** — "project these N points onto the terrain." Everything
   that walks or drives on terrain needs it.
 - **debris / particle fields** — hundreds to thousands of bodies, integrate + a height test.
