@@ -194,9 +194,13 @@ export function warpOutline(
  */
 export function fitCut(cut: TailorCut, rig: FittedRig): TailorCut {
   const here = outlineLandmarks(rig)
-  const shapes = cut.on
-    ? warpOutline(cut.shapes, cut.on, here)
-    : cut.shapes.map((s) => s.map((p) => [p[0], p[1]] as ViewPoint))
+  // On the body it was drawn on it is left alone: a warp onto itself moves
+  // each point by a rounding error, and a cut opened and closed was changed.
+  const same = JSON.stringify(cut.on) === JSON.stringify(here)
+  const shapes =
+    cut.on && !same
+      ? warpOutline(cut.shapes, cut.on, here)
+      : cut.shapes.map((s) => s.map((p) => [p[0], p[1]] as ViewPoint))
   return { ...cut, shapes, on: here }
 }
 

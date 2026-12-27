@@ -180,7 +180,12 @@ export function mountEffectTool(
   let cam: BABYLON.ArcRotateCamera | null = null
 
   // The panel: the scene's settings panel standalone, a system panel hosted.
-  let panelEl: (HTMLElement & { svg: SVGSVGElement | null }) | null = null
+  let panelEl:
+    | (HTMLElement & {
+        svg: SVGSVGElement | null
+        rebuild?: (build: () => SVGSVGElement | null) => void
+      })
+    | null = null
   const panelSvg = (): SVGSVGElement => {
     const svg = panel3d(
       { width: 300, height: 'fit', maxHeight: 640 },
@@ -200,8 +205,11 @@ export function mountEffectTool(
   const refresh = () => {
     if (disposed) return
     if (!hosted) owner.refreshScenePanel?.()
+    // After the press in progress: a drag is not cut off by what it changed.
+    else if (panelEl?.rebuild != null) panelEl.rebuild(rebuilt)
     else if (panelEl != null) panelEl.svg = panelSvg()
   }
+  const rebuilt = () => (disposed ? null : panelSvg())
 
   // Change on every edit; one commit when a gesture ends (or edits pause).
   const emit = (type: 'change' | 'commit') =>

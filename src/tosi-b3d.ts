@@ -10439,7 +10439,9 @@ export class B3d extends Component {
   later requests while it waits are the same rebuild.
   */
   private _held = new WeakMap<Element, () => void>()
-  private _whenReleased(el: Element | null, run: () => void): void {
+  /** Run once no press is in progress on this panel (`<tosi-b3d-panel>`'s
+   * `rebuild` asks too). */
+  _whenReleased(el: Element | null, run: () => void): void {
     const pressing = () => !!(el as { pressing?: boolean } | null)?.pressing
     const scene = this.scene
     if (el == null || scene == null || !pressing()) return run()

@@ -96,7 +96,6 @@ import { undoHistory } from './undo-history.js'
 import {
   button3d,
   iconBar3d,
-  label3d,
   panel3d,
   row3d,
   select3d,
@@ -123,6 +122,12 @@ export interface TailorState {
 export interface TailoredGarment extends TailorState {
   /** The garment at rest on the body it was cut from, unwrapped. */
   garment: GarmentMesh
+}
+
+type HostPanel = HTMLElement & {
+  svg: SVGSVGElement | null
+  /** `<tosi-b3d-panel>`'s: new content after the press in progress. */
+  rebuild?: (build: () => SVGSVGElement | null) => void
 }
 
 export interface TailorToolOptions {
@@ -152,7 +157,7 @@ export interface TailorToolOptions {
    * in place for the host to fill, and leaves hiding other clothes to the
    * host too.
    */
-  panel?: HTMLElement & { svg: SVGSVGElement | null }
+  panel?: HostPanel
   /**
    * No cancel or done: the host keeps the garment as it goes (when the
    * person switches garment or closes the panel). Undo and redo stay.
@@ -164,8 +169,17 @@ export interface TailorToolOptions {
 
 export interface TailorTool {
   readonly state: TailorState
-  /** The garment as it is now (null with no closed outline). */
+  /**
+   * The garment as it is now (null with no closed outline). While a drape is
+   * `settling` this is the cloth from before the last edit.
+   */
   garment(): GarmentMesh | null
+  /** A drape is under way: the cloth on show is not the outline's yet. */
+  readonly settling: boolean
+  /** The garment once any drape under way has settled: what to keep. */
+  settled(): Promise<GarmentMesh | null>
+  /** What the tool says under the outline: draping, or why it cannot cut. */
+  readonly status: string
   /** The body was reshaped (or rebuilt): cut and show on this one. */
   setBody(body: RiggedBody, built: BuiltRig): void
   done(): void
@@ -226,13 +240,11 @@ export function mountTailorTool(
   history.record(state())
   let stepTimer: ReturnType<typeof setTimeout> | null = null
   let restoring = false
-  const buttons = () => `${canUndo()}${canRedo()}`
   const record = () => {
-    const was = buttons()
     if (stepTimer != null) clearTimeout(stepTimer)
     stepTimer = null
     history.record(state())
-    if (buttons() !== was) refresh()
+    lightButtons()
   }
   // A shape being clicked out is undone point by point first: its points are
   // not a cut yet, so the history has not seen them.
@@ -243,9 +255,9 @@ export function mountTailorTool(
   const changed = () => {
     options.handleChange?.(state())
     if (restoring) return
-    // The buttons are redrawn when the step is recorded, not mid-drag.
     if (stepTimer != null) clearTimeout(stepTimer)
     stepTimer = setTimeout(record, 400)
+    lightButtons()
   }
   const restore = (st: TailorState | undefined) => {
     if (st == null) return
@@ -347,28 +359,46 @@ export function mountTailorTool(
   let drapeSoon: ReturnType<typeof setTimeout> | null = null
   /** Done (or cancel) pressed while a drape was settling: finished after it. */
   let finishAfter: boolean | null = null
+  /** Waiting for the drape under way (`settled`): told when it ends. */
+  const waiting: Array<() => void> = []
+  const drapeEnded = () => {
+    for (const told of waiting.splice(0)) told()
+  }
   const stopDrape = () => {
     draping?.abort()
     draping = null
     if (drapeSoon != null) clearTimeout(drapeSoon)
     drapeSoon = null
+    drapeEnded()
+  }
+  const settling = () => draping != null || drapeSoon != null
+  const settled = async (): Promise<GarmentMesh | null> => {
+    // An edit made meanwhile starts another: wait for the last of them.
+    while (!disposed && settling())
+      await new Promise<void>((r) => waiting.push(r))
+    return disposed ? null : garment()
+  }
+  /*
+  SAID IN PLACE, under the outline. As a row of its own, coming and going, it
+  pushed the outline down and back as a drape started and settled, and showing
+  it rebuilt the panel: a press landed on the wrong place, and a point being
+  dragged was let go part way.
+  */
+  const tell = (next: string) => {
+    status = next
+    if (field != null) field.note = next
   }
   const drapeLater = (outline: ViewPoint[][]) => {
     const density = cut.mesh === 'body' ? 'medium' : cut.mesh ?? 'medium'
-    const say = (next: string) => {
-      if (next === status) return
-      status = next
-      refresh()
-    }
-    say('draping…')
+    tell('draping…')
     drapeSoon = setTimeout(() => {
       drapeSoon = null
       const run = (draping = new AbortController())
       // Draped over the even surface (as the body: medium), made in slices
       // too the first time (half a second or more at once).
-      const made = dummies.get(density)
-      const surface = made
-        ? Promise.resolve(made)
+      const ready = dummies.get(density)
+      const surface = ready
+        ? Promise.resolve(ready)
         : runSliced(
             remeshSteps(fitOn, cutFrom, { edge: TAILOR_MESH_EDGE[density] }),
             { signal: run.signal }
@@ -394,15 +424,20 @@ export function mountTailorTool(
           (g) => {
             if (run !== draping || disposed) return
             draping = null
-            show(g)
-            say('')
+            // Its body can have gone while it settled (the host is keeping
+            // the garment as another comes): nothing to draw it on.
+            if (built.root.isDisposed()) made = g
+            else show(g)
+            tell('')
+            drapeEnded()
             if (finishAfter != null) finish(finishAfter)
           },
           (e: Error) => {
             if (run !== draping || disposed || e.name === 'AbortError') return
             draping = null
             show(null)
-            say(`could not cut: ${e.message}`)
+            tell(`could not cut: ${e.message}`)
+            drapeEnded()
             finishAfter = null
           }
         )
@@ -413,14 +448,17 @@ export function mountTailorTool(
     if (disposed) return
     stopDrape()
     const outline = mirrorOutline(cut.shapes.filter((s) => s.length >= 3))
-    if (!outline.length) return show(null)
+    if (!outline.length) {
+      tell('')
+      return show(null)
+    }
     if (cut.drape && !cut.skirt) return drapeLater(outline)
     try {
       const next = cutWith(body, { fitOn, cutFrom, notArm }, cut, dummy)
       show(next)
-      status = ''
+      tell('')
     } catch (e) {
-      status = `could not cut: ${(e as Error).message}`
+      tell(`could not cut: ${(e as Error).message}`)
       show(null)
     }
   }
@@ -437,26 +475,33 @@ export function mountTailorTool(
   THE PANEL: a system panel of its own, done and cancel first.
   */
   let field: OutlineField | null = null
-  // The undo and redo buttons as last drawn.
-  let shownButtons = ''
+  // The undo and redo buttons, lit in place as the history changes.
+  const undoItem = {
+    icon: 'rotateCcw',
+    title: 'undo (⌘Z)',
+    dim: true,
+    handleClick: undo,
+  }
+  const redoItem = {
+    icon: 'rotateCw',
+    title: 'redo (⇧⌘Z)',
+    dim: true,
+    handleClick: redo,
+  }
+  let bar: ReturnType<typeof iconBar3d> | null = null
+  function lightButtons() {
+    undoItem.dim = !canUndo()
+    redoItem.dim = !canRedo()
+    bar?.refresh()
+  }
   // Pinned above the scrolling rows: they must not scroll out of reach.
   const header = (): Widget3d[] => {
-    shownButtons = buttons()
+    lightButtons()
     return [
-      iconBar3d({
+      (bar = iconBar3d({
         items: [
-          {
-            icon: 'rotateCcw',
-            title: 'undo (⌘Z)',
-            dim: !canUndo(),
-            handleClick: undo,
-          },
-          {
-            icon: 'rotateCw',
-            title: 'redo (⇧⌘Z)',
-            dim: !canRedo(),
-            handleClick: redo,
-          },
+          undoItem,
+          redoItem,
           ...(options.persistent
             ? []
             : [
@@ -473,36 +518,38 @@ export function mountTailorTool(
                 },
               ]),
         ],
-      }),
+      })),
     ]
   }
-  const widgets = (): Widget3d[] => [
-    ...(options.rows?.top?.() ?? []),
-    ...(status ? [label3d({ text: status, muted: true, compact: true })] : []),
-    (field = outlineField3d({
+  const outlineRow = (): OutlineField => {
+    const mine: OutlineField = outlineField3d({
       positions: body.positions,
       indices: body.indices,
       value: cut.shapes,
-      // The panel is rebuilt as the status changes (a drape starting and
-      // settling): the outline carries on with its selection and open shape.
+      // The panel rebuilt (a row changed): the outline carries on with its
+      // selection and open shape.
       editing: field?.editing,
+      note: status,
       maxHeight: 400,
       // A drape pins its cloth where the outline is over the body.
       anchors: cut.drape === true && !cut.skirt,
       // The undo buttons light as the open shape gains its first point (and
-      // dim as it loses its last); redrawn after the press, not inside it.
-      handleOpen: () => {
-        setTimeout(() => {
-          if (!disposed && buttons() !== shownButtons) refresh()
-        })
-      },
+      // dim as it loses its last).
+      handleOpen: () => lightButtons(),
       handleCommit: (v) => {
+        // Not from an outline that was replaced under a drag (undone, or its
+        // body reshaped): what it holds is from before.
+        if (disposed || field !== mine) return
         cut.shapes = v
         recut()
         changed()
-        if (status) refresh()
       },
-    })),
+    })
+    return (field = mine)
+  }
+  const widgets = (): Widget3d[] => [
+    ...(options.rows?.top?.() ?? []),
+    outlineRow(),
     row3d(
       {},
       button3d({
@@ -610,7 +657,7 @@ export function mountTailorTool(
       title: 'Tailor',
       exclusive: 'off',
       open: true,
-    }) as unknown as HTMLElement & { svg: SVGSVGElement | null })
+    }) as unknown as HostPanel)
   const panelSvg = () =>
     panel3d(
       {
@@ -621,15 +668,18 @@ export function mountTailorTool(
       },
       ...widgets()
     ) as unknown as SVGSVGElement
+  // Rebuilt after the press in progress, and scrolled where it was.
   function refresh() {
-    if (!disposed) panelEl.svg = panelSvg()
+    if (disposed) return
+    const next = () => (disposed ? null : panelSvg())
+    if (panelEl.rebuild) panelEl.rebuild(next)
+    else panelEl.svg = panelSvg()
   }
   panelEl.svg = panelSvg()
   if (ownPanel) owner.append(panelEl)
   // Redrawn to the view's height once a resize settles.
   owner.addEventListener?.('resizeend', refresh)
   recut()
-  if (status) refresh()
 
   function unmount() {
     if (disposed) return
@@ -653,8 +703,7 @@ export function mountTailorTool(
     finishAfter = null
     const g = done ? garment() : null
     if (done && g == null) {
-      status = 'close an outline first'
-      refresh()
+      tell('close an outline first')
       return
     }
     const s = state()
@@ -668,6 +717,13 @@ export function mountTailorTool(
       return state()
     },
     garment,
+    get settling() {
+      return settling()
+    },
+    settled,
+    get status() {
+      return status
+    },
     setBody(b, k) {
       body = b
       built = k

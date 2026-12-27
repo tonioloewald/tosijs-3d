@@ -5,11 +5,13 @@
 the [character builder](/character-builder/)'s tailor as a piece any page
 with a character can mount: a scissors button opens a panel with a slot and a
 garment picker. A garment of your own made on the body shown opens on its
-outline in the [tailor tool](/tailor-tool/); **(new garment)** starts one;
-anything else is worn and the panel says why it cannot be cut. There is no
-done or cancel: switching slot or garment, or closing the panel, keeps a
-closed outline as a garment file (kept in a store, worn in its slot), and
-undo covers the edits. Forget, export (GLB or OBJ, with the body as a helper
+outline in the [tailor tool](/tailor-tool/), in the material the slot wears it
+in; **(new garment)** starts one; anything else is worn and the panel says why
+it cannot be cut. There is no done or cancel: switching slot or garment, or
+closing the panel, keeps a closed outline as a garment file (kept in a store,
+worn in its slot), and undo covers the edits. A garment of your own is written
+to the store as you edit it too, so reloading the page loses nothing; a drape
+still settling is waited for, so what is kept is the outline you see. Forget, export (GLB or OBJ, with the body as a helper
 or alone) and import (a GLB or OBJ from Blender) are at the bottom.
 
 ```
@@ -57,6 +59,7 @@ import {
   readGarment,
   writeGarmentGlb,
   writeGarmentObj,
+  type GarmentMesh,
   type GarmentMeta,
 } from './garment-file.js'
 import { clothRecipe, type MaterialRecipe } from './material-recipe.js'
@@ -185,6 +188,17 @@ export interface TailorPanelHandle {
   ): Promise<void>
 }
 
+/** What is being cut, and how it stood when it was opened. */
+interface Editing {
+  slot: string
+  name: string | null
+  source: string
+  /** Its cut, look and name as opened: unchanged, there is nothing to keep. */
+  start: string
+  /** Its file has been written since (as it was edited). */
+  stored?: boolean
+}
+
 const own = <T>(v: T): Kept<T> => ({
   get: () => v,
   set: (x) => {
@@ -192,6 +206,9 @@ const own = <T>(v: T): Kept<T> => ({
   },
 })
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v))
+/** A garment's look as a material recipe (older files say it another way). */
+const recipeOf = (look: any): MaterialRecipe =>
+  look?.material ?? clothRecipe(look ?? {})
 
 /** The tailor on the system bar of `el` (a `<tosi-b3d>`). */
 export function tailorPanel(
@@ -206,7 +223,7 @@ export function tailorPanel(
   const source = () => ch()?.settings?.source ?? 'MakeHuman'
 
   let tool: TailorTool | null = null
-  let editing: (TailorPanelHandle['editing'] & { start: string }) | null = null
+  let editing: Editing | null = null
   let open = false
   let pick = NEW_GARMENT
   let message = ''
@@ -241,8 +258,13 @@ export function tailorPanel(
     await store.put(readGarment(bytes).meta!.name!, bytes)
     const g = await ch().addGarment(bytes)
     message = ''
-    if (options.worn(slot) === g.name) ch().redress()
-    else options.wear(slot, g.name)
+    if (options.worn(slot) === g.name) {
+      // Worn already: a slot takes a garment's material as it puts it on, so
+      // one edited since is handed over, or the old colour comes back.
+      if (g.look)
+        ch().setCloth?.(slot, { look: 'as made', material: recipeOf(g.look) })
+      ch().redress()
+    } else options.wear(slot, g.name)
     options.handleWardrobe?.()
     options.handleChange?.()
   }
@@ -332,24 +354,31 @@ export function tailorPanel(
       ...(message ? [text3d({ text: message })] : []),
     ]
   }
-  // The panel with nothing to cut: what the slot wears, or why not.
+  // The panel with nothing to cut: what the slot wears, or why not. (Not over
+  // a tool opened while this waited for a press to end.)
   const idle = (m: string) => {
     idleMessage = m
-    panel.svg = panel3d(
-      {
-        width: 340,
-        height: 'fit',
-        maxHeight: Math.min(720, el.panelRoom?.(panel) ?? 720),
-      },
-      ...top(),
-      text3d({ text: m }),
-      ...bottom()
+    panel.rebuild(() =>
+      tool
+        ? null
+        : panel3d(
+            {
+              width: 340,
+              height: 'fit',
+              maxHeight: Math.min(720, el.panelRoom?.(panel) ?? 720),
+            },
+            ...top(),
+            text3d({ text: idleMessage }),
+            ...bottom()
+          )
     )
   }
   const refresh = () => (tool ? tool.refresh() : idle(idleMessage))
 
   const begin = () => {
     if (!open || tool) return
+    // One still being kept is what this may be about to open.
+    if (keeping) return void keeping.then(begin)
     const slot = slotOf.get()
     const target = options.target()
     if (typeof target === 'string') {
@@ -376,15 +405,19 @@ export function tailorPanel(
       ? draft.cut
       : // Nothing drawn yet: the cheapest, surest way, cut from the body.
         { ...draft.cut, drape: false, mesh: 'body' as const }
+    // In what the slot wears it in, which may have been recoloured since.
     const look: MaterialRecipe = saved
-      ? saved.look?.material ?? clothRecipe(saved.look ?? {})
+      ? plain(
+          (options.worn(slot) === pick && ch().cloth?.(slot)?.material) ||
+            recipeOf(saved.look)
+        )
       : plain(draft.look)
     const name = saved ? pick : draft.name
     editing = {
       slot,
       name: saved ? pick : null,
       source: target.source,
-      start: JSON.stringify({ cut, look, name }),
+      start: '',
     }
     tool = mountTailorTool(el, {
       body: target.body,
@@ -401,39 +434,119 @@ export function tailorPanel(
       // A new garment's outline is kept with the character as it goes, so
       // it carries on where it was; one of your own keeps its file.
       handleChange: ({ cut, look, name }) => {
-        if (editing?.name != null) return
+        if (editing?.name != null) return storeSoon()
         options.draft.set(plain({ cut, look, name }))
         options.handleChange?.()
       },
     })
+    // As the tool holds it (its outline fitted to this body).
+    editing.start = stateKey(tool)
     options.handleWardrobe?.()
   }
-
-  const keep = async () => {
-    const t = tool
-    const ed = editing
-    tool = null
-    editing = null
-    ch()?.set({ hideSlot: '' })
-    if (!t || !ed) return
-    const garment = t.garment()
+  /** The cut, look and name in hand, to tell whether they changed. */
+  const stateKey = (t: TailorTool) => {
     const { cut, look, name } = t.state
-    t.unmount()
-    if (!garment) return
-    // One of your own, unchanged: nothing to write.
-    if (ed.name != null && JSON.stringify({ cut, look, name }) === ed.start)
-      return
-    const kept = freeName(name || ed.name || 'garment', ed.name)
-    const bytes = writeGarmentGlb({
+    return JSON.stringify({ cut, look, name })
+  }
+
+  const fileOf = (
+    garment: GarmentMesh,
+    { cut, look }: TailorState,
+    ed: Editing,
+    name: string
+  ) =>
+    writeGarmentGlb({
       garment,
       meta: {
         ...options.madeOn(ed.source),
-        name: kept,
+        name,
         slot: ed.slot,
         look: { material: look } as any,
         cut: cut as any,
       },
     })
+
+  /*
+  A GARMENT OF YOUR OWN IS STORED AS IT IS EDITED, once the edits pause: it
+  used to be written only when the panel closed, so a page reloaded (or left)
+  before then opened on the garment from before. Under the name it has; a new
+  name is given when it is kept.
+  */
+  let storeTimer: ReturnType<typeof setTimeout> | null = null
+  const storeSoon = () => {
+    if (storeTimer != null) clearTimeout(storeTimer)
+    storeTimer = setTimeout(async () => {
+      storeTimer = null
+      const t = tool
+      const ed = editing
+      if (!t || ed?.name == null) return
+      const garment = await t.settled()
+      // Kept, or edited again, meanwhile: that writes it.
+      if (!garment || tool !== t || storeTimer != null) return
+      ed.stored = true
+      await store
+        .put(ed.name, fileOf(garment, t.state, ed, ed.name))
+        .catch((e) => console.warn('tailor: could not store the edits', e))
+      if (tool !== t || options.worn(ed.slot) !== ed.name) return
+      // The slot's own material goes with it (the host keeps that).
+      const { look } = t.state
+      const { material } = ch()?.cloth?.(ed.slot) ?? {}
+      if (JSON.stringify(material) === JSON.stringify(look)) return
+      ch()?.setCloth?.(ed.slot, { material: look })
+      options.handleChange?.()
+    }, 1200)
+  }
+
+  /*
+  KEPT ONE AT A TIME, and what opens next waits for it. A drape takes up to a
+  second or so to settle and a file a moment to be written and bound; closing
+  the panel in that time kept the cloth of the outline before (or, with none
+  settled yet, nothing), and opening it again found the garment as it was.
+  */
+  let keeping: Promise<void> | null = null
+  const keep = (): Promise<void> => {
+    const t = tool
+    const ed = editing
+    tool = null
+    editing = null
+    if (storeTimer != null) clearTimeout(storeTimer)
+    storeTimer = null
+    if (!t || !ed) {
+      if (!keeping) ch()?.set({ hideSlot: '' })
+      return keeping ?? Promise.resolve()
+    }
+    // The tool's controls would edit something no longer listening.
+    idle(t.settling ? 'keeping it once the cloth settles…' : 'keeping it…')
+    const mine: Promise<void> = (keeping ?? Promise.resolve())
+      .then(() => keepNow(t, ed))
+      .catch((e: any) => {
+        console.warn('tailor: could not save', e)
+        say(`could not save: ${e?.message ?? e}`)
+      })
+      .then(() => {
+        // The cloth it showed stays until what replaces it is worn.
+        t.unmount()
+        ch()?.set({ hideSlot: '' })
+        if (keeping !== mine) return
+        keeping = null
+        if (!tool) idle('open to tailor')
+      })
+    keeping = mine
+    return mine
+  }
+  const keepNow = async (t: TailorTool, ed: Editing) => {
+    // One of your own, unchanged: nothing to write.
+    if (ed.name != null && !ed.stored && stateKey(t) === ed.start) return
+    const garment = await t.settled()
+    const { cut, look, name } = t.state
+    if (!garment) {
+      // A new one's outline is kept as a draft; one of your own is as it was.
+      if (ed.name != null)
+        say(`${ed.name} is as it was: ${t.status || 'no closed outline'}`)
+      return
+    }
+    const kept = freeName(name || ed.name || 'garment', ed.name)
+    const bytes = fileOf(garment, { cut, look, name, slot: ed.slot }, ed, kept)
     if (ed.name == null) {
       // Kept: the next new garment starts from nothing.
       const d = options.draft.get()
@@ -443,25 +556,24 @@ export function tailorPanel(
         name: '',
       })
     }
-    try {
-      await keepFile(bytes, ed.slot)
-      // Renamed: the old file goes.
-      if (ed.name != null && kept !== ed.name) {
-        await store.delete(ed.name).catch(() => {})
-        ch().forgetGarment(ed.name)
-      }
-      if (pick === NEW_GARMENT || pick === ed.name) pick = kept
-    } catch (e: any) {
-      console.warn('tailor: could not save', e)
-      say(`could not save: ${e?.message ?? e}`)
+    await keepFile(bytes, ed.slot)
+    // Renamed: the old file goes.
+    if (ed.name != null && kept !== ed.name) {
+      await store.delete(ed.name).catch(() => {})
+      ch().forgetGarment(ed.name)
     }
+    if (pick === NEW_GARMENT || pick === ed.name) pick = kept
   }
 
   panel.addEventListener('paneltoggle', (e: any) => {
     open = e.detail.open
     if (open) {
-      pick = defaultPick()
-      begin()
+      // Once one still being kept is worn, so it opens on that.
+      void (keeping ?? Promise.resolve()).then(() => {
+        if (!open || tool) return
+        pick = defaultPick()
+        begin()
+      })
     } else {
       void keep()
       if (hideOthers.get()) hideOthers.set(false)
@@ -469,6 +581,8 @@ export function tailorPanel(
   })
 
   const forget = async () => {
+    // Not one still being written: it would come back.
+    if (keeping) await keeping
     const name = pick
     const slot = slotOf.get()
     if (name === NEW_GARMENT || !ch()?.garments.get(name)) return
@@ -477,6 +591,8 @@ export function tailorPanel(
       tool = null
       editing = null
     }
+    if (storeTimer != null) clearTimeout(storeTimer)
+    storeTimer = null
     await store
       .delete(name)
       .catch((e) => console.warn('tailor: could not forget', e))

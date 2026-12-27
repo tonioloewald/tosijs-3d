@@ -451,6 +451,7 @@ import { nearestInDirection } from './flow-layout.js'
 import type { Widget3d, WidgetHost, PointerKind } from './widgets3d.js'
 import { iconGlyph } from './svg-icons.js'
 import { handlerOf } from './handler-of.js'
+import { askRepaint } from './ask-repaint.js'
 import { formatColor, parseColor } from './color.js'
 import { w3dTheme } from './w3d-theme.js'
 import {
@@ -1366,12 +1367,7 @@ export function inputField(config: InputFieldOptions = {}): InputField {
     // Typing is not a press, so the panel would show it only on its texture
     // timer (400 ms: typing lagged): ask for the next frame. Bubbles to the
     // panel, a frame panel listens.
-    const view = el.ownerDocument?.defaultView as
-      | (Window & { Event: typeof Event })
-      | null
-    el.dispatchEvent(
-      new (view?.Event ?? Event)('panelrepaint', { bubbles: true })
-    )
+    askRepaint(el)
   }
 
   paintRef = paint

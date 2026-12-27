@@ -43,6 +43,8 @@ import { mirrorOutline } from './garment-cut.js'
 import { insidePolygon, rimSeam } from './cloth-drape.js'
 import { w3dTheme } from './w3d-theme.js'
 import type { PointerKind, Widget3d } from './widgets3d.js'
+import { ellipsize } from './widgets3d-layout.js'
+import { askRepaint } from './ask-repaint.js'
 
 const { g, rect, path, circle, text, clipPath } = svgElements
 
@@ -69,6 +71,8 @@ export interface OutlineField3dOptions {
   handleCommit?: (value: ViewPoint[][]) => void
   /** When the shape being clicked out gains or loses a point (undo's buttons). */
   handleOpen?: () => void
+  /** What its `note` starts as. */
+  note?: string
   /**
    * Carry on from another field's `editing` (a panel rebuilt mid-edit): its
    * outlines, the one being clicked out and the selected point. Wins over `value`.
@@ -91,6 +95,12 @@ export interface OutlineField extends Widget3d {
   /** The polygons to cut along: mirrored with symmetry on. */
   readonly polygons: ViewPoint[][]
   readonly symmetry: boolean
+  /**
+   * What the line under the view says in place of its hint ('' for the
+   * hint): work under way, or why the outline cannot be used. Set it as it
+   * changes; nothing moves and no edit is interrupted.
+   */
+  note: string
   setValue: (value: ViewPoint[][]) => void
   /** Delete the last point touched. */
   removeSelected: () => void
@@ -169,6 +179,8 @@ export function outlineField3d(config: OutlineField3dOptions): OutlineField {
     (p) => [p[0], p[1]] as ViewPoint
   )
   const opened = () => config.handleOpen?.()
+  let note = config.note ?? ''
+  let captionW = 0
 
   const el = g()
   const bg = rect({ rx: 4, ry: 4 })
@@ -351,12 +363,23 @@ export function outlineField3d(config: OutlineField3dOptions): OutlineField {
         )
       })
     })
-    caption.textContent =
-      open != null
+    writeCaption()
+  }
+  const writeCaption = (): void => {
+    const says =
+      note ||
+      (open != null
         ? 'Click the first point to close'
         : shapes.length
         ? 'Drag a point, or press an edge to add one'
-        : 'Click out an outline'
+        : 'Click out an outline')
+    caption.textContent =
+      captionW > 0
+        ? ellipsize(says, captionW, {
+            family: w3dTheme.fontFamily,
+            size: Math.round(w3dTheme.fontSize * 0.85),
+          })
+        : says
   }
 
   const emit = (name: 'handleChange' | 'handleCommit'): void => {
@@ -424,6 +447,7 @@ export function outlineField3d(config: OutlineField3dOptions): OutlineField {
       viewH = H * scale
       left = pad + 4 + Math.max(0, (width - pad * 2 - 8 - viewW) / 2)
       top = 6
+      captionW = Math.max(1, width - pad * 2)
       caption.setAttribute('x', String(pad))
       caption.setAttribute('y', String(top + viewH + 6 + capH * 0.85))
       draw()
@@ -506,6 +530,15 @@ export function outlineField3d(config: OutlineField3dOptions): OutlineField {
 
     get value() {
       return copy(shapes)
+    },
+    get note() {
+      return note
+    },
+    set note(next: string) {
+      if (next === note) return
+      note = next
+      writeCaption()
+      askRepaint(el)
     },
     get editing() {
       return {

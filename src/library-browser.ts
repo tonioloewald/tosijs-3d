@@ -516,7 +516,7 @@ export function libraryBrowser(
     const lines = poseLines()
     if (!force && lines.join('\n') === shownLines) return
     shownLines = lines.join('\n')
-    ;(posePanel as any).svg = posePanelContent(lines)
+    ;(posePanel as any).rebuild(() => posePanelContent(poseLines()))
   }
   function poseNote(): PoseNote | null {
     stash()

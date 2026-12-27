@@ -261,6 +261,11 @@ shows `next` where it is, with the same button, spot and open state, refitted
 to the new height (a closed one shows it next time). Dispose the content you
 dropped yourself. The setter fires a bubbling `panelcontent` event.
 
+**Rebuilding it because something changed**, use `el.rebuild(() => next)`
+instead. It waits until nothing on the panel is pressed and only then builds,
+so a slider or a point being dragged is not taken from under the finger, and
+it keeps the panel scrolled where it was.
+
 **A host can stack its panels.** Until someone drags a system panel by its
 title bar, its spot is its `screenAnchor`, so setting a new one moves an open
 panel (a column re-stacked as a panel above it grows). Once dragged it stays
@@ -320,6 +325,7 @@ import type {
   ScreenAnchor,
 } from './frame-panel.js'
 import type { FrameName } from './xr-frames.js'
+import type { Panel3d } from './widgets3d.js'
 
 export class B3dPanel extends Component {
   static preferredTagName = 'tosi-b3d-panel'
@@ -407,6 +413,32 @@ export class B3dPanel extends Component {
     this.dispatchEvent(new CustomEvent('panelcontent', { bubbles: true }))
   }
   private _svg: SVGSVGElement | null = null
+  /*
+  NOT MID-PRESS. Setting `svg` while a slider or an outline's point is being
+  dragged ends the drag where it is, and content built before the release
+  shows (and hands back) values from before it. So a host whose content
+  changes for a reason of its own (a background job finished, a value it
+  watches moved) asks for a rebuild: built after the release, once however
+  often it was asked for, at the same scroll.
+  */
+  /**
+   * Show new content once no press is in progress on it: `build` is called
+   * then (at once if nothing is pressed), its result shown in place with the
+   * scroll kept. Asked again while waiting, the latest `build` is the one
+   * run. Return null from it to leave the content as it is.
+   */
+  rebuild(build: () => SVGSVGElement | null): void {
+    const run = () => {
+      const was = this._svg as Partial<Panel3d> | null
+      const next = build() as (SVGSVGElement & Partial<Panel3d>) | null
+      if (next == null || next === this._svg) return
+      if (was?.scrollTop && 'scrollTop' in next) next.scrollTop = was.scrollTop
+      this.svg = next
+    }
+    const host = this._host()
+    if (host == null || this._svg == null) run()
+    else host._whenReleased(this._svg, run)
+  }
   /** Where it goes in the flat view, in place of the anchor (JS only). */
   flatAnchor: AnchorPreset | AnchorSpec | null = null
   /**
@@ -499,6 +531,7 @@ export class B3dPanel extends Component {
     _homeSystemPanel: (el: Element) => void
     _systemPressed: (el: Element) => void
     _systemAttention: (el: Element, ms?: number) => void
+    _whenReleased: (el: Element | null, run: () => void) => void
   } | null {
     for (let n: Node | null = this.parentNode; n != null; ) {
       if (typeof (n as any)._systemContentToClient === 'function')

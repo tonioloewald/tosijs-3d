@@ -14,6 +14,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ### Added
 
+- `<tosi-b3d-panel>.rebuild(() => svg)` shows new content once nothing on the panel is pressed, scrolled where it was. Use it, not `el.svg = next`, when the content changes for a reason of its own: a drag is no longer cut off by it ([panel](/b3d-panel/)). `iconBar3d`'s `refresh()` lights its buttons in place, and an outline field has a `note` under it.
 - In a headset, the hand holding a gun aims it: the shot lands where your hand points (bullet drop allowed for), the character's body follows the gun, and your view turns only with the stick. You walk the way you look. In first person the gun is in your hand, the character's arm reaching to it and its other hand on the foregrip. `<tosi-b3d-biped xr-aim="stick">` aims with the right stick, as before ([biped](/b3d-biped/)).
 
 ### Changed
@@ -25,6 +26,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 - A mesh with a vertex that is nowhere (`NaN`) was held almost wholly by one bone a vertex, and tore when it bent. It now binds like any other.
 - `meshSdf` could call a point just off a texture seam inside when it was outside.
+- The tailor lost edits. A drape starting or settling let go of the point or slider you were dragging and moved the outline under the pointer. Closing the panel before the cloth had settled kept the cloth from before the edit, opening it again at once brought the old outline back, a colour changed on a garment already worn went back when you closed it, and edits to a saved garment were lost if the page was reloaded. All are kept now; a saved garment is stored as you edit it. The rig and effect tools' own panels no longer cut a drag short either.
 
 ## 0.15.0
 

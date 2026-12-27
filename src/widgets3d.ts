@@ -526,6 +526,7 @@ import {
 } from './widgets3d-layout.js'
 import { handlerOf, resetHandlerWarnings } from './handler-of.js'
 import { w3dTheme } from './w3d-theme.js'
+import { askRepaint } from './ask-repaint.js'
 import { iconGlyph } from './svg-icons.js'
 import { chromeLayout } from './popup-chrome.js'
 import { panelRim } from './panel-rim.js'
@@ -2216,7 +2217,15 @@ export function iconBar3d(config: {
    * the tab strip instead of on a row of its own.
    */
   inTabs?: boolean
-}): Widget3d & { inTabs: boolean; naturalWidth: number } {
+}): Widget3d & {
+  inTabs: boolean
+  naturalWidth: number
+  /**
+   * Read `dim` and `active` from the items again and redraw what changed, in
+   * place: an undo button lights without its panel being rebuilt.
+   */
+  refresh: () => void
+} {
   const BS = 32 // button size
   // Tighter than the panel gap on purpose — an icon bar reads as one control.
   const ICON_GAP = 6
@@ -2280,18 +2289,20 @@ export function iconBar3d(config: {
     own button chrome reads as a smudge rather than as faintness. Muting the
     glyph's colour says the same thing and survives the raster.
     */
-    const glyph = iconGlyph(item.icon, {
-      // Baked at creation (texture-safe), so a SELECTED icon takes the active
-      // label colour here rather than being repainted later.
-      color: item.active
-        ? w3dTheme.buttonActiveText
-        : item.dim
-        ? TH.MUTED
-        : TH.TEXT,
-      size: ICON,
-      x: (BS - ICON) / 2,
-      y: (BS - ICON) / 2,
-    })
+    const drawGlyph = () =>
+      iconGlyph(item.icon, {
+        // Baked at creation (texture-safe), so a SELECTED icon takes the active
+        // label colour here; `refresh` draws it again.
+        color: item.active
+          ? w3dTheme.buttonActiveText
+          : item.dim
+          ? TH.MUTED
+          : TH.TEXT,
+        size: ICON,
+        x: (BS - ICON) / 2,
+        y: (BS - ICON) / 2,
+      })
+    const glyph = drawGlyph()
     const cell = css(
       g({ 'data-w3d-icon': item.icon }, bg, glyph, underline),
       'cursor:pointer'
@@ -2300,7 +2311,26 @@ export function iconBar3d(config: {
     // to a texture, where <title> renders nothing at all, so see the caption
     // below: in a headset an icon with a hidden tooltip is just a mystery.
     if (item.title) cell.appendChild(svgElements.title(item.title))
-    return { item, bg, cell, x: 0, y: 0 }
+    const looks = () => `${!!item.active}${!!item.dim}`
+    return {
+      item,
+      bg,
+      cell,
+      x: 0,
+      y: 0,
+      glyph: glyph as Element,
+      drawn: looks(),
+      /** Drawn again if its `active` or `dim` changed. */
+      refresh(): boolean {
+        if (looks() === this.drawn) return false
+        this.drawn = looks()
+        const next = drawGlyph() as Element
+        this.glyph.replaceWith(next)
+        this.glyph = next
+        underline.setAttribute('fill', item.active ? TH.ACCENT : 'transparent')
+        return true
+      },
+    }
   })
   /*
   A TOOLTIP, drawn in the SVG, in place of the captions that used to sit
@@ -2345,13 +2375,17 @@ export function iconBar3d(config: {
       (c) => x >= c.x && x <= c.x + BS && y >= c.y - by && y < c.y - by + rowH
     )
   let pressed = -1
-  const paint = (hover: number) => {
+  let hovered = -1
+  const fillCells = () =>
     cells.forEach((c, i) => {
       const base = c.item.active ? SELECTED : TH.BTN_BG
       const fill =
-        i === pressed ? TH.BTN_ACTIVE : i === hover ? TH.BTN_HOVER : base
+        i === pressed ? TH.BTN_ACTIVE : i === hovered ? TH.BTN_HOVER : base
       c.bg.setAttribute('fill', fill)
     })
+  const paint = (hover: number) => {
+    hovered = hover
+    fillCells()
     const c = cells[hover]
     const title = c?.item.title
     // In a panel, the panel's tip: drawn over its body, so a bottom row's tip
@@ -2372,6 +2406,11 @@ export function iconBar3d(config: {
     inTabs: config.inTabs === true,
     // Its buttons in one row, without the spacer's slack.
     naturalWidth: Math.max(0, cells.length * step - ICON_GAP),
+    refresh() {
+      if (cells.filter((c) => c.refresh()).length === 0) return
+      fillCells()
+      askRepaint(el)
+    },
     setHost(h: WidgetHost) {
       host = h
     },

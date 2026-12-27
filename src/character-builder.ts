@@ -1401,7 +1401,7 @@ preview.append(
         let restoring = false
         const apply = async (doc) => {
           // What the tailor was making is kept before another character comes.
-          if (tailor?.tool) await tailor.keep()
+          if (tailor) await tailor.keep()
           const slotLooks = Object.fromEntries(SLOTS.map((slot) => [slot, plain(ch.cloth(slot))]))
           const { character: c, warnings } = readCharacter(doc, { settings: Object.fromEntries(KEPT.map((k) => [k, START[k]])), slots: slotLooks })
           restoring = true
@@ -1444,6 +1444,8 @@ preview.append(
           } finally {
             restoring = false
           }
+          // The tailor, if it is open, goes on with what this one wears.
+          if (tailor?.open && !tailor.tool) tailor.begin()
           if (warnings.length) console.warn('character builder: loaded with changes', warnings)
           tell(warnings.length ? `loaded; ${warnings.length} setting(s) skipped (see the console)` : '')
         }

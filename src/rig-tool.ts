@@ -1080,7 +1080,12 @@ export function mountRigTool(
   system panel of its own, so it stacks with the host's (ensemble #115). A
   release on it ends a gesture: whatever changed is committed.
   */
-  let panelEl: (HTMLElement & { svg: SVGSVGElement | null }) | null = null
+  let panelEl:
+    | (HTMLElement & {
+        svg: SVGSVGElement | null
+        rebuild?: (build: () => SVGSVGElement | null) => void
+      })
+    | null = null
   const panelSvg = (): SVGSVGElement => {
     const svg = panel3d(
       {
@@ -1098,7 +1103,7 @@ export function mountRigTool(
         ? foldSections(panel(), {
             key: 'rig-tool',
             mode: 'tabs',
-            repaint: refresh,
+            repaint: showTab,
           })
         : panel())
     ) as unknown as SVGSVGElement & {
@@ -1116,7 +1121,14 @@ export function mountRigTool(
   const refresh = () => {
     if (disposed) return
     if (!hosted) owner.refreshScenePanel?.()
+    // After the press in progress: a drag is not cut off by what it changed.
+    else if (panelEl?.rebuild != null) panelEl.rebuild(rebuilt)
     else if (panelEl != null) panelEl.svg = panelSvg()
+  }
+  const rebuilt = () => (disposed ? null : panelSvg())
+  // Another tab: at once, from its top.
+  const showTab = () => {
+    if (panelEl != null && !disposed) panelEl.svg = panelSvg()
   }
 
   /*
