@@ -23,7 +23,9 @@ surface, so for a point further than `voteBeyond` from it the sign is also
 put to a vote of three rays (crossing parity, through the same grid), and
 the vote wins. That is the robust part: near the skin, where penetration is
 measured in millimetres, the pseudo-normal; deep inside, where a hole in
-the mesh could fool it, parity.
+the mesh could fool it, parity. The rays are cast once for each cell of the
+grid and remembered. Vertices in the same place count as one, so a texture
+seam does not change a sign.
 
 Pure: positions xyz (metres), triangles in threes, counter-clockwise
 outward (the human pack's winding).
@@ -49,7 +51,7 @@ export interface MeshSdf {
   ): { distance: number; triangle: number }
   /** Inside, by the three-ray parity vote alone. */
   insideByVote(x: number, y: number, z: number): boolean
-  /** How many boundary edges (one triangle only) the mesh has. */
+  /** How many open edges (one triangle only) the mesh has; a texture seam is not one. */
   readonly boundaryEdges: number
   readonly triangleCount: number
 }
@@ -63,13 +65,17 @@ export interface SdfOptions {
 
 const EPS = 1e-12
 
-/** Build a signed-distance query over a mesh. */
+/** Build a signed-distance query over a mesh (as it is now: it keeps copies). */
 export function meshSdf(
-  positions: ArrayLike<number>,
-  triangles: ArrayLike<number>,
+  points: ArrayLike<number>,
+  corners: ArrayLike<number>,
   options: SdfOptions = {}
 ): MeshSdf {
-  const cell = options.cell ?? 0.02
+  // Copies, always of the same two types: callers pass plain arrays and typed
+  // ones, and code that has met several kinds of array reads all of them slower.
+  const positions = Float64Array.from(points)
+  const triangles = Int32Array.from(corners)
+  const cell = options.cell ?? 0.015
   const voteBeyond = options.voteBeyond ?? 0.02
   const nt = Math.floor(triangles.length / 3)
   const nv = Math.floor(positions.length / 3)
@@ -98,6 +104,37 @@ export function meshSdf(
     fn[t * 3 + 2]! = nz / l
   }
 
+  // Vertices in the same place (to 0.01 mm) count as one: a texture seam
+  // splits them, and a pseudo-normal made from the faces on one side of it
+  // gets signs wrong.
+  const same = new Int32Array(nv)
+  {
+    let size = 16
+    while (size < nv * 2) size *= 2
+    const table = new Int32Array(size).fill(-1)
+    const place = Int32Array.from(positions, (x) => Math.round(x * 1e5))
+    for (let v = 0; v < nv; v++) {
+      const x = place[v * 3]!
+      const y = place[v * 3 + 1]!
+      const z = place[v * 3 + 2]!
+      let h = Math.imul(x, 73856093)
+      h = Math.imul(h ^ (h >>> 15) ^ y, 19349663)
+      h = Math.imul(h ^ (h >>> 15) ^ z, 83492791)
+      h = (h ^ (h >>> 13)) & (size - 1)
+      // The next free slot, or the vertex already here.
+      let w = table[h]!
+      while (
+        w >= 0 &&
+        (place[w * 3] !== x || place[w * 3 + 1] !== y || place[w * 3 + 2] !== z)
+      ) {
+        h = (h + 1) & (size - 1)
+        w = table[h]!
+      }
+      if (w < 0) table[h] = v
+      same[v] = w < 0 ? v : w
+    }
+  }
+
   // Vertex pseudo-normals: face normals weighted by the angle at the vertex.
   const vn = new Float64Array(nv * 3)
   const angle = (p: number, q: number, r: number): number => {
@@ -120,7 +157,11 @@ export function meshSdf(
   const edgeKey = (i: number, j: number) => (i < j ? i * nv + j : j * nv + i)
   const triEdge = new Int32Array(nt * 3)
   for (let t = 0; t < nt; t++) {
-    const v = [triangles[t * 3]!, triangles[t * 3 + 1]!, triangles[t * 3 + 2]!]
+    const v = [
+      same[triangles[t * 3]!]!,
+      same[triangles[t * 3 + 1]!]!,
+      same[triangles[t * 3 + 2]!]!,
+    ]
     for (let k = 0; k < 3; k++) {
       const p = v[k]!
       const q = v[(k + 1) % 3]!
@@ -152,7 +193,8 @@ export function meshSdf(
   let boundaryEdges = 0
   for (const c of edgeCount) if (c === 1) boundaryEdges++
 
-  // The grid: each triangle in every cell its bounding box touches.
+  // The grid: each triangle (but not one with no area) in every cell its
+  // bounding box touches.
   let minX = Infinity
   let minY = Infinity
   let minZ = Infinity
@@ -181,6 +223,7 @@ export function meshSdf(
   const counts = new Uint32Array(gx * gy * gz + 1)
   const boxes = new Int32Array(nt * 6)
   for (let t = 0; t < nt; t++) {
+    if (!ok[t]!) continue
     let x0 = Infinity
     let y0 = Infinity
     let z0 = Infinity
@@ -214,6 +257,7 @@ export function meshSdf(
   const start = counts.slice()
   const items = new Uint32Array(counts[counts.length - 1]!)
   for (let t = 0; t < nt; t++) {
+    if (!ok[t]!) continue
     const b = boxes.subarray(t * 6, t * 6 + 6)
     for (let i = b[0]!; i <= b[3]!; i++)
       for (let j = b[1]!; j <= b[4]!; j++)
@@ -226,12 +270,10 @@ export function meshSdf(
   // counts[c]..counts[c+1] are cell c's triangles.
 
   // Closest point on triangle t to p (Ericson, Real-Time Collision
-  // Detection 5.1.5), with the feature it lies on: 0 face, 1..3 edge
+  // Detection 5.1.5): the squared distance, and in `on` where on the triangle
+  // it is (u along ab, v along ac) and on which feature: 0 face, 1..3 edge
   // (k-1: from vertex k-1 to k), 4..6 vertex (k-4).
-  let cx = 0
-  let cy = 0
-  let cz = 0
-  let feature = 0
+  const on = new Float64Array(3)
   const closest = (t: number, px: number, py: number, pz: number): number => {
     const a = triangles[t * 3]! * 3
     const b = triangles[t * 3 + 1]! * 3
@@ -250,51 +292,55 @@ export function meshSdf(
     const apz = pz - az
     const d1 = abx * apx + aby * apy + abz * apz
     const d2 = acx * apx + acy * apy + acz * apz
-    const set = (u: number, v: number, f: number) => {
-      cx = ax + abx * u + acx * v
-      cy = ay + aby * u + acy * v
-      cz = az + abz * u + acz * v
-      feature = f
-    }
-    if (d1 <= 0 && d2 <= 0) set(0, 0, 4)
+    let u = 0
+    let v = 0
+    let feature = 0
+    if (d1 <= 0 && d2 <= 0) feature = 4
     else {
       const bpx = px - positions[b]!
       const bpy = py - positions[b + 1]!
       const bpz = pz - positions[b + 2]!
       const d3 = abx * bpx + aby * bpy + abz * bpz
       const d4 = acx * bpx + acy * bpy + acz * bpz
-      if (d3 >= 0 && d4 <= d3) set(1, 0, 5)
-      else {
-        const vc = d1 * d4 - d3 * d2
-        if (vc <= 0 && d1 >= 0 && d3 <= 0) set(d1 / (d1 - d3), 0, 1)
-        else {
-          const cpx = px - positions[c]!
-          const cpy = py - positions[c + 1]!
-          const cpz = pz - positions[c + 2]!
-          const d5 = abx * cpx + aby * cpy + abz * cpz
-          const d6 = acx * cpx + acy * cpy + acz * cpz
-          if (d6 >= 0 && d5 <= d6) set(0, 1, 6)
-          else {
-            const vb = d5 * d2 - d1 * d6
-            if (vb <= 0 && d2 >= 0 && d6 <= 0) set(0, d2 / (d2 - d6), 3)
-            else {
-              const va = d3 * d6 - d5 * d4
-              if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
-                const w = (d4 - d3) / (d4 - d3 + (d5 - d6))
-                set(1 - w, w, 2)
-              } else {
-                const denom = va + vb + vc
-                const inv = Math.abs(denom) < EPS ? 0 : 1 / denom
-                set(vb * inv, vc * inv, 0)
-              }
-            }
-          }
+      const vc = d1 * d4 - d3 * d2
+      if (d3 >= 0 && d4 <= d3) {
+        u = 1
+        feature = 5
+      } else if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+        u = d1 / (d1 - d3)
+        feature = 1
+      } else {
+        const cpx = px - positions[c]!
+        const cpy = py - positions[c + 1]!
+        const cpz = pz - positions[c + 2]!
+        const d5 = abx * cpx + aby * cpy + abz * cpz
+        const d6 = acx * cpx + acy * cpy + acz * cpz
+        const vb = d5 * d2 - d1 * d6
+        const va = d3 * d6 - d5 * d4
+        if (d6 >= 0 && d5 <= d6) {
+          v = 1
+          feature = 6
+        } else if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+          v = d2 / (d2 - d6)
+          feature = 3
+        } else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+          v = (d4 - d3) / (d4 - d3 + (d5 - d6))
+          u = 1 - v
+          feature = 2
+        } else {
+          const denom = va + vb + vc
+          const inv = Math.abs(denom) < EPS ? 0 : 1 / denom
+          u = vb * inv
+          v = vc * inv
         }
       }
     }
-    const dx = px - cx
-    const dy = py - cy
-    const dz = pz - cz
+    on[0] = u
+    on[1] = v
+    on[2] = feature
+    const dx = px - (ax + abx * u + acx * v)
+    const dy = py - (ay + aby * u + acy * v)
+    const dz = pz - (az + abz * u + acz * v)
     return dx * dx + dy * dy + dz * dz
   }
 
@@ -332,7 +378,7 @@ export function meshSdf(
       const c = (k * gy + j) * gx + i
       for (let q = counts[c]!; q < counts[c + 1]!; q++) {
         const t = items[q]!
-        if (seen[t]! === id || !ok[t]!) continue
+        if (seen[t]! === id) continue
         seen[t]! = id
         if (rayHits(t, px, py, pz, dx, dy, dz)) n++
       }
@@ -400,57 +446,109 @@ export function meshSdf(
     return votes >= 2
   }
 
+  // The vote for a point that is `far` from the surface or further. If that is
+  // more than half a cell's diagonal, the middle of its cell is on the same
+  // side of the surface, so each cell is voted on once: 1 inside, 2 outside.
+  const votes = new Uint8Array(gx * gy * gz)
+  const farVote = (px: number, py: number, pz: number, far: number) => {
+    const i = Math.floor((px - minX) / cell)
+    const j = Math.floor((py - minY) / cell)
+    const k = Math.floor((pz - minZ) / cell)
+    if (i < 0 || i >= gx || j < 0 || j >= gy || k < 0 || k >= gz) return false
+    if (far * far <= 0.75 * cell * cell) return vote(px, py, pz)
+    const c = (k * gy + j) * gx + i
+    if (votes[c] === 0)
+      votes[c] = vote(
+        minX + (i + 0.5) * cell,
+        minY + (j + 0.5) * cell,
+        minZ + (k + 0.5) * cell
+      )
+        ? 1
+        : 2
+    return votes[c] === 1
+  }
+
+  // The last triangle found. Callers ask about neighbouring points in turn,
+  // so it is usually close to the next answer, and starting from its distance
+  // passes over most cells. It never changes the answer.
+  let last = -1
+
   const nearest = (px: number, py: number, pz: number, cap = Infinity) => {
     if (nt === 0) return { distance: Infinity, triangle: -1 }
     const i0 = cellOf(px, minX, gx)
     const j0 = cellOf(py, minY, gy)
     const k0 = cellOf(pz, minZ, gz)
-    // Distance from p to the grid's box: rings nearer than that are empty.
-    const outX = Math.max(minX - px, 0, px - (minX + gx * cell))
-    const outY = Math.max(minY - py, 0, py - (minY + gy * cell))
-    const outZ = Math.max(minZ - pz, 0, pz - (minZ + gz * cell))
-    const outside = Math.hypot(outX, outY, outZ)
-    let best = Infinity
+    // `best` is the squared distance to beat. A cell further off than that
+    // holds nothing nearer; one exactly as far may hold a tie, and of tied
+    // triangles (they share the edge or vertex the point is nearest) the
+    // lowest index wins, so the answer does not depend on the order they are
+    // met in.
+    let best = cap * cap
     let bestT = -1
-    let bestF = 0
-    let bx = 0
-    let by = 0
-    let bz = 0
+    if (last >= 0) {
+      const d = closest(last, px, py, pz)
+      if (d <= best) {
+        best = d
+        bestT = last
+      }
+    }
     const maxRing = Math.max(gx, gy, gz)
     for (let r = 0; r <= maxRing; r++) {
-      // Every point in ring r is at least (r - 1) cells away.
-      const reach = Math.max(Math.max(0, r - 1) * cell, outside)
-      if (best < Infinity && reach * reach > best) break
-      if (reach > cap) break
-      for (let i = i0 - r; i <= i0 + r; i++) {
-        if (i < 0 || i >= gx) continue
-        for (let j = j0 - r; j <= j0 + r; j++) {
-          if (j < 0 || j >= gy) continue
-          const edgeIJ =
-            i === i0 - r || i === i0 + r || j === j0 - r || j === j0 + r
-          for (let k = k0 - r; k <= k0 + r; k++) {
-            if (k < 0 || k >= gz) continue
-            if (!edgeIJ && k !== k0 - r && k !== k0 + r) continue
+      // Everything in ring r is at least (r - 1) cells away.
+      if (r > 1 && (r - 1) * (r - 1) * cell * cell > best) break
+      const kLo = Math.max(0, k0 - r)
+      const kHi = Math.min(gz - 1, k0 + r)
+      const jLo = Math.max(0, j0 - r)
+      const jHi = Math.min(gy - 1, j0 + r)
+      for (let k = kLo; k <= kHi; k++) {
+        const z0 = minZ + k * cell
+        const ez = pz < z0 ? z0 - pz : pz > z0 + cell ? pz - z0 - cell : 0
+        const zz = ez * ez
+        if (zz > best) continue
+        const capK = k === k0 - r || k === k0 + r
+        for (let j = jLo; j <= jHi; j++) {
+          const y0 = minY + j * cell
+          const ey = py < y0 ? y0 - py : py > y0 + cell ? py - y0 - cell : 0
+          const yz = ey * ey + zz
+          if (yz > best) continue
+          // A whole row on the ring's faces, only its two ends between them.
+          const step = capK || j === j0 - r || j === j0 + r ? 1 : 2 * r
+          for (let i = i0 - r; i <= i0 + r; i += step) {
+            if (i < 0 || i >= gx) continue
             const c = (k * gy + j) * gx + i
-            for (let q = counts[c]!; q < counts[c + 1]!; q++) {
+            const end = counts[c + 1]!
+            let q = counts[c]!
+            if (q === end) continue
+            const x0 = minX + i * cell
+            const ex = px < x0 ? x0 - px : px > x0 + cell ? px - x0 - cell : 0
+            if (ex * ex + yz > best) continue
+            for (; q < end; q++) {
               const t = items[q]!
-              if (!ok[t]!) continue
               const d = closest(t, px, py, pz)
-              if (d < best) {
+              if (d < best || (d === best && (bestT < 0 || t < bestT))) {
                 best = d
                 bestT = t
-                bestF = feature
-                bx = cx
-                by = cy
-                bz = cz
               }
             }
           }
         }
       }
     }
-    if (bestT < 0 || best > cap * cap)
-      return { distance: vote(px, py, pz) ? -cap : cap, triangle: -1 }
+    if (bestT < 0)
+      return { distance: farVote(px, py, pz, cap) ? -cap : cap, triangle: -1 }
+    last = bestT
+    // Where on that triangle, and on which feature of it.
+    closest(bestT, px, py, pz)
+    const u = on[0]!
+    const v = on[1]!
+    const bestF = on[2]!
+    const a = triangles[bestT * 3]! * 3
+    const b = triangles[bestT * 3 + 1]! * 3
+    const c = triangles[bestT * 3 + 2]! * 3
+    const at = (k: number) => {
+      const o = positions[a + k]!
+      return o + (positions[b + k]! - o) * u + (positions[c + k]! - o) * v
+    }
     // The pseudo-normal of the nearest feature.
     let nx: number
     let ny: number
@@ -465,15 +563,15 @@ export function meshSdf(
       ny = en[e * 3 + 1]!
       nz = en[e * 3 + 2]!
     } else {
-      const v = triangles[bestT * 3 + bestF - 4]!
-      nx = vn[v * 3]!
-      ny = vn[v * 3 + 1]!
-      nz = vn[v * 3 + 2]!
+      const p = same[triangles[bestT * 3 + bestF - 4]!]!
+      nx = vn[p * 3]!
+      ny = vn[p * 3 + 1]!
+      nz = vn[p * 3 + 2]!
     }
     const dist = Math.sqrt(best)
-    const dot = (px - bx) * nx + (py - by) * ny + (pz - bz) * nz
+    const dot = (px - at(0)) * nx + (py - at(1)) * ny + (pz - at(2)) * nz
     let inside = dot < 0
-    if (dist > voteBeyond) inside = vote(px, py, pz)
+    if (dist > voteBeyond) inside = farVote(px, py, pz, dist)
     return { distance: inside ? -dist : dist, triangle: bestT }
   }
 

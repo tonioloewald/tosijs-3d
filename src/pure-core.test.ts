@@ -72,7 +72,7 @@ export const CHARACTER_CORE = [
   'cloth-bake',
 ]
 
-/** Engine-free modules the core reaches that are not character modules (the sweep's parts, the clock, colours): promised with it, not listed on the page. */
+/** Engine-free modules the core reaches that are not character modules (the sweep's parts, the clock, colours, a matrix solver): promised with it, not listed on the page. */
 const EXTREMES_PARTS = [
   'extremes-corners',
   'extremes-penetration',
@@ -87,6 +87,7 @@ const EXTREMES_PARTS = [
   'fabric-textures',
   'curve',
   'gradient-filter',
+  'sparse-cholesky',
 ]
 
 /** Every import or re-export specifier in a source file, comments stripped (doc examples import the barrel). */

@@ -98,12 +98,13 @@ describe('drapeGarment', () => {
   test('the top edge stays pinned on the ball', () => {
     let n = 0
     for (let v = 0; v < g.rows; v++) {
-      if (Math.abs(drawn[v * 3 + 1] - 0.2) > 1e-4) continue
+      // Out along the faces' normals from where it was cut: up to 1 mm off it.
+      if (Math.abs(drawn[v * 3 + 1] - 0.2) > 1e-3) continue
       const r = Math.hypot(drawn[v * 3], drawn[v * 3 + 1], drawn[v * 3 + 2])
       expect(r).toBeLessThan(1.05)
       n++
     }
-    expect(n).toBeGreaterThan(4)
+    expect(n).toBeGreaterThan(20)
   })
 
   test('every edge has one or two triangles (a sheet, sewn, not torn)', () => {

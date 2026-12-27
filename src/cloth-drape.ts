@@ -375,7 +375,7 @@ export function* drapeSteps(
   yield
 
   // THE PIECES, front and back, as one mesh: sewn boundary vertices shared.
-  const X: number[] = []
+  const laid: number[] = []
   const tris: number[] = []
   const pinned: number[] = []
   const known: number[] = []
@@ -403,8 +403,8 @@ export function* drapeSteps(
           )
         : null
       const add = (z: number, isKnown: boolean, pin: boolean) => {
-        const i = X.length / 3
-        X.push(x, y, z)
+        const i = laid.length / 3
+        laid.push(x, y, z)
         known.push(isKnown ? 1 : 0)
         pinned.push(pin ? 1 : 0)
         uv.push(x * uvScale, y * uvScale)
@@ -421,8 +421,8 @@ export function* drapeSteps(
         const z = under.length
           ? (under[0].front + under[under.length - 1].back) / 2
           : 0
-        const i = X.length / 3
-        X.push(rim.x + ox * thickness, rim.y + oy * thickness, z)
+        const i = laid.length / 3
+        laid.push(rim.x + ox * thickness, rim.y + oy * thickness, z)
         known.push(1)
         pinned.push(1)
         uv.push(x * uvScale, y * uvScale)
@@ -447,6 +447,7 @@ export function* drapeSteps(
       tris.push(back[t[i]], back[t[i + 2]], back[t[i + 1]])
     }
   }
+  const X = Float64Array.from(laid)
   const nv = X.length / 3
   if (nv === 0 || !known.some(Boolean))
     throw new Error('the outline does not cross the body')
@@ -501,12 +502,26 @@ export function* drapeSteps(
   // A pass moves the cloth a little, so a short search finds the skin; the
   // first (pinned edges, lifted along the view) looks further.
   let reachIn = 0.15
-  const pushOut = (P: number[], v: number) => {
+  // Where each vertex was last looked at, and how far off the body: until it
+  // has moved that far, less `thickness`, it cannot have come too near.
+  const seen = new Float64Array(nv * 4)
+  const pushOut = (P: Float64Array, v: number) => {
     const x = P[v * 3]
     const y = P[v * 3 + 1]
     const z = P[v * 3 + 2]
+    const spare = seen[v * 4 + 3]
+    if (spare > 0) {
+      const dx = x - seen[v * 4]
+      const dy = y - seen[v * 4 + 1]
+      const dz = z - seen[v * 4 + 2]
+      if (dx * dx + dy * dy + dz * dz < spare * spare) return
+    }
     // Looked for well past the skin: a pass can carry a vertex deep inside.
     const near = sdf.nearest(x, y, z, reachIn)
+    seen[v * 4] = x
+    seen[v * 4 + 1] = y
+    seen[v * 4 + 2] = z
+    seen[v * 4 + 3] = near.distance - thickness
     if (near.distance >= thickness || near.triangle < 0) return
     const a = ST[near.triangle * 3]
     const b = ST[near.triangle * 3 + 1]
@@ -667,7 +682,8 @@ export function* drapeSteps(
         const dx = X[b * 3] - X[a * 3]
         const dy = X[b * 3 + 1] - X[a * 3 + 1]
         const dz = X[b * 3 + 2] - X[a * 3 + 2]
-        const l = Math.hypot(dx, dy, dz)
+        // Not Math.hypot, which is most of this loop's time.
+        const l = Math.sqrt(dx * dx + dy * dy + dz * dz)
         // Cloth stretches very little, and does not resist being pushed together.
         if (l <= rest[e] || l < 1e-9) continue
         const s = (l - rest[e]) / l / (wa + wb)
@@ -685,7 +701,7 @@ export function* drapeSteps(
       const dx = X[v * 3] - X[t * 3]
       const dy = X[v * 3 + 1] - X[t * 3 + 1]
       const dz = X[v * 3 + 2] - X[t * 3 + 2]
-      const l = Math.hypot(dx, dy, dz)
+      const l = Math.sqrt(dx * dx + dy * dy + dz * dz)
       if (l <= reach[v]) continue
       const k = reach[v] / l
       X[v * 3] = X[t * 3] + dx * k
@@ -708,7 +724,7 @@ export function* drapeSteps(
       const dx = X[b * 3] - X[a * 3]
       const dy = X[b * 3 + 1] - X[a * 3 + 1]
       const dz = X[b * 3 + 2] - X[a * 3 + 2]
-      const l = Math.hypot(dx, dy, dz)
+      const l = Math.sqrt(dx * dx + dy * dy + dz * dz)
       if (l <= rest[e] || l < 1e-9) continue
       const s = (l - rest[e]) / l / (wa + wb)
       X[a * 3] += wa * s * dx

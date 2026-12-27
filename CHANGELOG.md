@@ -16,6 +16,16 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 - In a headset, the hand holding a gun aims it: the shot lands where your hand points (bullet drop allowed for), the character's body follows the gun, and your view turns only with the stick. You walk the way you look. In first person the gun is in your hand, the character's arm reaching to it and its other hand on the foregrip. `<tosi-b3d-biped xr-aim="stick">` aims with the right stick, as before ([biped](/b3d-biped/)).
 
+### Changed
+
+- Binding a body to its skeleton (`boneHeat`, so the character builder, the rig tool and `autoRig`) is about ten times faster: 507 to 40 ms for a 5,000 vertex body, 1.7 s to 165 ms for an 11,000 vertex one. Its `iterations` option is ignored: the solve is exact. The `visible` test finds every surface in the way (it could step past a corner), which moves some weights by up to 3%.
+- The tailor lays its even surface over a body 4 to 6 times faster and drapes 5 to 6 times faster. `meshSdf` keeps a copy of the mesh it is given, and its `boundaryEdges` no longer counts texture seams.
+
+### Fixed
+
+- A mesh with a vertex that is nowhere (`NaN`) was held almost wholly by one bone a vertex, and tore when it bent. It now binds like any other.
+- `meshSdf` could call a point just off a texture seam inside when it was outside.
+
 ## 0.15.0
 
 The latest release. A content library on the doc site (Tonio's creatures, bipeds and props, with a browser that plays their clips), a pose editor that drags a skinned model's joints on a paused frame, springs a GLB carries with it, and geo anchors (experimental): markers on real things in passthrough, found again on a later day. Nothing breaks. See [0.15.0](/v0.15.0/).

@@ -5,6 +5,26 @@ What WASM would buy this library, for tjs-lang's proposal to break its compiler 
 and out counted. No headset was measured; "4x slower" is Chrome's own throttle. The kernels are beside this
 file, written for tjs-lang 0.14.10 and AssemblyScript 0.28.21.
 
+## What happened next, the same day
+
+**Heat binding does not need WASM.** Every bone has the same matrix, so it can be factored once (sparse Cholesky, the
+points ordered by nested dissection) instead of iterated for each bone. In plain JavaScript, Chrome:
+
+| the solve | iterating (then) | the WASM kernel | factored, plain JS (now) |
+| --- | --- | --- | --- |
+| Meshy body, 5,208 vertices, 52 bones | 447 to 490 ms | 20 ms | **14 ms** |
+| Blender's woman, 10,582 vertices | 1,134 to 1,307 ms | 59 ms | **30 ms** |
+
+It is exact, where the kernel stopped at a tolerance. With the line-of-sight set-up rewritten too, `boneHeat` takes 40
+and 165 ms where it took about 507 and 1,690. The real page's freeze is 160 to 210 ms and 285 ms where it was 650 and
+2,700; at 4x slower, 0.7 and 1.2 s where it was 2.6 and 11. A kernel for the factorisation would now save a few
+milliseconds. The kernel and its numbers below are a fair measurement of the wrong algorithm.
+
+**The nearest point on a body is still a case for one.** The better plain JavaScript search is in: 109 to 19 ms and 222
+to 31 for 12,000 points. The kernel's 3.1 and 4.9 are 6 times faster than that. An even surface over a body now takes
+0.6 to 1.3 s (2.8 to 4.9 on the same run before) and draping 0.2 to 1.2 s (1.3 to 6.8), and most of what is left is
+no longer the search.
+
 ## Where it pays
 
 | | today | better plain JS | WASM, singles, four at a time |

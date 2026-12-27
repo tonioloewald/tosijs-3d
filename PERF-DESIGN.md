@@ -269,12 +269,15 @@ flying it caught them. That's where the leverage is.
 
 **Wasm-shaped (batch, buffer-out, SIMD-friendly) — when measurement demands it:**
 
-- **bone heat's solve** — measured 2026-12-27 (`reviews/wasm-kernel-2026-12-27.md`): four bones at once, 447 ms → 20
-  on a Meshy body. It is the thunk when the character builder changes bodies.
-- **the nearest point on a body** (`meshSdf`) — 70 to 80% of the tailor's remesh and drape. A better search in plain
-  JS first (6 to 9 times faster), then a kernel (26 to 45) once the passes ask in batches.
+- **the nearest point on a body** (`meshSdf`) — was 70 to 80% of the tailor's remesh and drape. A better search in
+  plain JS is in (6 to 9 times faster); a kernel would be about 6 times faster again, once the passes ask in batches
+  (measured 2026-12-27, `reviews/wasm-kernel-2026-12-27.md`).
 - **noise sampling in bulk** — `sampleGrid`-style. Serves terrain, `b3d-planet`, `b3d-star-system`. 1.7 times with
   doubles, 2.5 two at a time, both bit-identical. A tile would be about a third quicker: detail, not smoothness.
+
+**Bone heat's solve was on this list, and came off it.** A kernel for the solver we had took 447 ms to 20. A better
+solver (factor the matrix once, `sparse-cholesky`, instead of iterating for each of 52 bones) takes 14, in plain
+JavaScript, and is exact. The kernel was a fair measurement of the wrong algorithm: look for a better one first.
 
 Keep the data that does not change in WASM memory, and send only what does. It is worth most where there is little
 arithmetic per byte: 1.3 times faster copied, 7 resident, for the same vector search.
