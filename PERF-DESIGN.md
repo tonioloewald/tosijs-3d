@@ -269,11 +269,16 @@ flying it caught them. That's where the leverage is.
 
 **Wasm-shaped (batch, buffer-out, SIMD-friendly) — when measurement demands it:**
 
-- **bone heat's solve** — the first one measured (2026-12-27, `reviews/wasm-kernel-2026-12-27.md`): four
-  bones a lane, 320 ms → 19 on a 10k body, 5 to 9 times the best plain JS that is as accurate.
-- **noise sampling in bulk** — `sampleGrid`-style. Serves terrain, `b3d-planet`,
-  `b3d-star-system`. Measured the same day: 1.6 times in V8 with doubles, bit-identical; f32 SIMD would
-  change the terrain. Not worth a kernel until there is `f64x2`.
+- **bone heat's solve** — measured 2026-12-27 (`reviews/wasm-kernel-2026-12-27.md`): four bones at once, 447 ms → 20
+  on a Meshy body. It is the thunk when the character builder changes bodies.
+- **the nearest point on a body** (`meshSdf`) — 70 to 80% of the tailor's remesh and drape. A better search in plain
+  JS first (6 to 9 times faster), then a kernel (26 to 45) once the passes ask in batches.
+- **noise sampling in bulk** — `sampleGrid`-style. Serves terrain, `b3d-planet`, `b3d-star-system`. 1.7 times with
+  doubles, 2.5 two at a time, both bit-identical. A tile would be about a third quicker: detail, not smoothness.
+
+Keep the data that does not change in WASM memory, and send only what does. It is worth most where there is little
+arithmetic per byte: 1.3 times faster copied, 7 resident, for the same vector search.
+
 - **heightfield collision queries** — "project these N points onto the terrain." Everything
   that walks or drives on terrain needs it.
 - **debris / particle fields** — hundreds to thousands of bodies, integrate + a height test.

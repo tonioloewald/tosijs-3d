@@ -1,0 +1,106 @@
+// The nearest triangle to each of n points. The body is packed once: for each cell of a grid its
+// triangles in fours, 28 numbers each side by side. Only the points change from call to call.
+// box: minX minY minZ cell; dims: gx gy gz; start[c]..start[c+1] are cell c's groups of four
+export wasm function nearest(P: Float32Array, start: Int32Array, G: Float32Array, box: Float32Array, dims: Int32Array, out: Float32Array, tri: Float32Array, n: i32): f64 {
+  let zero = f32x4_splat(0.0)
+  let one = f32x4_splat(1.0)
+  let gx = dims[0]
+  let gy = dims[1]
+  let gz = dims[2]
+  let cell = box[3]
+  let most = dims[3]
+  for (let v = 0; v < n; v++) {
+    let px = P[v * 3]
+    let py = P[v * 3 + 1]
+    let pz = P[v * 3 + 2]
+    let X = f32x4_splat(px)
+    let Y = f32x4_splat(py)
+    let Z = f32x4_splat(pz)
+    let i0 = 0
+    let j0 = 0
+    let k0 = 0
+    i0 = Math.min(gx - 1, Math.max(0, Math.floor((px - box[0]) / cell)))
+    j0 = Math.min(gy - 1, Math.max(0, Math.floor((py - box[1]) / cell)))
+    k0 = Math.min(gz - 1, Math.max(0, Math.floor((pz - box[2]) / cell)))
+    let best = 1000000.0
+    let who = 0.0 - 1.0
+    let last = most
+    for (let r = 0; r <= last; r++) {
+      for (let k = Math.max(0, k0 - r); k <= Math.min(gz - 1, k0 + r); k++) {
+        let z0 = box[2] + k * cell
+        let ez = Math.max(0.0, Math.max(z0 - pz, pz - z0 - cell))
+        for (let j = Math.max(0, j0 - r); j <= Math.min(gy - 1, j0 + r); j++) {
+          let y0 = box[1] + j * cell
+          let ey = Math.max(0.0, Math.max(y0 - py, py - y0 - cell))
+          let step = 1
+          if (k > k0 - r) { if (k < k0 + r) { if (j > j0 - r) { if (j < j0 + r) { step = Math.max(1, 2 * r) } } } }
+          if (ey * ey + ez * ez < best) {
+            for (let i = i0 - r; i <= i0 + r; i += step) {
+              if (i >= 0) { if (i < gx) {
+                let x0 = box[0] + i * cell
+                let ex = Math.max(0.0, Math.max(x0 - px, px - x0 - cell))
+                if (ex * ex + ey * ey + ez * ez < best) {
+                  let c = (k * gy + j) * gx + i
+                  let e = start[c + 1]
+                  for (let g = start[c]; g < e; g++) {
+                    let o = g * 448
+                    let ax = f32x4_sub(X, f32x4_load(G, o))
+                    let ay = f32x4_sub(Y, f32x4_load(G, o + 16))
+                    let az = f32x4_sub(Z, f32x4_load(G, o + 32))
+                    let bx = f32x4_load(G, o + 48)
+                    let by = f32x4_load(G, o + 64)
+                    let bz = f32x4_load(G, o + 80)
+                    let cx = f32x4_load(G, o + 96)
+                    let cy = f32x4_load(G, o + 112)
+                    let cz = f32x4_load(G, o + 128)
+                    let t = f32x4_max(zero, f32x4_min(one, f32x4_mul(f32x4_add(f32x4_add(f32x4_mul(ax, bx), f32x4_mul(ay, by)), f32x4_mul(az, bz)), f32x4_load(G, o + 144))))
+                    let dx = f32x4_sub(ax, f32x4_mul(t, bx))
+                    let dy = f32x4_sub(ay, f32x4_mul(t, by))
+                    let dz = f32x4_sub(az, f32x4_mul(t, bz))
+                    let d = f32x4_add(f32x4_add(f32x4_mul(dx, dx), f32x4_mul(dy, dy)), f32x4_mul(dz, dz))
+                    t = f32x4_max(zero, f32x4_min(one, f32x4_mul(f32x4_add(f32x4_add(f32x4_mul(ax, cx), f32x4_mul(ay, cy)), f32x4_mul(az, cz)), f32x4_load(G, o + 160))))
+                    dx = f32x4_sub(ax, f32x4_mul(t, cx))
+                    dy = f32x4_sub(ay, f32x4_mul(t, cy))
+                    dz = f32x4_sub(az, f32x4_mul(t, cz))
+                    d = f32x4_min(d, f32x4_add(f32x4_add(f32x4_mul(dx, dx), f32x4_mul(dy, dy)), f32x4_mul(dz, dz)))
+                    let qx = f32x4_sub(ax, bx)
+                    let qy = f32x4_sub(ay, by)
+                    let qz = f32x4_sub(az, bz)
+                    let sx = f32x4_sub(cx, bx)
+                    let sy = f32x4_sub(cy, by)
+                    let sz = f32x4_sub(cz, bz)
+                    t = f32x4_max(zero, f32x4_min(one, f32x4_mul(f32x4_add(f32x4_add(f32x4_mul(qx, sx), f32x4_mul(qy, sy)), f32x4_mul(qz, sz)), f32x4_load(G, o + 176))))
+                    dx = f32x4_sub(qx, f32x4_mul(t, sx))
+                    dy = f32x4_sub(qy, f32x4_mul(t, sy))
+                    dz = f32x4_sub(qz, f32x4_mul(t, sz))
+                    d = f32x4_min(d, f32x4_add(f32x4_add(f32x4_mul(dx, dx), f32x4_mul(dy, dy)), f32x4_mul(dz, dz)))
+                    let h = f32x4_add(f32x4_add(f32x4_mul(ax, f32x4_load(G, o + 192)), f32x4_mul(ay, f32x4_load(G, o + 208))), f32x4_mul(az, f32x4_load(G, o + 224)))
+                    let u = f32x4_add(f32x4_add(f32x4_mul(ax, f32x4_load(G, o + 240)), f32x4_mul(ay, f32x4_load(G, o + 256))), f32x4_mul(az, f32x4_load(G, o + 272)))
+                    let w = f32x4_add(f32x4_add(f32x4_mul(qx, f32x4_load(G, o + 288)), f32x4_mul(qy, f32x4_load(G, o + 304))), f32x4_mul(qz, f32x4_load(G, o + 320)))
+                    let y = f32x4_add(f32x4_add(f32x4_mul(ax, f32x4_load(G, o + 336)), f32x4_mul(ay, f32x4_load(G, o + 352))), f32x4_mul(az, f32x4_load(G, o + 368)))
+                    let inside = f32x4_ge(f32x4_min(u, f32x4_min(w, y)), zero)
+                    d = f32x4_select(inside, f32x4_mul(h, h), d)
+                    let id = o / 4 + 96
+                    if (f32x4_extract_lane(d, 0) < best) { best = f32x4_extract_lane(d, 0) 
+ who = G[id] }
+                    if (f32x4_extract_lane(d, 1) < best) { best = f32x4_extract_lane(d, 1) 
+ who = G[id + 1] }
+                    if (f32x4_extract_lane(d, 2) < best) { best = f32x4_extract_lane(d, 2) 
+ who = G[id + 2] }
+                    if (f32x4_extract_lane(d, 3) < best) { best = f32x4_extract_lane(d, 3) 
+ who = G[id + 3] }
+                  }
+                }
+              } }
+            }
+          }
+        }
+      }
+      if (best < r * r * cell * cell) { last = r }
+    }
+    out[v] = best
+    tri[v] = who
+  }
+  return 0.0
+}
+export function buffers(size: 0) { return { f32: (n) => wasmBuffer(Float32Array, n), i32: (n) => wasmBuffer(Int32Array, n) } }

@@ -1,0 +1,28 @@
+// every row of a table against one query
+export wasm function dots(db: Float32Array, q: Float32Array, out: Float32Array, n: i32, dim: i32): f64 {
+  for (let i = 0; i < n; i++) {
+    let s = f32x4_splat(0.0)
+    let at = i * dim
+    for (let k = 0; k < dim; k += 4) {
+      s = f32x4_add(s, f32x4_mul(f32x4_load(db, (at + k) * 4), f32x4_load(q, k * 4)))
+    }
+    out[i] = f32x4_extract_lane(s, 0) + f32x4_extract_lane(s, 1) + f32x4_extract_lane(s, 2) + f32x4_extract_lane(s, 3)
+  }
+  return 0.0
+}
+// the lowest point of a skinned body: four bones a vertex, only the matrices change from call to call
+export wasm function lowest(pos: Float32Array, idx: Int32Array, wt: Float32Array, m: Float32Array, n: i32): f64 {
+  let low = 1000000.0
+  for (let v = 0; v < n; v++) {
+    let p = f32x4_load(pos, v * 16)
+    let y = f32x4_splat(0.0)
+    for (let k = 0; k < 4; k++) {
+      let w = wt[v * 4 + k]
+      if (w > 0.0) { y = f32x4_add(y, f32x4_mul(f32x4_splat(w), f32x4_mul(f32x4_load(m, idx[v * 4 + k] * 16), p))) }
+    }
+    let s = f32x4_extract_lane(y, 0) + f32x4_extract_lane(y, 1) + f32x4_extract_lane(y, 2) + f32x4_extract_lane(y, 3)
+    if (s < low) { low = s }
+  }
+  return low
+}
+export function buffers(size: 0) { return { f32: (n) => wasmBuffer(Float32Array, n), i32: (n) => wasmBuffer(Int32Array, n) } }

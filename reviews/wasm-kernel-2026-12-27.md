@@ -1,106 +1,69 @@
-# A real WASM kernel, measured (2026-12-27)
+# WASM kernels, measured (2026-12-27)
 
-For tjs-lang's proposal to break its WASM compiler out for plain TypeScript (virta #5962, #5964), whose
-other readers all said to wait for a kernel from here. Two loops, written with tjs-lang 0.14.10's
-`wasm function`, against our own code. M-series Mac, headless Chrome (V8, which a Quest also runs) and
-Bun (JavaScriptCore); medians, copies in and out counted. No headset was measured.
+What WASM would buy this library, for tjs-lang's proposal to break its compiler out for plain TypeScript
+(virta #5962, #5964). An M-series Mac, headless Chrome (V8, which a Quest also runs); medians, with copies in
+and out counted. No headset was measured; "4x slower" is Chrome's own throttle. The kernels are beside this
+file, written for tjs-lang 0.14.10 and AssemblyScript 0.28.21.
 
-## Bone heat's solve (`src/bone-heat.ts`): yes
+## Where it pays
 
-22 to 34 bones, each a conjugate-gradient solve against the SAME matrix. Four bones a time is four lanes.
+| | today | better plain JS | WASM, singles, four at a time |
+| --- | --- | --- | --- |
+| Heat binding's solve, a Meshy body (5,208 vertices, 52 bones) | 447 ms | not measured | **20 ms** |
+| the same, Blender's woman (10,582 vertices, 52 bones) | 1,134 ms | not measured | **59 ms** |
+| the same, a Meshy body with 28 bones | 320 ms | 95 ms | **19 ms** |
+| Nearest point on a body, 12,000 points (Meshy) | 109 ms | 18 ms | **3.1 ms** |
+| the same (Blender) | 222 ms | 25 to 34 ms | **4.9 ms** |
+| Terrain noise, one tile's points (441, 7 octaves) | 44 us | - | 26 us (doubles, one at a time) |
 
-| V8, ms | Omnidude (3,108 vertices, 34 bones) | a Meshy 10k body (5,361, 28) |
+**Heat binding is the thunk in the character builder.** Choosing a Meshy body blocks the real page for 640 to
+670 ms, Blender's woman for 2.7 s (2.6 and 11 s at 4x slower). `boneHeat` is 458 of a profiled 512 ms, nearly
+all of it the solve. With the kernel, `boneHeat` on the Meshy body goes from about 507 ms to 80. On Blender's
+it goes from 1,690 to 617: the rest is its line-of-sight set-up, which wants its own look. MakeHuman's body
+does not thunk (57 ms). Weights come out within 3e-5 (Meshy) and 4e-4 (Blender) of today's. One bone at a time
+to the looser tolerance is not safe: one vertex of the Omnidude came out half wrong.
+
+**The tailor: not the cut (25 ms) but what is round it.** An even surface over the body (`remesh`) takes 2.7 to
+5.4 s and draping 1.3 to 6.4 s, and about 80% and 70% of those is one question, the nearest point on the body
+(`meshSdf`'s `nearest`). Today's search tests a triangle again in every cell it lies in, and visits cells that
+cannot hold anything nearer. Fixing that in plain JavaScript is 6 to 9 times faster with nothing else changed;
+the kernel is 26 to 45, but needs the passes to ask in batches.
+
+**Terrain: a modest gain.** Rebuilding all the ground in view (68 to 80 tiles) takes 8 to 13 ms, and noise is
+about 60% of a tile. The best kernel found (doubles two at a time, bit-identical) is 2.5 times faster, so a tile
+would be about a third quicker. The time cap already keeps tiles from causing a hitch: it would buy detail, or
+ground that arrives sooner. Profiles and landforms are JavaScript functions, so noise would have to be asked for
+a tile at a time.
+
+## The memory is worth more than the compiler
+
+The same kernel, with the data copied on every call and with it resident:
+
+| | plain JS | copied by TJS (both ways) | copied by AssemblyScript's glue (in) | resident (TJS) |
+| --- | --- | --- | --- | --- |
+| Vector search, 10,000 x 384, a query | 2.1 ms | 1.6 | 0.6 | **0.3** |
+| Lowest point of a skinned 10k body, 24 frames | 1.8 ms | 1.3 | - | **0.4** |
+| Nearest point on Blender's body | 222 ms | 5.6 | - | **4.9** |
+| Noise, one tile | 44 us | 28 | 26 | 26 |
+
+It matters where there is little arithmetic per byte, and hardly at all where there is a lot (noise).
+TJS passes a `wasmBuffer` array without copying it; AssemblyScript's generated glue copies every time, and
+anything better is written by hand, as it was for this comparison.
+
+What was missing: nothing can be freed (four packed bodies filled the fixed 64 MB and the next call threw), and
+an array that is not a `wasmBuffer` is copied both ways even when the kernel only reads it.
+
+## TJS's compiler against AssemblyScript's
+
+| | TJS | AssemblyScript |
 | --- | --- | --- |
-| today: one bone at a time, doubles, to 1e-24 | 110 | 320 |
-| plain JS: four together, singles, to 1e-12 | 68 | 95 |
-| WASM SIMD, the same | **7.5** | **19** |
-| the rest of `boneHeat` (set up, pick four) | 28 | 76 |
+| Heat solve (Meshy, 52 bones) | 20.0 ms | 20.5 ms |
+| Noise, doubles, one at a time | 1.7x | 1.7 to 1.9x |
+| Noise, doubles, two at a time | not possible | **2.4x**, bit-identical |
+| Double-precision SIMD, `while` | no | yes |
+| Installed | the compiler's 85 KB and acorn (0.6 MB) | 101 MB (93 of it binaryen) |
+| Arrays in a kernel | `val[k]` | pointers and shifts, for memory you manage yourself |
+| SIMD operations as plain JavaScript | no | none in its portable definitions |
 
-The four-together answers are within 4e-6 of today's weights. In JavaScriptCore the Meshy body goes 182, 195
-and 19 ms: there, four together in plain JS is no gain at all. The whole of `boneHeat` on that body would go
-from about 395 ms to 95, a pause to a blink, in the character builder and the rig tool.
-
-One bone at a time to 1e-12 is not safe: one Omnidude vertex came out half wrong.
-
-## Terrain noise (`PerlinNoise.fractal`): not worth it
-
-Doubles, the same arithmetic in the same order, so bit-identical (65,536 of 65,536): 1.6 times faster in V8,
-1.3 to 1.5 in JavaScriptCore. Single-precision SIMD would change every world's terrain; two doubles a lane
-(f64x2) would not, and the compiler hasn't got it.
-
-## What the compiler lacked
-
-- `while` (a `for` with a moving end does instead).
-- `f64x2` and `i32x4`: SIMD is `f32x4` only.
-- A JavaScript form of the SIMD operations: the plain version above was written by hand.
-- Freeing memory: `wasmBuffer` is for good, and every body bound is a different size.
-
-2.5 KB of WASM for both kernels; 5.8 KB gzipped with tjs-lang's runtime around it.
-
-## The kernel
-
-```
-// four right-hand sides at once, conjugate gradients with a Jacobi preconditioner; every array but
-// row/col/val/dinv is n x 4, interleaved
-export wasm function cg4(row: Int32Array, col: Int32Array, val: Float32Array, diag: Float32Array, dinv: Float32Array, b: Float32Array, x: Float32Array, r: Float32Array, p: Float32Array, q: Float32Array, n: i32, maxIt: i32, tol: f64): f64 {
-  let zero = f32x4_splat(0.0)
-  let rz = f32x4_splat(0.0)
-  let r0 = f32x4_splat(0.0)
-  for (let i = 0; i < n; i++) {
-    let o = i * 16
-    let s = f32x4_mul(f32x4_splat(diag[i]), f32x4_load(x, o))
-    let e = row[i + 1]
-    for (let k = row[i]; k < e; k++) {
-      s = f32x4_add(s, f32x4_mul(f32x4_splat(val[k]), f32x4_load(x, col[k] * 16)))
-    }
-    let bi = f32x4_load(b, o)
-    let ri = f32x4_sub(bi, s)
-    let zi = f32x4_mul(ri, f32x4_splat(dinv[i]))
-    f32x4_store(r, o, ri)
-    f32x4_store(p, o, zi)
-    rz = f32x4_add(rz, f32x4_mul(ri, zi))
-    r0 = f32x4_add(r0, f32x4_mul(bi, bi))
-  }
-  let goal = f32x4_mul(r0, f32x4_splat(tol))
-  let done = 0
-  let stop = maxIt
-  for (let it = 0; it < stop; it++) {
-    let pq = f32x4_splat(0.0)
-    for (let i = 0; i < n; i++) {
-      let o = i * 16
-      let pi = f32x4_load(p, o)
-      let s = f32x4_mul(f32x4_splat(diag[i]), pi)
-      let e = row[i + 1]
-      for (let k = row[i]; k < e; k++) {
-        s = f32x4_add(s, f32x4_mul(f32x4_splat(val[k]), f32x4_load(p, col[k] * 16)))
-      }
-      f32x4_store(q, o, s)
-      pq = f32x4_add(pq, f32x4_mul(pi, s))
-    }
-    let alpha = f32x4_select(f32x4_gt(pq, zero), f32x4_div(rz, pq), zero)
-    let next = f32x4_splat(0.0)
-    for (let i = 0; i < n; i++) {
-      let o = i * 16
-      f32x4_store(x, o, f32x4_add(f32x4_load(x, o), f32x4_mul(alpha, f32x4_load(p, o))))
-      let ri = f32x4_sub(f32x4_load(r, o), f32x4_mul(alpha, f32x4_load(q, o)))
-      f32x4_store(r, o, ri)
-      next = f32x4_add(next, f32x4_mul(f32x4_mul(ri, ri), f32x4_splat(dinv[i])))
-    }
-    let beta = f32x4_select(f32x4_gt(rz, zero), f32x4_div(next, rz), zero)
-    rz = next
-    for (let i = 0; i < n; i++) {
-      let o = i * 16
-      f32x4_store(p, o, f32x4_add(f32x4_mul(f32x4_load(r, o), f32x4_splat(dinv[i])), f32x4_mul(beta, f32x4_load(p, o))))
-    }
-    done = done + 1
-    let going = 0
-    let left = f32x4_sub(rz, goal)
-    if (f32x4_extract_lane(left, 0) > 0.0) { going = 1 }
-    if (f32x4_extract_lane(left, 1) > 0.0) { going = 1 }
-    if (f32x4_extract_lane(left, 2) > 0.0) { going = 1 }
-    if (f32x4_extract_lane(left, 3) > 0.0) { going = 1 }
-    if (going < 1) { stop = 0 }
-  }
-  return done
-}
-```
+tjs-lang's two WASM pages disagree about `f32x4_select`: the quick start says `(a, b, mask)`, DOCS-WASM says
+`(mask, a, b)`. The second is right.

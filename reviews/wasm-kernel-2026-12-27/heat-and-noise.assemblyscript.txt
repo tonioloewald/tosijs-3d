@@ -1,0 +1,125 @@
+// the same solve as kernels.tjs's cg4: four bones a time, singles
+export function cg4(row: usize, col: usize, val: usize, diag: usize, dinv: usize, b: usize, x: usize, r: usize, p: usize, q: usize, n: i32, maxIt: i32, tol: f64): i32 {
+  const zero = f32x4.splat(0)
+  let rz = zero, r0 = zero
+  for (let i = 0; i < n; i++) {
+    const o = <usize>i << 4
+    let s = f32x4.mul(v128.load32_splat(diag + (<usize>i << 2)), v128.load(x + o))
+    const e = load<i32>(row + (<usize>(i + 1) << 2))
+    for (let k = load<i32>(row + (<usize>i << 2)); k < e; k++) s = f32x4.add(s, f32x4.mul(v128.load32_splat(val + (<usize>k << 2)), v128.load(x + (<usize>load<i32>(col + (<usize>k << 2)) << 4))))
+    const bi = v128.load(b + o), ri = f32x4.sub(bi, s), zi = f32x4.mul(ri, v128.load32_splat(dinv + (<usize>i << 2)))
+    v128.store(r + o, ri); v128.store(p + o, zi)
+    rz = f32x4.add(rz, f32x4.mul(ri, zi)); r0 = f32x4.add(r0, f32x4.mul(bi, bi))
+  }
+  const goal = f32x4.mul(r0, f32x4.splat(<f32>tol))
+  let it = 0
+  while (it < maxIt && v128.any_true(f32x4.gt(rz, goal))) {
+    let pq = zero
+    for (let i = 0; i < n; i++) {
+      const o = <usize>i << 4, pi = v128.load(p + o)
+      let s = f32x4.mul(v128.load32_splat(diag + (<usize>i << 2)), pi)
+      const e = load<i32>(row + (<usize>(i + 1) << 2))
+      for (let k = load<i32>(row + (<usize>i << 2)); k < e; k++) s = f32x4.add(s, f32x4.mul(v128.load32_splat(val + (<usize>k << 2)), v128.load(p + (<usize>load<i32>(col + (<usize>k << 2)) << 4))))
+      v128.store(q + o, s); pq = f32x4.add(pq, f32x4.mul(pi, s))
+    }
+    const alpha = v128.bitselect(f32x4.div(rz, pq), zero, f32x4.gt(pq, zero))
+    let next = zero
+    for (let i = 0; i < n; i++) {
+      const o = <usize>i << 4
+      v128.store(x + o, f32x4.add(v128.load(x + o), f32x4.mul(alpha, v128.load(p + o))))
+      const ri = f32x4.sub(v128.load(r + o), f32x4.mul(alpha, v128.load(q + o)))
+      v128.store(r + o, ri); next = f32x4.add(next, f32x4.mul(f32x4.mul(ri, ri), v128.load32_splat(dinv + (<usize>i << 2))))
+    }
+    const beta = v128.bitselect(f32x4.div(next, rz), zero, f32x4.gt(rz, zero)); rz = next
+    for (let i = 0; i < n; i++) { const o = <usize>i << 4; v128.store(p + o, f32x4.add(f32x4.mul(v128.load(r + o), v128.load32_splat(dinv + (<usize>i << 2))), f32x4.mul(beta, v128.load(p + o)))) }
+    it++
+  }
+  return it
+}
+// two bones a time, doubles, to today's own tolerance
+export function cg2(row: usize, col: usize, val: usize, diag: usize, dinv: usize, b: usize, x: usize, r: usize, p: usize, q: usize, n: i32, maxIt: i32, tol: f64): i32 {
+  const zero = f64x2.splat(0)
+  let rz = zero, r0 = zero
+  for (let i = 0; i < n; i++) {
+    const o = <usize>i << 4
+    let s = f64x2.mul(v128.load64_splat(diag + (<usize>i << 3)), v128.load(x + o))
+    const e = load<i32>(row + (<usize>(i + 1) << 2))
+    for (let k = load<i32>(row + (<usize>i << 2)); k < e; k++) s = f64x2.add(s, f64x2.mul(v128.load64_splat(val + (<usize>k << 3)), v128.load(x + (<usize>load<i32>(col + (<usize>k << 2)) << 4))))
+    const bi = v128.load(b + o), ri = f64x2.sub(bi, s), zi = f64x2.mul(ri, v128.load64_splat(dinv + (<usize>i << 3)))
+    v128.store(r + o, ri); v128.store(p + o, zi)
+    rz = f64x2.add(rz, f64x2.mul(ri, zi)); r0 = f64x2.add(r0, f64x2.mul(bi, bi))
+  }
+  const goal = f64x2.mul(r0, f64x2.splat(tol))
+  let it = 0
+  while (it < maxIt && v128.any_true(f64x2.gt(rz, goal))) {
+    let pq = zero
+    for (let i = 0; i < n; i++) {
+      const o = <usize>i << 4, pi = v128.load(p + o)
+      let s = f64x2.mul(v128.load64_splat(diag + (<usize>i << 3)), pi)
+      const e = load<i32>(row + (<usize>(i + 1) << 2))
+      for (let k = load<i32>(row + (<usize>i << 2)); k < e; k++) s = f64x2.add(s, f64x2.mul(v128.load64_splat(val + (<usize>k << 3)), v128.load(p + (<usize>load<i32>(col + (<usize>k << 2)) << 4))))
+      v128.store(q + o, s); pq = f64x2.add(pq, f64x2.mul(pi, s))
+    }
+    const alpha = v128.bitselect(f64x2.div(rz, pq), zero, f64x2.gt(pq, zero))
+    let next = zero
+    for (let i = 0; i < n; i++) {
+      const o = <usize>i << 4
+      v128.store(x + o, f64x2.add(v128.load(x + o), f64x2.mul(alpha, v128.load(p + o))))
+      const ri = f64x2.sub(v128.load(r + o), f64x2.mul(alpha, v128.load(q + o)))
+      v128.store(r + o, ri); next = f64x2.add(next, f64x2.mul(f64x2.mul(ri, ri), v128.load64_splat(dinv + (<usize>i << 3))))
+    }
+    const beta = v128.bitselect(f64x2.div(next, rz), zero, f64x2.gt(rz, zero)); rz = next
+    for (let i = 0; i < n; i++) { const o = <usize>i << 4; v128.store(p + o, f64x2.add(f64x2.mul(v128.load(r + o), v128.load64_splat(dinv + (<usize>i << 3))), f64x2.mul(beta, v128.load(p + o)))) }
+    it++
+  }
+  return it
+}
+@inline function P(perm: usize, i: i32): i32 { return <i32>load<u8>(perm + <usize>i) }
+@inline function G(g: usize, h: i32, c: i32): f64 { return load<f64>(g + (<usize>(h * 3 + c) << 3)) }
+@inline function dot3(g: usize, h: i32, x: f64, y: f64, z: f64): f64 { return G(g, h, 0) * x + G(g, h, 1) * y + G(g, h, 2) * z }
+@inline function lerp(a: f64, b: f64, t: f64): f64 { return (1 - t) * a + t * b }
+@inline function fade(t: f64): f64 { return t * t * t * (t * (t * 6 - 15) + 10) }
+// fractal noise at n points, doubles, one at a time
+export function noise1(perm: usize, g: usize, px: usize, py: usize, pz: usize, out: usize, n: i32, octaves: i32): void {
+  for (let i = 0; i < n; i++) {
+    const a = <usize>i << 3; const wx = load<f64>(px + a), wy = load<f64>(py + a), wz = load<f64>(pz + a)
+    let total: f64 = 0, f: f64 = 1, amp: f64 = 1, most: f64 = 0
+    for (let o = 0; o < octaves; o++) {
+      let x = wx * f, y = wy * f, z = wz * f; const fx = Math.floor(x), fy = Math.floor(y), fz = Math.floor(z)
+      const X = <i32>fx & 255, Y = <i32>fy & 255, Z = <i32>fz & 255; x -= fx; y -= fy; z -= fz
+      const u = fade(x), v = fade(y), w = fade(z)
+      const A = P(perm, X) + Y, AA = P(perm, A) + Z, AB = P(perm, A + 1) + Z, B = P(perm, X + 1) + Y, BA = P(perm, B) + Z, BB = P(perm, B + 1) + Z
+      const m0 = lerp(lerp(dot3(g, P(perm, AA), x, y, z), dot3(g, P(perm, BA), x - 1, y, z), u), lerp(dot3(g, P(perm, AB), x, y - 1, z), dot3(g, P(perm, BB), x - 1, y - 1, z), u), v)
+      const m1 = lerp(lerp(dot3(g, P(perm, AA + 1), x, y, z - 1), dot3(g, P(perm, BA + 1), x - 1, y, z - 1), u), lerp(dot3(g, P(perm, AB + 1), x, y - 1, z - 1), dot3(g, P(perm, BB + 1), x - 1, y - 1, z - 1), u), v)
+      total += lerp(m0, m1, w) * amp; most += amp; amp *= 0.5; f *= 2
+    }
+    store<f64>(out + a, total / most)
+  }
+}
+@inline function lerp2(a: v128, b: v128, t: v128, one: v128): v128 { return f64x2.add(f64x2.mul(f64x2.sub(one, t), a), f64x2.mul(t, b)) }
+@inline function fade2(t: v128): v128 { return f64x2.mul(f64x2.mul(f64x2.mul(t, t), t), f64x2.add(f64x2.mul(t, f64x2.sub(f64x2.mul(t, f64x2.splat(6)), f64x2.splat(15))), f64x2.splat(10))) }
+@inline function dot2(g: usize, h: i32, k: i32, x: v128, y: v128, z: v128): v128 {
+  const a = g + <usize>(h * 24), b = g + <usize>(k * 24)
+  return f64x2.add(f64x2.add(f64x2.mul(v128.load64_lane(b, v128.load64_zero(a), 1), x), f64x2.mul(v128.load64_lane(b + 8, v128.load64_zero(a + 8), 1), y)), f64x2.mul(v128.load64_lane(b + 16, v128.load64_zero(a + 16), 1), z))
+}
+// the same, two points a time: the same sums in the same order, so the same doubles
+export function noise2(perm: usize, g: usize, px: usize, py: usize, pz: usize, out: usize, n: i32, octaves: i32): void {
+  const one = f64x2.splat(1)
+  for (let i = 0; i < n; i += 2) {
+    const a = <usize>i << 3; const wx = v128.load(px + a), wy = v128.load(py + a), wz = v128.load(pz + a)
+    let total = f64x2.splat(0), f: f64 = 1, amp: f64 = 1, most: f64 = 0
+    for (let o = 0; o < octaves; o++) {
+      const F = f64x2.splat(f); let x = f64x2.mul(wx, F), y = f64x2.mul(wy, F), z = f64x2.mul(wz, F)
+      const fx = f64x2.floor(x), fy = f64x2.floor(y), fz = f64x2.floor(z); x = f64x2.sub(x, fx); y = f64x2.sub(y, fy); z = f64x2.sub(z, fz)
+      const u = fade2(x), v = fade2(y), w = fade2(z), x1 = f64x2.sub(x, one), y1 = f64x2.sub(y, one), z1 = f64x2.sub(z, one)
+      const ix = i32x4.trunc_sat_f64x2_s_zero(fx), iy = i32x4.trunc_sat_f64x2_s_zero(fy), iz = i32x4.trunc_sat_f64x2_s_zero(fz)
+      const X = i32x4.extract_lane(ix, 0) & 255, Y = i32x4.extract_lane(iy, 0) & 255, Z = i32x4.extract_lane(iz, 0) & 255, X2 = i32x4.extract_lane(ix, 1) & 255, Y2 = i32x4.extract_lane(iy, 1) & 255, Z2 = i32x4.extract_lane(iz, 1) & 255
+      const A = P(perm, X) + Y, AA = P(perm, A) + Z, AB = P(perm, A + 1) + Z, B = P(perm, X + 1) + Y, BA = P(perm, B) + Z, BB = P(perm, B + 1) + Z
+      const C = P(perm, X2) + Y2, CA = P(perm, C) + Z2, CB = P(perm, C + 1) + Z2, D = P(perm, X2 + 1) + Y2, DA = P(perm, D) + Z2, DB = P(perm, D + 1) + Z2
+      const m0 = lerp2(lerp2(dot2(g, P(perm, AA), P(perm, CA), x, y, z), dot2(g, P(perm, BA), P(perm, DA), x1, y, z), u, one), lerp2(dot2(g, P(perm, AB), P(perm, CB), x, y1, z), dot2(g, P(perm, BB), P(perm, DB), x1, y1, z), u, one), v, one)
+      const m1 = lerp2(lerp2(dot2(g, P(perm, AA + 1), P(perm, CA + 1), x, y, z1), dot2(g, P(perm, BA + 1), P(perm, DA + 1), x1, y, z1), u, one), lerp2(dot2(g, P(perm, AB + 1), P(perm, CB + 1), x, y1, z1), dot2(g, P(perm, BB + 1), P(perm, DB + 1), x1, y1, z1), u, one), v, one)
+      total = f64x2.add(total, f64x2.mul(lerp2(m0, m1, w, one), f64x2.splat(amp))); most += amp; amp *= 0.5; f *= 2
+    }
+    v128.store(out + a, f64x2.div(total, f64x2.splat(most)))
+  }
+}
