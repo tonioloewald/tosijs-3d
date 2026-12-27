@@ -55,6 +55,25 @@ would be about a third quicker. The time cap already keeps tiles from causing a 
 ground that arrives sooner. Profiles and landforms are JavaScript functions, so noise would have to be asked for
 a tile at a time.
 
+### Tiles arriving while you move (measured 2026-12-28)
+
+The figures above rebuild everything at once. This is the streaming case: the Terrain demo's own page, its real
+`update()` fed a camera moving 1/72 s a frame, 1,500 frames a row. "4x slower" is the low tier (12 subdivisions,
+56 tiles) with its 2 ms cap set to 0.5 ms, and the times multiplied by 4. It stands in for a headset; it is not one.
+The page's clock steps by 0.1 ms, so those times are good to about 0.4 ms.
+
+| tiles, flying straight at 50 m/s | frames that build any | worst frame, this Mac (high tier) | worst frame, 4x slower |
+| --- | --- | --- | --- |
+| 1 km (the demo's setting) | under 1% | 1.4 ms | 2.4 ms |
+| 64 m | 9% | 1.4 ms | 2.0 ms |
+| 16 m | 32 to 34% | 1.8 ms | 2.0 ms |
+| 16 m at 150 m/s | 72 to 77% | 3.3 ms | 3.2 ms, and the cap held ground back in 22% of frames |
+
+Turning at 150 degrees a second as well, the worst frames ran from 0.3 (1 km tiles) to 3.5 ms (16 m) here, and 1.2 to 3.2 ms 4x slower.
+
+A tile a third quicker takes at most about 0.8 ms off the worst frame of a 13.9 ms budget. Only the last row is short
+of time: there a kernel would bring the ground sooner. A Quest's own figure is one button away: Perf Stats, Profile tiles.
+
 ## The memory is worth more than the compiler
 
 The same kernel, with the data copied on every call and with it resident:
