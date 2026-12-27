@@ -65,6 +65,8 @@
 #   LEG_TRACE    rings (default): each leg's joints from rings climbing it from a claw or hoof (S.limb);
 #                slices: from level slices of the leg (rk.leg_slices), for wide feet with many toes,
 #                where the rings follow one toe (the dragon)
+#   WRIST        with LEG_TRACE=slices: the wrist's height as a share of the elbow's, for hoofed forelegs,
+#                whose knee is half way up (0.55 for the stag); default: where the leg is thinnest
 #   WING_HALF    with WINGS: the body's half width at the wings, in metres of the mesh (default: 1.25 of
 #                the elbows', or the trunk's own when that is wider; with LEG_TRACE=slices, whose elbows
 #                are in the middle of the arms and not beside the ribs, the trunk's own)
@@ -112,6 +114,7 @@
 #                thigh into the cat's belly)
 #   SMOOTH_CLIPS clips whose collapsing skin gets its weights smoothed after baking
 #                (rigkit.smooth_collapses; default walk,trot,run; empty for none)
+#   SMOOTH       rings,passes of that smoothing (default 2,8): how far round a collapse it reaches
 #   RIGKIT_TAIL_CARRIAGE / _CURVE / _SPREAD / _ROOT as in rigkit (the tail's carriage and sway)
 import sys, os, math
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -249,6 +252,7 @@ for side in 'LR':
             print(f'HIND {side}: trace {len(pts)} rings to z {top.z:.3f} (stop {_stop}), hock z {P[f"hock.{side}"].z:.3f}, paw z {paw.z:.3f}')
             P[f'stifle.{side}'] = Vector((top.x, max(top.y, paw.y - 0.045 * k), top.z))
 SLICES = os.environ.get('LEG_TRACE', 'rings') == 'slices'
+WRIST = float(os.environ.get('WRIST', '0'))
 if SLICES:
     # a wide foot with many toes: the joints from level slices of the leg (rk.leg_slices), not from
     # rings climbing it from one claw tip
@@ -257,8 +261,16 @@ if SLICES:
             sl = rk.leg_slices(S, paws[end, side], 0.6 * body_hi_z)
             m = rk.slice_landmarks(S, sl, end == 'front')
             P[f'toe_tip.{F}.{side}'], P[f'paw.{F}.{side}'], P[f'{jlow}.{side}'], P[f'{jmid}.{side}'] = m['toe'], m['ball'], m['low'], m['mid']
+            if end == 'front' and WRIST:
+                # a hoofed foreleg is thinnest just above its fetlock, which is where the slices put
+                # the wrist; its knee is half way up, and that is what folds
+                P[f'wrist.{side}'] = min(sl, key=lambda d: abs(d['z'] - WRIST * m['mid'].z))['c'].copy()
             if end == 'hind':
-                P[f'_htrace.{side}'] = [m['ball'], m['low']]
+                # the leg's middle all the way up, so a leg whose hock was missed can be given the
+                # other's, at the same share of its length (just the ball and the hock found here put
+                # it back where it was: the stag's left hock, taken for its fetlock mid-stride, came
+                # out behind its rump and the haunch tore open)
+                P[f'_htrace.{side}'] = [m['ball']] + [d['c'] for d in sl if d['z'] > m['ball'].z]
             print(f'SLICES {end} {side}: {len(sl)} to z {sl[-1]["z"]:.3f}', {n: tuple(round(x, 3) for x in v) for n, v in m.items()})
 front_y = (P['elbow.L'].y + P['elbow.R'].y) / 2
 hind_y = (P['stifle.L'].y + P['stifle.R'].y) / 2
@@ -345,7 +357,16 @@ if tline:
     j = min(range(len(tline)), key=lambda i: (tline[i] - tail_root_target).length)
     tline = tline[:j + 1]
 if len(tline) > 3:
+    root = tline[-1].copy()
     tline = list(reversed(rk.tube_centreline(S.co, list(reversed(tline)), 24, fix_root=False, normals=S.no)))
+    # past the tail's root the fit has no tube to follow and wanders: the giant zombie rat's went on
+    # down between its hind legs, so its first tail bone started at knee height, held the skin there
+    # and swung the tail 60 cm into the ground. Straying from where the trace ended, it is cut there
+    astray = (tline[-1] - root).length
+    if astray > 0.08 * L_body:
+        j = min(range(3, len(tline)), key=lambda i: (tline[i] - root).length)
+        print(f'TAIL the fit strayed {astray:.3f} m from the traced root: {len(tline) - j - 1} points cut')
+        tline = tline[:j + 1]
 P['tail_tip'] = tline[0] if tline else S.co[tail_tip_idx]
 P['tail_base'] = tline[-1] if tline else tail_root_target
 P['_tail'] = tline
@@ -430,8 +451,22 @@ if EAR_ZMAX < float('inf'):
     # bone heat hands them to the ears and the neck, and they flop with an ear's twitch
     vg = low.vertex_groups
     head = vg['head']
-    rigid = [v.index for v in low.data.vertices
-             if (low.matrix_world @ v.co).z > EAR_ZMAX and (low.matrix_world @ v.co).y < P['neck_base'].y]
+    high = {v.index for v in low.data.vertices if (low.matrix_world @ v.co).z > EAR_ZMAX}
+    rigid = {i for i in high if (low.matrix_world @ low.data.vertices[i].co).y < P['neck_base'].y}
+    if not WINGS:
+        # and what is joined to them up there: the stag's antlers sweep back over the neck, and their
+        # hindmost tines stayed with the ears and flopped at every step
+        link = {}
+        for e in low.data.edges:
+            i, j = e.vertices
+            if i in high and j in high:
+                link.setdefault(i, []).append(j); link.setdefault(j, []).append(i)
+        todo = list(rigid)
+        while todo:
+            for j in link.get(todo.pop(), ()):
+                if j not in rigid:
+                    rigid.add(j); todo.append(j)
+    rigid = sorted(rigid)
     for g in vg:
         if g.name != 'head':
             g.remove(rigid)
@@ -575,9 +610,10 @@ rk.strip_controls(rig, C)
 
 # ---- weights smoothed where the gaits collapse the skin (weights do not change the clips),
 # then the 3k's copied from the 10k at rest, then whiskers and springs
+SMOOTH = tuple(int(x) for x in os.environ.get('SMOOTH', '2,8').split(','))
 smooth = [x for x in actions if x.name in os.environ.get('SMOOTH_CLIPS', 'walk,trot,run').split(',')]
 if smooth:
-    print('SMOOTHED', rk.smooth_collapses(low, rig, smooth), 'vertices, from', [x.name for x in smooth])
+    print('SMOOTHED', rk.smooth_collapses(low, rig, smooth, rings=SMOOTH[0], repeat=SMOOTH[1]), 'vertices, from', [x.name for x in smooth])
     if PARTS:
         # smoothing blurs weights across the crotch from one leg to the other: the stag's 10k came
         # out with 122 vertices weighted to both hind legs (rig_audit CROSS), the sheet between

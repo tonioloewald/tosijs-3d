@@ -28,7 +28,7 @@ the body come from proportions.
 """
 import math
 import bpy
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 import rigkit as rk
 
 BIRD_LEGS = {
@@ -2583,45 +2583,215 @@ def add_wing_bones(rig, W, P, parent='chest'):
     return made
 
 
-def tuck_quad_legs(controls, amount):
-    """A four-legged flyer's legs: the forelegs folded back under the chest, the hind
-    legs trailing."""
+# ---- four legs and two wings in the air
+#
+# Written as DIRECTIONS, not as moves away from the standing pose. The first version pushed the
+# standing feet's targets back and up and hinged the wings from where the mesh holds them: the dragon
+# flew with its hind feet balled up against its shins (which way depended on where the trace had put
+# the hock, so mending its feet broke its flight), its neck still in a standing S, its tail curled to
+# one side, and its wings on edge, since a standing dragon's membrane hangs 60 degrees from level.
+FLIGHT = {
+    # each leg bone from the hip (shoulder) out, degrees from straight down toward the tail:
+    # the forelegs folded against the chest with the hands tucked back under it; the hind legs
+    # trailing, the feet pointing back
+    'front': (68, -80, 14, 66),
+    'hind': (22, 70, 60, 74),
+    'gather': 0.35,      # how much of a foot's splay (its x past the knee's) is kept
+    'neck': 0.6,         # how far the neck comes down from its standing slope toward level
+    'tail': 0.7,         # the same for the tail, which streams straight out behind
+    'beat': (-44, 38),   # the shoulder at the top and the bottom of a beat, degrees down from level
+    'sweep': 10,         # degrees the wingtips lie behind the shoulders
+    'attack': 5,         # degrees the wing's leading edge is up
+}
+
+
+def flight_of(rig):
+    """FLIGHT with a creature's own numbers (rig['flight'], a dictionary) over it."""
+    own = rig.get('flight')
+    return {**FLIGHT, **({k: (list(v) if hasattr(v, '__len__') else v) for k, v in own.items()} if own else {})}
+
+
+def _turn(pb, q, inner=False):
+    """Turn a pose bone by the quaternion `q`, given in the rig's own axes as if its parent were at
+    rest, after whatever it already has (`inner`: before it)."""
+    r = pb.bone.matrix_local.to_quaternion()
+    q = r.inverted() @ q @ r
+    pb.rotation_mode = 'QUATERNION'
+    pb.rotation_quaternion = pb.rotation_quaternion @ q if inner else q @ pb.rotation_quaternion
+
+
+def _axis(axis, deg):
+    return Quaternion(Vector(axis), math.radians(deg))
+
+
+def lay_chain(rig, names, dirs):
+    """Point each bone of a chain along its direction by the least turn, whatever the bone before it
+    did; the whole chain still rides on its parent."""
+    pb, before = rig.pose.bones, Quaternion()
+    for n, d in zip(names, dirs):
+        b = rig.data.bones[n]
+        turn = (b.tail_local - b.head_local).normalized().rotation_difference(Vector(d).normalized())
+        _turn(pb[n], before.inverted() @ turn)
+        before = turn
+
+
+def _tail_names(rig):
+    return sorted((b.name for b in rig.data.bones if b.name.startswith('tail.')), key=lambda n: int(n.split('.')[1]))
+
+
+def _slope(d):
+    return math.degrees(math.atan2(d.z, abs(d.y)))
+
+
+def wing_level(rig, side, F):
+    """The turn that lays a wing as the mesh holds it out level: its upper face (wing_faces, from the
+    forearm out) looking up, its tip out to the side and a little back. A standing creature's wings
+    are held up and pitched back, 5 degrees on the pegasus, 40 on the manticore, 60 on the dragon."""
+    from mathutils import Matrix
+    b, m = rig.data.bones, 1 if side == 'L' else -1
+    faces = [b[f'{n}.{side}'] for n in QUAD_WING[1:]]
+    n = sum((x.matrix_local.to_3x3() @ Vector(x['face']) for x in faces if x.get('face') is not None), Vector())
+    if n.length < 1e-6:
+        return Quaternion()
+    n.normalize()
+    s = b[f'{QUAD_WING[3]}.{side}'].tail_local - b[f'{QUAD_WING[0]}.{side}'].head_local
+    s = (s - n * s.dot(n)).normalized()
+    a, w = math.radians(F['attack']), math.radians(F['sweep'])
+    N = Vector((0, math.sin(a), math.cos(a)))
+    T = Vector((m * math.cos(w), math.sin(w), 0))
+    T = (T - N * T.dot(N)).normalized()
+    rest = Matrix((s, n.cross(s), n)).transposed()
+    want = Matrix((T, N.cross(T), N)).transposed()
+    return (want @ rest.transposed()).to_quaternion()
+
+
+def fly_legs(rig, controls, F, front=0.0, hind=0.0):
+    """The legs in the air, from each bone's direction (FLIGHT), riding on the hips and the chest.
+    `front` and `hind` swing the pair from the root, in degrees back; the lower bones swing further,
+    as a loose limb does. The knees' guides go with them."""
+    bpy.context.view_layer.update()
+    pb, b = rig.pose.bones, rig.data.bones
     for leg, c in controls.items():
-        Lg = c['length']
-        front = leg.startswith('F')
-        off = Vector((0, (0.25 if front else 0.55) * amount * Lg, (0.5 if front else 0.35) * amount * Lg))
-        for k in ('joint', 'paw', 'toe'):
-            extra = Vector((0, 0.15 * amount * Lg, 0.1 * amount * Lg)) if k != 'joint' else Vector()
-            c[k].location = c['rest'][k] + off + extra
+        fore = leg[0] == 'F'
+        up, mid, low, dig = c['bones']
+        swing = front if fore else hind
+        rest = [b[up].head_local.copy(), c['rest']['knee'], c['rest']['joint'], c['rest']['paw'], c['rest']['toe']]
+        pts = [rest[0]]
+        for k, deg in enumerate(F['front' if fore else 'hind']):
+            size = b[(up, mid, low, dig)[k]].length
+            x = rest[1].x + (F['gather'] * (rest[k + 1].x - rest[1].x) if k else 0.0)
+            dx = max(-0.7 * size, min(0.7 * size, x - pts[-1].x))
+            r, a = math.sqrt(size * size - dx * dx), math.radians(deg + swing * (1 + 0.5 * k))
+            pts.append(pts[-1] + Vector((dx, r * math.sin(a), -r * math.cos(a))))
+        hip, knee, joint = pts[:3]
+        along = (joint - hip).normalized()
+        out = (knee - hip) - along * (knee - hip).dot(along)
+        if out.length < 0.02 * c['length']:
+            out = Vector((0, 1 if fore else -1, 0))
+        size = (rest[2] - rest[1]).length
+        ride = pb[up].parent.matrix @ pb[up].parent.bone.matrix_local.inverted()
+        for k, p in (('joint', joint), ('paw', pts[3]), ('toe', pts[4]), ('pole', knee + out.normalized() * 2.5 * size)):
+            c[k].location = ride @ p
+
+
+def fly_wings(rig, F, beat, lag=lambda k: 0.0, sweep=0.0, twist=0.0, up=0.0, stretch=0.0):
+    """Both wings: laid level (wing_level), then the shoulder `beat` degrees down, `sweep` back,
+    `twist` leading edge down; `lag(k)` how far (degrees) the forearm, hand and finger (k 0..2)
+    trail the shoulder; `up` 0..1 the upstroke's half fold; `stretch` past the mesh's spread.
+
+    The fans go with the finger, each primary by its own gap from it: closed by set angles, as a
+    bird's are, the pegasus's outermost swung past the wingtip and turned its last feathers inside
+    out. They take their share of the finger's bend too, the outer ones most."""
+    pb, b = rig.pose.bones, rig.data.bones
+    for s, m in (('L', 1), ('R', -1)):
+        ua, fa, ha, fi = (f'{n}.{s}' for n in QUAD_WING)
+        L = wing_level(rig, s, F)
+        # the axes a level wing folds and flaps about, as its bones know them (from their rest)
+        fold, flap = L.inverted() @ Vector((0, 0, 1)), L.inverted() @ Vector((0, 1, 0))
+
+        def back(n):  # how far behind straight out a bone points once the wing is level, in degrees
+            d = L @ (b[n].tail_local - b[n].head_local)
+            return math.degrees(math.atan2(d.y, m * d.x))
+        _turn(pb[ua], _axis((0, 1, 0), m * beat(m)) @ _axis((0, 0, 1), m * (sweep + 12 * up - 5 * stretch)) @ _axis((1, 0, 0), twist) @ L)
+        tip = 14 * up - 6 * stretch
+        turns = [(fa, lag(0), 9 * stretch - 28 * up), (ha, lag(1), 52 * up - 12 * stretch), (fi, lag(2), tip)]
+        for n, k in _pris(pb, s):
+            gap = max(0.0, back(n) - back(fi))
+            turns.append((n, lag(2) * 0.8 * (k / 3) ** 2, tip + gap * (0.08 * stretch - 0.35 * up)))
+        turns += [(n, 0.0, 8 * up - 2 * (k - 2) * stretch) for k in (1, 2, 3) for n in (f'sec.{k}.{s}',) if n in pb]
+        for n, bend, turn in turns:
+            rk.world_rotation(pb[n], flap, m * bend, add=True)
+            rk.world_rotation(pb[n], fold, m * turn, add=True)
+
+
+def fly_body(rig, F, heave=0.0, pitch=0.0, bank=0.0, wave=lambda k: 0.0, steer=0.0):
+    """The body in the air: up by `heave` metres, nose up by `pitch`, banked; the neck reaching
+    forward with the head held level, the tail streaming behind it with `wave(k)` degrees up at its
+    k-th bone and `steer` degrees to the side by its tip."""
+    pb, b = rig.pose.bones, rig.data.bones
+    rk.world_offset(pb['pelvis'], (0, 0, heave))
+    _turn(pb['pelvis'], _axis((1, 0, 0), -pitch) @ _axis((0, 1, 0), bank))
+    names = rk.neck_bones(rig)
+    dirs = []
+    for n in names:
+        a = math.radians((1 - F['neck']) * _slope(b[n].tail_local - b[n].head_local) - pitch)
+        dirs.append(Vector((0, -math.cos(a), math.sin(a))))
+    head = b['head'].tail_local - b['head'].head_local
+    lay_chain(rig, names + ['head'], dirs + [_axis((1, 0, 0), pitch) @ head])
+    names = _tail_names(rig)
+    dirs = []
+    for k, n in enumerate(names):
+        a = math.radians((1 - F['tail']) * _slope(b[n].tail_local - b[n].head_local) + wave(k))
+        y = math.radians(steer * (k + 1) / len(names))
+        dirs.append(Vector((math.sin(y) * math.cos(a), math.cos(y) * math.cos(a), math.sin(a))))
+    lay_chain(rig, names, dirs)
+
+
+def _beats_a_second(rig):
+    """flap_hz for the span between the wing bones' tips."""
+    return flap_hz(2 * abs(rig.data.bones[f'{QUAD_WING[3]}.L'].tail_local.x))
 
 
 def pose_quad_flap(rig, controls, t, timing=None):
+    """A winged four-legged creature beating its wings (pose_flap's beat, on a body with legs to
+    trail). The shoulder drives, the forearm, hand and finger trail it, the wing half folds on the
+    way up and comes down stretched with its leading edge low. The body falls through the upstroke
+    and is thrown up by the downstroke, as far as gravity moves it in a beat, so a big slow flyer
+    heaves and a small quick one hardly does; the legs swing after it and a wave runs down the tail."""
     rk.reset_pose(rig)
-    tuck_quad_legs(controls, 1.0)
-    pb = rig.pose.bones
-    down = 0.55
-    if t < down:
-        u = rk.smooth(t / down); flap = -45 + 80 * u; bend = 0.0
-    else:
-        u = rk.smooth((t - down) / (1 - down)); flap = 35 - 80 * u; bend = math.sin(math.pi * u)
-    for s in 'LR':
-        pose_wing(rig, s, fold=0.25 * bend, flap=flap, sweep=8 * bend, wrist=45 * bend, bones=QUAD_WING)
-    stretch_wings(rig, 0.7 * (1 - bend) * (1 if t < down else 0), bones=QUAD_WING)
-    close_fans(rig, bend)
-    lift = math.sin(2 * math.pi * (t - 0.1))
-    rk.world_offset(pb['pelvis'], (0, 0, 0.01 * lift * rig.dimensions.z))
-    rk.world_rotation(pb['neck.1'], (1, 0, 0), -2 * lift, add=True)
+    F = flight_of(rig)
+    top, low = F['beat']
+    shoulder = lambda t: (top + low) / 2 + (top - low) / 2 * math.cos(_stroke_phase(t))
+    phi = _stroke_phase(t)
+    up = max(0.0, -math.sin(phi)) ** 1.5
+    turn = 2 * math.pi * t
+    w = 2 * math.pi * _beats_a_second(rig)
+    fly_body(rig, F, heave=-0.6 * 9.81 / (w * w) * math.cos(turn - 0.7), pitch=2.5 * math.sin(turn - 0.3),
+             wave=lambda k: (2.0 + 1.3 * k) * math.cos(turn - 1.6 - 0.55 * k))
+    g = (0.3, 0.45, 0.6)
+    fly_wings(rig, F, lambda m: shoulder(t), lag=lambda k: g[k] * (shoulder(t - (0.05, 0.1, 0.16)[k]) - shoulder(t)),
+              sweep=-6 * math.sin(phi), twist=9 * math.sin(phi), up=up, stretch=0.8 * max(0.0, math.sin(phi)))
+    fly_legs(rig, controls, F, front=2.5 * math.cos(turn - 1.4), hind=4 * math.cos(turn - 1.8))
 
 
 def pose_quad_glide(rig, controls, t, timing=None):
+    """Soaring: the wings stretched and level with a little dihedral, banking gently one way and the
+    other, each wing answering the bank, the tail steering, the head looking down to the side."""
     rk.reset_pose(rig)
-    tuck_quad_legs(controls, 1.0)
+    F = flight_of(rig)
+    turn = 2 * math.pi * t
+    s1, s2 = math.sin(turn), math.sin(2 * turn + 1.0)
+    fly_body(rig, F, heave=0.02 * rig.dimensions.z * s2, pitch=1.5 * s2, bank=5 * s1,
+             wave=lambda k: (1 + 0.8 * k) * math.sin(2 * turn - 0.6 * k), steer=14 * math.sin(turn - 0.5))
+    fly_wings(rig, F, lambda m: -7 + 1.5 * s2 * m + 2.5 * math.sin(turn + 0.6) * m,
+              lag=lambda k: (-1.0, -1.5, -2.5)[k] + (0.5, 1.0, 2.0)[k] * math.sin(3 * turn + 0.5 * k),
+              sweep=1.5 * s2, stretch=1.0)
+    fly_legs(rig, controls, F, front=1.5 * s2, hind=2.5 * math.sin(2 * turn))
+    look = rk.keys(t, [(0, 0), (0.2, 0), (0.35, 1), (0.55, 1), (0.7, -0.6), (0.85, -0.6), (1, 0)])
     pb = rig.pose.bones
-    s1 = math.sin(2 * math.pi * t)
-    for s, sg in (('L', 1), ('R', -1)):
-        pose_wing(rig, s, flap=-6 + 2 * math.sin(2 * math.pi * 2 * t + 1) * sg, sweep=1.5 * s1, bones=QUAD_WING)
-    stretch_wings(rig, 1.0, bones=QUAD_WING)
-    rk.world_rotation(pb['head'], (0, 0, 1), 15 * rk.keys(t, [(0, 0), (0.3, 0), (0.45, 1), (0.6, 1), (0.75, -0.5), (0.9, -0.5), (1, 0)]), add=True)
+    n = rk.neck_bones(rig)[-1]
+    _turn(pb[n], _axis((0, 0, 1), 7 * look) @ _axis((1, 0, 0), 3 * abs(look)))
+    _turn(pb['head'], _axis((0, 0, 1), 12 * look) @ _axis((1, 0, 0), 6 * abs(look)))
 
 
 def head_saccades(rig, t, size=1.0):

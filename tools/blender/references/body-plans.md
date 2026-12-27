@@ -452,7 +452,31 @@ Settings (all `WINGS=1 WING_FOLD=1 TAIL_TIP=rearmost`; without the last the tail
 |---|---|
 | pegasus | `HIND_FOLD=0.4 CLIPS=walk,trot,run,idle,idle_look,take_hit,die,flap,glide,fold,unfold` |
 | dragon-four-legged | `LEG_TRACE=slices FOLD_POSES=12 FOLD_TRIALS=600 HIND_FOLD=0.6 FRONT_FOLD=0.6,1.1 FRONT_FOLD_RUN=0.35,1.4 TAIL_LEVEL=1.15 CLIPS=walk,trot,run,idle,idle_look,attack,take_hit,die,flap,glide,fold,unfold` |
-| manticore | `TAIL_LEVEL=0.85 EAR_ZMAX=1.26 CLIPS=walk,trot,run,sneak=sneak_cat,idle,idle_look,attack=attack_swipe,take_hit,die,flap,glide,fold,unfold` |
+| manticore | `LEG_TRACE=slices FRONT_FOLD=0.6,1 TAIL_LEVEL=0.85 EAR_ZMAX=1.26 CLIPS=walk,trot,run,sneak=sneak_cat,idle,idle_look,attack=attack_swipe,take_hit,die,flap,glide,fold,unfold` |
+
+**In the air** (`bk.fly_body`, `fly_wings`, `fly_legs`; the numbers are `bk.FLIGHT`, a creature's own in
+`rig['flight']`). The first flight clips nudged the STANDING pose: feet pushed back and up from where they
+stood, wings hinged from where the mesh holds them. Mending the dragon's feet moved its hocks, and its
+hind feet then flew balled up against its shins (Tonio: the flying pose is impacted by the foot rigging, and
+needs work anyway). Now every part is given a direction of its own:
+
+- **The wings are laid level first** (`wing_level`, from `wing_faces`). A standing creature's wings are held
+  up and pitched back: 5 degrees on the pegasus, 40 on the manticore, 60 on the dragon. Hinged from there they
+  beat edge on, like doors, and from below they were slivers.
+- **They fold and flap about their own axes**, not the world's. The pegasus's half fold on the way up, made
+  about the world's vertical, put its wings through each other over its back.
+- **The feathers' fans close by a share of their own gap from the wingtip.** Closed by set angles, the
+  pegasus's outermost swung past the tip and turned the last feathers inside out.
+- **The legs are directions from the hip out** (forelegs folded under the chest, hind legs trailing, feet
+  back), so where the joints sit no longer matters. The same four numbers a pair do for a dragon, a horse and
+  a lion. Their targets ride on the hips and the chest.
+- **The neck comes down toward level, with the head kept level, and the tail streams straight** (`lay_chain`).
+- **The body falls through the upstroke and is thrown up by the downstroke**, as far as gravity moves it in
+  that time: a big slow flyer heaves, a small quick one hardly does.
+
+`experiments/flight_audit.py file.glb` checks it without a person: wings on edge, wings through each other,
+hind feet not trailing, a tail to one side. All three published creatures failed it; run it after any change
+to the feet or the wings of a winged creature.
 
 Their `lods.blend` files were gone; each rig's own archive has it now (`rigged/archive/wings-flank-2026-12-24/`,
 taken back out of the rigged .blend: a rig whose bind was never squared still holds its original meshes).
@@ -658,7 +682,7 @@ aft, the giraffe's 60). Six faults came of it, each found by the audit, each fix
     - `LEG_TRACE=slices` (`rk.leg_slices`, `rk.slice_landmarks`) reads each leg from level slices:
       `square_bind` then turned nothing (0.4 degrees). Try it first for any clawed or pawed foot, and
       take a `SQUARE bind` of more than a few degrees as a sign of a bad trace until a slice says
-      otherwise. Hoofed legs have not been tried.
+      otherwise. For hoofed legs see 14.
     - A foot takes the shin's sideways lean, because DAMPED_TRACK only aims: the legs come in under the
       body in a walk, and the feet tipped 10 degrees with them. `rk.level_feet` holds the foot and digit
       flat in the gaits and the standing clips, and lets go as a body goes over.
@@ -674,6 +698,39 @@ aft, the giraffe's 60). Six faults came of it, each found by the audit, each fix
     - The audit has ISLES, JOINTS and FLAT for these. On the day, FLAT also flagged the red deer stag
       (right front only, 34 degrees), gorilla, komodo dragon, brown rat, spider monkey, brown bear,
       zombie rat, manticore and shepherd (7), all built before `level_feet`.
+
+14. **The eight others rebuilt** (2026-12-27; the shepherd, 7 degrees, was left alone: its clips were tuned
+    by hand over many rounds and this pipeline does not make its sit, sleep and lie down). Every foot is now
+    within a degree of flat, median, and 6 at worst. The published gorilla's hind feet had been smearing out like flippers.
+    - **`LEG_TRACE=slices` was right for all of them, a stag's hoofed legs too**, once two things were
+      mended. When a pair's hocks disagree the good one's height is carried over to the other leg, up that
+      leg's own trace; with slices that trace had been just the ball and the wrong hock, so the stag's left
+      hock went behind its rump and the haunch tore open. And a hoofed foreleg is thinnest at the fetlock,
+      not the knee: `WRIST=0.55` puts the knee half way up, and the stag steps like a deer.
+    - **Joints in their right places lift the feet higher.** The bear's and the manticore's forepaws came up
+      half as high again; `FRONT_FOLD=0.6,1` brings them back.
+    - **`SMOOTH=6,60`** (rings, passes) closed a notch that opened where the stag's thigh met its flank.
+      Smoothing wherever an edge stretched past 3x was tried and did nothing: the smoothing was already
+      there, only too narrow.
+    - **Antlers sweep back over the neck.** Only what stood in front of the neck was fixed to the head, so
+      the hindmost tines followed the ears and flopped at every step. What is joined to it up there now
+      goes too.
+    - **Look at where a tail begins.** The zombie rat's published tail bones were all bunched at the tail's
+      tip, so it never bent. Traced again, the smoothing (`tube_centreline`) ran on into the body and started
+      it between the hind legs; a fit that strays from where the trace ended is now cut there.
+      `tools/ground_probe.py` shows it: the tail went 60 cm into the ground at a run.
+
+    | (all `LEG_TRACE=slices`) | |
+    |---|---|
+    | red-deer-stag | `WRIST=0.55 SMOOTH=6,60 HIND_TRACE=0.65 HIND_FOLD=0.4 PARTS=1 EAR_ZMAX=1.62 TAIL_TIP=short` |
+    | gorilla | `FRONT_FOLD=0.75,1 HIND_FOLD=0.8 TAIL_TIP=short` |
+    | komodo-dragon | `TAIL_LEVEL=1.3 RIGKIT_TAIL_CARRIAGE=10 TAIL_TIP=rearmost` |
+    | brown-rat | `TAIL_LEVEL=1 TAIL_SWAY=0.4 TAIL_TIP=rearmost` |
+    | spider-monkey | `TAIL_LEVEL=1 TAIL_TIP=rearmost` |
+    | brown-bear | `FRONT_FOLD=0.6,1 HIND_FOLD=0.65 SPINE_HEIGHT=0.82 TAIL_TIP=rearmost` |
+    | giant-zombie-rat | `TAIL_LEVEL=1 TAIL_SWAY=0.6 PARTS=1 TAIL_TIP=rearmost` |
+
+    The clips each takes, and its `lods.blend`, are in its `rigged/archive/feet-flat-2026-12-27/`.
 
 The elephant and brachiosaurus walk slower for their size, with more feet down (`WALK_FR`
 0.1 and 0.08, `WALK_DUTY` 0.6; the default 0.25 is a horse's own walk): their feet's travel
