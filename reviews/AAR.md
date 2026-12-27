@@ -147,3 +147,12 @@
 - Surprised: the report's suggested check ("each joint swings the same way at both ends") was too strict. The fixed bestLoop picks a seam either side of a turnaround, where the direction flips but the arm is all but still, so the test pins the jump in speed instead. And velocities read one-sided at the clip's ends but centred inside it biased seams away from the ends; reading every candidate as playback crosses the seam removed that.
 - Friction: the tunnel's SSH forward had died with the previous dev server and nothing said so; Tonio found it from the road. When restarting the server, check `pgrep -fl "ssh.*8031"`.
 - Cycle: none.
+
+## 0.15.0 — 2026-12-27
+
+- Went well: the hands-on pass found what the full gate and a 110-page headless sweep could not: a pose that would not stay, a library subject behind you in a headset, a gun that turned the view with it. The re-review's fixes were each checked against the old code first and seen to fail there.
+- Didn't: the full gate passed a character-file check with a hole in it (an untrusted picture beside a recipe's inputs let the rest through, there since 0.14.0). The fast re-review of a few commits found it. A reader of untrusted files needs a table of hostile inputs, not one bad example.
+- Didn't: I asked Tonio for the npm approval the moment 0.15.0 was staged, while npm was still validating it and could not take one. The run then gave up after an hour and ended green with nothing published. The new publish.yml asks only when npm is ready, and an approval that never comes ends red.
+- Surprised: the emulated headset always has a head pose, so a framed subject landed in front of you there and behind you on a Quest, where the first frames have none. Anything placed at session start needs a check that withholds the pose.
+- Friction: the dev server's formatter churn sat uncommitted again (as in 0.12.0). Release work in its own worktree kept it out of the release commit. After the release I ran `bun stop --help` to read its help; `stop` ignores flags, so it stopped the dev server.
+- Cycle: none.
