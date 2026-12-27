@@ -50,7 +50,7 @@ It matters where there is little arithmetic per byte, and hardly at all where th
 TJS passes a `wasmBuffer` array without copying it; AssemblyScript's generated glue copies every time, and
 anything better is written by hand, as it was for this comparison.
 
-What was missing: nothing can be freed (four packed bodies filled the fixed 64 MB and the next call threw), and
+What was missing: nothing can be freed (a test that packed two bodies, at two grid sizes each, ran out of the fixed 64 MB and threw), and
 an array that is not a `wasmBuffer` is copied both ways even when the kernel only reads it.
 
 ## TJS's compiler against AssemblyScript's
