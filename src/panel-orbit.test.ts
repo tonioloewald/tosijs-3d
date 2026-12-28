@@ -18,6 +18,7 @@ import {
   hangUnder,
   clearOfBar,
   xrBarElevation,
+  xrBottomDrop,
   xrLayoutRect,
   xrLayoutSeat,
   XR_BAR_NOTICE_DEG,
@@ -581,6 +582,71 @@ describe('one layout, two presentations', () => {
     const halfAz =
       Math.atan((220 * 0.0018) / 2 / 1.4 / Math.cos(a.elevationDeg * rad)) / rad
     expect(b.azimuthDeg - a.azimuthDeg).toBeGreaterThan(2 * halfAz)
+  })
+
+  // PINNED TO THE BOTTOM. The rectangle's bottom is the view's at its sides
+  // (35 deg across, -39.3 + 5); ahead the view goes down to -45.
+  const status = { width: 180, height: 40 }
+  const centred = { left: '50%', anchorX: 0.5, bottom: '2%', anchorY: 1 } as const
+  const rectBottom = rect.topDeg - rect.height * rect.unitDeg
+  /** The view's bottom `az` degrees across, the margin above it. */
+  const floorAt = (az: number) =>
+    Math.atan(Math.tan(-45 * rad) * Math.cos(az * rad)) / rad + 5
+  test('a narrow panel in the middle goes lower than the rectangle', () => {
+    const drop = xrBottomDrop([{ pin: centred, size: status }], rect, UNDER, -45)
+    // About five degrees on a Quest 3: from the sides' bottom to the middle's.
+    expect(drop).toBeGreaterThan(4)
+    expect(drop).toBeLessThan(6)
+    const s = xrLayoutSeat(centred, status, rect, UNDER, drop)
+    const b = extent(s, status.height).bottom
+    // Below the rectangle, and still the margin above the view's bottom at
+    // its own far edge.
+    expect(b).toBeLessThan(rectBottom)
+    expect(b).toBeGreaterThanOrEqual(floorAt(s.halfWideDeg) - 1e-6)
+    expect(s.azimuthDeg).toBeCloseTo(0, 5)
+  })
+  test('one that reaches the side stays on the rectangle', () => {
+    const corner = { left: 0, bottom: 0 }
+    expect(
+      xrBottomDrop([{ pin: corner, size: status }], rect, UNDER, -45)
+    ).toBeCloseTo(0, 1)
+  })
+  test('they move together: a stack from the bottom keeps its gap', () => {
+    // A wide one at the bottom, a narrow one 8 units above it.
+    const wide = { width: 600, height: 60 }
+    const low = { left: '50%', anchorX: 0.5, bottom: 8, anchorY: 1 } as const
+    const high = {
+      left: '50%',
+      anchorX: 0.5,
+      bottom: 8 + 60 + 8,
+      anchorY: 1,
+    } as const
+    const all = [
+      { pin: low, size: wide },
+      { pin: high, size: status },
+    ]
+    const drop = xrBottomDrop(all, rect, UNDER, -45)
+    // The wide one decides: less than the narrow one alone would take.
+    expect(drop).toBeLessThan(
+      xrBottomDrop([{ pin: high, size: status }], rect, UNDER, -45)
+    )
+    const w = xrLayoutSeat(low, wide, rect, UNDER, drop)
+    const a = extent(w, wide.height)
+    const b = extent(
+      xrLayoutSeat(high, status, rect, UNDER, drop),
+      status.height
+    )
+    expect(b.bottom - a.top).toBeCloseTo(8 * rect.unitDeg, 1)
+    // And the wide one's far edge is still in view.
+    expect(a.bottom).toBeGreaterThanOrEqual(floorAt(w.halfWideDeg) - 1e-6)
+  })
+  test('panels pinned by the top are left where they were', () => {
+    expect(
+      xrBottomDrop([{ pin: left(UNDER), size: tools }], rect, UNDER, -45)
+    ).toBe(0)
+    const a = xrLayoutSeat(left(UNDER), tools, rect, UNDER)
+    const b = xrLayoutSeat(left(UNDER), tools, rect, UNDER, 5)
+    expect(b.elevationDeg).toBe(a.elevationDeg)
   })
 })
 

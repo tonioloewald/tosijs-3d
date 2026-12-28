@@ -474,6 +474,7 @@ import {
   clearOfBar,
   xrBarElevation,
   xrLayoutRect,
+  xrBottomDrop,
   xrLayoutSeat,
   XR_BAR_NOTICE_DEG,
   orbitPosition,
@@ -10881,12 +10882,32 @@ export class B3d extends Component {
       metresPerUnit: XR_PANEL_K,
       distance: XR_BAR_DISTANCE,
     })
-    return xrLayoutSeat(
-      pin,
-      { width: vb.width || 400, height: vb.height || 400 },
-      rect,
-      UNDER_BAR
-    )
+    const size = { width: vb.width || 400, height: vb.height || 400 }
+    // Panels pinned to the bottom go to the view's bottom where the widest
+    // of them ends, together (panel-orbit's xrBottomDrop): every one the
+    // page declares counts, open or not, so opening one moves no other.
+    const drop =
+      pin?.bottom != null && pin.top == null
+        ? xrBottomDrop(
+            [
+              { pin, size },
+              ...this._systemEntries().map(({ spec }) => {
+                const box = spec.svg?.viewBox?.baseVal
+                return {
+                  pin: spec.screenAnchor,
+                  size: {
+                    width: box?.width || 400,
+                    height: box?.height || 400,
+                  },
+                }
+              }),
+            ],
+            rect,
+            UNDER_BAR,
+            this._xrViewBottomDeg
+          )
+        : 0
+    return xrLayoutSeat(pin, size, rect, UNDER_BAR, drop)
   }
   /**
    * Lay the open system panels out again in a headset (the view measured,

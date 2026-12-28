@@ -160,7 +160,9 @@ back). Give it an `id` and it opens where it was left on the next visit too,
 flat and in a headset, each its own spot (kept in this browser, per page). In a headset the same panels follow you in, laid out by the same pins
 in the view ahead (the safe frustum standing in for the canvas, under the
 system bar), so columns stay columns, nothing overlaps that does not overlap
-on a screen, and nothing opens out of view. Where you drag them, they
+on a screen, and nothing opens out of view. One pinned to the bottom sits
+at the bottom of the view where it is, which is lower ahead of you than at
+the sides. Where you drag them, they
 overlap in one order for both eyes, the last pressed in front, and never
 over the bar. An exclusive panel (the settings panel, an inventory) still
 opens and closes over them without closing them.

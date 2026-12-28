@@ -74,6 +74,13 @@ as it is on a screen, and nothing that does not overlap on a screen overlaps in
 the headset. Seating each panel on its own from its pin, as before, did not
 keep the gaps between panels of different heights, and a column ran into
 itself.
+
+One thing differs. The rectangle's bottom is the view's bottom at its SIDES,
+and a view's bottom is lower ahead of you than at its sides, so a panel pinned
+to the bottom that does not reach the sides (a status line in the middle) would
+sit well above the bottom of the view. Panels pinned to the bottom therefore go
+lower, to the view's bottom where the widest of them ends (`xrBottomDrop`), all
+by the same amount, so a stack built up from the bottom keeps its gaps.
 */
 
 import {
@@ -506,14 +513,23 @@ export function xrLayoutRect(o: {
  * Where a panel `size` units big, pinned by `pin`, sits in the rectangle:
  * its middle's angles and the scale it is drawn at (below 1 when the room
  * under its top is shorter than it, as on a screen). Unpinned, it hangs
- * under the bar, centred. `underBar` is where an unpinned one starts.
+ * under the bar, centred. `underBar` is where an unpinned one starts. One
+ * pinned to the bottom sits `bottomDropDeg` lower (`xrBottomDrop`).
  */
 export function xrLayoutSeat(
   pin: LayoutPin | undefined,
   size: { width: number; height: number },
   rect: XrLayoutRect,
-  underBar: number
-): { azimuthDeg: number; elevationDeg: number; scale: number } {
+  underBar: number,
+  /** How much lower a panel pinned to the bottom goes (`xrBottomDrop`). */
+  bottomDropDeg = 0
+): {
+  azimuthDeg: number
+  elevationDeg: number
+  scale: number
+  /** Half of what it covers side to side, seated there (degrees). */
+  halfWideDeg: number
+} {
   const p: LayoutPin = pin ?? { left: '50%', anchorX: 0.5, top: underBar }
   const vmin = Math.min(rect.width, rect.height)
   const len = (v: LayoutLength | undefined): AnchorLength | undefined =>
@@ -545,7 +561,10 @@ export function xrLayoutSeat(
     ],
     { width: rect.width, height: rect.height }
   ).boxes
-  const elevationDeg = rect.topDeg - (box.y + box.height / 2) * rect.unitDeg
+  const elevationDeg =
+    rect.topDeg -
+    (box.y + box.height / 2) * rect.unitDeg -
+    (pinnedToBottom(p) ? bottomDropDeg : 0)
   /*
   ITS PINNED EDGE STAYS PUT. Off the horizon a panel facing you covers more
   azimuth than on it (1 / cos of its elevation), while the view's sides are
@@ -563,5 +582,50 @@ export function xrLayoutSeat(
   const halfAz =
     Math.atan(halfTan / Math.max(0.2, Math.cos(elevationDeg * DEG))) / DEG
   const azimuthDeg = pointAz + (1 - 2 * ax) * halfAz
-  return { azimuthDeg, elevationDeg, scale }
+  return { azimuthDeg, elevationDeg, scale, halfWideDeg: halfAz }
+}
+
+/** Pinned by its bottom edge alone (a top pin as well stretches it). */
+function pinnedToBottom(pin: LayoutPin | undefined): boolean {
+  return pin?.bottom != null && pin.top == null
+}
+
+/**
+ * How much lower than the layout rectangle the panels pinned to the bottom
+ * go, in degrees (`xrLayoutSeat`'s `bottomDropDeg`). The rectangle's bottom
+ * is the view's bottom at the rectangle's sides; ahead of you the view goes
+ * lower (its edges are straight in tangents). Each such panel could go down
+ * to the view's bottom at its own far edge, `XR_LAYOUT_MARGIN_DEG` above it;
+ * all of them take the least of those, so they move together and a stack
+ * built up from the bottom keeps its gaps. `panels` are the page's panels
+ * (others are ignored); none pinned to the bottom gives 0.
+ */
+export function xrBottomDrop(
+  panels: {
+    pin: LayoutPin | undefined
+    size: { width: number; height: number }
+  }[],
+  rect: XrLayoutRect,
+  underBar: number,
+  viewBottomDeg: number
+): number {
+  const rectBottom = rect.topDeg - rect.height * rect.unitDeg
+  let least = Infinity
+  for (const { pin, size } of panels) {
+    if (!pinnedToBottom(pin)) continue
+    // Twice: lower down a panel covers more from side to side, so the
+    // second pass measures it where the first would put it, and its answer
+    // (the smaller one) leaves it inside that.
+    let own = 0
+    for (let pass = 0; pass < 2; pass++) {
+      const s = xrLayoutSeat(pin, size, rect, underBar, own)
+      const far = Math.min(89, Math.abs(s.azimuthDeg) + s.halfWideDeg)
+      const floor =
+        Math.atan(Math.tan(viewBottomDeg * DEG) * Math.cos(far * DEG)) / DEG +
+        XR_LAYOUT_MARGIN_DEG
+      own = Math.max(0, rectBottom - floor)
+    }
+    least = Math.min(least, own)
+  }
+  return Number.isFinite(least) ? least : 0
 }
