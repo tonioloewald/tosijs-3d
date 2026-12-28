@@ -22,10 +22,12 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 ### Changed
 
 - Binding a body to its skeleton (`boneHeat`, so the character builder, the rig tool and `autoRig`) is about ten times faster: 507 to 40 ms for a 5,000 vertex body, 1.7 s to 165 ms for an 11,000 vertex one. Its `iterations` option is ignored: the solve is exact. The `visible` test finds every surface in the way (it could step past a corner), which moves some weights by up to 3%.
+- A turret's `smart` allows for its shells slowing down as well as dropping, so a smart one hits at the end of its range where it used to fall short (1.75 m wide at 28 m with a 24 m/s shell, now 0.1). A dumb one aims as before. If a turret you tuned near `1` is now too deadly at range, about `0.75` is what `1` was at 30 m ([turret](/b3d-turret/)).
 - The tailor lays its even surface over a body 4 to 6 times faster and drapes 5 to 6 times faster. `meshSdf` keeps a copy of the mesh it is given, and its `boundaryEdges` no longer counts texture seams.
 
 ### Fixed
 
+- The main entry's types compile where the optional `@babylonjs/gui`, `@babylonjs/materials` and `@babylonjs/loaders` are not installed, so a package built on tosijs-3d passes a type check of its own tarball with `skipLibCheck` off. An app still needs all four Babylon packages to run the scene components.
 - A mesh with a vertex that is nowhere (`NaN`) was held almost wholly by one bone a vertex, and tore when it bent. It now binds like any other.
 - `meshSdf` could call a point just off a texture seam inside when it was outside.
 - The tailor lost edits. A drape starting or settling let go of the point or slider you were dragging and moved the outline under the pointer. Closing the panel before the cloth had settled kept the cloth from before the edit, opening it again at once brought the old outline back, a colour changed on a garment already worn went back when you closed it, and edits to a saved garment were lost if the page was reloaded. All are kept now; a saved garment is stored as you edit it. The rig and effect tools' own panels no longer cut a drag short either.

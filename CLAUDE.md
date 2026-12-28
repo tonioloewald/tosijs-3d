@@ -919,6 +919,7 @@ Same discipline as `fly-by-wire`/`world-store`: the `*.ts` model files are pure,
 | `src/b3d-warhead.ts`          | `<tosi-b3d-warhead>` — on `detonate(center)` gathers `b3d-destroyable`s in range (LOS raycast), applies `warhead.ts` AOE + explosion FX        |
 | `src/b3d-launcher.ts`         | `<tosi-b3d-launcher>` — scene-side shoot loop; drives projectile meshes via `ballistics.ts`, ammo via `resource.ts`, swept collision → warhead |
 | `src/b3d-turret.ts`           | `<tosi-b3d-turret>` — auto-tracking gun; slews to lead + elevate (`smart` dial), `can-bear` flag → reticle color                               |
+| `src/turret-aim.ts`           | Pure: where a turret of a given `smart` aims. Lead is full by 0.5; the shell's fall (drop AND drag, its arc and its lateness together) by 1. Tests fly the shells |
 
 **HUD & Radar (aircraft):**
 
@@ -1133,6 +1134,13 @@ tarball into an empty directory and importing it under plain Node.
 
 `import-extensions.test.ts` asserts this of the SOURCE, so it fails at authoring
 time. Adding an extensionless import will turn it red — add the `.js`.
+
+**A type or side-effect import from an optional peer needs a marker.** `@babylonjs/gui`,
+`materials` and `loaders` are optional, and the main entry's `.d.ts` must compile without
+them. Name such a type in `src/babylon-optional.ts` (`/** @ts-ignore */` over an
+`import('…')` type: exact when installed, `any` when not; a `//` marker does not survive
+into the `.d.ts`), and put the same marker over an `import '…'` kept for its side effects.
+`bun run test-consumer` checks it.
 
 **Pure modules are exported as subpaths** (`tosijs-3d/light-settings`) via an
 `"./*"` entry in `exports`. That is what makes headless validation real: the

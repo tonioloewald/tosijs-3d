@@ -1,9 +1,9 @@
 /*#
 # b3d-turret
 
-An **auto-tracking gun** — it slews its barrel to lead a moving target and elevate for
-gravity drop (how much of each is governed by `smart`; drop uses `ballisticAim` from
-[ballistics.ts](?ballistics.ts)), turns within a `traverseRate` budget (`steerToward`
+An **auto-tracking gun** — it slews its barrel to lead a moving target and aim high for
+a shell that drops and slows on its way (how much of each is governed by `smart`; the arc
+is `ballisticAim` from [ballistics.ts](?ballistics.ts)), turns within a `traverseRate` budget (`steerToward`
 from [guidance.ts](?guidance.ts)), and fires [warhead](?b3d-warhead.ts) shells
 ([spawnProjectile](?b3d-launcher.ts)) once the target is **in range and it can
 bear**. The barrel glows its `armedColor` the instant it has a firing solution — so
@@ -28,7 +28,7 @@ const scene = b3d(
       slider3d({ label: 'range', value: s.range, min: 8, max: 40, step: 1 }),
       slider3d({ label: 'fire rate', value: s.fireRate, min: 0.5, max: 8, step: 0.5 }),
       slider3d({ label: 'muzzle speed', value: s.muzzleSpeed, min: 15, max: 60, step: 1 }),
-      slider3d({ label: 'smart (drop comp)', value: s.smart, min: 0, max: 1, step: 0.05 }),
+      slider3d({ label: 'smart', value: s.smart, min: 0, max: 1, step: 0.05 }),
     ],
     sceneCreated(el, BABYLON) {
       orbitCam(el, { alphaDeg: -81.8, betaDeg: 56.2, radius: 34, target: [0, 3, 0] })
@@ -77,9 +77,10 @@ which **respawns at a fresh altitude** each time. It's fully automatic — no co
 just watch it acquire, engage, and correct. The **`smart` (0..1)** slider is a skill
 *curve*: at **0** it aims straight at where the target *is now* — so it whiffs the
 crossing motion and, at the default low muzzle speed, **falls short**. **Leading ramps in
-first — full by 0.5** — then **drop compensation** finishes ramping to **1**, elevating
-the barrel for gravity. So low-smart turrets lead but shoot flat; high-smart ones lead
-*and* arc their shots onto target. (0.5–1 is reserved to fold in target
+first — full by 0.5** — while **allowing for the shell's fall** ramps all the way to
+**1**: how far it drops, and how much `drag` slows it, so it drops further and arrives
+later. So low-smart turrets lead but shoot flat; high-smart ones lead *and* arc their
+shots onto target. (0.5–1 is reserved to fold in target
 acceleration/turn-rate prediction later.) Drop the traverse rate to watch it struggle to
 keep up even when smart.
 
@@ -93,7 +94,7 @@ keep up even when smart.
 | `fireRate` | `2` | Max shots per second |
 | `range` | `30` | Won't fire beyond this distance |
 | `traverseRate` | `2.5` | Max barrel slew rate (rad/sec) |
-| `smart` | `0` | Skill curve 0..1: **lead** ramps to full by **0.5**, **drop** compensation to full by **1** (0 = aim at the target's current spot). 0.5–1 reserved for acceleration/turn-rate prediction later |
+| `smart` | `0` | Skill curve 0..1: **lead** ramps to full by **0.5**, allowing for the shell's **drop and drag** to full by **1** (0 = aim at the target's current spot). 0.5–1 reserved for acceleration/turn-rate prediction later |
 | `aimTolerance` | `6` | Fires only when the barrel is within this many degrees of the solution |
 | `gravity` / `drag` / `mass` | `-9.81` / `0.01` / `1` | Shell ballistics (see b3d-launcher) |
 | `damage` / `fullRadius` / `blastRadius` / `los` | `20` / `1` / `2.5` / `'on'` | Warhead payload (see b3d-warhead) |
@@ -107,9 +108,10 @@ import { loadLibraryMesh } from './library-mesh.js'
 import { findBarrel } from './model-transform.js'
 import { AbstractMesh, isOff, sceneDelta } from './b3d-utils.js'
 import type { B3d } from './tosi-b3d.js'
-import { ballisticAim, type BallisticParams } from './ballistics.js'
+import { type BallisticParams } from './ballistics.js'
 import { spawnProjectile } from './b3d-launcher.js'
-import { steerToward, gNormalize, gSub, type Vec3 } from './guidance.js'
+import { steerToward, gNormalize, type Vec3 } from './guidance.js'
+import { turretAim } from './turret-aim.js'
 import type { WarheadSpec } from './warhead.js'
 
 const RAD_TO_DEG = 180 / Math.PI
@@ -138,8 +140,8 @@ export class B3dTurret extends AbstractMesh {
     fireRate: 2,
     range: 30,
     traverseRate: 2.5, // rad/sec
-    // Drop compensation 0..1: 0 aims straight (naive, falls short at range); 1 fully
-    // elevates for gravity so it hits harder/farther targets without more muzzle speed.
+    // Skill 0..1: 0 aims straight at the target (falls short at range); lead is full
+    // by 0.5, and allowing for the shell's fall (drop and drag) by 1. See turret-aim.
     smart: 0,
     aimTolerance: 6, // degrees within which it fires
     gravity: -9.81,
@@ -340,31 +342,15 @@ export class B3dTurret extends AbstractMesh {
       const mount: Vec3 = { x: base.x, y: base.y + 0.55, z: base.z }
       inRange = this._dist(tPos, mount) <= this.range
 
-      // `smart` (0..1) is a skill CURVE governing lead and drop, with lead ramping in
-      // faster than drop:
-      //  - 0     = dumb: aim straight at where the target IS now (whiffs crossing
-      //            motion, falls short at range).
-      //  - →0.5  = lead ramps to FULL (aim where the target WILL be).
-      //  - →1    = drop compensation ramps to full (elevate for gravity).
-      // (The 0.5..1 band is where target acceleration / turn-rate prediction will fold
-      //  in later — for now it just finishes the drop ramp.)
-      const smart = Math.max(0, Math.min(1, this.smart))
-      const leadK = Math.min(1, smart / 0.5) // full lead by 0.5
-      const dropK = smart // full drop by 1
-      const flight = this._dist(tPos, mount) / Math.max(1, this.muzzleSpeed)
-      const aimPoint: Vec3 = {
-        x: tPos.x + tVel.x * flight * leadK,
-        y: tPos.y + tVel.y * flight * leadK,
-        z: tPos.z + tVel.z * flight * leadK,
-      }
-      const straight = gNormalize(gSub(aimPoint, mount)) // line to the (lead-adjusted) point
-      const ball =
-        ballisticAim(mount, aimPoint, this.muzzleSpeed, this.gravity) ??
-        straight
-      solution = gNormalize({
-        x: straight.x + (ball.x - straight.x) * dropK,
-        y: straight.y + (ball.y - straight.y) * dropK,
-        z: straight.z + (ball.z - straight.z) * dropK,
+      solution = turretAim({
+        mount,
+        target: tPos,
+        velocity: tVel,
+        speed: this.muzzleSpeed,
+        gravity: this.gravity,
+        drag: this.drag,
+        mass: this.mass,
+        smart: this.smart,
       })
       // Slew the aim toward the solution within the traverse budget.
       this._aim = gNormalize(
