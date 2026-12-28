@@ -919,7 +919,7 @@ Same discipline as `fly-by-wire`/`world-store`: the `*.ts` model files are pure,
 | `src/b3d-warhead.ts`          | `<tosi-b3d-warhead>` — on `detonate(center)` gathers `b3d-destroyable`s in range (LOS raycast), applies `warhead.ts` AOE + explosion FX        |
 | `src/b3d-launcher.ts`         | `<tosi-b3d-launcher>` — scene-side shoot loop; drives projectile meshes via `ballistics.ts`, ammo via `resource.ts`, swept collision → warhead |
 | `src/b3d-turret.ts`           | `<tosi-b3d-turret>` — auto-tracking gun; slews to lead + elevate (`smart` dial), `can-bear` flag → reticle color                               |
-| `src/turret-aim.ts`           | Pure: where a turret of a given `smart` aims. Lead is full by 0.5; the shell's fall (drop AND drag, its arc and its lateness together) by 1. Tests fly the shells |
+| `src/turret-aim.ts`           | Pure: where a turret of a given `smart` aims (`turretAim`, `turretSkill`). NOT in lockstep (Tonio): the parts of a firing solution that take more computing come in later: rough lead 0 to 0.5, drop 0.25 to 0.75, the true meeting point (`interceptTime`) 0.5 to 0.75, the shell's real flight and drag (`flatFireAim`, a formula: 0.1 µs where flying the shell is 4 to 60) 0.75 to 1. 0 and 0.5 aim as 0.15 did. Tests fly the shells |
 
 **HUD & Radar (aircraft):**
 

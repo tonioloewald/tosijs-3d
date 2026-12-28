@@ -7,7 +7,7 @@ you are shown is the arc you get. [[b3d-launcher]] and [[b3d-turret]] are
 built on it.
 
 ```javascript
-import { ballisticStep, predictPath, ballisticAim } from 'tosijs-3d/ballistics'
+import { ballisticStep, predictPath, ballisticAim, flatFireAim } from 'tosijs-3d/ballistics'
 
 const params = { gravity: { x: 0, y: -9.81, z: 0 }, dragCoeff: 0.002, mass: 1 }
 const shell = { pos: { x: 0, y: 2, z: 0 }, vel: { x: 0, y: 30, z: 80 } }
@@ -24,6 +24,10 @@ const { points, impact } = predictPath(shell, params, {
 // The direction to fire at `speed` to hit a target, allowing for the drop
 // (null if it is out of reach). The last argument allows for drag too.
 const aim = ballisticAim(shell.pos, { x: 0, y: 0, z: 200 }, 120, -9.81, params)
+
+// The same from a formula alone, with how long the shot takes: for something
+// that aims every frame, as a turret does.
+const { dir, time } = flatFireAim(shell.pos, { x: 0, y: 0, z: 200 }, 120, -9.81, params)
 ```
 
 Gravity does not depend on mass; drag is quadratic and is divided by mass, so
@@ -126,6 +130,77 @@ export function ballisticAim(
   const s = Math.sin(angle)
   // Unit already: (c·ĥ)² + s² = c² + s² = 1.
   return { x: (dx / horiz) * c, y: s, z: (dz / horiz) * c }
+}
+
+/** A firing solution: where to point, and how long the shot takes to get there. */
+export interface FiringSolution {
+  /** The direction to launch in (a unit vector). */
+  dir: Vec3
+  /** Seconds until the shot arrives. */
+  time: number
+}
+
+/**
+ * `ballisticAim` as a FORMULA, drag included, with the shot's time of flight:
+ * nothing is flown, so it costs the same at any range (a tenth of a
+ * microsecond, where flying the shot takes 4 to 60). For what aims every frame.
+ *
+ * Quadratic drag slows a shot by `e^(-k × path length)` exactly, and its slope
+ * falls by `g / vx²` per metre exactly; the one approximation is the path's
+ * length, taken as the ground distance stretched by the arc's mean slope. For
+ * arcs under about 30° it lands within 0.2 m of the flown shot at 30 m, and a
+ * shell's own flight differs by 0.1 m there between 60 and 120 frames a second.
+ * Steeper, or at the very end of its reach, it falls short by more. Without
+ * drag it is `ballisticAim`'s answer.
+ *
+ * Null when the target is out of reach.
+ */
+export function flatFireAim(
+  origin: Vec3,
+  target: Vec3,
+  speed: number,
+  gravityY: number,
+  drag?: { dragCoeff: number; mass: number }
+): FiringSolution | null {
+  const dx = target.x - origin.x
+  const dy = target.y - origin.y
+  const dz = target.z - origin.z
+  const x = Math.hypot(dx, dz)
+  const far = Math.hypot(x, dy)
+  if (far < 1e-9 || !(speed > 0)) return null
+  const g = Math.abs(gravityY)
+  const k =
+    drag != null && drag.mass > 0 ? Math.max(0, drag.dragCoeff) / drag.mass : 0
+  // Straight up or down, or no gravity: a straight line.
+  if (x < 1e-6 || g < 1e-9)
+    return {
+      dir: { x: dx / far, y: dy / far, z: dz / far },
+      time: k > 0 ? Math.expm1(k * far) / (k * speed) : far / speed,
+    }
+  const chord = dy / x
+  const sec = (slope: number) => Math.sqrt(1 + slope * slope)
+  let slope = chord
+  // Drag per metre of GROUND: k times how much longer the path is.
+  let K = k
+  for (let pass = 0; pass < (k > 0 ? 3 : 1); pass++) {
+    const u = 2 * K * x
+    // The drop's distance term: x²/2 without drag.
+    const D =
+      u < 1e-4
+        ? ((x * x) / 2) * (1 + u / 3)
+        : (Math.expm1(u) / (2 * K) - x) / (2 * K)
+    const a = (g * D) / (speed * speed)
+    const disc = x * x - 4 * a * (dy + a)
+    if (disc < 0) return null
+    slope = (x - Math.sqrt(disc)) / (2 * a) // the low arc
+    // The slope runs from `slope` at launch to about 2·chord - slope on arrival.
+    K = (k * (sec(slope) + 4 * sec(chord) + sec(2 * chord - slope))) / 6
+  }
+  const cos = 1 / sec(slope)
+  return {
+    dir: { x: (dx / x) * cos, y: slope * cos, z: (dz / x) * cos },
+    time: K > 0 ? Math.expm1(K * x) / (K * speed * cos) : x / (speed * cos),
+  }
 }
 
 /** `ballisticAim` with drag: aim as if there were none, fly it, aim higher by the miss. */

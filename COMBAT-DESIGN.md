@@ -456,6 +456,11 @@ the launchers do the firing. Composition again.
   the present position (no lead, no drop); `smart` uses the full firing solution
   (lead **and** ballistic drop); between interpolates both. (No separate
   direct-fire mode — it's just smartness 0.)
+- **Not in lockstep (Tonio, 2026-12-28).** Between 0 and 1 the parts of the
+  solution come in one after another, the ones that take more computing later
+  on the dial: rough lead 0 to 0.5, drop 0.25 to 0.75, the true meeting point
+  0.5 to 0.75, the shell's drag and real time of flight 0.75 to 1
+  (`turret-aim.ts`). A smarter gunner is one who works out more.
 - **Idle: return to forward/neutral** when no target.
 
 ### Control modes (self-acquire vs. directed)

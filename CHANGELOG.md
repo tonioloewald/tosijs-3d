@@ -18,15 +18,17 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - In a headset, the hand holding a gun aims it: the shot lands where your hand points (bullet drop allowed for), the character's body follows the gun, and your view turns only with the stick. You walk the way you look. In first person the gun is in your hand, the character's arm reaching to it and its other hand on the foregrip. A bow is aimed with the left hand and loosed with the right trigger. The pointer's beam stays on the hand that aims, except while the other points at a panel. `<tosi-b3d-biped xr-aim="stick">` aims with the right stick, as before ([biped](/b3d-biped/)).
 
 - `ballisticAim` takes the round's drag as a last argument, for a slow shot that would otherwise fall short ([ballistics](/ballistics/)).
+- `flatFireAim` is a firing solution from a formula, drag included, with the shot's time of flight: for what aims every frame ([ballistics](/ballistics/)). `interceptTime` is when a shot meets a moving target ([guidance](/guidance/)). `turretAim` and `turretSkill` are a turret's aim as pure functions.
 
 ### Changed
 
 - Binding a body to its skeleton (`boneHeat`, so the character builder, the rig tool and `autoRig`) is about ten times faster: 507 to 40 ms for a 5,000 vertex body, 1.7 s to 165 ms for an 11,000 vertex one. Its `iterations` option is ignored: the solve is exact. The `visible` test finds every surface in the way (it could step past a corner), which moves some weights by up to 3%.
-- A turret's `smart` allows for its shells slowing down as well as dropping, so a smart one hits at the end of its range where it used to fall short (1.75 m wide at 28 m with a 24 m/s shell, now 0.1). A dumb one aims as before. If a turret you tuned near `1` is now too deadly at range, about `0.75` is what `1` was at 30 m ([turret](/b3d-turret/)).
+- A turret's `smart` brings in the parts of a firing solution by stages, the ones that take more working out later: rough lead from 0 to 0.5, drop from 0.25 to 0.75, where shell and target actually meet from 0.5 to 0.75, and the shell's drag and real time of flight from 0.75 to 1. At 0 and at 0.5 a turret aims as before. Above 0.5 it is a better shot than it was: at 1 it lands within a quarter of a metre of anything in reach, where it fell short at range and behind a crossing target. If a turret you tuned near `1` is now too deadly, `0.75` is what `1` was against a standing target ([turret](/b3d-turret/)).
 - The tailor lays its even surface over a body 4 to 6 times faster and drapes 5 to 6 times faster. `meshSdf` keeps a copy of the mesh it is given, and its `boundaryEdges` no longer counts texture seams.
 
 ### Fixed
 
+- A turret reads its target's speed over the last fifth of a second, where it took it from a single frame. At an uneven frame rate the reading swung by half, and a smart turret's shells landed up to 3 m either side of a crossing target.
 - The main entry's types compile where the optional `@babylonjs/gui`, `@babylonjs/materials` and `@babylonjs/loaders` are not installed, so a package built on tosijs-3d passes a type check of its own tarball with `skipLibCheck` off. An app still needs all four Babylon packages to run the scene components.
 - A mesh with a vertex that is nowhere (`NaN`) was held almost wholly by one bone a vertex, and tore when it bent. It now binds like any other.
 - `meshSdf` could call a point just off a texture seam inside when it was outside.

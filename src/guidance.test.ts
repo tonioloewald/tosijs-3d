@@ -7,6 +7,7 @@ import {
   steerToward,
   proNav,
   interceptLead,
+  interceptTime,
   boostAuthority,
   gLen,
   gNormalize,
@@ -184,5 +185,41 @@ describe('boostAuthority — the seeker fades in as the motor brings it up to sp
       expect(a).toBeGreaterThanOrEqual(0)
       expect(a).toBeLessThanOrEqual(1)
     }
+  })
+})
+
+describe('interceptTime', () => {
+  const origin = { x: 0, y: 0, z: 0 }
+
+  test('a standing target: the distance over the speed', () => {
+    expect(
+      interceptTime(origin, 20, { x: 0, y: 30, z: 40 }, { x: 0, y: 0, z: 0 })
+    ).toBeCloseTo(2.5, 9)
+  })
+
+  test('shot and target are in the same place then', () => {
+    const at = { x: 30, y: 5, z: 10 }
+    const vel = { x: -4, y: 1, z: 9 }
+    const t = interceptTime(origin, 25, at, vel)!
+    const aim = interceptLead(origin, 25, at, vel)!
+    expect(aim.x * 25 * t).toBeCloseTo(at.x + vel.x * t, 6)
+    expect(aim.y * 25 * t).toBeCloseTo(at.y + vel.y * t, 6)
+    expect(aim.z * 25 * t).toBeCloseTo(at.z + vel.z * t, 6)
+  })
+
+  test('sooner for one coming, later for one going, never for one that outruns the shot', () => {
+    const at = { x: 0, y: 0, z: 30 }
+    const still = interceptTime(origin, 20, at, { x: 0, y: 0, z: 0 })!
+    expect(interceptTime(origin, 20, at, { x: 0, y: 0, z: -10 })!).toBeCloseTo(
+      1,
+      9
+    )
+    expect(interceptTime(origin, 20, at, { x: 0, y: 0, z: 10 })!).toBeCloseTo(
+      3,
+      9
+    )
+    expect(still).toBeCloseTo(1.5, 9)
+    expect(interceptTime(origin, 20, at, { x: 0, y: 0, z: 25 })).toBeNull()
+    expect(interceptTime(origin, 20, at, { x: 0, y: 0, z: 20 })).toBeNull()
   })
 })

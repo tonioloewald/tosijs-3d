@@ -3,7 +3,7 @@
 
 An **auto-tracking gun** — it slews its barrel to lead a moving target and aim high for
 a shell that drops and slows on its way (how much of each is governed by `smart`; the arc
-is `ballisticAim` from [ballistics.ts](?ballistics.ts)), turns within a `traverseRate` budget (`steerToward`
+is from [ballistics.ts](?ballistics.ts)), turns within a `traverseRate` budget (`steerToward`
 from [guidance.ts](?guidance.ts)), and fires [warhead](?b3d-warhead.ts) shells
 ([spawnProjectile](?b3d-launcher.ts)) once the target is **in range and it can
 bear**. The barrel glows its `armedColor` the instant it has a firing solution — so
@@ -74,15 +74,31 @@ tosi-b3d { width: 100%; height: 100%; }
 A drone **orbits** the turret; the turret tracks it, **leads** the crossing motion, and
 fires when aligned (barrel glows red when it can bear). Shots arc in and blast the drone,
 which **respawns at a fresh altitude** each time. It's fully automatic — no controls;
-just watch it acquire, engage, and correct. The **`smart` (0..1)** slider is a skill
-*curve*: at **0** it aims straight at where the target *is now* — so it whiffs the
-crossing motion and, at the default low muzzle speed, **falls short**. **Leading ramps in
-first — full by 0.5** — while **allowing for the shell's fall** ramps all the way to
-**1**: how far it drops, and how much `drag` slows it, so it drops further and arrives
-later. So low-smart turrets lead but shoot flat; high-smart ones lead *and* arc their
-shots onto target. (0.5–1 is reserved to fold in target
-acceleration/turn-rate prediction later.) Drop the traverse rate to watch it struggle to
-keep up even when smart.
+just watch it acquire, engage, and correct. Drop the traverse rate to watch it
+struggle to keep up even when smart.
+
+## How smart
+
+`smart` (0 to 1) is a skill. At **0** the turret aims straight at where the target *is
+now*, so it misses anything crossing and, at the default low muzzle speed, falls short.
+The parts of a firing solution do not come in together: the ones that take more working
+out come in later.
+
+| `smart` | What comes in |
+|---------|---------------|
+| 0 → 0.5 | **Lead.** It aims ahead of the target, by how far the target moves while a shell covers the distance to where it is now |
+| 0.25 → 0.75 | **Drop.** It aims high for gravity |
+| 0.5 → 0.75 | **The meeting point.** It leads to where shell and target actually meet |
+| 0.75 → 1 | **The air.** The shell's real flight: its time along its arc, and the `drag` that makes it drop further and arrive later |
+
+So a turret at 0.5 leads roughly and shoots a little low, one at 0.75 has everything but
+the air, and one at 1 knows its shells: it lands within a quarter of a metre of anything
+it can reach. `turretAim` and `turretSkill` (`tosijs-3d/turret-aim`) are the same rule
+as pure functions, for a gunner of your own.
+
+It reads a target's speed over the last fifth of a second, so one that changes direction
+is led wrongly for a moment, and for as long again as the shell takes to arrive: weaving
+dodges a smart turret, running straight does not.
 
 ## Attributes
 
@@ -94,7 +110,7 @@ keep up even when smart.
 | `fireRate` | `2` | Max shots per second |
 | `range` | `30` | Won't fire beyond this distance |
 | `traverseRate` | `2.5` | Max barrel slew rate (rad/sec) |
-| `smart` | `0` | Skill curve 0..1: **lead** ramps to full by **0.5**, allowing for the shell's **drop and drag** to full by **1** (0 = aim at the target's current spot). 0.5–1 reserved for acceleration/turn-rate prediction later |
+| `smart` | `0` | Skill, 0 to 1 (0 aims at the target's current spot). The parts of a firing solution come in by stages: **lead** from 0 to 0.5, **drop** from 0.25 to 0.75, the **meeting point** from 0.5 to 0.75, the shell's **drag** from 0.75 to 1 |
 | `aimTolerance` | `6` | Fires only when the barrel is within this many degrees of the solution |
 | `gravity` / `drag` / `mass` | `-9.81` / `0.01` / `1` | Shell ballistics (see b3d-launcher) |
 | `damage` / `fullRadius` / `blastRadius` / `los` | `20` / `1` / `2.5` / `'on'` | Warhead payload (see b3d-warhead) |
@@ -111,7 +127,7 @@ import type { B3d } from './tosi-b3d.js'
 import { type BallisticParams } from './ballistics.js'
 import { spawnProjectile } from './b3d-launcher.js'
 import { steerToward, gNormalize, type Vec3 } from './guidance.js'
-import { turretAim } from './turret-aim.js'
+import { followTarget, turretAim, type TargetTrack } from './turret-aim.js'
 import type { WarheadSpec } from './warhead.js'
 
 const RAD_TO_DEG = 180 / Math.PI
@@ -140,8 +156,9 @@ export class B3dTurret extends AbstractMesh {
     fireRate: 2,
     range: 30,
     traverseRate: 2.5, // rad/sec
-    // Skill 0..1: 0 aims straight at the target (falls short at range); lead is full
-    // by 0.5, and allowing for the shell's fall (drop and drag) by 1. See turret-aim.
+    // Skill 0..1: 0 aims straight at the target (falls short at range). Lead, drop,
+    // the meeting point and the shell's drag come in by stages, the ones that take
+    // more working out later (turret-aim).
     smart: 0,
     aimTolerance: 6, // degrees within which it fires
     gravity: -9.81,
@@ -178,7 +195,7 @@ export class B3dTurret extends AbstractMesh {
   private _stopLoad: (() => void) | null = null
   private _aim: Vec3 = { x: 0, y: 0, z: 1 } // world-space unit barrel direction
   private _target?: BABYLON.AbstractMesh
-  private _lastTargetPos?: Vec3
+  private _track: TargetTrack | null = null
   private _cooldown = 0
   private _armed = false
   private _tick?: BABYLON.Observer<BABYLON.Scene>
@@ -300,13 +317,15 @@ export class B3dTurret extends AbstractMesh {
 
   /** Track a mesh: the turret leads and fires on it while it's in range. */
   track(mesh: BABYLON.AbstractMesh): void {
+    // A new target has no history: the last one's would be a leap between them.
+    if (mesh !== this._target) this._track = null
     this._target = mesh
   }
 
   /** Stop tracking (barrel holds its last heading, goes idle). */
   clearTarget(): void {
     this._target = undefined
-    this._lastTargetPos = undefined
+    this._track = null
   }
 
   /** World-space muzzle point (barrel tip). */
@@ -327,16 +346,9 @@ export class B3dTurret extends AbstractMesh {
     if (this._target != null && !this._target.isDisposed()) {
       const p = this._target.absolutePosition
       const tPos: Vec3 = { x: p.x, y: p.y, z: p.z }
-      // Finite-difference the target velocity for the lead solver.
-      const tVel: Vec3 =
-        this._lastTargetPos != null && dt > 1e-5
-          ? {
-              x: (tPos.x - this._lastTargetPos.x) / dt,
-              y: (tPos.y - this._lastTargetPos.y) / dt,
-              z: (tPos.z - this._lastTargetPos.z) / dt,
-            }
-          : { x: 0, y: 0, z: 0 }
-      this._lastTargetPos = tPos
+      // How it is moving, steadied: one frame's step swings with the frame rate.
+      this._track = followTarget(this._track, tPos, dt)
+      const tVel = this._track.velocity
 
       const base = this.mesh.absolutePosition
       const mount: Vec3 = { x: base.x, y: base.y + 0.55, z: base.z }

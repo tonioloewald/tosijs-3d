@@ -7,6 +7,7 @@ import {
   ballisticStep,
   predictPath,
   ballisticAim,
+  flatFireAim,
   type BallisticParams,
   type BallisticState,
 } from './ballistics.js'
@@ -254,5 +255,128 @@ describe('ballisticAim (firing-elevation solver)', () => {
     expect(
       ballisticAim({ x: 0, y: 0, z: 0 }, { x: 500, y: 0, z: 0 }, 8, -9.81)
     ).toBeNull()
+  })
+})
+
+describe('flatFireAim (a firing solution from a formula)', () => {
+  const origin = { x: 0, y: 1, z: 0 }
+  const shell = { dragCoeff: 0.01, mass: 1 }
+
+  /** Fly a shot and say how high it is, and when, at a ground distance. */
+  function flown(
+    dir: { x: number; y: number; z: number },
+    speed: number,
+    drag: number,
+    far: number
+  ) {
+    const s = {
+      pos: { ...origin },
+      vel: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed },
+    }
+    const params = {
+      gravity: { x: 0, y: -9.81, z: 0 },
+      dragCoeff: drag,
+      mass: 1,
+    }
+    const dt = 1 / 240
+    let d0 = 0
+    let y0 = origin.y
+    for (let i = 0; i < 2400; i++) {
+      ballisticStep(s, params, dt)
+      const d = Math.hypot(s.pos.x - origin.x, s.pos.z - origin.z)
+      if (d >= far) {
+        const f = (far - d0) / (d - d0)
+        return { y: y0 + (s.pos.y - y0) * f, time: (i + f) * dt }
+      }
+      d0 = d
+      y0 = s.pos.y
+    }
+    throw new Error('never got there')
+  }
+
+  test('without drag it is ballisticAim, with the time of flight', () => {
+    const target = { x: 12, y: 6, z: 30 }
+    const s = flatFireAim(origin, target, 30, -9.81)!
+    const aim = ballisticAim(origin, target, 30, -9.81)!
+    expect(s.dir.x).toBeCloseTo(aim.x, 9)
+    expect(s.dir.y).toBeCloseTo(aim.y, 9)
+    expect(s.dir.z).toBeCloseTo(aim.z, 9)
+    const far = Math.hypot(12, 30)
+    expect(s.time).toBeCloseTo(flown(s.dir, 30, 0, far).time, 2)
+    expect(
+      flatFireAim(origin, target, 30, -9.81, { dragCoeff: 0, mass: 1 })
+    ).toEqual(s)
+  })
+
+  test('with drag it lands where a flown shot does, and when', () => {
+    for (const [speed, far, up] of [
+      [24, 30, 0],
+      [24, 30, 4],
+      [35, 40, 4],
+      [40, 25, 10],
+      [60, 40, 0],
+    ]) {
+      const s = flatFireAim(
+        origin,
+        { x: 0, y: origin.y + up, z: far },
+        speed,
+        -9.81,
+        shell
+      )!
+      const hit = flown(s.dir, speed, shell.dragCoeff, far)
+      expect(Math.abs(hit.y - (origin.y + up))).toBeLessThan(0.15)
+      expect(Math.abs(s.time / hit.time - 1)).toBeLessThan(0.01)
+    }
+  })
+
+  test('drag asks for a higher aim and a longer flight', () => {
+    const target = { x: 0, y: 1, z: 30 }
+    const plain = flatFireAim(origin, target, 24, -9.81)!
+    const slowed = flatFireAim(origin, target, 24, -9.81, shell)!
+    expect(slowed.dir.y).toBeGreaterThan(plain.dir.y + 0.03)
+    expect(slowed.time).toBeGreaterThan(plain.time * 1.1)
+  })
+
+  test('a little drag is nearly none', () => {
+    const target = { x: 0, y: 3, z: 30 }
+    const plain = flatFireAim(origin, target, 24, -9.81)!
+    const barely = flatFireAim(origin, target, 24, -9.81, {
+      dragCoeff: 1e-7,
+      mass: 1,
+    })!
+    expect(barely.dir.y).toBeCloseTo(plain.dir.y, 5)
+    expect(barely.time).toBeCloseTo(plain.time, 5)
+  })
+
+  test('out of reach is null; straight up and no gravity are straight lines', () => {
+    expect(flatFireAim(origin, { x: 0, y: 1, z: 500 }, 8, -9.81)).toBeNull()
+    expect(
+      flatFireAim(origin, { x: 0, y: 1, z: 60 }, 24, -9.81, shell)
+    ).toBeNull()
+    expect(flatFireAim(origin, origin, 24, -9.81)).toBeNull()
+    expect(flatFireAim(origin, { x: 0, y: 9, z: 0 }, 24, -9.81)!.dir).toEqual({
+      x: 0,
+      y: 1,
+      z: 0,
+    })
+    const level = flatFireAim(origin, { x: 0, y: 1, z: 30 }, 24, 0)!
+    expect(level.dir).toEqual({ x: 0, y: 0, z: 1 })
+    expect(level.time).toBeCloseTo(1.25, 9)
+    // By name: a Babylon Vector3's x, y and z are getters.
+    const v = (x: number, y: number, z: number) =>
+      Object.create({
+        get x() {
+          return x
+        },
+        get y() {
+          return y
+        },
+        get z() {
+          return z
+        },
+      })
+    expect(flatFireAim(v(0, 1, 0), v(0, 3, 30), 24, -9.81, shell)).toEqual(
+      flatFireAim(origin, { x: 0, y: 3, z: 30 }, 24, -9.81, shell)
+    )
   })
 })

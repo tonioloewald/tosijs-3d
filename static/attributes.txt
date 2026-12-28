@@ -1342,7 +1342,7 @@ b3d-turret
   fireRate  = 2  — Max shots per second
   range  = 30  — Won't fire beyond this distance
   traverseRate  = 2.5  — Max barrel slew rate (rad/sec)
-  smart  = 0  — Skill curve 0..1: **lead** ramps to full by **0.5**, **drop** compensation to full by **1** (0 = aim at the target's current spot). 0.5–1 reserved for acceleration/turn-rate prediction later
+  smart  = 0  — Skill, 0 to 1 (0 aims at the target's current spot). The parts of a firing solution come in by stages: **lead** from 0 to 0.5, **drop** from 0.25 to 0.75, the **meeting point** from 0.5 to 0.75, the shell's **drag** from 0.75 to 1
   aimTolerance  = 6  — Fires only when the barrel is within this many degrees of the solution
   gravity  = -9.81  — Shell ballistics (see b3d-launcher)
   drag  = 0.01  — Shell ballistics (see b3d-launcher)

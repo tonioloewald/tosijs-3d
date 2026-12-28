@@ -2014,6 +2014,7 @@ export {
   steerToward,
   proNav,
   interceptLead,
+  interceptTime,
   boostAuthority,
   gAdd,
   gSub,
@@ -2033,7 +2034,15 @@ export {
 } from './model-transform.js'
 export { aoeFalloff, resolveAoe, dist3 } from './warhead.js'
 export type { WarheadSpec, AoeTarget } from './warhead.js'
-export { ballisticStep, predictPath, ballisticAim } from './ballistics.js'
+export {
+  ballisticStep,
+  predictPath,
+  ballisticAim,
+  flatFireAim,
+} from './ballistics.js'
+export type { FiringSolution } from './ballistics.js'
+export { turretAim, turretSkill, followTarget } from './turret-aim.js'
+export type { TurretShot, TurretSkill, TargetTrack } from './turret-aim.js'
 export type {
   BallisticParams,
   BallisticState,

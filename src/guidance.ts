@@ -6,11 +6,13 @@ round, one leads a gun, and both are used by [[b3d-launcher]] and
 [[b3d-turret]].
 
 ```javascript
-import { steerToward, proNav, interceptLead } from 'tosijs-3d/guidance'
+import { steerToward, proNav, interceptLead, interceptTime } from 'tosijs-3d/guidance'
 
 // A GUN: where to aim a round of `speed` so it meets a moving target.
 // Null if the target can outrun the round.
 const aim = interceptLead(gunPos, 300, targetPos, targetVel)
+// ...and how long the round takes to get there.
+const seconds = interceptTime(gunPos, 300, targetPos, targetVel)
 
 // A MISSILE, each frame: the direction proportional navigation wants...
 const want = proNav(missilePos, missileVel, targetPos, targetVel)
@@ -159,18 +161,17 @@ export function proNav(
 }
 
 /**
- * Firing-lead solver for a turret: given the shooter at `origin` firing a shot of
- * constant `speed`, and a target at `targetPos` moving at `targetVel`, return the unit
- * **aim direction** that makes the shot and target meet — or `null` if no solution
- * (target outruns the shot). Solves the quadratic for intercept time; ignores gravity
- * (good for fast/flat shots — the launcher's own drag/gravity add a small drop).
+ * WHEN a shot of constant `speed` fired from `origin` meets a target at
+ * `targetPos` moving at `targetVel`: seconds from now, or `null` if it never does
+ * (the target outruns the shot). The quadratic for the meeting time, in a
+ * straight line: gravity and drag are not in it.
  */
-export function interceptLead(
+export function interceptTime(
   origin: Vec3,
   speed: number,
   targetPos: Vec3,
   targetVel: Vec3
-): Vec3 | null {
+): number | null {
   const rel = gSub(targetPos, origin)
   const a = gDot(targetVel, targetVel) - speed * speed
   const b = 2 * gDot(rel, targetVel)
@@ -187,10 +188,30 @@ export function interceptLead(
     const t1 = (-b - sq) / (2 * a)
     const t2 = (-b + sq) / (2 * a)
     // Smallest positive time to intercept.
-    const pos = [t1, t2].filter((x) => x > 1e-6).sort((x, y) => x - y)
-    if (pos.length === 0) return null
-    t = pos[0]
+    const first = Math.min(t1, t2)
+    const last = Math.max(t1, t2)
+    if (first > 1e-6) t = first
+    else if (last > 1e-6) t = last
+    else return null
   }
-  const aim = gAdd(rel, gScale(targetVel, t)) // where the target will be
-  return gNormalize(aim)
+  return t
+}
+
+/**
+ * Firing-lead solver for a turret: given the shooter at `origin` firing a shot of
+ * constant `speed`, and a target at `targetPos` moving at `targetVel`, return the unit
+ * **aim direction** that makes the shot and target meet — or `null` if no solution
+ * (target outruns the shot). Ignores gravity (good for fast/flat shots — the
+ * launcher's own drag/gravity add a small drop).
+ */
+export function interceptLead(
+  origin: Vec3,
+  speed: number,
+  targetPos: Vec3,
+  targetVel: Vec3
+): Vec3 | null {
+  const t = interceptTime(origin, speed, targetPos, targetVel)
+  if (t == null) return null
+  // Where the target will be.
+  return gNormalize(gAdd(gSub(targetPos, origin), gScale(targetVel, t)))
 }
