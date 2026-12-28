@@ -154,6 +154,14 @@ retargeting, bone heat), in native overheads, and in reaching devices the web
 cannot. Measure before promising a speed-up. `PERF-DESIGN.md` records where
 wasm pays and where it is a pure loss, measured.
 
+**Without a JIT the web build is not an option, measured** (2026-12-28,
+`reviews/no-jit-2026-12-28.md`): a scene's frame costs 9 to 10 times more
+JavaScript (the Biped Playground 27 ms, City Drive 51 ms on an M5 Max; an
+Apple TV is about half as fast). So running the TypeScript library on Babylon
+Native in tvOS's JavaScriptCore is not a shortcut to Apple TV, though Babylon
+Native's rendering would now cope. It is the reason for rule 1 above: the
+script decides, native code does every per-frame loop.
+
 ## Consoles last
 
 wgpu has no public console backends, and console SDKs are under NDA (Bevy

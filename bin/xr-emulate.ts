@@ -21,6 +21,9 @@ two controllers can be posed and their triggers pulled from script.
   --landscape with --phone: the phone turned sideways (844×390)
   --cpu N    slow the page's CPU N times while the scripts run (a headset is
              several times slower than a laptop: timing bugs show here)
+  --jitless  run the page's JavaScript with no JIT (V8's interpreter only), as
+             a device that forbids one does (Apple TV, a console, an iPhone in
+             Lockdown Mode): what a frame costs there. WebAssembly is off too
   --counters print documents / DOM nodes / listeners / JS heap before and after
              the --script (after a collection): is something accumulating?
   --again n  with --counters: call window.__again() n more times, reading the
@@ -76,7 +79,7 @@ const path = args.find((a) => !a.startsWith('--') && a !== flag('script'))
 
 if (path == null || has('help')) {
   console.log(
-    'usage: bun bin/xr-emulate.ts <path> [--script f.js] [--pre f.js] [--out dir] [--name shot] [--flat] [--wait ms] [--cpu N]'
+    'usage: bun bin/xr-emulate.ts <path> [--script f.js] [--pre f.js] [--out dir] [--name shot] [--flat] [--wait ms] [--cpu N] [--jitless]'
   )
   process.exit(path == null ? 1 : 0)
 }
@@ -114,6 +117,7 @@ const chrome = Bun.spawn(
     // This browser opens only the dev server, whose certificate is local.
     ...XR_EMULATOR_LOCAL_CERT_ARGS,
     '--window-size=1400,800',
+    ...(has('jitless') ? ['--js-flags=--jitless'] : []),
     'about:blank',
   ],
   { stdout: 'ignore', stderr: 'ignore' }

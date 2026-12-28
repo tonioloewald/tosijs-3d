@@ -265,6 +265,21 @@ missing import, a dropped optional field, a boost gate that type-checked perfect
 memory leak), **runtime type contracts would have caught exactly none.** `tsc`, tests, and
 flying it caught them. That's where the leverage is.
 
+## Without a JIT, the question changes
+
+Everything above assumes a JIT, which every browser we run in has. An app's own JavaScriptCore on
+tvOS has none (and tvOS has no web view), nor does a console, nor an iPhone in Lockdown Mode.
+Measured 2026-12-28 (`reviews/no-jit-2026-12-28.md`): arithmetic runs 17 to 25 times slower,
+object-heavy code 5 to 6, and a real scene's frame 9 to 10 (the Biped Playground 2.8 to 26.8 ms,
+City Drive 5.5 to 50.6, on an M5 Max). Only a page whose work is on the GPU does not care (the
+crowd, 0.6 to 1.4 ms).
+
+WebAssembly is a partial answer there: in JavaScriptCore it runs interpreted with the JIT off, 3.6
+times faster than interpreted JavaScript and 11 times slower than compiled; V8 without a JIT has no
+WebAssembly at all. And most of a slow frame is not a kernel: it is Babylon's traversal, skeletal
+animation, controllers and panels. On those devices the work has to be native code, with script
+only deciding (NATIVE-DESIGN.md). `bun run xr <page> --flat --jitless` shows what any page costs.
+
 ## The candidate list
 
 **Wasm-shaped (batch, buffer-out, SIMD-friendly) — when measurement demands it:**

@@ -68,10 +68,14 @@ look:
 - **Audio is unsupported** ([#1765](https://github.com/BabylonJS/BabylonNative/issues/1765) open) —
   `b3d-sound.ts` is dead on arrival.
 - **Source-only public preview, no releases, explicitly unstable contract.**
-- Its playground **excludes 422 tests that pass on the web** (58.9%, vs 2.7% upstream) — and the
-  exclusion list reads like our dependency manifest: WaterMaterial, reflection probes with mirrors,
-  CSM shadows + LODs, GlowLayer, the atmosphere variants, particle helpers, GUI panels. (Fair
-  caveat: "excluded from CI" means untested, not proven broken. It is not encouraging either way.)
+- **Its rendering is no longer the problem** (read again 2026-12-28). Its validation list has 947
+  scenes and 62 (6.5%) are not run on Metal or Apple platforms; water material, cascaded shadows,
+  glow, reflection probes, mirrors, GUI, SSAO, clustered lights and thin instances all run. Six
+  months earlier it excluded 422 scenes (58.9%), which read like our dependency manifest.
+- **No tvOS target** (#1485, open since March 2025; a fork runs its Playground on an Apple TV 4K),
+  and **no JIT there**: a tosijs-3d scene's frame costs 9 to 10 times more JavaScript without one
+  (27 ms for the Biped Playground and 51 ms for City Drive on an M5 Max, measured:
+  `reviews/no-jit-2026-12-28.md`).
 
 Babylon **React** Native, incidentally, is _alive_ (`@babylonjs/react-native` 2.0.5, 2026-05-19, on
 RN 0.81 / Babylon 9) — the stale forum chatter saying otherwise is wrong. It just inherits every

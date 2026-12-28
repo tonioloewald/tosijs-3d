@@ -314,6 +314,10 @@ its ray to the exact hit distance (so re-casting it misses), and that its
 synthetic moves carry `button: 0` (so `PointerDragBehavior` cancels the drag).
 Neither exists on a mouse.
 
+`--jitless` runs the page with no JIT (V8's interpreter), as Apple TV, a
+console or an iPhone in Lockdown Mode would: what a frame costs there
+(`reviews/no-jit-2026-12-28.md`: 9 to 10 times more).
+
 `--flat --phone` is an iPhone's screen instead (390×844 at 3×, touch, its
 user agent), and a script's `window.__taps = [[x, y], …]` are real touches:
 how a phone report gets reproduced before asking for another try. It is
