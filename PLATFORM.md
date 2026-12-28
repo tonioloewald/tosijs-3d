@@ -286,7 +286,8 @@ See the virta board for the live XR items (`DECISIONS.md` → XR for their histo
   running on a first Quest); on visionOS an app's own engine has none, so the 9 to 10 times of
   `reviews/no-jit-2026-12-28.md` applies against a 90 Hz frame. §2's missing DOM and audio are
   the same everywhere.
-- **A native engine** (NATIVE-DESIGN.md) is the one route to a store app with no browser in it on
+- **A native engine** (NATIVE-DESIGN.md; Godot is a candidate for it and already runs
+  immersive on all three) is the one route to a store app with no browser in it on
   all three: OpenXR on both Androids (Google lists OpenXR 1.0 and 1.1), CompositorServices on
   visionOS. Nothing is built, and with a browser on every headset they are not the reason to
   build it. Apple TV and consoles are.

@@ -140,6 +140,7 @@ Rules this implies:
 - EARLY DECISION: build on Bevy, or our own engine on wgpu. Bevy already has
   PBR, skinning, cascaded shadows, glTF and animation (roughly a year of
   work); our own is smaller, ours, and shaped to this library. Not decided.
+  Godot is a third candidate: see "Godot as the work layer" below.
 - Shaders: our GLSL (inventory in part 2) ports to WGSL; naga translates
   GLSL mechanically, but our material PLUGINS inject code into Babylon's own
   PBR/Standard shaders at named hook points, so each needs an equivalent hook
@@ -166,7 +167,52 @@ script decides, native code does every per-frame loop.
 
 wgpu has no public console backends, and console SDKs are under NDA (Bevy
 console ports exist privately). Apple TV, desktop and mobile come almost free
-with Metal and Vulkan; consoles need a licensed porting partner.
+with Metal and Vulkan; consoles need a licensed porting partner. Godot has
+named ones (next section).
+
+## Godot as the work layer (read 2026-12-28)
+
+A third candidate for the early decision above, beside Bevy and our own
+engine. Read from Godot's docs, release page and repository; nothing was
+built.
+
+Godot 4.8 (10 December 2026) is a C++ engine under the MIT licence. It would
+take the WORK row: rendering, skinning, shadows, glTF, animation, particles,
+audio, input and store packaging. The tree and the code stay as designed: a
+Rust library loaded as a GDExtension (godot-rust) reads the XML, makes Godot
+nodes, runs AJS and holds the ported pure modules. Nobody writes GDScript or
+C#.
+
+| | Godot 4.8 |
+| --- | --- |
+| Desktop, Android, iOS, web | released (the web export is WebGL 2 only) |
+| Vision Pro | released: a window, or immersive with passthrough (Mobile renderer only, no C#) |
+| Quest, Pico, Android XR and other OpenXR headsets | released |
+| Consoles | through named companies: W4 Games' middleware for Switch, Xbox Series and PlayStation 5. The Godot Foundation was given console porting technology, to be rolled out "sometime in 2027" |
+| Apple TV | **in no release.** Pull request 118332, open since April 2026 and declared ready for broad testing and review on 16 December: Metal and OpenGL ES, the Siri Remote, controllers; it needs tvOS 26, has no simulator and no lasting `user://` storage. Two forks say they have shipped games to the App Store from tvOS branches |
+
+For:
+
+- It brings what Bevy would (roughly a year of renderer work), plus audio,
+  input, store export and a console route, all maintained by others.
+- A spatial shader in Godot is our code at fixed points (vertex, fragment,
+  light) in its own lit pipeline: the shape our material plugins have.
+- Native XR comes with it, including passthrough on Vision Pro, which WebXR
+  lacks. XR still stays on the web; this is a door, not a plan.
+
+Against:
+
+- We fit its scene tree, main loop and renderer; we do not shape them.
+- The road to Apple TV has three links that are not released: the tvOS
+  platform itself, GDExtension on tvOS (a to-do in that pull request), and
+  godot-rust on Apple's devices (experimental on iOS).
+- Running our TypeScript inside Godot (GodotJS: V8, QuickJS or
+  JavaScriptCore) is no shortcut. On tvOS it has no JIT, and the project has
+  been quiet since June 2026 and follows Godot 4.6. Babylon does not run in
+  Godot at all, so every `b3d-*` bridge is written again either way.
+
+The spike (step 4) can answer it: the same scene on Godot through
+godot-rust, on a desktop.
 
 ## Proposed steps
 
@@ -184,7 +230,7 @@ with Metal and Vulkan; consoles need a licensed porting partner.
 
 ## Open questions (Tonio's to decide)
 
-- Bevy, or our own engine on wgpu?
+- Bevy, our own engine on wgpu, or Godot ("Godot as the work layer")?
 - First native target: Apple TV, or native desktop?
 - New repo, or a workspace beside this one? (Suggest a new repo; this one is
   a published npm package with real consumers.)
