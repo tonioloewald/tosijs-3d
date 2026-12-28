@@ -166,6 +166,9 @@ where he is AIMING, and they are different things — which is the whole point o
 
 In a headset the hand holding the weapon aims it (`xrAim`): the shot lands where
 your hand points, drop allowed for, and in first person the gun is in your hand.
+A bow is in the left hand, so the left aims it and the right trigger looses the
+arrow. The beam stays on the hand that aims; the other has it while it points at
+a panel.
 The body turns to follow, but your view turns only with the stick, and walking
 goes where you look.
 
@@ -1392,6 +1395,15 @@ export class B3dBiped extends B3dControllable {
     )
   }
 
+  /**
+   * The hand whose pointing aims the raised weapon in a headset, or null. The
+   * scene keeps its pointer's beam on that hand (b3d-utils' `aimingPointer`).
+   */
+  get aimHand(): 'left' | 'right' | null {
+    const h = this._aimingHand()?.inputSource.handedness
+    return h === 'left' || h === 'right' ? h : null
+  }
+
   /** Read the hand and turn the sticks from the view's terms into the body's. */
   private _aimByHand(input: ControlInput, dt: number): ControlInput {
     const node = this._rootNode()
@@ -1513,7 +1525,13 @@ export class B3dBiped extends B3dControllable {
     const drop = weapon?.ballisticParams?.gravity.y
     const lay =
       hit?.hit && drop != null
-        ? ballisticAim(from, at, weapon.muzzleSpeed ?? 40, drop)
+        ? ballisticAim(
+            from,
+            at,
+            weapon.muzzleSpeed ?? 40,
+            drop,
+            weapon.ballisticParams
+          )
         : null
     return lay != null
       ? new BABYLON.Vector3(lay.x, lay.y, lay.z)
@@ -1761,13 +1779,18 @@ export class B3dBiped extends B3dControllable {
     and a 40ms step the round covers nearly two metres between samples and would
     tunnel straight through any wall thinner than that — which is every wall in
     the playground.
+
+    The path is stepped three times as finely as it is tested: in 40ms steps it
+    ran below the round it predicts, 13cm at 25m for an arrow.
     */
     const node = this._rootNode()
     let prev = { ...st.pos }
+    let step = 0
     const { impact, points } = predictPath(st, weapon.ballisticParams, {
-      dt: 1 / 25,
-      maxSteps: 40,
+      dt: 1 / 75,
+      maxSteps: 120,
       hitTest: (pos) => {
+        if (++step % 3 !== 0) return false
         const dx = pos.x - prev.x
         const dy = pos.y - prev.y
         const dz = pos.z - prev.z

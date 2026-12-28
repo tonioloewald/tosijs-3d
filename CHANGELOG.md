@@ -15,7 +15,9 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 ### Added
 
 - `<tosi-b3d-panel>.rebuild(() => svg)` shows new content once nothing on the panel is pressed, scrolled where it was. Use it, not `el.svg = next`, when the content changes for a reason of its own: a drag is no longer cut off by it ([panel](/b3d-panel/)). `iconBar3d`'s `refresh()` lights its buttons in place, and an outline field has a `note` under it.
-- In a headset, the hand holding a gun aims it: the shot lands where your hand points (bullet drop allowed for), the character's body follows the gun, and your view turns only with the stick. You walk the way you look. In first person the gun is in your hand, the character's arm reaching to it and its other hand on the foregrip. `<tosi-b3d-biped xr-aim="stick">` aims with the right stick, as before ([biped](/b3d-biped/)).
+- In a headset, the hand holding a gun aims it: the shot lands where your hand points (bullet drop allowed for), the character's body follows the gun, and your view turns only with the stick. You walk the way you look. In first person the gun is in your hand, the character's arm reaching to it and its other hand on the foregrip. A bow is aimed with the left hand and loosed with the right trigger. The pointer's beam stays on the hand that aims, except while the other points at a panel. `<tosi-b3d-biped xr-aim="stick">` aims with the right stick, as before ([biped](/b3d-biped/)).
+
+- `ballisticAim` takes the round's drag as a last argument, for a slow shot that would otherwise fall short ([ballistics](/ballistics/)).
 
 ### Changed
 

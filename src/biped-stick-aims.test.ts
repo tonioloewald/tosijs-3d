@@ -8,7 +8,12 @@ the biped did not, so tilting a raised gun also flew the camera from five
 metres behind you to one.
 */
 
-let make: () => { stickAims: boolean; gunplay: boolean; aiming: string }
+let make: () => {
+  stickAims: boolean
+  gunplay: boolean
+  aiming: string
+  aimHand: string | null
+}
 
 beforeAll(async () => {
   const win = new Window() as any
@@ -40,5 +45,41 @@ describe('a biped says when the right stick is aiming', () => {
     const b = make()
     b.aiming = 'on'
     expect(b.stickAims).toBe(true)
+  })
+})
+
+describe('and which hand aims, for the scene’s pointer', () => {
+  // In a session with both hands tracked, holding a weapon in `socket`.
+  const holding = (socket: string) => {
+    const b = make() as any
+    b.owner = {
+      xrActive: true,
+      xrHelper: {
+        input: {
+          controllers: ['left', 'right'].map((handedness) => ({
+            inputSource: { handedness },
+            pointer: {},
+          })),
+        },
+      },
+    }
+    b.player = true
+    b._weapons = () => [{ fire: () => true, socket }]
+    return b
+  }
+  test('a bow’s is the left, a gun’s the right', () => {
+    const bow = holding('left-hand')
+    expect(bow.aimHand).toBeNull()
+    bow.gunplay = true
+    expect(bow.aimHand).toBe('left')
+    const gun = holding('right-hand')
+    gun.gunplay = true
+    expect(gun.aimHand).toBe('right')
+  })
+  test('none when the stick aims', () => {
+    const b = holding('left-hand')
+    b.gunplay = true
+    b.xrAim = 'stick'
+    expect(b.aimHand).toBeNull()
   })
 })

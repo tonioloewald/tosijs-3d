@@ -648,6 +648,31 @@ export type XRStuff = {
   exitXR: AsyncVoidFunction
 }
 
+export type XrHand = 'left' | 'right'
+
+/**
+ * Whose beam shows while a hand AIMS a weapon. The beam says where the shot
+ * goes, so it is the aiming hand's, and the other hand's trigger does not take
+ * it: a bow is aimed with the left hand and loosed with the right, and with
+ * the beam on the right you had to bring both hands together to believe the
+ * aim. The other hand has it while it points at a panel, so it can still be
+ * seen to press one.
+ *
+ * `now` is the hand that points at the moment; a press it holds is never cut
+ * off. Pure.
+ */
+export function aimingPointer(s: {
+  aiming: XrHand
+  now: XrHand | null
+  pressing: boolean
+  onUi: Record<XrHand, boolean>
+}): XrHand {
+  if (s.pressing && s.now != null) return s.now
+  const other = s.aiming === 'left' ? 'right' : 'left'
+  if (!s.onUi[other]) return s.aiming
+  return s.onUi[s.aiming] ? s.now ?? s.aiming : other
+}
+
 /*
 WHICHEVER HAND YOU PRESS WITH, THE PRESS COUNTS.
 
@@ -668,7 +693,9 @@ fails the suite and says which; in a live session it warns once instead.
 */
 export function pressWithEitherHand(
   xr: BABYLON.WebXRDefaultExperience,
-  scene: BABYLON.Scene
+  scene: BABYLON.Scene,
+  /** May a press by this controller take the pointer? See `aimingPointer`. */
+  mayTake: (controller: BABYLON.WebXRInputSource) => boolean = () => true
 ): void {
   const sel = xr.pointerSelection as any
   const frames = xr.baseExperience?.sessionManager.onXRFrameObservable
@@ -706,6 +733,7 @@ export function pressWithEitherHand(
           if (!c.changes.pressed.current) return
           if (
             sel._attachedController === id ||
+            !mayTake(controller) ||
             !sel.setAttachedController?.(id)
           )
             return

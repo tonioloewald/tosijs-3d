@@ -184,6 +184,72 @@ describe('ballisticAim (firing-elevation solver)', () => {
     expect(best).toBeLessThan(0.5) // passes within half a metre
   })
 
+  // An arrow: slow, with a lot of drag. How far it passes above the target.
+  const arrow = { gravity: { x: 0, y: -9.8, z: 0 }, dragCoeff: 0.01, mass: 1 }
+  const missOf = (dist: number, up: number, drag?: BallisticParams) => {
+    const origin = { x: 0, y: 1.45, z: 0 }
+    const target = { x: dist * 0.6, y: 1.45 + up, z: dist * 0.8 }
+    const dir = ballisticAim(origin, target, 40, -9.8, drag)
+    if (dir == null) return null
+    const s: BallisticState = {
+      pos: { ...origin },
+      vel: { x: dir.x * 40, y: dir.y * 40, z: dir.z * 40 },
+    }
+    for (let i = 0; i < 2000; i++) {
+      ballisticStep(s, arrow, 1 / 90)
+      if (Math.hypot(s.pos.x, s.pos.z) >= dist) return s.pos.y - target.y
+    }
+    return null
+  }
+
+  test('drag allowed for: a slow, draggy shot lands on the target', () => {
+    // Without it, it falls short by more the further it goes.
+    expect(missOf(25, 0)!).toBeLessThan(-0.3)
+    for (const [dist, up] of [
+      [5, 0],
+      [25, 0],
+      [25, 4],
+      [25, -1],
+      [40, 0],
+    ])
+      expect(Math.abs(missOf(dist, up, arrow)!)).toBeLessThan(0.08)
+  })
+
+  test('drag allowed for: what it cannot reach is null, near its limit too', () => {
+    expect(missOf(500, 0, arrow)).toBeNull()
+    for (let d = 40; d < 120; d += 2) {
+      const miss = missOf(d, 0, arrow)
+      if (miss != null) expect(Math.abs(miss)).toBeLessThan(0.3)
+    }
+  })
+
+  test('points whose x, y and z are getters (a Babylon Vector3)', () => {
+    const v = (x: number, y: number, z: number) =>
+      new (class {
+        get x() {
+          return x
+        }
+        get y() {
+          return y
+        }
+        get z() {
+          return z
+        }
+      })()
+    const plain = { x: 15, y: 1.45, z: 20 }
+    expect(
+      ballisticAim(v(0, 1.45, 0), v(15, 1.45, 20), 40, -9.8, arrow)
+    ).toEqual(ballisticAim({ x: 0, y: 1.45, z: 0 }, plain, 40, -9.8, arrow))
+  })
+
+  test('no drag given, or none to allow for: the plain answer', () => {
+    const o = { x: 0, y: 0, z: 0 }
+    const t = { x: 30, y: 2, z: 0 }
+    expect(ballisticAim(o, t, 40, -9.8, { dragCoeff: 0, mass: 1 })).toEqual(
+      ballisticAim(o, t, 40, -9.8)
+    )
+  })
+
   test('out of range at low speed → null', () => {
     expect(
       ballisticAim({ x: 0, y: 0, z: 0 }, { x: 500, y: 0, z: 0 }, 8, -9.81)

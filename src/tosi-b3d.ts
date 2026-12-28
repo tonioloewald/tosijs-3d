@@ -444,7 +444,9 @@ import {
   insideCarrier,
   isOff,
   markUiMesh,
+  aimingPointer,
   pressWithEitherHand,
+  type XrHand,
   replaceKeepingLayers,
   refuseOwnAncestor,
   refuseOwnAncestors,
@@ -1564,6 +1566,9 @@ export class B3d extends Component {
   private _ssaoCamObs?: BABYLON.Observer<BABYLON.Scene> | null
   xrHelper?: BABYLON.WebXRDefaultExperience
   private _unpickLayers: (() => void) | null = null
+  /** May a press by this controller take the pointer? Set for a session. */
+  private _xrMayTakePointer: ((c: BABYLON.WebXRInputSource) => boolean) | null =
+    null
   xrActive = false
   /** True during an immersive-ar (passthrough) session. */
   passthrough = false
@@ -7810,7 +7815,12 @@ export class B3d extends Component {
     }
     for (const c of xr.input.controllers) stretchRay(c)
     xr.input.onControllerAddedObservable.add(stretchRay)
-    if (xr.pointerSelection != null) pressWithEitherHand(xr, this.scene)
+    if (xr.pointerSelection != null)
+      pressWithEitherHand(
+        xr,
+        this.scene,
+        (c) => this._xrMayTakePointer?.(c) ?? true
+      )
     this._unpickLayers?.()
     this._unpickLayers = pickLayersFirst(xr, this.scene)
     if (flatCamera != null && this.scene.activeCamera !== flatCamera) {
@@ -8268,6 +8278,8 @@ export class B3d extends Component {
          * behind the thing: null for "follow my facing".
          */
         chaseHeading?: () => number | null
+        /** The hand whose pointing aims its weapon now, or null. */
+        aimHand?: XrHand | null
         chaseView?: () => number
         lastInput?: {
           cameraZoom: number
@@ -8585,6 +8597,42 @@ export class B3d extends Component {
     } | null = null
     /** When each grip closed (-1: open). */
     const gripSince = { left: -1, right: -1 }
+    const isUiMesh = (m: BABYLON.AbstractMesh | null | undefined) =>
+      m != null && (isNoCollide(m) || m.getScene() !== this.scene)
+    const xrSource = (h: XrHand) =>
+      this.xrHelper?.input.controllers.find(
+        (c) => c.inputSource.handedness === h
+      )
+    /**
+     * Is this hand's own ray on a panel? `any`: is there one along it at all,
+     * whatever stands in front (only the UI's few planes are tested, so it can
+     * be asked every frame).
+     */
+    const handOnUi = (h: XrHand, any = false): boolean => {
+      const c = xrSource(h)
+      if (c == null) return false
+      const k = sm.worldScalingFactor || 1
+      const ray = new BABYLON.Ray(
+        BABYLON.Vector3.Zero(),
+        BABYLON.Vector3.Forward(),
+        100 * k
+      )
+      c.getWorldPointerRayToRef(ray)
+      ray.length = 100 * k
+      // In the XR frame, so the panel layers are asked first.
+      const hit = scene.pickWithRay(
+        ray,
+        (m) =>
+          m.isPickable && m.isEnabled() && m.isVisible && (!any || isUiMesh(m))
+      )
+      return hit?.hit === true && isUiMesh(hit.pickedMesh)
+    }
+    const aimHand = () => focusEl?.focused?.aimHand ?? null
+    this._xrMayTakePointer = (c) => {
+      const aiming = aimHand()
+      const h = c.inputSource.handedness
+      return aiming == null || h === aiming || handOnUi(h as XrHand)
+    }
     const frame = base.sessionManager.onXRFrameObservable.add(() => {
       const now = realNow()
       // Re-seat confirmation: capture the yaw from where you are looking WHEN
@@ -8630,7 +8678,10 @@ export class B3d extends Component {
         const opts = (
           sel as unknown as
             | {
-                _options?: { enablePointerSelectionOnAllControllers?: boolean }
+                _options?: {
+                  enablePointerSelectionOnAllControllers?: boolean
+                  disableSwitchOnClick?: boolean
+                }
               }
             | undefined
         )?._options
@@ -8646,12 +8697,35 @@ export class B3d extends Component {
             c.uniqueId === attached &&
             c.inputSource.gamepad?.buttons?.[0]?.pressed === true
         )
+        /*
+        ... UNLESS A HAND IS AIMING A WEAPON: then the beam is that hand's (see
+        `aimingPointer`), and neither a touch nor Babylon's own switch on a
+        press takes it. A press on a panel still does (`_xrMayTakePointer`).
+        */
+        const aiming = aimHand()
+        if (opts != null) opts.disableSwitchOnClick = aiming != null
+        if (aiming != null && !both) {
+          const now = inputs.find((c) => c.uniqueId === attached)?.inputSource
+            .handedness
+          const want = aimingPointer({
+            aiming,
+            now: now === 'left' || now === 'right' ? now : null,
+            pressing: holding,
+            onUi: {
+              left: handOnUi('left', true),
+              right: handOnUi('right', true),
+            },
+          })
+          const c = xrSource(want)
+          if (c != null && c.uniqueId !== attached)
+            sel?.setAttachedController(c.uniqueId)
+        }
         for (const h of ['left', 'right'] as const) {
           const t = (controllers[h] as Record<string, any> | undefined)?.[
             'xr-standard-trigger'
           ]
           const on = t?.touched === true || (t?.value ?? 0) > 0.05
-          if (on && !triggerTouch[h] && !holding) {
+          if (on && !triggerTouch[h] && !holding && aiming == null) {
             const c = inputs.find((x) => x.inputSource.handedness === h)
             if (c != null && c.uniqueId !== attached)
               sel?.setAttachedController(c.uniqueId)
@@ -8684,33 +8758,13 @@ export class B3d extends Component {
           ]?.value as number | undefined) ?? 0
         const was = uiTrigger[h]
         if (v > 0.05 && was == null) {
-          const c = this.xrHelper?.input.controllers.find(
-            (x) => x.inputSource.handedness === h
-          )
-          const isUi = (m: BABYLON.AbstractMesh | null | undefined) =>
-            m != null && (isNoCollide(m) || m.getScene() !== this.scene)
+          const c = xrSource(h)
           const under =
             c != null
               ? this.xrHelper?.pointerSelection?.getMeshUnderPointer(c.uniqueId)
               : null
-          let rayOnUi = false
-          if (c != null) {
-            const k = sm.worldScalingFactor || 1
-            const ray = new BABYLON.Ray(
-              BABYLON.Vector3.Zero(),
-              BABYLON.Vector3.Forward(),
-              100 * k
-            )
-            c.getWorldPointerRayToRef(ray)
-            ray.length = 100 * k
-            // In the XR frame, so the panel layers are asked first.
-            const hit = scene.pickWithRay(
-              ray,
-              (m) => m.isPickable && m.isEnabled() && m.isVisible
-            )
-            rayOnUi = hit?.hit === true && isUi(hit.pickedMesh)
-          }
-          const onUi = this._radial?.isOpen === true || isUi(under) || rayOnUi
+          const onUi =
+            this._radial?.isOpen === true || isUiMesh(under) || handOnUi(h)
           const dismissed = !onUi && this._dismissXrPanels()
           uiTrigger[h] = onUi || dismissed
           if (onUi || dismissed) padMenuOwns.add(key)
@@ -9300,6 +9354,7 @@ export class B3d extends Component {
     return {
       dispose: () => {
         base.sessionManager.onXRFrameObservable.remove(frame)
+        this._xrMayTakePointer = null
         if (this._xrFrameObs != null) {
           base.sessionManager.onXRFrameObservable.remove(this._xrFrameObs)
           this._xrFrameObs = null

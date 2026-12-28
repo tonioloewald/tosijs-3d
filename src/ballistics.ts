@@ -22,8 +22,8 @@ const { points, impact } = predictPath(shell, params, {
 })
 
 // The direction to fire at `speed` to hit a target, allowing for the drop
-// (null if it is out of reach). Ignores drag.
-const aim = ballisticAim(shell.pos, { x: 0, y: 0, z: 400 }, 120, -9.81)
+// (null if it is out of reach). The last argument allows for drag too.
+const aim = ballisticAim(shell.pos, { x: 0, y: 0, z: 200 }, 120, -9.81, params)
 ```
 
 Gravity does not depend on mass; drag is quadratic and is divided by mass, so
@@ -87,8 +87,11 @@ export function ballisticStep(
  * **Firing-elevation solver** — the launch DIRECTION (unit vector) that lands a shot of
  * constant `speed` on `target` from `origin` under gravity `gravityY` (e.g. -9.81),
  * compensating for **drop**. Picks the *low* (direct) arc. Returns `null` when the
- * target is out of range at that speed (no real solution). Ignores drag — a good
- * approximation for fast shots; pair with a small speed margin for draggy ones.
+ * target is out of range at that speed (no real solution).
+ *
+ * Give `drag` (the round's `BallisticParams` will do) for a shot that slows on its
+ * way: without it a 40 m/s arrow aimed at something 25 m off falls half a metre
+ * short of it. The answer is then flown and corrected until it is on the target.
  *
  * This is what lets a turret "aim high to reach": as `speed` drops or range grows, the
  * returned direction tilts up to keep the shot on target instead of falling short.
@@ -97,8 +100,11 @@ export function ballisticAim(
   origin: Vec3,
   target: Vec3,
   speed: number,
-  gravityY: number
+  gravityY: number,
+  drag?: { dragCoeff: number; mass: number }
 ): Vec3 | null {
+  if (drag != null && drag.dragCoeff > 0 && drag.mass > 0)
+    return dragAim(origin, target, speed, gravityY, drag)
   const dx = target.x - origin.x
   const dy = target.y - origin.y
   const dz = target.z - origin.z
@@ -120,6 +126,60 @@ export function ballisticAim(
   const s = Math.sin(angle)
   // Unit already: (c·ĥ)² + s² = c² + s² = 1.
   return { x: (dx / horiz) * c, y: s, z: (dz / horiz) * c }
+}
+
+/** `ballisticAim` with drag: aim as if there were none, fly it, aim higher by the miss. */
+function dragAim(
+  origin: Vec3,
+  target: Vec3,
+  speed: number,
+  gravityY: number,
+  drag: { dragCoeff: number; mass: number }
+): Vec3 | null {
+  const horiz = Math.hypot(target.x - origin.x, target.z - origin.z)
+  const params: BallisticParams = {
+    gravity: { x: 0, y: -Math.abs(gravityY), z: 0 },
+    dragCoeff: drag.dragCoeff,
+    mass: drag.mass,
+  }
+  // By name: a Babylon Vector3's x, y and z are getters, which a spread drops.
+  const at = { x: target.x, y: target.y, z: target.z }
+  for (let i = 0; i < 12; i++) {
+    const dir = ballisticAim(origin, at, speed, gravityY)
+    if (dir == null || horiz < 1e-6) return dir
+    const y = heightAt(origin, dir, speed, params, horiz)
+    // Never gets that far: out of range.
+    if (y == null) return null
+    const miss = target.y - y
+    if (Math.abs(miss) < 0.005) return dir
+    at.y += miss
+  }
+  // The correction does not settle: at the very edge of its range, or past it.
+  return null
+}
+
+/** How high a shot is when it has gone `horiz` along the ground, or null: it never does. */
+function heightAt(
+  origin: Vec3,
+  dir: Vec3,
+  speed: number,
+  params: BallisticParams,
+  horiz: number
+): number | null {
+  const s: BallisticState = {
+    pos: { x: origin.x, y: origin.y, z: origin.z },
+    vel: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed },
+  }
+  let d0 = 0
+  let y0 = origin.y
+  for (let i = 0; i < 600; i++) {
+    ballisticStep(s, params, 1 / 75)
+    const d = Math.hypot(s.pos.x - origin.x, s.pos.z - origin.z)
+    if (d >= horiz) return y0 + ((s.pos.y - y0) * (horiz - d0)) / (d - d0)
+    d0 = d
+    y0 = s.pos.y
+  }
+  return null
 }
 
 export interface PredictOptions {
