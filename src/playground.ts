@@ -76,7 +76,8 @@ const WEAPONS = {
 const COST = { Pistol: 40, SMG: 90, 'Assault Rifle': 160, 'Rocket Launcher': 300, Dagger: 8, 'Short Sword': 20, 'Long Sword': 35, 'Hand and a Half': 60, 'Plasma Blade': 120, Spear: 15, Bow: 50, Buckler: 12, 'Kite Shield': 30, 'Pistol Ammo': 0.5, 'Rifle Ammo': 1, Rockets: 25, Arrows: 0.5, Potion: 10 }
 for (const [kind, cost] of Object.entries(COST)) WEAPONS[kind].cost = cost
 
-// ONE LAUNCHER, carrying whatever is in your right hand. `socket` parents it
+// ONE LAUNCHER, carrying whatever you wield (your right hand's thing, or a
+// two-handed one put in either hand). `socket` parents it
 // to the hand BONE, so it follows the animation, and with a socket x/y/z/rx/
 // ry/rz are the grip in the hand's frame. Swapping the item swaps its model.
 const gun = b3dLauncher({
@@ -129,8 +130,9 @@ let hero = makeHero(null, { x: -4, z: 10 })
 
 // THE INVENTORY says what you hold: the loadout (a button on the system bar)
 // starts with the pistol on your hip and the rest in the bag. Whatever is in
-// your right hand is what the launcher carries; a gun in hand is up (aim and
-// fire), anything else is held with the weapon down. The weapon button draws
+// your right hand is what the launcher carries (a two-handed thing in either
+// hand: `wielded`); a gun in hand is up (aim and fire), anything else is held
+// with the weapon down. The weapon button draws
 // from the hip or back, or puts away what is in hand; dragging works too.
 //
 // AND SOME OF IT IS LYING ON THE GROUND. Walk up and press E (interact) to
@@ -184,7 +186,7 @@ const useRounds = (kind, n) => {
   return got
 }
 // The gun reloads from the bag: whatever the gun in hand loads.
-const loads = () => WEAPONS[kindOf(inRight())]?.loads
+const loads = () => WEAPONS[kindOf(wielded())]?.loads
 gun.ammoSource = {
   count: () => (loads() ? rounds(loads()) : 0),
   take: (n) => (loads() ? useRounds(loads(), n) : 0),
@@ -407,10 +409,18 @@ const YARD = [
 const kindOf = (id) => (id ? loadout.inv.doc.items[id]?.kind ?? null : null)
 const body = (slot) => ({ holder: 'hero', container: 'body', slot })
 const slotsNow = () => loadout.inv.doc.holders.hero.containers.body.slots
-const inRight = () => slotsNow().hand_right.holds
+// WHAT YOU WIELD: what is in your right hand, or a two-handed thing put in
+// the left (a bow, a rifle, a spear). A two-handed thing takes both hands,
+// whichever you put it in, so either hand's slot equips it; which hand
+// carries it is its class's (a bow the left, a rifle the right).
+const twoHanded = (id) => !!WEAPONS[kindOf(id)]?.tags.includes('two-handed')
+const wielded = () => {
+  const s = slotsNow()
+  return s.hand_right.holds ?? (twoHanded(s.hand_left.holds) ? s.hand_left.holds : null)
+}
 const wire = (h) => {
   h.whenWeapon = () => {
-    const held = inRight()
+    const held = wielded()
     // Put away: the first place it goes (a hip, then the back).
     const away = ['right_side', 'left_side', 'back']
     if (held) {
@@ -435,7 +445,10 @@ let babylon = null
 const wearGear = (h) => {
   if (!babylon) return
   const skeleton = h.entries?.skeletons?.[0]
-  const left = kindOf(slotsNow().hand_left.holds)
+  // A two-handed thing put in the left hand is what you wield: the
+  // launcher draws it, not this.
+  const inLeft = slotsNow().hand_left.holds
+  const left = inLeft === wielded() ? null : kindOf(inLeft)
   const back = kindOf(slotsNow().back.holds)
   const key = `${skeleton?.uniqueId}|${left}|${back}`
   if (!skeleton || key === gear.key) return
@@ -466,7 +479,7 @@ const wearGear = (h) => {
 const magazines = {}
 let inHand = null
 const hold = (h) => {
-  const id = inRight()
+  const id = wielded()
   const kind = kindOf(id)
   const w = kind ? WEAPONS[kind] : null
   // Any weapon in hand is the launcher's model, a sword too (it is shown, not
@@ -501,21 +514,27 @@ const carried = () => {
   })
 }
 const takeUp = (id) => {
-  const held = inRight()
+  const held = wielded()
   if (id === held) return
   // Nothing: put away what is in hand (the weapon button's own way).
   if (id == null) return hero.whenWeapon?.()
-  const why = loadout.inv.check({ item: id, to: body('hand_right'), swap: true })
+  // It changes places with what you wield, in whichever hand that is (a
+  // two-handed thing may be in the left).
+  const fromLeft = held != null && held === slotsNow().hand_left.holds
+  const to = body(fromLeft ? 'hand_left' : 'hand_right')
+  const why = loadout.inv.check({ item: id, to, swap: true })
   if (why.length) return say(why[0])
-  loadout.inv.move({ item: id, to: body('hand_right'), swap: true })
+  loadout.inv.move({ item: id, to, swap: true })
+  // A one-handed thing is wielded from the right hand.
+  if (fromLeft && !twoHanded(id)) loadout.inv.move({ item: id, to: body('hand_right') })
 }
 const wheel = () => [
-  { label: 'Unarmed', id: null, checked: !inRight() },
-  ...carried().map((i) => ({ label: i.kind, id: i.id, checked: i.id === inRight() })),
+  { label: 'Unarmed', id: null, checked: !wielded() },
+  ...carried().map((i) => ({ label: i.kind, id: i.id, checked: i.id === wielded() })),
 ]
 const nextWeapon = () => {
   const ids = [null, ...carried().map((i) => i.id)]
-  takeUp(ids[(ids.indexOf(inRight() ?? null) + 1) % ids.length])
+  takeUp(ids[(ids.indexOf(wielded() ?? null) + 1) % ids.length])
 }
 
 // The characters saved in this browser, and swapping the hero for one. The
@@ -742,7 +761,8 @@ preview.append(
 **Two modes, and the right bumper is the switch.** You start with a pistol on your hip and the rest of
 [Tonio's weapons](/character-builder/) in the bag: open the loadout from its
 button on the system bar and drag any of them onto a hip, your back or your
-right hand. With the weapon down you are walking: **R** sprints. Press **right
+right hand (a two-handed one, the bow or the rifle, takes both hands, so
+either hand will do). With the weapon down you are walking: **R** sprints. Press **right
 shift** (middle click, or the right bumper on a pad) and you draw what is on your hip (or back), and if it is a gun it
 comes up: now **R** fires, **Q** aims down the sights, and a ring shows where
 the round will actually land, sinking as the range grows because it is the
