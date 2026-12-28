@@ -246,6 +246,51 @@ try {
     }
   }
 
+  // ── a package built on us, checking its OWN types ────────────────────────
+  // It has Babylon's core and not gui, materials or loaders, which npm does not
+  // install for it (they are optional). Our main entry's types must still
+  // compile there, or its publish check fails on our declarations (#6004).
+  // Side-effect imports are checked too, as TypeScript 6 does by default.
+  const lean = path.join(work, 'core-only')
+  await $`mkdir -p ${lean}`.quiet()
+  await Bun.write(
+    `${lean}/package.json`,
+    JSON.stringify({ name: 'core-only-smoke', private: true, type: 'module' })
+  )
+  const core = `@babylonjs/core@${pkg.peerDependencies['@babylonjs/core']}`
+  const leanInst =
+    await $`npm install --no-audit --no-fund ${tarball} ${core} @webgpu/types typescript@5`
+      .cwd(lean)
+      .nothrow()
+      .quiet()
+  check(
+    'npm installs the tarball beside @babylonjs/core alone',
+    leanInst.exitCode === 0,
+    leanInst.stderr.toString().trim().split('\n').slice(-6).join('\n       ')
+  )
+  if (leanInst.exitCode === 0) {
+    await Bun.write(
+      `${lean}/smoke.ts`,
+      `import type * as m from 'tosijs-3d'\nexport type T = typeof m\n`
+    )
+    const tsc =
+      await $`npx tsc --noEmit --strict --skipLibCheck false --noUncheckedSideEffectImports --module esnext --moduleResolution bundler --target es2022 --lib es2022,dom,dom.iterable --types @webgpu/types smoke.ts`
+        .cwd(lean)
+        .nothrow()
+        .quiet()
+    const ours = tsc.stdout
+      .toString()
+      .split('\n')
+      .filter(
+        (l) => l.includes('node_modules/tosijs-3d/') || l.startsWith('smoke.ts')
+      )
+    check(
+      'the main entry’s types compile without the optional Babylon packages',
+      ours.length === 0,
+      ours.slice(0, 12).join('\n       ')
+    )
+  }
+
   // ── an engine-free consumer (a three.js app taking the character core) ───
   // A plain install must not bring Babylon, and the pure subpaths must still
   // import: that is what makes the Babylon peers optional.

@@ -160,7 +160,11 @@ Imported for SIDE EFFECTS: these register `skyVertexShader` and
 first compile, which is too late for us — we want to read the source at setup
 and derive our own from it.
 */
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+/** @ts-ignore: an optional peer (see babylon-optional). */
 import '@babylonjs/materials/sky/sky.vertex.js'
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+/** @ts-ignore: an optional peer (see babylon-optional). */
 import '@babylonjs/materials/sky/sky.fragment.js'
 import { AbstractMesh, fetchedUrl, sceneSeconds } from './b3d-utils.js'
 import { band } from './atmosphere.js'

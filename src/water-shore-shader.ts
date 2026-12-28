@@ -13,7 +13,11 @@ b = how solid a full sheet is.
 import * as BABYLON from '@babylonjs/core'
 // The material loads its shader on demand; the patch needs the text NOW, so
 // it is pulled in here (the module's side effect fills the shader store).
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+/** @ts-ignore: an optional peer (see babylon-optional). */
 import '@babylonjs/materials/water/water.fragment.js'
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+/** @ts-ignore: an optional peer (see babylon-optional). */
 import '@babylonjs/materials/water/water.vertex.js'
 
 const MARK = '/*b3dShore*/'

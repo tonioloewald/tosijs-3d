@@ -359,7 +359,10 @@ import { holdEffectAudio } from './effect-audio.js'
 import { sharedMute } from './shared-mute.js'
 import * as GUI from '@babylonjs/gui'
 import { GridMaterial } from '@babylonjs/materials'
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+/** @ts-ignore: an optional peer (see babylon-optional). */
 import '@babylonjs/loaders'
+import type { GUI3DManager } from './babylon-optional.js'
 import { touchOrbit } from './touch-orbit.js'
 import { xrControllers, type TosiXRControllerMap } from './gamepad.js'
 import { pressState, pressStep } from './radial-layout.js'
@@ -1556,7 +1559,7 @@ export class B3d extends Component {
   engine!: BABYLON.Engine
   scene!: BABYLON.Scene
   camera?: BABYLON.Camera
-  gui?: GUI.GUI3DManager
+  gui?: GUI3DManager
   glowLayer?: BABYLON.GlowLayer
   private static _warnedSsaoAlways = false
   private _ssao?: SsaoController

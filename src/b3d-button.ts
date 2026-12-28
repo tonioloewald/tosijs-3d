@@ -1,6 +1,7 @@
 import { B3dChild } from './b3d-utils.js'
 import * as BABYLON from '@babylonjs/core'
 import * as GUI from '@babylonjs/gui'
+import type { Button3D } from './babylon-optional.js'
 import type { B3d } from './tosi-b3d.js'
 
 export class B3dButton extends B3dChild {
@@ -16,7 +17,7 @@ export class B3dButton extends B3dChild {
   }
 
   owner: B3d | null = null
-  button?: GUI.Button3D
+  button?: Button3D
   action: (data: any, state: BABYLON.EventState) => void = () => {
     console.warn('<tosi-b3d-button> clicked but has no assigned action')
   }

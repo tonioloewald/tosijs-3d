@@ -175,6 +175,7 @@ import { sendDebug } from './debug-sink.js'
 import { headsetDevice, resolveBudget } from './b3d-quality.js'
 import { waterNormalTexture } from './water-normal.js'
 import { WaterMaterial } from '@babylonjs/materials'
+import type { WaterMaterial as OptionalWaterMaterial } from './babylon-optional.js'
 import {
   AbstractMesh,
   fetchedUrl,
@@ -324,7 +325,7 @@ export class B3dWater extends AbstractMesh {
     wind: 'scene' as 'scene' | 'own',
   }
 
-  waterMaterial?: WaterMaterial
+  waterMaterial?: OptionalWaterMaterial
   private _callback?: SceneAdditionHandler
   private _underwaterUpdate?: () => void
   private _removeFogLayer?: () => void

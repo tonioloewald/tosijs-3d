@@ -13,6 +13,8 @@ in a headset renders each once.
 
 import * as BABYLON from '@babylonjs/core'
 // The test object is a glb: register the loader even when this is imported alone.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+/** @ts-ignore: an optional peer (see babylon-optional). */
 import '@babylonjs/loaders'
 import { assetUrl } from './asset-url.js'
 import { applyMaterial } from './material-apply.js'
