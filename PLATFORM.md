@@ -64,7 +64,10 @@ look:
 - **It has no `document` and no `customElements`.** Its entire browser-polyfill surface is a
   `Canvas` plus a four-method `Window`. **The framework _is_ custom elements** — `<tosi-b3d>`,
   `B3dChild`, `elementCreator`, tosijs bindings. There is nothing to port _to_. This alone ends it.
-- **No headset XR** — OpenXR was deleted in May 2025.
+- **No headset XR** — OpenXR was deleted in May 2025. Its XR plugin is built for Android (ARCore)
+  and iOS (ARKit) only: phone AR. A community pull request for OpenXR on Android
+  ([#1766](https://github.com/BabylonJS/BabylonNative/pull/1766): a Quest 2, no hand tracking, no
+  Vulkan) has been open since July 2026. Its visionOS target draws into a window (§9).
 - **Audio is unsupported** ([#1765](https://github.com/BabylonJS/BabylonNative/issues/1765) open) —
   `b3d-sound.ts` is dead on arrival.
 - **Source-only public preview, no releases, explicitly unstable contract.**
@@ -96,6 +99,9 @@ design around it.
 
 **Tauri cannot do WebXR on any target.** Neither WKWebView nor Android's System WebView exposes it
 (Chrome _for Android_ does; the WebView component is a different surface).
+
+**visionOS is about to be the exception** (read 2026-12-28): WebKit's trunk allows WebXR in an
+app's web view there since 2026-11-17. No release has it yet. See §9.
 
 This is the whole shape of the distribution story, and it's less painful than it sounds:
 
@@ -138,6 +144,8 @@ Those are the reasons. Portability is a side effect we don't pay for and shouldn
 | Windows / Mac (flat) | Tauri v2 wrapper                                | Modest; **no XR**           |
 | XR                   | **The open web** — the platform, not a fallback | Zero                        |
 | Meta Horizon Store   | PWA / Bubblewrap submission                     | Days; keeps the whole stack |
+| Vision Pro (App Store) | A web view app: a window; immersive when WebKit's change ships (§9) | The Swift shell compiles; **no XR yet** |
+| Android XR (Play)    | A web view app, listed as a flat panel (§9)     | The Android build; **no XR** |
 
 ## 7. Where XR is heading (Tonio, 2026-07) — and the input problem it exposes
 
@@ -169,7 +177,7 @@ This is the one place the platform shift forces an **architecture** change, not 
 | Primary input        | 👁️+🤏 **gaze + pinch only** (`transient-pointer`)                                  | ✋ **hands** (+ optional controllers) | 🎮 **controllers** (+ hands)    |
 | Controllers in WebXR | ❌ **none** — PSVR2 Sense appear in `getGamepads()` but **not as `XRInputSource`** | ✅                                    | ✅                              |
 | Hand tracking        | ✅ (permission-gated)                                                              | ✅                                    | ✅                              |
-| Store path           | ❌ none found — **the app is a URL**                                               | ❓ unverified                         | ✅ Horizon Store via Bubblewrap |
+| Store path (§9)      | A web view app: a window today, immersive when WebKit's 2026-11 change ships       | A web view app as a flat panel; nothing documented for WebXR | ✅ Horizon Store via Meta's Bubblewrap, `immersive` mode |
 
 **On visionOS, `session.inputSources` is EMPTY except during a pinch.** No thumbsticks, no buttons,
 no triggers, no persistent ray. Our whole `VirtualGamepad` stack (`KeyboardGamepad`,
@@ -216,6 +224,8 @@ store path exists exactly on the platform whose commitment is weakest. On vision
 WebXR app is (as far as anyone could verify) **a URL**. So **treat the URL as the product**: fast
 load, no install, deep-linkable. Store distribution is an opportunistic extra, not the plan.
 
+Read again 2026-12-28 (§9): still so today. Vision Pro is the one that is changing.
+
 See the virta board for the live XR items (`DECISIONS.md` → XR for their history), and `UI-DESIGN-NOTES.md` for the running UX log.
 
 ## 8. Baselines and known quirks
@@ -231,10 +241,62 @@ See the virta board for the live XR items (`DECISIONS.md` → XR for their histo
   Vision Pro; cursor-stability problems in all pointer modes after the 7.26.3 rework ("head
   tracking" mode is the most stable). Expect visionOS-specific workarounds.
 
+## 9. A native app on each headset (read 2026-12-28)
+
+"Native app" can mean the web build in a thin package, Babylon Native, or a native engine
+(NATIVE-DESIGN.md). They come out differently on each platform.
+
+|                                    | **Quest**                                                                    | **Vision Pro**                                                                    | **Android XR**                                               |
+| ---------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| The web build, packaged            | ✅ Meta's Bubblewrap, app mode `immersive`: straight into WebXR from the icon | A web view app: a window today. Immersive is in WebKit's trunk, in no release yet | A web view app: a flat panel. Android's WebView has no WebXR |
+| A JIT for that package             | ✅ the browser's engine                                                       | ✅ WKWebView                                                                      | ✅                                                           |
+| A JIT in a native app's own engine | ✅ allowed                                                                    | ❌ as on iOS                                                                      | ✅ allowed                                                   |
+| Babylon Native's headset XR        | ❌ not merged                                                                 | ❌ none: a window only                                                            | ❌ not merged                                                |
+
+- **Quest: the web build is a store app now.** Meta's packaging page (updated 2026-12-14) names
+  `@meta-quest/bubblewrap-cli` 1.24.1 and two app modes, `2D` and `immersive`, the second for an
+  app that goes straight into WebXR. Its WebXR page says a packaged app uses the browser's own
+  rendering engine, and that the tap on the icon counts as the gesture, so the page asks for its
+  session as soon as it loads. It needs a web app manifest over HTTPS,
+  `/.well-known/assetlinks.json`, a signed package and target SDK 34; purchases go through
+  Horizon Billing. Our own demo site has no manifest.
+- **Vision Pro: a web view app is a window, and is about to be more.** Apple's answer in 2024
+  was that WebXR is Safari only. WebKit commit
+  [6ddb5b994f](https://github.com/WebKit/WebKit/commit/6ddb5b994f) (2026-11-17) removes the
+  guards that kept it there. Read from its source: WebKit opens an immersive space itself for an
+  app that supports multiple scenes, or asks the web view's UI delegate when the app wants its
+  own; hand tracking is offered only if the app's Info.plist has
+  `NSHandsTrackingUsageDescription`. No released visionOS has it: a third-party browser that added
+  WebXR on 2026-12-24 ([its pull request](https://github.com/ai-ecoverse/sliccy-browser/pull/60))
+  found no public way on visionOS 26 or 27 and used undocumented API (a WebGL session drew 600
+  frames in the visionOS 26.5 simulator). So: detect it with
+  `navigator.xr.isSessionSupported('immersive-vr')`, ship no private API, and the same Swift
+  shell becomes an immersive app when a release carries the change. The input work in §7 is
+  needed either way.
+- **Android XR: a URL in Chrome, or a flat panel from Play.** Google's WebXR page names Chrome
+  as what supports it, hands first. Its page on distributing for XR covers native app bundles and
+  says nothing of a PWA or a Trusted Web Activity; phone apps are listed for headsets
+  automatically, which is how a web view app gets there, as a panel. Chromium's bug for WebXR in
+  the WebView ([40652382](https://issues.chromium.org/issues/40652382)) is still open.
+- **Babylon Native is not a way in on any of the three.** Its XR plugin is built for Android
+  (ARCore) and iOS (ARKit) only. OpenXR on Android is the open pull request #1766. Its visionOS
+  Playground is an `MTKView` in a window, with no immersive space. On the two Android headsets it
+  would at least have a JIT (its issue
+  [#2104](https://github.com/BabylonJS/BabylonNative/issues/2104) reports its JIT-enabled V8
+  running on a first Quest); on visionOS an app's own engine has none, so the 9 to 10 times of
+  `reviews/no-jit-2026-12-28.md` applies against a 90 Hz frame. §2's missing DOM and audio are
+  the same everywhere.
+- **A native engine** (NATIVE-DESIGN.md) is the one route to a store app with no browser in it on
+  all three: OpenXR on both Androids (Google lists OpenXR 1.0 and 1.1), CompositorServices on
+  visionOS. Nothing is built, and with a browser on every headset they are not the reason to
+  build it. Apple TV and consoles are.
+
+Nothing here was tried on a device: it is read from the vendors' pages and source.
+
 ## Open questions
 
-- Can a WKWebView wrapper enter an immersive WebXR session on visionOS at all? (Probably not —
-  unverified. If not, Tauri is **definitively** flat-only, which is what we've assumed.)
-- Does Android XR support PWA/TWA (Bubblewrap) distribution of a WebXR app to Play? No Google doc
-  either way.
+- Which visionOS release carries WebXR in an app's web view (§9), and does an app using it pass
+  App Review?
+- Does Android XR let a Trusted Web Activity installed from Play enter an immersive session?
+  Google's pages say nothing either way, and it needs a device to try (§9).
 - Does Safari on visionOS support WebXR Layers? (No documentation found; assume no.)
