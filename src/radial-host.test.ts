@@ -171,6 +171,39 @@ describe('a button with a tap and a ring', () => {
     expect(padMenuOwns.has('rightBumper')).toBe(false)
   })
 
+  test("the on-screen pad's stick points at the ring, and letting go picks", async () => {
+    const { emptyGamepad } = await import('./virtual-gamepad.js')
+    let pad = emptyGamepad()
+    const host = new RadialHost(scene({ touchPad: () => pad }) as any)
+    const picked: string[] = []
+    const undo = host.setHold('rightBumper', {
+      menu: () => items,
+      handleSelect: (item) => picked.push(item.label),
+    })
+    host.tick()
+    pad = { ...emptyGamepad(), rightBumper: 1 }
+    host.tick()
+    await wait(320)
+    host.tick()
+    expect(host.isOpen).toBe(true)
+    // The LEFT stick, pushed right (a thumb on the bumper has the right one).
+    pad = { ...emptyGamepad(), rightBumper: 1, leftStickX: 1 }
+    for (let i = 0; i < 5; i++) {
+      host.tick()
+      await wait(20)
+    }
+    // Let go of the bumper: the lit slice blinks, then it is the choice.
+    pad = emptyGamepad()
+    for (let i = 0; i < 40 && host.isOpen; i++) {
+      host.tick()
+      await wait(50)
+    }
+    expect(host.isOpen).toBe(false)
+    expect(picked.length).toBe(1)
+    expect(items.map((i) => i.label)).toContain(picked[0])
+    undo()
+  })
+
   test('its mouse button counts only when pressed on the canvas', async () => {
     // Elements of the window the host listens on (another test file may
     // have left a different `document` global behind).
