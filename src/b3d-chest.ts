@@ -51,6 +51,7 @@ Everything [b3d-door](/b3d-door/) takes for its lock and look (`color`,
 
 | | |
 |---|---|
+| `whenOpening({ by })` / `opening` | About to open, before the opener kneels to it: where the game readies them (puts away what fills both hands) |
 | `whenOpened({ contents, by })` / `opened` | The lid is up; `contents` is what was in it (then it is empty) |
 | `whenClosed({ by })` / `closed` | Shut |
 | `whenRefused({ reason, key, by })` / `refused` | Locked and no key |

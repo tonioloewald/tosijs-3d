@@ -51,6 +51,7 @@ behind the start with a locked door; its key is in the chest beside it.
 | | |
 |---|---|
 | `hasKey(key, by)` | Whether `by` (the player, unless an NPC says otherwise) has the key. Unset: nobody has |
+| `whenOpening({ by })` / `opening` | About to open, before it moves and before its opener's own animation: where the game readies the opener (puts away what fills both hands) |
 | `whenOpened({ by })` / `opened` | It opened |
 | `whenClosed({ by })` / `closed` | It closed |
 | `whenRefused({ reason, key, by })` / `refused` | Locked and no key |
@@ -95,6 +96,8 @@ export class B3dOpenable extends AbstractMesh {
 
   /** Does `by` have `key`? The game answers (an inventory). Unset: nobody does. */
   hasKey: ((key: string, by: unknown) => boolean) | null = null
+  /** About to open (unlocked already), before anything moves. */
+  whenOpening: ((info: { by: unknown }) => void) | null = null
   whenOpened: ((info: { by: unknown; contents?: string[] }) => void) | null =
     null
   whenClosed: ((info: { by: unknown }) => void) | null = null
@@ -219,6 +222,10 @@ export class B3dOpenable extends AbstractMesh {
       this.whenClosed?.({ by })
       return
     }
+    this.dispatchEvent(
+      new CustomEvent('opening', { bubbles: true, detail: { by } })
+    )
+    this.whenOpening?.({ by })
     this._pendingDelay = this.beginOpen(by)
     this.open = true
     const detail = { ...this.openDetail(), by }

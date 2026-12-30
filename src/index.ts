@@ -582,6 +582,12 @@ export type {
   Schematic,
   SchematicSocket,
 } from './inventory-box.js'
+// Making room for a drop: what is in the way is put away first.
+export {
+  roomMoves as inventoryRoomMoves,
+  type Spill as InventorySpill,
+  type RoomOptions as InventoryRoomOptions,
+} from './inventory-room.js'
 export {
   tradePanel,
   type TradePanel,

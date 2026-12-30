@@ -380,14 +380,14 @@ what it adds (`info` replaces that).
 | `host` | the `<svg>` it draws into (it listens for the pointer there) |
 | `decorations(item, kind)` | what a thing shows: a bar, an outline, a badge |
 | `moveFor(item, from, to)` | the move to make for a drop (by default a slot takes one from a stack, with a swap) |
-| `spill` | where a thing it displaces goes when it cannot go back where the newcomer came from (the dock's list: a shield moved from the off hand to a back holding a two-handed spear puts the spear in the bag) |
+| `spill` | where a thing a drop displaces goes when it cannot go back where the newcomer came from: a place, or `(item, kind) => places` in order of preference, the last of which takes anything (the dock's list: a shield moved from the off hand to a back holding a two-handed spear puts the spear in the bag). With it a drop makes room: what is in the slot, in the other slots the newcomer takes up (`alsoIn`), or reaching into the slot from elsewhere, is put there first |
 | `refuse(item, from, to)` | reasons this panel will not take a move, on top of the model's rules |
 | `schematics` | art per container: `{ body: svgText }`; its sockets are the slots (`data-slot`, or ids in a `Sockets` group) |
 | `only`, `hide` | which containers this panel draws (one holder can be split over panels) |
 | `height` | a fixed height that scrolls, instead of growing to fit |
 | `totals` | show the holder's purse and totals under its title (default on); money is written in the inventory's `currencies` ([currency](/currency/)) |
 | `handleDrop` | `(item, kind, from)`: adds a **drop** target at the top of the list; return reasons to refuse, else it leaves the inventory (put it in the world yourself) |
-| `alsoIn(item, kind, at)` | other slots an item takes up, where it is drawn faded (a two-handed weapon in both hands) |
+| `alsoIn(item, kind, at)` | other slots an item takes up, where it is drawn faded (a two-handed weapon in both hands); with `spill`, a drop there puts away what is in them |
 | `overlay` | draw the drag's ghost in a page overlay above every panel (default); off inside a 3D plane |
 
 `inventoryDock` takes the same model options plus `schematic: { container,
@@ -410,6 +410,7 @@ import {
 } from './carry-box.js'
 import type { Carry, CarryTarget } from './carry.js'
 import type { InventoryApi, Item, ItemKind, Move, Place } from './inventory.js'
+import { roomMoves, type Spill } from './inventory-room.js'
 import { panelRim } from './panel-rim.js'
 import { currencyFor, formatMoney, type Currency } from './currency.js'
 import type { ControlNode } from './widget-semantics.js'
@@ -425,8 +426,11 @@ export interface InventoryPanelOptions {
     kind: ItemKind | undefined
   ) => CarryDecorations | undefined
   moveFor?: (item: string, from: Place | null, to: Place) => Move
-  /** Where a displaced thing goes when it cannot swap back: see `spill`. */
-  spill?: Place
+  /**
+   * Where a thing a drop displaces goes when it cannot swap back: a place,
+   * or places in order of preference (see `inventory-room`).
+   */
+  spill?: Spill
   /**
    * Reasons this panel will not take a move, on top of the model's rules: a
    * view's own policy (a shop's goods go to the counter, not into your bag).
@@ -851,17 +855,12 @@ export function inventoryPanel(opts: InventoryPanelOptions): InventoryPanel {
         : {}),
     }
 
-  // The swap, else (with `spill`) what is there goes to the spill first.
-  const movesTo = (item: string, to: Place): Move[] => {
-    const m = moveTo(item, to)
-    if (!opts.spill || !m.swap || !inv.check(m).length) return [m]
-    const c = inv.doc.holders[to.holder]?.containers[to.container]
-    const there =
-      c?.type === 'slots' && to.slot != null ? c.slots[to.slot]?.holds : null
-    if (!there || there === item) return [m]
-    const spilled: Move[] = [{ item: there, to: opts.spill }, m]
-    return inv.check(...spilled).length ? [m] : spilled
-  }
+  // The swap, else (with `spill`) what is in the way goes to the spill first.
+  const movesTo = (item: string, to: Place): Move[] =>
+    roomMoves(inv, moveTo(item, to), {
+      spill: opts.spill,
+      alsoIn: opts.alsoIn,
+    })
   const target = (to: Place, id: string): CarryTarget<string> => ({
     id,
     accepts: (item) => {
@@ -1419,6 +1418,7 @@ export interface InventoryDockOptions
     | 'alsoIn'
     | 'info'
     | 'handleDrop'
+    | 'spill'
   > {
   /** The slots container drawn as a schematic, and its art. */
   schematic: { container: string; art: string | SVGSVGElement }
@@ -1497,10 +1497,11 @@ export function inventoryDock(opts: InventoryDockOptions): InventoryDock {
     alsoIn: opts.alsoIn,
     info: opts.info,
     overlay: false,
-    // What a drop displaces and cannot swap back goes in the list.
-    spill: opts.list
-      ? { holder: opts.holder, container: opts.list }
-      : undefined,
+    // What a drop displaces and cannot swap back goes in the list, unless
+    // the dock is told where.
+    spill:
+      opts.spill ??
+      (opts.list ? { holder: opts.holder, container: opts.list } : undefined),
   }
   const mainHeight = () => Number(mainHost.getAttribute('height')) || 400
   /*
