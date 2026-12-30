@@ -29,6 +29,7 @@ import {
   createCarry,
   createInventory,
   inventoryDock,
+  inventoryRoomMoves,
   b3dPanel,
 } from '../src/index'
 import type {
@@ -470,6 +471,17 @@ export function demoLoadout(
   dock: () => InventoryDock | null
   /** The inventory itself, to watch (`subscribe`) and move things in. */
   inv: InventoryApi
+  /**
+   * Put a thing in a body slot as a drop there would, putting away what is
+   * in its way (a pistol in hand when a bow is taken up). Returns the
+   * reasons it was refused; none means it is there.
+   */
+  equip: (item: string, slot: string) => string[]
+  /**
+   * Put a thing away: into a free holster or onto the back (the first that
+   * takes it), else into the bag. Returns the reasons it was refused.
+   */
+  putAway: (item: string) => string[]
 } {
   const kind = (
     id: string,
@@ -579,6 +591,46 @@ export function demoLoadout(
       ],
     } as any
   )
+  // A two-handed thing in a hand takes up the other too.
+  const alsoIn = (
+    _item: unknown,
+    k: { tags?: string[] } | undefined,
+    at: { slot?: string }
+  ) =>
+    k?.tags?.includes('two-handed') && at.slot?.startsWith('hand_')
+      ? [at.slot === 'hand_left' ? 'hand_right' : 'hand_left']
+      : []
+  // What is put away goes to a free holster or the back, else into the bag.
+  const away = () => [
+    ...['right_side', 'left_side', 'back'].map((slot) => ({
+      holder: 'hero',
+      container: 'body',
+      slot,
+    })),
+    { holder: 'hero', container: 'bag' },
+  ]
+  const equip = (item: string, slot: string) => {
+    const to = { holder: 'hero', container: 'body', slot }
+    const r = inv.move(
+      ...inventoryRoomMoves(
+        inv,
+        { item, to, swap: true },
+        { spill: away, alsoIn }
+      )
+    )
+    return r.ok ? [] : r.reasons
+  }
+  const putAway = (item: string) => {
+    let why: string[] = []
+    for (const to of away()) {
+      why = inv.check({ item, to })
+      if (why.length === 0) {
+        inv.move({ item, to })
+        break
+      }
+    }
+    return why
+  }
   let dock: InventoryDock | null = null
   const ready: Promise<InventoryDock> = Promise.all([
     fetch('/person-loadout.svg').then((r) => r.text()),
@@ -594,10 +646,9 @@ export function demoLoadout(
       title: 'hero',
       schematic: { container: 'body', art },
       list: 'bag',
-      alsoIn: (_item, k, at) =>
-        k?.tags?.includes('two-handed') && at.slot?.startsWith('hand_')
-          ? [at.slot === 'hand_left' ? 'hand_right' : 'hand_left']
-          : [],
+      alsoIn,
+      // What a drop puts away (a pistol in hand when the bow is taken up).
+      spill: away,
       // Nowhere to put it down in this scene: it is simply gone (a game puts
       // it on the ground here).
       // It leaves the inventory; the page puts it in the world, if it has one.
@@ -630,5 +681,7 @@ export function demoLoadout(
     inv,
     dock: () => dock,
     panels: () => [pinned],
+    equip,
+    putAway,
   }
 }

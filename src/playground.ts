@@ -340,7 +340,8 @@ loadout.inv.move({ item: 'Rocket Launcher', to: stock('yard chest') }, { item: '
 loadout.inv.move({ kind: 'Rockets', qty: 4, to: stock('yard chest') })
 loadout.inv.move({ kind: 'Arrows', qty: 12, to: stock('gate chest') })
 loadout.inv.move({ item: 'Potion', to: stock('gate chest') })
-const has = (kind) => Object.values(loadout.inv.doc.items).some((i) => i.kind === kind)
+// One you carry: the key in the chest is in the same inventory, and is not yours yet.
+const has = (kind) => heroItems().some((i) => i.kind === kind)
 // OPENING A CHEST opens a trade: its contents beside your bag, take what you
 // take and leave the rest. One panel (no button on the system bar), one
 // trade per chest, made the first time it opens. Walk off and it closes.
@@ -387,7 +388,7 @@ const openTrade = (holder, { chest = null, title = 'Chest', at, price, done } = 
   trading = { chest, at: at ?? (() => chest?.mesh?.position), done }
 }
 const chest = (holder, at) => {
-  const el = b3dChest({ ...at, whenOpened: () => openTrade(holder, { chest: el }), whenClosed: () => trading?.chest === el && endTrade() })
+  const el = b3dChest({ ...at, whenOpening: () => freeHands(), whenOpened: () => openTrade(holder, { chest: el }), whenClosed: () => trading?.chest === el && endTrade() })
   return el
 }
 // Walls 2.8 m: a mantle reaches 2.2.
@@ -401,6 +402,7 @@ const YARD = [
     x: 0, z: 24, lock: 'Iron Key',
     hasKey: (key) => has(key),
     whenRefused: ({ key }) => say(`Locked. It needs the ${key}.`),
+    whenOpening: () => freeHands(),
   }),
   chest('gate chest', { x: -2.5, z: 22.8 }),
   chest('yard chest', { x: 0, z: 28.9 }),
@@ -418,20 +420,42 @@ const wielded = () => {
   const s = slotsNow()
   return s.hand_right.holds ?? (twoHanded(s.hand_left.holds) ? s.hand_left.holds : null)
 }
+// THE WEAPONS TO HAND: in the holsters and on the back. The bag is not to
+// hand: what is in it is taken up in the loadout.
+const STOW = ['right_side', 'left_side', 'back']
+const stowed = () => STOW.map((s) => slotsNow()[s].holds).filter((id) => WEAPONS[kindOf(id)]?.tags.includes('hand'))
+// PUT AWAY what you wield: a free holster or the back (the first that takes
+// it), else the bag.
+const putAway = () => {
+  const held = wielded()
+  const why = held ? loadout.putAway(held) : []
+  if (why.length) say(why[0])
+}
+// TAKE UP a thing: to the right hand, and what you held is put away (as a
+// drop on the hand does it in the loadout).
+const draw = (id) => {
+  if (id === wielded()) return
+  const why = loadout.equip(id, 'hand_right')
+  if (why.length) say(why[0])
+}
+// THE BUMPER'S TAP: a weapon up goes away; with none up, the one you held
+// last comes back (wherever it went), else the first on a hip or your back.
+let lastWeapon = null
+const toggleWeapon = () => {
+  if (wielded()) return putAway()
+  const id = heroItems().some((i) => i.id === lastWeapon) ? lastWeapon : stowed()[0]
+  if (id) draw(id)
+  else say('Nothing to draw')
+}
+// A door or a chest takes a hand: a two-handed weapon is put away first (the
+// bumper brings it back).
+const freeHands = () => {
+  if (twoHanded(wielded())) putAway()
+}
 const wire = (h) => {
-  h.whenWeapon = () => {
-    const held = wielded()
-    // Put away: the first place it goes (a hip, then the back).
-    const away = ['right_side', 'left_side', 'back']
-    if (held) {
-      const to = away.find((s) => !slotsNow()[s].holds && !loadout.inv.check({ item: held, to: body(s) }).length)
-      if (to) loadout.inv.move({ item: held, to: body(to) })
-      return
-    }
-    // Draw: what is on the right hip, then the left, then the back.
-    const from = away.map((s) => slotsNow()[s].holds).find((id) => id && !loadout.inv.check({ item: id, to: body('hand_right') }).length)
-    if (from) loadout.inv.move({ item: from, to: body('hand_right'), swap: true })
-  }
+  // The bumper is the ring's (see THE WEAPON BUTTONS); anything else that
+  // presses the weapon button (an agent) toggles the same way.
+  h.whenWeapon = toggleWeapon
   return h
 }
 // WHAT IS WORN, drawn on the body: what is in the left hand is held there
@@ -500,42 +524,35 @@ const hold = (h) => {
   h.setGunplay(w?.fire != null)
 }
 wire(hero)
-loadout.inv.subscribe(() => hold(hero))
+loadout.inv.subscribe(() => {
+  lastWeapon = wielded() ?? lastWeapon
+  hold(hero)
+})
 
-// THE D-PAD, as GTA VI uses it: a tap does the everyday thing, a hold opens a
-// ring you point at. Right: a tap takes the next weapon you carry into your
-// hand, a hold opens the weapon wheel. Down: the loadout.
-const carried = () => {
-  const seen = new Set()
-  return heroItems().filter((i) => {
-    if (!WEAPONS[i.kind]?.tags.includes('hand') || seen.has(i.kind)) return false
-    seen.add(i.kind)
-    return true
-  })
-}
-const takeUp = (id) => {
+// THE WEAPON BUTTONS, as GTA uses them: a tap does the everyday thing, a hold
+// opens a ring you point at. The right bumper's tap raises and lowers your
+// weapon (`toggleWeapon`); D-pad right's tap, with a weapon up, takes the
+// next of the weapons to hand. A hold on either opens the weapon wheel: what
+// is in your holsters and on your back, and what you hold (ticked). D-pad
+// down: the loadout.
+const wheel = () => {
   const held = wielded()
-  if (id === held) return
-  // Nothing: put away what is in hand (the weapon button's own way).
-  if (id == null) return hero.whenWeapon?.()
-  // It changes places with what you wield, in whichever hand that is (a
-  // two-handed thing may be in the left).
-  const fromLeft = held != null && held === slotsNow().hand_left.holds
-  const to = body(fromLeft ? 'hand_left' : 'hand_right')
-  const why = loadout.inv.check({ item: id, to, swap: true })
-  if (why.length) return say(why[0])
-  loadout.inv.move({ item: id, to, swap: true })
-  // A one-handed thing is wielded from the right hand.
-  if (fromLeft && !twoHanded(id)) loadout.inv.move({ item: id, to: body('hand_right') })
+  const others = stowed().map((id) => ({ label: kindOf(id), id }))
+  // Nothing else to hand: no ring, and the hold is a tap.
+  return others.length ? [...(held ? [{ label: kindOf(held), id: held, checked: true }] : []), ...others] : []
 }
-const wheel = () => [
-  { label: 'Unarmed', id: null, checked: !wielded() },
-  ...carried().map((i) => ({ label: i.kind, id: i.id, checked: i.id === wielded() })),
-]
 const nextWeapon = () => {
-  const ids = [null, ...carried().map((i) => i.id)]
-  takeUp(ids[(ids.indexOf(wielded() ?? null) + 1) % ids.length])
+  const held = wielded()
+  if (!held) return say('Weapon down: the right bumper draws')
+  // In the catalogue's order, so a full turn visits each once wherever the
+  // last one was put away.
+  const order = Object.keys(WEAPONS)
+  const rank = (id) => order.indexOf(kindOf(id))
+  const ring = [held, ...stowed()].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1))
+  if (ring.length < 2) return say('No other weapon to hand')
+  draw(ring[(ring.indexOf(held) + 1) % ring.length])
 }
+const weaponRing = { title: 'Weapon', menu: wheel, handleSelect: (item) => draw(item.id) }
 
 // The characters saved in this browser, and swapping the hero for one. The
 // figure open in the character builder is one of them, under its own label.
@@ -677,12 +694,9 @@ preview.append(
         babylon = b
         // For the console: the inventory (move things, read the purse).
         el.inventory = loadout.inv
-        el.setDpad('right', {
-          title: 'Weapon',
-          tap: nextWeapon,
-          menu: wheel,
-          handleSelect: (item) => takeUp(item.id),
-        })
+        el.setDpad('right', { ...weaponRing, tap: nextWeapon })
+        // Right shift and the middle mouse button are the bumper's keys.
+        el.holdMenu('rightBumper', { ...weaponRing, tap: toggleWeapon, key: 'ShiftRight', mouse: 1 })
         el.setDpad('down', { tap: () => loadout.panels()[0].toggle() })
         studioEnvironment(el.scene, { sky: '#7d9cc4', horizon: '#e8e4da', ground: '#55604a' })
         el.scene.onBeforeRenderObservable.add(() => {
@@ -762,8 +776,9 @@ preview.append(
 [Tonio's weapons](/character-builder/) in the bag: open the loadout from its
 button on the system bar and drag any of them onto a hip, your back or your
 right hand (a two-handed one, the bow or the rifle, takes both hands, so
-either hand will do). With the weapon down you are walking: **R** sprints. Press **right
-shift** (middle click, or the right bumper on a pad) and you draw what is on your hip (or back), and if it is a gun it
+either hand will do, and what the other hand held is put away: back in its
+holster, on your back, or in the bag). With the weapon down you are walking: **R** sprints. Press **right
+shift** (middle click, or the right bumper on a pad) and you draw the weapon you held last (at the start, the pistol on your hip), and if it is a gun it
 comes up: now **R** fires, **Q** aims down the sights, and a ring shows where
 the round will actually land, sinking as the range grows because it is the
 real ballistic arc rather than a dot in the middle of the screen. You cannot
@@ -771,11 +786,14 @@ sprint with the gun up, which is why the trigger is free to do both jobs.
 Each gun fires its own way (the SMG fast, the rocket launcher slow and heavy).
 A blade, the spear or the buckler takes a guard (UAL's `Sword_Idle`) and **R**
 swings it (`Sword_Attack`, played through; held, it swings again). Press the
-bumper again to put away what is in your hand. Only the right hand is drawn.
+bumper again to put away what is in your hand, and again to bring the same
+weapon back. Only the right hand is drawn. A door or a chest takes a hand:
+open one with a two-handed weapon up and it is put away first.
 
-**The D-pad.** Tap **right** (**K**) to take the next weapon you carry into
-your hand; hold it and the weapon wheel opens: point the right stick (or the
-mouse) at one and let go. Tap **down** (**M**) to open the loadout. There,
+**The weapon wheel and the D-pad.** Hold the bumper, or D-pad **right**
+(**K**), and the weapon wheel opens: the weapons in your holsters and on your
+back. Point either stick (or the mouse) at one and let go. With a weapon up,
+a tap on D-pad right takes the next of them. Tap **down** (**M**) to open the loadout. There,
 step to a thing (or a slot) with the D-pad and **hold B**: a ring of the
 places it can go opens (on an empty slot, the things that fit); point either
 stick at one and let go, and it goes there (with the mouse, drag the thing).

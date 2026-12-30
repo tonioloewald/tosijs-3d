@@ -1941,3 +1941,35 @@ to show went with it (Quest, Pass 37). Its controls are now a panel on the
 system bar with `exclusive="off"`, which stays open beside the work and
 lets a press on the room be the room's, as the test checklist does. The
 settings panel stays right for settings: changed, then put away.
+
+## Weapon buttons: a tap for the everyday thing, a hold for the ring (2026-12-30)
+
+The Biped Playground's weapon controls, after Tonio tried them with a bow.
+
+**The bumper toggles the weapon you had.** A tap on the right bumper puts the
+weapon away, and the next tap brings the same one back. It used to draw from
+the right hip first, so putting a bow away and drawing again gave you the
+pistol. The button is a toggle, and a toggle that changes what it toggles is
+two buttons pretending to be one.
+
+**One ring, two ways in.** Holding the bumper or D-pad right opens the same
+weapon wheel: what is in the holsters and on the back, which is what a hand
+can reach. The bag is not in it. What is in the bag is taken up in the
+loadout, where there is room to read.
+
+**D-pad right cycles only with a weapon up.** With the weapon down a tap says
+so and does nothing: drawing is the bumper's job, and a D-pad that also draws
+is a second, different toggle.
+
+**The game unequips for you.** A door or a chest takes a hand, so opening one
+with a two-handed weapon up puts it away first (the bumper brings it back).
+In the loadout a two-handed weapon dropped on a hand goes there, and what the
+other hand held is put away: back in its holster, on the back, or in the bag.
+Refusing the drop with a reason ("both hands must be free") was correct and
+unhelpful: the person had said what they wanted. (Tonio: "do the equip but
+unequip as needed".)
+
+**The on-screen pad is a pad.** A button given a tap and a ring has to work
+from the glass pad as from a hardware one; it read only hardware pads and
+keys, so on a phone the D-pad did nothing. Anything that reads "the pad"
+reads every pad.
