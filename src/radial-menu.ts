@@ -124,8 +124,11 @@ It returns its undo. While a direction has one, a game does not see that
 button (a biped's reload on the left stops, for instance).
 
 Any button can do the same: `b3d.holdMenu('leftBumper', { tap, menu, key,
-handleSelect })` is GTA V's weapon wheel (`key` is a keyboard key that does
-the same, a `KeyboardEvent.code`). In a headset the controllers are the pad:
+mouse, handleSelect })` is GTA V's weapon wheel (`key` is a keyboard key that
+does the same, a `KeyboardEvent.code`; `mouse` a mouse button, 1 the middle
+one, pressed on the scene). The on-screen pad's buttons work as a hardware
+pad's do, and either of its sticks points at the ring. In a headset the
+controllers are the pad:
 A and B on the right, X and Y on the left, the grips as bumpers, so a held Y
 opens a ring without aiming at anything. A headset has no D-pad, so a
 `setDpad` hold waits there.

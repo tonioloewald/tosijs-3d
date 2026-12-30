@@ -8,7 +8,7 @@ moment it is done with them. Shown through the scene's modal presentation
 (centred flat, ahead in a headset), without being a modal: nothing goes inert.
 */
 
-import type { VirtualGamepad } from './virtual-gamepad.js'
+import { mergeGamepads, type VirtualGamepad } from './virtual-gamepad.js'
 import { HardwareGamepadSource, padMenuOwns } from './hardware-gamepad.js'
 import { realNow } from './clock.js'
 import { isTyping } from './text-entry.js'
@@ -50,7 +50,18 @@ export interface DpadAction {
 export interface HoldAction extends DpadAction {
   /** A keyboard key (a `KeyboardEvent.code`) that does the same. */
   key?: string
+  /**
+   * A mouse button that does the same, pressed on the scene's canvas (1 is
+   * the middle one): the mouse then points at the ring it holds open.
+   */
+  mouse?: number
 }
+
+/** The keys that work a hold: its keyboard key and its mouse button. */
+const holdCodes = (action: HoldAction): string[] => [
+  ...(action.key != null ? [action.key] : []),
+  ...(action.mouse != null ? [`Mouse${action.mouse}`] : []),
+]
 
 export interface RadialMenuOptions {
   items: RadialItem[]
@@ -80,7 +91,8 @@ export interface RadialMenuOptions {
 /** What holds a ring open: letting go of it picks. */
 export interface RadialHold {
   button?: keyof VirtualGamepad
-  key?: string
+  /** A key's `KeyboardEvent.code` (or several; `Mouse1` is a mouse button). */
+  key?: string | string[]
   /** The pointer (a mouse button, a finger, a headset's trigger). */
   pointer?: boolean
   /** Anything else that holds it (a headset's two grips): read each frame. */
@@ -154,6 +166,11 @@ export interface RadialScene {
    * button's hold reads there (a headset has no D-pad).
    */
   xrPad?(): VirtualGamepad | null
+  /**
+   * The scene's on-screen pads as one pad, with the buttons a ring owns still
+   * down, or null when it has none: the only pad a phone has.
+   */
+  touchPad?(): VirtualGamepad | null
   rumble(name: 'tick'): void
 }
 
@@ -611,9 +628,14 @@ export class RadialHost {
     if (xrHeld != null) this.pointerHeld = xrHeld
     const xrPressed = xrHeld === true && !this.xrHeldBefore
     this.xrHeldBefore = xrHeld === true
+    const keyDown = (key: string | string[] | undefined) =>
+      key != null &&
+      (typeof key === 'string'
+        ? this.keys.has(key)
+        : key.some((k) => this.keys.has(k)))
     const isDown = (h: RadialHold) =>
       (h.button != null && (pad?.[h.button] ?? 0) > 0.5) ||
-      (h.key != null && this.keys.has(h.key)) ||
+      keyDown(h.key) ||
       (h.pointer === true && this.pointerHeld) ||
       (h.test?.() ?? false)
     // A press on a mesh: a tap if let go soon, nothing if it moved (turning
@@ -656,21 +678,18 @@ export class RadialHost {
     // at anything (a headset has no D-pad, so `setDpad` holds wait there).
     for (const hold of this.holds) {
       const { action } = hold
+      const codes = holdCodes(action)
       // The panels own the pad's button: only its keyboard key still counts.
       const owned = this.scene.uiOwns(hold.button)
       // A press the panels took over mid-way is dropped, not read as a tap
       // (the D-pad down that opened the loadout would close it again).
-      if (
-        owned &&
-        hold.press.since >= 0 &&
-        !(action.key && this.keys.has(action.key))
-      ) {
+      if (owned && hold.press.since >= 0 && !keyDown(codes)) {
         hold.press = pressState()
         continue
       }
       const ev = pressStep(
         hold.press,
-        isDown({ button: owned ? undefined : hold.button, key: action.key }),
+        isDown({ button: owned ? undefined : hold.button, key: codes }),
         now
       )
       if (ev === 'tap') action.tap?.()
@@ -684,7 +703,7 @@ export class RadialHost {
               title: action.title,
               handleSelect: action.handleSelect,
             },
-            { button: hold.button, key: action.key }
+            { button: hold.button, key: codes }
           )
       }
     }
@@ -849,10 +868,13 @@ export class RadialHost {
     this.offWindow = null
   }
 
+  /** The hardware pad and the scene's on-screen pads, as one. */
   private readPad(): VirtualGamepad | null {
-    if (typeof navigator === 'undefined' || !navigator.getGamepads) return null
+    const touch = this.scene.touchPad?.() ?? null
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return touch
     this.src ??= new HardwareGamepadSource()
-    return this.src.poll(true)
+    const pad = this.src.poll(true)
+    return touch == null ? pad : mergeGamepads(pad, touch)
   }
 
   /** The pointing stick as a screen direction (+y down): either stick, the one pushed furthest. */
@@ -880,6 +902,19 @@ export class RadialHost {
       if (this.holds.some((h) => h.action.key === e.code)) this.keys.add(e.code)
     }
     const up = (e: KeyboardEvent) => this.keys.delete(e.code)
+    // A hold's mouse button, pressed on the scene's own canvas.
+    const mouseDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      if (!this.holds.some((h) => h.action.mouse === e.button)) return
+      const canvas = this.scene.canvas()
+      if (canvas != null && e.composedPath?.()[0] === canvas)
+        this.keys.add(`Mouse${e.button}`)
+    }
+    const mouseUp = (e: PointerEvent, all: boolean) => {
+      for (const k of [...this.keys])
+        if (k.startsWith('Mouse') && (all || k === `Mouse${e.button}`))
+          this.keys.delete(k)
+    }
     const move = (e: PointerEvent) => {
       this.client = { x: e.clientX, y: e.clientY }
       const open = this.open
@@ -910,10 +945,12 @@ export class RadialHost {
         y: e.clientY - (r.top + r.height / 2),
       }
     }
-    const release = () => {
+    const release = (e: PointerEvent) => {
       this.pointerHeld = false
+      mouseUp(e, e.type === 'pointercancel')
     }
     const press = (e: PointerEvent) => {
+      mouseDown(e)
       this.pointerHeld = true
       this.client = { x: e.clientX, y: e.clientY }
       // Heard before the page's own listeners: a press while a ring is open

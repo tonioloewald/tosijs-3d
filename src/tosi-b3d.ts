@@ -366,7 +366,7 @@ import type { GUI3DManager } from './babylon-optional.js'
 import { touchOrbit } from './touch-orbit.js'
 import { xrControllers, type TosiXRControllerMap } from './gamepad.js'
 import { pressState, pressStep } from './radial-layout.js'
-import type { VirtualGamepad } from './virtual-gamepad.js'
+import { mergeGamepads, type VirtualGamepad } from './virtual-gamepad.js'
 import { holdMenusOn } from './hold-menus.js'
 import { barMenu } from './bar-menu.js'
 import {
@@ -2143,6 +2143,7 @@ export class B3d extends Component {
     release?: (reason: string) => void
     requested?: (part: string) => boolean
     pulse?: (part: 'view' | 'menu') => void
+    poll?: (raw?: boolean) => VirtualGamepad
   }> {
     return [
       ...this.querySelectorAll('tosi-b3d-gamepad'),
@@ -5823,6 +5824,16 @@ export class B3d extends Component {
           .filter((g): g is Gamepad => g != null),
       xrPad: () =>
         this.xrActive ? this._xrPadSource?.poll(true) ?? null : null,
+      // The glass pad: a D-pad direction or a button given a tap and a ring
+      // works from it as from a hardware pad (a phone has no other).
+      touchPad: () => {
+        let pad: VirtualGamepad | null = null
+        for (const g of this._gamepads()) {
+          const p = g.poll?.(true)
+          if (p != null) pad = pad == null ? p : mergeGamepads(pad, p)
+        }
+        return pad
+      },
       rumble: (name) => this.rumble(name),
     }))
   }
@@ -5918,8 +5929,9 @@ export class B3d extends Component {
 
   /**
    * Give any pad button a tap and a ring of choices on a hold, as `setDpad`
-   * does for the D-pad (`key`: a keyboard key that does the same). GTA V's
-   * weapon wheel is `holdMenu('leftBumper', …)`. In a headset the
+   * does for the D-pad (`key`: a keyboard key that does the same; `mouse`: a
+   * mouse button, 1 the middle one). GTA V's weapon wheel is
+   * `holdMenu('leftBumper', …)`. The on-screen pad counts. In a headset the
    * controllers are the pad (A and B on the right, X and Y on the left, the
    * grips as bumpers; there is no D-pad, so `setDpad` holds wait there).
    * Returns its undo.

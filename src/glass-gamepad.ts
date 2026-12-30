@@ -179,6 +179,7 @@ import {
 } from './virtual-gamepad.js'
 import { glassGamepadSvg } from './gamepad-art.js'
 import { realNow } from './clock.js'
+import { releaseMenuOwned } from './hardware-gamepad.js'
 
 const { div } = elements
 
@@ -963,7 +964,13 @@ export class B3dGamepad extends Component implements GamepadSource {
   }
   private _pulses: Partial<Record<'view' | 'menu', number>> = {}
 
-  poll(): VirtualGamepad {
+  /**
+   * What is pressed now. The game reads a control a radial menu holds (an
+   * open ring's sticks, a button given a hold with `setDpad` or `holdMenu`)
+   * as up, as it does from every other source; `poll(true)` reads it anyway,
+   * which is how the scene's own tap-and-hold reads this pad.
+   */
+  poll(raw = false): VirtualGamepad {
     let merged = emptyGamepad()
     // A pulse is a deliberate press, so it gets through a suppressed pad.
     const now = realNow()
@@ -972,7 +979,7 @@ export class B3dGamepad extends Component implements GamepadSource {
     // A stick held when a menu came up must not keep steering behind it.
     if (this._suppressedBy.size > 0) return merged
     for (const s of this.sources) merged = mergeGamepads(merged, s.poll())
-    return merged
+    return raw ? merged : releaseMenuOwned(merged)
   }
 
   /** Mirror external gamepad state (hardware/keyboard) onto untouched controls. */

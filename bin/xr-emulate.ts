@@ -18,6 +18,7 @@ two controllers can be posed and their triggers pulled from script.
   --phone    with --flat: an iPhone's screen (390×844 at 3×, touch, its user
              agent), and `window.__taps = [[x, y], …]` from the script are
              real touches, `window.__afterTap(i)` read after each
+             (`[x, y, ms]` holds the finger down that long)
   --landscape with --phone: the phone turned sideways (844×390)
   --cpu N    slow the page's CPU N times while the scripts run (a headset is
              several times slower than a laptop: timing bugs show here)
@@ -303,15 +304,16 @@ try {
       await shot(`click${i}`)
     }
     // REAL touches (with --phone): `window.__taps = [[x, y], …]`, each a
-    // finger down and up, `window.__afterTap(i)` read after each.
+    // finger down and up, `window.__afterTap(i)` read after each. A third
+    // number is how long the finger stays down, in ms (a hold).
     const taps = (await evaluate(
       'JSON.stringify(window.__taps || [])'
     )) as string
-    for (const [i, [x, y]] of (JSON.parse(taps) as number[][]).entries()) {
+    for (const [i, [x, y, ms]] of (JSON.parse(taps) as number[][]).entries()) {
       const touch = (type: string, points: { x: number; y: number }[]) =>
         send('Input.dispatchTouchEvent', { type, touchPoints: points })
       await touch('touchStart', [{ x, y }])
-      await Bun.sleep(120)
+      await Bun.sleep(ms ?? 120)
       await touch('touchEnd', [])
       await Bun.sleep(800)
       console.log(

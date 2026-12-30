@@ -125,3 +125,108 @@ describe('whose press it was', () => {
     host.close()
   })
 })
+
+describe('a button with a tap and a ring', () => {
+  const items = [{ label: 'a' }, { label: 'b' }]
+  const scene = (more: Record<string, unknown> = {}) => ({
+    hasInputFocus: true,
+    xrActive: false,
+    uiOwns: () => false,
+    present: () => () => {},
+    canvas: () => null as HTMLCanvasElement | null,
+    xrGamepads: () => [],
+    rumble: () => {},
+    ...more,
+  })
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+  test('the on-screen pad taps it and holds its ring open', async () => {
+    const { emptyGamepad } = await import('./virtual-gamepad.js')
+    const { padMenuOwns } = await import('./hardware-gamepad.js')
+    let pad = emptyGamepad()
+    const host = new RadialHost(scene({ touchPad: () => pad }) as any)
+    let taps = 0
+    const undo = host.setHold('rightBumper', {
+      tap: () => taps++,
+      menu: () => items,
+    })
+    // The game reads the button as up while it is the ring's.
+    expect(padMenuOwns.has('rightBumper')).toBe(true)
+    host.tick()
+    pad = { ...emptyGamepad(), rightBumper: 1 }
+    host.tick()
+    pad = emptyGamepad()
+    host.tick()
+    expect(taps).toBe(1)
+    expect(host.isOpen).toBe(false)
+    // Held: the ring, and no second tap.
+    pad = { ...emptyGamepad(), rightBumper: 1 }
+    host.tick()
+    await wait(320)
+    host.tick()
+    expect(host.isOpen).toBe(true)
+    expect(taps).toBe(1)
+    host.close()
+    undo()
+    expect(padMenuOwns.has('rightBumper')).toBe(false)
+  })
+
+  test('its mouse button counts only when pressed on the canvas', async () => {
+    // Elements of the window the host listens on (another test file may
+    // have left a different `document` global behind).
+    const doc = (window as any).document
+    const c = doc.createElement('canvas') as HTMLCanvasElement
+    const elsewhere = doc.createElement('div') as Element
+    doc.body.append(c, elsewhere)
+    const host = new RadialHost(scene({ canvas: () => c }) as any)
+    let taps = 0
+    const undo = host.setHold('rightBumper', {
+      tap: () => taps++,
+      menu: () => items,
+      mouse: 1,
+    })
+    const mouse = (type: string, on: Element, button: number) =>
+      on.dispatchEvent(
+        new (window as any).PointerEvent(type, {
+          pointerType: 'mouse',
+          button,
+          bubbles: true,
+          composed: true,
+        })
+      )
+    host.tick()
+    // The middle button, on the canvas: a tap.
+    mouse('pointerdown', c, 1)
+    host.tick()
+    mouse('pointerup', c, 1)
+    host.tick()
+    expect(taps).toBe(1)
+    // Another button, or the same one off the canvas: nothing.
+    mouse('pointerdown', c, 0)
+    host.tick()
+    mouse('pointerup', c, 0)
+    host.tick()
+    mouse('pointerdown', elsewhere, 1)
+    host.tick()
+    mouse('pointerup', elsewhere, 1)
+    host.tick()
+    expect(taps).toBe(1)
+    // Held on the canvas: the ring, held open by the button.
+    mouse('pointerdown', c, 1)
+    host.tick()
+    await wait(320)
+    host.tick()
+    expect(host.isOpen).toBe(true)
+    mouse('pointerup', c, 1)
+    // Let go, it closes: at once with nothing lit, after the pick's blink
+    // when a pad left behind by another test file is pointing at a slice.
+    for (let i = 0; i < 40 && host.isOpen; i++) {
+      host.tick()
+      await wait(50)
+    }
+    expect(host.isOpen).toBe(false)
+    undo()
+    c.remove()
+    elsewhere.remove()
+  })
+})
