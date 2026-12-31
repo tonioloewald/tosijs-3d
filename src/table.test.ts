@@ -695,3 +695,115 @@ describe('table — selection drawn as the row (#109)', () => {
     expect(t.revealRow('nope')).toBe(false)
   })
 })
+
+describe('table: what it is, for a screen reader, an agent and a pad', () => {
+  test('one choice is a select: the chosen row by name, the rows its options', () => {
+    const { t, picked } = mk({
+      count: 5,
+      selection: 'single',
+      label: 'clips',
+      selected: ['r2'],
+    })
+    const s = t.semantics!()
+    expect(s.role).toBe('select')
+    expect(s.name).toBe('clips')
+    expect(s.value).toBe('row 2')
+    expect(s.options).toEqual(['row 0', 'row 1', 'row 2', 'row 3', 'row 4'])
+    // By name, as a tap on the row.
+    s.set!('row 4')
+    expect(t.selected).toEqual(['r4'])
+    expect(picked).toEqual([['r4']])
+    // By id; and the row already chosen is left alone (not opened).
+    t.semantics!().set!('r1')
+    t.semantics!().set!('r1')
+    t.semantics!().set!('no such row')
+    expect(t.selected).toEqual(['r1'])
+    expect(picked).toEqual([['r4'], ['r1']])
+  })
+
+  test('a row is called as told, else by its first text cell, else its id', () => {
+    const rows = [
+      { id: 'a', kind: 'sword', name: '' },
+      { id: 'b', kind: 'bow', name: 'Longbow' },
+    ]
+    const columns = [
+      { key: 'kind', width: 28, kind: 'icon' as const },
+      { key: 'name', flex: 1 },
+    ]
+    const plain = T.table({ rows, columns, selection: 'single' })
+    expect(plain.semantics!().options).toEqual(['a', 'Longbow'])
+    const told = T.table({
+      rows,
+      columns,
+      selection: 'single',
+      rowName: (r) => `the ${r.kind}`,
+    })
+    expect(told.semantics!().options).toEqual(['the sword', 'the bow'])
+  })
+
+  test('a filter hides rows from the options, and a set scrolls its row into view', () => {
+    const { t } = mk({ count: 200, selection: 'single' })
+    t.setFilter((r) => Number(r.qty) % 50 === 0)
+    expect(t.semantics!().options).toEqual([
+      'row 0',
+      'row 50',
+      'row 100',
+      'row 150',
+    ])
+    t.setFilter(null)
+    t.semantics!().set!('row 180')
+    expect(t.selected).toEqual(['r180'])
+    const box = t.rowBox('r180')!
+    expect(box.top).toBeGreaterThanOrEqual(HEAD_H)
+    expect(box.top + box.height).toBeLessThanOrEqual(HEAD_H + 2 + BODY_H)
+  })
+
+  test('a pad walks its rows up and down, leaves at the ends, and a press commits', () => {
+    const { t, picked } = mk({ count: 3, selection: 'single' })
+    const s = t.semantics!()
+    // The first press, with no row focused, steps onto the first.
+    s.activate!()
+    expect(t.focusIndex).toBe(0)
+    expect(picked).toEqual([])
+    expect(s.move!(0, 1)).toBe(true)
+    expect(s.move!(0, 1)).toBe(true)
+    expect(t.focusIndex).toBe(2)
+    // Past the last row the focus may leave.
+    expect(s.move!(0, 1)).toBe(false)
+    // Left and right are kept: they do not step the choice.
+    expect(s.move!(1, 0)).toBe(true)
+    expect(s.move!(-1, 0)).toBe(true)
+    expect(picked).toEqual([])
+    s.activate!()
+    expect(picked).toEqual([['r2']])
+    // Losing the focus clears the row's.
+    s.focus!(false)
+    expect(t.focusIndex).toBe(-1)
+  })
+
+  test('where several can be chosen it is a list of its rows, each saying whether it is', () => {
+    const { t, picked } = mk({ count: 4, selection: 'multi', selected: ['r1'] })
+    const s = t.semantics!()
+    expect(s.role).toBe('list')
+    const rows = s.children!.map((c) => c.semantics!())
+    expect(rows.map((r) => [r.role, r.name, r.value])).toEqual([
+      ['option', 'row 0', false],
+      ['option', 'row 1', true],
+      ['option', 'row 2', false],
+      ['option', 'row 3', false],
+    ])
+    // Where each row is drawn, under the header.
+    expect(rows[1].box).toEqual({ x: 0, y: HEAD_H + 2 + ROW_H, w: W, h: ROW_H })
+    rows[3].activate!()
+    expect(t.selected.sort()).toEqual(['r1', 'r3'])
+    expect(picked).toEqual([['r1', 'r3']])
+  })
+
+  test('with nothing to choose, a row pressed is opened', () => {
+    const { t, activated } = mk({ count: 2 })
+    const rows = t.semantics!().children!.map((c) => c.semantics!())
+    expect(rows[0].value).toBeUndefined()
+    rows[1].activate!()
+    expect(activated.map((r) => r.id)).toEqual(['r1'])
+  })
+})

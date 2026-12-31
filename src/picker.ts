@@ -336,6 +336,8 @@ export function picker3d(config: Picker3dOptions): Picker {
           ],
       height: bodyHeight,
       selection: 'single',
+      label: 'choices',
+      rowName: (row) => String(row.name ?? row.id),
       handleActivate: (row) => {
         pick(String(row.id))
       },

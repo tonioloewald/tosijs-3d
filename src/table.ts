@@ -155,6 +155,16 @@ rasterizing the whole sheet to a `DynamicTexture` on every change. A 500-row inv
 would otherwise be 500 `<g>`s in a texture showing twelve. `overscan` builds a row or
 two beyond each edge so a fast scroll does not flash empty bands before the next paint.
 
+## Named, for a screen reader, an agent and a gamepad
+
+A table says what it is through [widget semantics](/widget-semantics/). One
+with a single choice (`selection: 'single'`) is a choice among its rows: its
+value is the chosen row's name, it is set by a row's name or id, a D-pad walks
+its rows and a press commits the one it is on. Any other is a list of its rows,
+each pressed as a tap presses it, saying whether it is chosen where several can
+be. `label` names the table, and `rowName(row)` a row (without it, the text of
+its first text column, else its id).
+
 ## Column and row layout
 
 The geometry is pure (no DOM, no SVG) and exported on `ui`, so it is unit-tested and
@@ -236,6 +246,7 @@ import { iconGlyph } from './svg-icons.js'
 import { openMenu3d } from './widgets3d.js'
 import { handlerOf } from './handler-of.js'
 import type { Widget3d, PointerKind, WidgetHost } from './widgets3d.js'
+import type { WidgetSemantics } from './widget-semantics.js'
 import { w3dTheme } from './w3d-theme.js'
 
 const { g, rect, text, clipPath } = svgElements
@@ -343,6 +354,13 @@ export interface TableOptions {
   handleSelect?: (ids: string[]) => void
   /** Row activated (a second click / Enter) — distinct from selecting it. */
   handleActivate?: (row: TableRow) => void
+  /** The table's name, for a screen reader and an agent. */
+  label?: string
+  /**
+   * What a row is called, for a screen reader and an agent. Without it, the
+   * text of its first text column, else its id.
+   */
+  rowName?: (row: TableRow) => string
 }
 
 export function table(config: TableOptions): Table {
@@ -655,6 +673,18 @@ export function table(config: TableOptions): Table {
    * D-pad activate. Two copies would drift, and the drift would be silent: a table
    * that selects differently depending on which input you used.
    */
+  /** What a row is called: as told, else its first text cell, else its id. */
+  const rowName = (row: TableRow): string => {
+    const told = config.rowName?.(row)
+    if (told != null) return told
+    for (const c of config.columns) {
+      if ((c.kind ?? 'text') !== 'text') continue
+      const v = row[c.key]
+      if (v != null && String(v) !== '') return String(v)
+    }
+    return row.id
+  }
+
   const commitRow = (row: TableRow): void => {
     if (config.selection) {
       const was = selected.has(row.id)
@@ -707,6 +737,64 @@ export function table(config: TableOptions): Table {
       const i = rows.findIndex((r) => r.id === id)
       if (i < 0) return null
       return { top: BODY_TOP + i * ROW_H - scroll, height: ROW_H }
+    },
+    semantics: (): WidgetSemantics => {
+      const pressRow = (row: TableRow) => () => {
+        api.revealRow(row.id)
+        commitRow(row)
+      }
+      /*
+      ONE CHOICE is a select: its value is the chosen row's name and its
+      options the rows' (those the filter shows). Up and down walk its rows
+      and a press commits the one it is on, as a tap does; left and right
+      are kept, so they do not step the choice (in a picker that would pick
+      a row and close it).
+      */
+      if (config.selection === 'single') {
+        const chosen = rows.find((r) => selected.has(r.id))
+        return {
+          role: 'select',
+          name: config.label ?? '',
+          value: chosen ? rowName(chosen) : '',
+          options: rows.map(rowName),
+          // By name or by id; the row already chosen is left as it is.
+          set: (v: unknown) => {
+            const want = String(v)
+            const row =
+              rows.find((r) => rowName(r) === want) ??
+              rows.find((r) => r.id === want)
+            if (row != null && !selected.has(row.id)) pressRow(row)()
+          },
+          move: (dx: number, dy: number) =>
+            dy === 0 ? true : api.focusMove(dx, dy),
+          activate: () => {
+            if (!api.focusActivate()) api.focusMove(0, 1)
+          },
+          focus: (on: boolean) => {
+            if (!on) api.focusClear()
+          },
+        }
+      }
+      // Otherwise a list of its rows, each pressed as a tap presses it; where
+      // several can be chosen, a row's value says whether it is.
+      return {
+        role: 'list',
+        name: config.label ?? '',
+        children: rows.map((row, i) => ({
+          semantics: (): WidgetSemantics => ({
+            role: 'option',
+            name: rowName(row),
+            ...(config.selection ? { value: selected.has(row.id) } : {}),
+            activate: pressRow(row),
+            box: {
+              x: 0,
+              y: BODY_TOP + i * ROW_H - scroll,
+              w: width,
+              h: ROW_H,
+            },
+          }),
+        })),
+      }
     },
     get selected() {
       return [...selected]

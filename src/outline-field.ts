@@ -20,7 +20,11 @@ the body (trousers); any other is mirrored as a pair (gloves).
 `mirrorOutline(field.value)` makes the polygons `cutGarment` takes.
 
 It is an ordinary scene-panel control, so it works on a page, in the scene
-and in a headset alike.
+and in a headset alike. To a screen reader and an agent it is an editor
+(`label` names it, `outline` by default) whose value is the outlines, and
+which says the frame they are in. Setting it replaces them as one edit, or
+changes nothing when a shape has under three points or a point outside the
+view.
 
 ## Usage
 
@@ -73,6 +77,8 @@ export interface OutlineField3dOptions {
   handleOpen?: () => void
   /** What its `note` starts as. */
   note?: string
+  /** Its name, for a screen reader and an agent (default `outline`). */
+  label?: string
   /**
    * Carry on from another field's `editing` (a panel rebuilt mid-edit): its
    * outlines, the one being clicked out and the selected point. Wins over `value`.
@@ -433,6 +439,58 @@ export function outlineField3d(config: OutlineField3dOptions): OutlineField {
     symmetry,
     handleChange: config.handleChange,
     handleCommit: config.handleCommit,
+    /*
+    Its outlines (each a list of [x, y] in the body's own frame, as the front
+    view shows it), set as one complete edit. `valueText` says how many there
+    are and the frame they are in, since nothing else tells an agent where
+    the body is. With symmetry on a point goes on the drawn side. A set is
+    taken whole or not at all: anything that is not a list of shapes of three
+    points or more, or has a point outside the view, changes nothing (held at
+    the view's edge, a shape meant for another frame was a flat line, and
+    cut an empty garment).
+    */
+    semantics: () => {
+      const r2 = (n: number) => Math.round(n * 100) / 100
+      const lo = symmetry ? 0 : view.min.u
+      return {
+        role: 'editor',
+        name: config.label ?? 'outline',
+        value: api.value,
+        valueText: `${shapes.length} ${
+          shapes.length === 1 ? 'outline' : 'outlines'
+        }; x ${r2(lo)} to ${r2(view.max.u)}, y ${r2(view.min.v)} to ${r2(
+          view.max.v
+        )}`,
+        set: (v: unknown) => {
+          if (!Array.isArray(v)) return
+          const next: ViewPoint[][] = []
+          const eps = 1e-6
+          for (const shape of v) {
+            if (!Array.isArray(shape) || shape.length < 3) return
+            const pts: ViewPoint[] = []
+            for (const p of shape) {
+              if (!Array.isArray(p)) return
+              let x = Number(p[0])
+              const y = Number(p[1])
+              if (!Number.isFinite(x) || !Number.isFinite(y)) return
+              if (symmetry) x = Math.abs(x)
+              if (
+                x < view.min.u - eps ||
+                x > view.max.u + eps ||
+                y < view.min.v - eps ||
+                y > view.max.v + eps
+              )
+                return
+              pts.push([x, y])
+            }
+            next.push(pts)
+          }
+          api.setValue(next)
+          emit('handleCommit')
+          opened()
+        },
+      }
+    },
 
     layout(width: number) {
       const pad = Math.max(2, Math.round(w3dTheme.spacing * 0.5))

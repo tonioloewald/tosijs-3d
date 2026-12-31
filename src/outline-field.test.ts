@@ -188,3 +188,81 @@ describe('outlineField3d', () => {
     )
   })
 })
+
+describe('what it is, for a screen reader and an agent', () => {
+  const tri: [number, number][] = [
+    [0.05, 1.2],
+    [0.15, 1.2],
+    [0.1, 1.5],
+  ]
+
+  test('an editor named outline (or as told), its value the outlines', () => {
+    const field = of.outlineField3d({ ...box(), value: [tri] })
+    const s = field.semantics!()
+    expect(s.role).toBe('editor')
+    expect(s.name).toBe('outline')
+    expect(s.value).toEqual([tri])
+    expect(
+      of.outlineField3d({ ...box(), label: 'sleeve' }).semantics!().name
+    ).toBe('sleeve')
+    // It says where the body is: the view reaches a little past a box 0.4 m
+    // wide standing 1.8 m tall, and with symmetry on only one side is drawn.
+    const frame = /^1 outline; x 0 to ([\d.]+), y (-?[\d.]+) to ([\d.]+)$/.exec(
+      s.valueText ?? ''
+    )!
+    expect(Number(frame[1])).toBeGreaterThan(0.2)
+    expect(Number(frame[1])).toBeLessThan(0.6)
+    expect(Number(frame[2])).toBeLessThanOrEqual(0)
+    expect(Number(frame[3])).toBeGreaterThanOrEqual(1.8)
+    expect(
+      of.outlineField3d({ ...box(), symmetry: false }).semantics!().valueText
+    ).toMatch(/^0 outlines; x -0\.\d+ to /)
+  })
+
+  test('set replaces the outlines as one edit, on the drawn side', () => {
+    const commits: unknown[] = []
+    let opened = 0
+    const field = of.outlineField3d({
+      ...box(),
+      handleCommit: (v) => commits.push(v),
+      handleOpen: () => opened++,
+    })
+    field.layout!(300)
+    // With symmetry on a shape is drawn on one side.
+    field.semantics!().set!([
+      [
+        [-0.05, 1.2],
+        [0.15, 1.2],
+        [0.1, 1.5],
+      ],
+    ])
+    expect(field.value).toEqual([tri])
+    expect(commits).toEqual([field.value])
+    expect(opened).toBe(1)
+    // It is a closed shape to cut along, mirrored.
+    expect(field.polygons.length).toBeGreaterThan(0)
+  })
+
+  test('anything that is not a list of whole shapes in the view is refused, and nothing changes', () => {
+    const commits: unknown[] = []
+    const field = of.outlineField3d({
+      ...box(),
+      value: [tri],
+      handleCommit: (v) => commits.push(v),
+    })
+    const set = field.semantics!().set!
+    set('circle')
+    set([[tri[0], tri[1]]]) // two points are no shape
+    set([[tri[0], tri[1], ['a', 1]]])
+    set([tri[0]])
+    // A point outside the view: a shape meant for some other frame.
+    set([[tri[0], tri[1], [0.1, 99]]])
+    set([[tri[0], tri[1], [5, 1.5]]])
+    expect(field.value).toEqual([tri])
+    expect(commits).toEqual([])
+    // An empty list is a whole edit: every outline removed.
+    set([])
+    expect(field.value).toEqual([])
+    expect(commits.length).toBe(1)
+  })
+})

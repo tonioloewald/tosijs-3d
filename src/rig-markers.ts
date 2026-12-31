@@ -30,6 +30,12 @@ const field = markerField3d({
 `handleChange` fires as a marker moves; `handleCommit` once, when it is let
 go. Fitting and binding take a fraction of a second, so they belong on commit.
 
+To a screen reader and an agent it is an editor (`label` names it, `joint
+markers` by default) whose value is the markers by name, and which says the
+frame they are in. Setting some of them places each by the rules a drag keeps
+(mirrored with symmetry on, the chin and groin on the centre line) and commits
+once; a marker outside the view changes nothing.
+
 ## The guess
 
 `guessMarkers(silhouette)` reads the front silhouette:
@@ -115,6 +121,8 @@ export interface MarkerField3dOptions {
   symmetry?: boolean
   /** Tallest the views may be, in px (default 200). */
   maxHeight?: number
+  /** Its name, for a screen reader and an agent (default `joint markers`). */
+  label?: string
   /** As a marker moves. */
   handleChange?: (markers: Markers, tail: Vec3 | null) => void
   /** When a marker is let go: refit here. */
@@ -319,7 +327,13 @@ export function markerField3d(config: MarkerField3dOptions): MarkerField {
       }
       return
     }
-    let mx = clampX(front.min.u + (x - frontX) / scale)
+    place(key, front.min.u + (x - frontX) / scale, my)
+  }
+
+  /** Put a marker at a place in the front view, by the rules a drag keeps. */
+  function place(key: MarkerName, x: number, y: number): void {
+    let mx = clampX(x)
+    const my = clampY(y)
     const other = MIRROR[key]
     if (api.symmetry) {
       if (other == null) mx = 0 // chin and groin sit on the centre line
@@ -336,6 +350,73 @@ export function markerField3d(config: MarkerField3dOptions): MarkerField {
     symmetry: config.symmetry ?? true,
     handleChange: config.handleChange,
     handleCommit: config.handleCommit,
+    /*
+    Its markers by name (x, y in the mesh's own frame, as the front view
+    shows it; a tail tip has z too), set as one edit of the ones given.
+    `valueText` says the frame, since nothing else tells an agent where the
+    mesh is. Each is placed by the rules a drag keeps (mirrored with symmetry
+    on, the chin and groin on the centre line), then the fit is asked for
+    once. Taken whole or not at all: a marker given without numbers, or
+    outside the view, changes nothing.
+    */
+    semantics: () => {
+      const r2 = (n: number) => Math.round(n * 100) / 100
+      return {
+        role: 'editor',
+        name: config.label ?? 'joint markers',
+        value: { ...copy(markers), ...(tail ? { tail: { ...tail } } : {}) },
+        valueText: `${Object.keys(markers).length} markers${
+          tail ? ' and a tail tip' : ''
+        }; x ${r2(front.min.u)} to ${r2(front.max.u)}, y ${r2(
+          front.min.v
+        )} to ${r2(front.max.v)}`,
+        options: Object.keys(markers),
+        set: (v: unknown) => {
+          if (v == null || typeof v !== 'object') return
+          const given = v as Record<
+            string,
+            { x?: unknown; y?: unknown; z?: unknown } | null | undefined
+          >
+          const eps = 1e-6
+          const inView = (x: number, y: number) =>
+            x >= front.min.u - eps &&
+            x <= front.max.u + eps &&
+            y >= front.min.v - eps &&
+            y <= front.max.v + eps
+          const moves: Array<[MarkerName, number, number]> = []
+          for (const key of Object.keys(markers) as MarkerName[]) {
+            const p = given[key]
+            if (p == null) continue
+            const x = Number(p.x)
+            const y = Number(p.y)
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !inView(x, y))
+              return
+            moves.push([key, x, y])
+          }
+          const t = given.tail
+          let nextTail: Vec3 | null = null
+          if (tail && t != null) {
+            const x = t.x == null ? tail.x : Number(t.x)
+            const y = t.y == null ? tail.y : Number(t.y)
+            const z = t.z == null ? tail.z : Number(t.z)
+            if (
+              ![x, y, z].every(Number.isFinite) ||
+              !inView(x, y) ||
+              z < side.min.u - eps ||
+              z > side.max.u + eps
+            )
+              return
+            nextTail = { x: api.symmetry ? 0 : x, y, z }
+          }
+          if (moves.length === 0 && nextTail == null) return
+          for (const [key, x, y] of moves) place(key, x, y)
+          if (nextTail != null) tail = nextTail
+          draw()
+          emit('handleChange')
+          emit('handleCommit')
+        },
+      }
+    },
 
     layout(width: number) {
       const pad = Math.max(2, Math.round(w3dTheme.spacing * 0.5))

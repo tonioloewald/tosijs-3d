@@ -226,4 +226,49 @@ describe('picker3d', () => {
     p.open()
     expect(calls).toEqual(['popup'])
   })
+
+  test('its open list is a named choice: read, set by name, with no name problems', async () => {
+    const { controlTree, nameProblems, walkControls } = await import(
+      './widget-semantics.js'
+    )
+    let shown: any[] = []
+    let closed = 0
+    const host = {
+      hasLayer: true,
+      bounds: { width: 300, height: 400 },
+      top: 40,
+      showPopup: () => ({ close: () => {} }),
+      showLayer: (_opts: unknown, ...items: any[]) => {
+        shown = items
+        return { close: () => closed++ }
+      },
+      closePopup: () => {},
+      relayout: () => {},
+    }
+    const picks: string[] = []
+    const p = P.picker3d({
+      label: 'clip',
+      value: 'walk',
+      options: [
+        opt('walk', 'Walk', 'moves'),
+        opt('run', 'Run', 'moves'),
+        opt('wave', 'Wave', 'gestures'),
+      ],
+      handleChange: (v: string) => picks.push(v),
+    })
+    p.setHost!(host as never)
+    p.layout!(240)
+    p.open()
+    for (const w of shown) w.layout?.(240)
+    const tree = controlTree(shown)
+    expect(nameProblems(tree)).toEqual([])
+    const list = [...walkControls(tree)].find((n) => n.name === 'choices')!
+    expect(list.role).toBe('select')
+    // Named by the option's label, not its family (the first column).
+    expect(list.options).toEqual(['Walk', 'Run', 'Wave'])
+    list.set!('Wave')
+    expect(picks).toEqual(['wave'])
+    expect(p.value).toBe('wave')
+    expect(closed).toBe(1)
+  })
 })

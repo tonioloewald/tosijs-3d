@@ -152,3 +152,92 @@ describe('markerField3d', () => {
     expect(m.groin.y).toBeLessThan(m.chin.y)
   })
 })
+
+describe('what it is, for a screen reader and an agent', () => {
+  test('an editor named joint markers, its value the markers by name', () => {
+    const f = R.markerField3d({ ...cross(), value: markers() })
+    const s = f.semantics!()
+    expect(s.role).toBe('editor')
+    expect(s.name).toBe('joint markers')
+    expect(s.value).toEqual(markers())
+    expect(s.options).toEqual(Object.keys(markers()))
+    expect(
+      R.markerField3d({ ...cross(), label: 'markers' }).semantics!().name
+    ).toBe('markers')
+  })
+
+  test('set moves the markers given, by the rules a drag keeps, and asks for one fit', () => {
+    const changes: unknown[] = []
+    const commits: unknown[] = []
+    const f = R.markerField3d({
+      ...cross(),
+      value: markers(),
+      handleChange: (m) => changes.push(m),
+      handleCommit: (m) => commits.push(m),
+    })
+    f.layout!(300)
+    f.semantics!().set!({
+      // Mirrored onto the right wrist.
+      wristL: { x: 0.6, y: 1.45 },
+      // The chin stays on the centre line.
+      chin: { x: 0.3, y: 1.9 },
+      // Not a marker: ignored.
+      nose: { x: 1, y: 1 },
+    })
+    const m = f.markers
+    expect(m.wristL).toEqual({ x: 0.6, y: 1.45 })
+    expect(m.wristR).toEqual({ x: -0.6, y: 1.45 })
+    expect(m.chin).toEqual({ x: 0, y: 1.9 })
+    // The rest are where they were.
+    expect(m.kneeL).toEqual(markers().kneeL)
+    expect(changes.length).toBe(1)
+    expect(commits).toEqual([m])
+  })
+
+  test('with symmetry off each side is its own; nothing usable changes nothing', () => {
+    const commits: unknown[] = []
+    const f = R.markerField3d({
+      ...cross(),
+      value: markers(),
+      symmetry: false,
+      handleCommit: (m) => commits.push(m),
+    })
+    f.layout!(300)
+    f.semantics!().set!({ wristL: { x: 0.6, y: 1.45 } })
+    expect(f.markers.wristR).toEqual(markers().wristR)
+    expect(commits.length).toBe(1)
+    f.semantics!().set!('guess')
+    f.semantics!().set!({ nose: { x: 1, y: 1 } })
+    // One marker without numbers, or outside the view, refuses them all.
+    f.semantics!().set!({
+      kneeL: { x: 0.2, y: 0.4 },
+      wristL: { x: 'far', y: 1 },
+    })
+    f.semantics!().set!({ kneeL: { x: 0.2, y: 0.4 }, chin: { x: 0, y: 50 } })
+    expect(f.markers.kneeL).toEqual(markers().kneeL)
+    expect(commits.length).toBe(1)
+  })
+
+  test('a tail tip is in the value and is set with the rest', () => {
+    const f = R.markerField3d({
+      ...cross(),
+      value: markers(),
+      tail: { x: 0, y: 0.9, z: -0.15 },
+    })
+    f.layout!(300)
+    expect((f.semantics!().value as any).tail).toEqual({
+      x: 0,
+      y: 0.9,
+      z: -0.15,
+    })
+    expect(f.semantics!().valueText).toMatch(
+      /^8 markers and a tail tip; x -[\d.]+ to [\d.]+, y -?[\d.]+ to [\d.]+$/
+    )
+    // Behind the mesh altogether: refused.
+    f.semantics!().set!({ tail: { x: 0, y: 0.8, z: -9 } })
+    expect(f.tail).toEqual({ x: 0, y: 0.9, z: -0.15 })
+    // On the centre line with symmetry on; what is not given stays.
+    f.semantics!().set!({ tail: { x: 0.1, y: 0.8 } })
+    expect(f.tail).toEqual({ x: 0, y: 0.8, z: -0.15 })
+  })
+})
