@@ -2167,7 +2167,17 @@ export class B3dSkybox extends AbstractMesh {
     */
     this.mesh.alphaIndex = 0
     if (this._starfieldMesh != null) this._starfieldMesh.alphaIndex = 1
-    material.needAlphaBlending = () => air < 0.999
+    /*
+    BUT NOT WHEN THE DOME CARRIES THE STARS. With a star cube bound the dome
+    stays opaque (its own shader thins the air over the stars), so it has no
+    need to blend, and blending it has a cost that `alphaIndex` cannot fix:
+    particle systems are drawn before EVERY blended mesh, so a blended dome
+    painted over all of them. On any world with thin or no air an effect was
+    hidden wherever the sky was behind it (Io's plumes, a volcano's ash on
+    Mars). Opaque, the dome is drawn with the solid things, before particles
+    and before the cloud deck.
+    */
+    material.needAlphaBlending = () => !hasCube && air < 0.999
     material.luminance = attrs.luminance
     if (this._forkedSky) {
       const sm = material as unknown as BABYLON.ShaderMaterial
