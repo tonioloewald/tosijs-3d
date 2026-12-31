@@ -10,7 +10,7 @@ first — which is the point.
 ## Demo
 
 ```js
-import { b3d, b3dSun, b3dSkybox, b3dMoon, b3dWeatherCell, b3dLightning, b3dAmbient, b3dLightShafts, b3dTerrain, b3dCloudDeck, b3dDecorator, b3dWater, b3dLight, b3dFog, label3d, slider3d, toggle3d, select3d, button3d, row3d, volcano, craterField, composeLandforms, mergeProvinces, ROCK_RULES } from 'tosijs-3d'
+import { b3d, b3dSun, b3dSkybox, b3dMoon, b3dWeatherCell, b3dLightning, b3dAmbient, b3dLightShafts, b3dTerrain, b3dCloudDeck, b3dDecorator, b3dWater, b3dLight, b3dFog, label3d, slider3d, toggle3d, select3d, button3d, row3d, volcano, craterField, mountains, composeLandforms, mergeProvinces, ROCK_RULES } from 'tosijs-3d'
 import { tosi } from 'tosijs'
 
 const { demo } = tosi({
@@ -46,6 +46,8 @@ const { demo } = tosi({
     craters: 0,
     // A field of volcanoes (Io): how many, 0 = none.
     volcanoes: 0,
+    // Mountain provinces, jagged highlands on a flattish world: how many.
+    ranges: 0,
     // The ground's palette: 'earth' (the biome chart's own) or 'sulfur' (Io).
     palette: 'earth',
     // The sea's colours: its surface tint and the fog you see from inside it
@@ -199,7 +201,7 @@ sky.world.observe(() => {
 // 300 times brighter than the full moon. So its disc shrinks for real (1 /
 // distance) while its light only dims gently, on a log curve.
 const PRESET_KEYS = {
-  demo: ['seed', 'grossScale', 'detailScale', 'horizScale', 'grossAmplitude', 'detailAmplitude', 'seaLevel', 'sea', 'waterColor', 'waterFog', 'waterTint', 'palette', 'volcano', 'volcanoes', 'craters', 'temperature', 'moisture', 'volcanicScale', 'season', 'seasonality', 'sphere', 'planetRadius'],
+  demo: ['seed', 'grossScale', 'detailScale', 'horizScale', 'grossAmplitude', 'detailAmplitude', 'seaLevel', 'sea', 'waterColor', 'waterFog', 'waterTint', 'palette', 'volcano', 'volcanoes', 'craters', 'ranges', 'temperature', 'moisture', 'volcanicScale', 'season', 'seasonality', 'sphere', 'planetRadius'],
   sky: ['coverage', 'altitude', 'timeOfDay', 'orographic', 'wind', 'cirrus', 'evolve', 'atmosphere', 'dust', 'turbidity', 'rayleigh', 'mieCoefficient', 'luminance', 'zenithTint', 'horizonTint', 'tintStrength', 'starSize', 'starGain', 'starFloor', 'twinkle', 'moons', 'moonAz', 'moonEl', 'deckColor', 'deckUnderColor', 'sunSize', 'sunBrightness', 'decoBudget', 'decoLife', 'stormX', 'stormZ', 'stormRadius', 'stormCoverage', 'lightningRate', 'stormRain',
     // LAST: switching the storm on builds it from the values above.
     'storm'],
@@ -269,8 +271,9 @@ Object.assign(BUILT_IN, {
   Moon: {
     name: 'Moon',
     // FLATTISH, so the craters carry the shape (Earth's 230 m relief buried
-    // them). Jagged highlands would be a mountain province on top.
-    demo: { sea: false, volcano: false, craters: 0.9, temperature: -0.45, moisture: 0, grossAmplitude: 30, detailAmplitude: 4 },
+    // them), with jagged highlands standing on it as mountain provinces: the
+    // maria and the highlands.
+    demo: { sea: false, volcano: false, craters: 0.9, ranges: 3, temperature: -0.45, moisture: 0, grossAmplitude: 30, detailAmplitude: 4 },
     sky: { atmosphere: 0, dust: 0, coverage: 0, cirrus: 0, orographic: 0, sunSize: 1, sunBrightness: 1, moons: 'Earth', decoBudget: 1500, decoLife: false, wind: 0 },
   },
   // Sulfur and fire: yellow, orange and white ground, black lava, a field of
@@ -368,11 +371,27 @@ function volcanoField(n, seed) {
   return out
 }
 
-// Landforms COMPOSE: the craters, then the volcanoes on top of them.
+// HIGHLANDS: mountain provinces at seeded places round you, each a jagged
+// range standing on its own highland and fading out at a ragged edge.
+function mountainField(n, seed) {
+  const out = []
+  let s = seed * 7919 + 104729
+  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280)
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * Math.PI * 2
+    const d = 1100 + rnd() * 2200
+    out.push(mountains({ x: Math.cos(a) * d, z: Math.sin(a) * d, radius: 600 + rnd() * 700, height: 220 + rnd() * 260, seed: seed + i * 31 }))
+  }
+  return out
+}
+
+// Landforms COMPOSE: the ranges, the craters punched into them, then the
+// volcanoes on top.
 function applyVolcano(on) {
   const parts = []
   const provinces = []
   const vents = []
+  parts.push(...mountainField(demo.ranges.valueOf(), demo.seed.valueOf()))
   const density = demo.craters.valueOf()
   if (density > 0) parts.push(craterField({ seed: demo.seed.valueOf(), density, maxRadius: 500 }))
   for (const v of volcanoField(demo.volcanoes.valueOf(), demo.seed.valueOf())) {
@@ -416,6 +435,10 @@ function applyPalette() {
 }
 demo.palette.observe(applyPalette)
 demo.craters.observe(() => {
+  applyVolcano(demo.volcano.valueOf())
+  terrain.regenerate()
+})
+demo.ranges.observe(() => {
   applyVolcano(demo.volcano.valueOf())
   terrain.regenerate()
 })
@@ -573,6 +596,7 @@ const scene = b3d(
       // sink grows from here.
       toggle3d({ label: 'volcano province', value: demo.volcano }),
       slider3d({ label: 'craters', value: demo.craters, min: 0, max: 1, step: 0.05 }),
+      slider3d({ label: 'mountain ranges', value: demo.ranges, min: 0, max: 6, step: 1 }),
       slider3d({ label: 'volcanoes', value: demo.volcanoes, min: 0, max: 16, step: 1 }),
       select3d({ label: 'ground palette', value: demo.palette, options: ['earth', ...Object.keys(PALETTES)] }),
       // Beside the volcano: the other thing you switch on to watch happen.

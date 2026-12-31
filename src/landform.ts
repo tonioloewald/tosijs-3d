@@ -39,6 +39,17 @@ dead-flat surface with a cut-and-fill skirt, which is how cities and bases
 claim ground (terrace several up a hillside with `composeLandforms`).
 `composeLandforms` chains shapes; `mergeProvinces` maxes glow fields.
 
+`mountains` is a whole RANGE: jagged, ridged relief inside a footprint, fading
+out at a ragged edge, so a world can be flat plains with highlands standing on
+them (the Moon's highlands over its maria, a range across a continent):
+
+```javascript
+terrain.landform = composeLandforms(
+  mountains({ x: 900, z: -400, radius: 800, height: 350, seed: 7 }),
+  craterField({ seed: 7, density: 0.9 })
+)
+```
+
 ## A field knows where it stops
 
 Every factory here returns a field tagged with an **`extent`** — the world-space
@@ -707,6 +718,129 @@ export function sphereCraters(
     }
     return acc
   }
+}
+
+export interface MountainsOptions {
+  /** The middle of the range (m). */
+  x: number
+  z: number
+  /**
+   * How far the range reaches from its middle (m). Its edge is ragged: in
+   * places it stops an eighth short of this, in others runs an eighth past.
+   */
+  radius: number
+  /** How high its peaks stand over the ground they rise from (m). */
+  height: number
+  /** Same seed, same range. */
+  seed?: number
+  /** The distance between its main ridges (m; default `radius / 2.5`). */
+  scale?: number
+  /**
+   * How far in from the edge the relief takes to reach its full height, as a
+   * share of the radius (default 0.5): the foothills.
+   */
+  edge?: number
+  /**
+   * The highland the range stands on, as a share of `height` (default 0.3):
+   * how high its valley floors are over the plain outside.
+   */
+  base?: number
+  /** Levels of detail, each half the size of the last (default 5). */
+  octaves?: number
+}
+
+/** The eight directions a lattice point's gradient may take. */
+const GRAD8 = [
+  [1, 0],
+  [0.7071, 0.7071],
+  [0, 1],
+  [-0.7071, 0.7071],
+  [-1, 0],
+  [-0.7071, -0.7071],
+  [0, -1],
+  [0.7071, -0.7071],
+]
+
+/** Seeded 2D gradient noise, about -0.7 to 0.7, zero at every lattice point. */
+function gradNoise2(seed: number, salt: number, x: number, z: number): number {
+  const ix = Math.floor(x)
+  const iz = Math.floor(z)
+  const fx = x - ix
+  const fz = z - iz
+  const dot = (i: number, j: number) => {
+    const g = GRAD8[Math.floor(hash01i(seed, ix + i, iz + j, salt) * 8) & 7]
+    return g[0] * (fx - i) + g[1] * (fz - j)
+  }
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10)
+  const v = fz * fz * fz * (fz * (fz * 6 - 15) + 10)
+  const a = dot(0, 0)
+  const b = dot(1, 0)
+  const c = dot(0, 1)
+  const d = dot(1, 1)
+  return a + (b - a) * u + (c + (d - c) * u - (a + (b - a) * u)) * v
+}
+
+/**
+ * **A mountain province**: jagged relief inside a footprint, for a world
+ * that is otherwise flattish (board #2442; Tonio: "a default sort of flatish
+ * with cratering and then add jagged mountain provinces"). The Moon's
+ * highlands over its maria; a range across a plain.
+ *
+ * - **Ridged**, not rolling: each level of detail is sharp where the noise
+ *   crosses zero (`1 - |n|`, squared), and a level only adds detail where
+ *   the one above it stands high, so ridges carry crags and valley floors
+ *   stay smooth (Musgrave's ridged multifractal).
+ * - **It stands on a highland** (`base`), so the valleys between its ridges
+ *   are above the plain, and it reads as a range rather than as spikes.
+ * - **It fades at a ragged edge**: the relief grows from nothing over `edge`
+ *   of the radius, and the footprint is bent in and out by an eighth of the
+ *   radius, so the range does not end on a circle.
+ *
+ * It only ever raises the ground (by at most `height`), and it ADDS to what
+ * is there, so it composes with a crater field in either order. No province:
+ * the biome's own slope rule turns the steep faces to rock.
+ */
+export function mountains(opts: MountainsOptions): Bounded<LandformFn> {
+  const { x: cx, z: cz, radius, height, seed = 1 } = opts
+  const scale = Math.max(1e-3, opts.scale ?? radius / 2.5)
+  const edge = Math.max(1e-3, Math.min(1, opts.edge ?? 0.5))
+  const base = clamp01(opts.base ?? 0.3)
+  const octaves = Math.max(1, Math.min(8, Math.round(opts.octaves ?? 5)))
+  // The most the levels can sum to, so the relief is 0 to 1.
+  let most = 0
+  for (let o = 0, amp = 1; o < octaves; o++, amp *= 0.5) most += amp
+  // How far the bent footprint can reach past `radius`.
+  const BEND = 0.125
+  const reach = radius / (1 - BEND)
+  return withExtent((x: number, z: number, h: number) => {
+    const dx = x - cx
+    const dz = z - cz
+    const d2 = dx * dx + dz * dz
+    if (d2 >= reach * reach) return h
+    // The footprint, bent: about -1 to 1 across a few lobes round the range.
+    const lobe = gradNoise2(seed, 11, (x / radius) * 1.5, (z / radius) * 1.5)
+    const d = Math.sqrt(d2) * (1 + BEND * Math.max(-1, Math.min(1, lobe * 1.4)))
+    const t = 1 - d / radius
+    if (t <= 0) return h
+    const fall = smooth(t / edge)
+    let sum = 0
+    let amp = 1
+    let freq = 1 / scale
+    let weight = 1
+    for (let o = 0; o < octaves; o++) {
+      const n = gradNoise2(seed, 23 + o, x * freq, z * freq)
+      // A crest where the noise crosses zero, a flat valley floor where it
+      // is past ±0.5 (it spans about ±0.7).
+      let ridge = 1 - Math.min(1, Math.abs(n) / 0.5)
+      ridge *= ridge * weight
+      sum += ridge * amp
+      // Detail only where the levels above it stand high.
+      weight = clamp01(ridge * 2)
+      amp *= 0.5
+      freq *= 2.1
+    }
+    return h + height * fall * (base + (1 - base) * (sum / most))
+  }, circleExtent(cx, cz, reach))
 }
 
 export interface PadOptions {

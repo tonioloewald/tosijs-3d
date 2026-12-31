@@ -7,6 +7,7 @@ import {
   composeLandforms,
   mergeProvinces,
   craterField,
+  mountains,
 } from './landform.js'
 
 const FLAT = 5 // pretend the noise terrain is a plain at 5m
@@ -629,5 +630,130 @@ describe('a volcano with ravines', () => {
     const a = round(cut, 150)
     const b = round(other, 150)
     expect(a.some((h, i) => Math.abs(h - b[i]) > 1)).toBe(true)
+  })
+})
+
+describe('mountains: a jagged range inside a footprint (board #2442)', () => {
+  const opts = { x: 1000, z: -500, radius: 800, height: 350, seed: 7 }
+  const range = mountains(opts)
+  /** The rise over flat ground at a bearing and distance from the middle. */
+  const rise = (deg: number, d: number, f = range) => {
+    const a = (deg * Math.PI) / 180
+    return f(opts.x + Math.sin(a) * d, opts.z + Math.cos(a) * d, 0)
+  }
+  const ring = (d: number, f = range) =>
+    Array.from({ length: 72 }, (_, i) => rise(i * 5, d, f))
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length
+
+  test('deterministic by seed, and another seed is another range', () => {
+    const again = mountains(opts)
+    const other = mountains({ ...opts, seed: 8 })
+    let differs = 0
+    for (let i = 0; i < 40; i++) {
+      const x = opts.x - 500 + i * 25
+      const z = opts.z + 300 - i * 13
+      expect(again(x, z, 12)).toBe(range(x, z, 12))
+      if (Math.abs(other(x, z, 12) - range(x, z, 12)) > 1) differs++
+    }
+    expect(differs).toBeGreaterThan(30)
+  })
+
+  test('it only raises the ground, by no more than its height, and adds to what is there', () => {
+    let top = 0
+    for (let x = -1000; x <= 1000; x += 37)
+      for (let z = -1000; z <= 1000; z += 41) {
+        const r = range(opts.x + x, opts.z + z, 0)
+        expect(r).toBeGreaterThanOrEqual(0)
+        expect(r).toBeLessThanOrEqual(opts.height)
+        top = Math.max(top, r)
+        // The same rise on any ground.
+        expect(range(opts.x + x, opts.z + z, -40)).toBeCloseTo(r - 40, 9)
+      }
+    // Real peaks: most of the height is reached somewhere.
+    expect(top).toBeGreaterThan(opts.height * 0.7)
+  })
+
+  test('outside its extent the ground is untouched, and the extent holds every raised point', () => {
+    const e = extentOf(range)!
+    // The footprint may bend an eighth past the radius, and no further.
+    expect(e.maxX - opts.x).toBeCloseTo(opts.radius / 0.875, 6)
+    expect(e.minZ).toBeCloseTo(opts.z - opts.radius / 0.875, 6)
+    for (let i = 0; i < 360; i += 3) {
+      expect(rise(i, opts.radius / 0.875 + 0.01)).toBe(0)
+      expect(rise(i, opts.radius * 3)).toBe(0)
+    }
+    // Raised points lie inside the box.
+    for (let x = -1100; x <= 1100; x += 29)
+      for (let z = -1100; z <= 1100; z += 31)
+        if (range(opts.x + x, opts.z + z, 0) > 0) {
+          expect(opts.x + x).toBeGreaterThanOrEqual(e.minX)
+          expect(opts.x + x).toBeLessThanOrEqual(e.maxX)
+          expect(opts.z + z).toBeGreaterThanOrEqual(e.minZ)
+          expect(opts.z + z).toBeLessThanOrEqual(e.maxZ)
+        }
+  })
+
+  test('it stands on a highland in the middle and fades to nothing at a ragged edge', () => {
+    const core = ring(opts.radius * 0.2)
+    const mid = ring(opts.radius * 0.6)
+    const rim = ring(opts.radius * 0.95)
+    // Valley floors in the middle are still well over the plain (base 0.3).
+    expect(Math.min(...core)).toBeGreaterThan(opts.height * 0.25)
+    expect(mean(core)).toBeGreaterThan(mean(mid))
+    expect(mean(mid)).toBeGreaterThan(mean(rim) * 3)
+    expect(mean(rim)).toBeLessThan(opts.height * 0.05)
+    // Ragged: at the radius some bearings are still raised and some are flat.
+    const edge = ring(opts.radius)
+    expect(edge.some((v) => v > 0)).toBe(true)
+    expect(edge.some((v) => v === 0)).toBe(true)
+    // With no highland under it, the valleys reach the plain.
+    const bare = mountains({ ...opts, base: 0 })
+    expect(Math.min(...ring(opts.radius * 0.3, bare))).toBeLessThan(
+      opts.height * 0.1
+    )
+  })
+
+  test('jagged: a walk across it climbs and falls many times, with sharp crests', () => {
+    // West to east through the middle, a sample every 10 m.
+    const line: number[] = []
+    for (let x = -600; x <= 600; x += 10)
+      line.push(range(opts.x + x, opts.z, 0))
+    let crests = 0
+    let sharpest = 0
+    for (let i = 1; i < line.length - 1; i++) {
+      if (line[i] > line[i - 1] && line[i] > line[i + 1]) crests++
+      // How much a crest stands over the line through its neighbours.
+      sharpest = Math.max(sharpest, line[i] - (line[i - 1] + line[i + 1]) / 2)
+    }
+    expect(crests).toBeGreaterThan(8)
+    // Steep faces: tens of metres of climb in ten of travel somewhere.
+    let steepest = 0
+    for (let i = 1; i < line.length; i++)
+      steepest = Math.max(steepest, Math.abs(line[i] - line[i - 1]))
+    expect(steepest).toBeGreaterThan(15)
+    expect(sharpest).toBeGreaterThan(3)
+    // Fewer levels of detail is a smoother range.
+    const smoothRange = mountains({ ...opts, octaves: 1 })
+    let smoothCrests = 0
+    let prev = smoothRange(opts.x - 600, opts.z, 0)
+    let rising = false
+    for (let x = -590; x <= 600; x += 10) {
+      const v = smoothRange(opts.x + x, opts.z, 0)
+      if (rising && v < prev) smoothCrests++
+      rising = v > prev
+      prev = v
+    }
+    expect(smoothCrests).toBeLessThan(crests)
+  })
+
+  test('it composes with a crater field in either order', () => {
+    const craters = craterField({ seed: 3, density: 0.8, maxRadius: 160 })
+    const a = composeLandforms(range, craters)
+    const b = composeLandforms(craters, range)
+    for (let i = 0; i < 30; i++) {
+      const x = opts.x - 400 + i * 27
+      const z = opts.z - 300 + i * 19
+      expect(a(x, z, 5)).toBeCloseTo(b(x, z, 5), 9)
+    }
   })
 })
