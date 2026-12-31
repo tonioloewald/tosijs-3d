@@ -807,3 +807,56 @@ describe('table: what it is, for a screen reader, an agent and a pad', () => {
     expect(activated.map((r) => r.id)).toEqual(['r1'])
   })
 })
+
+describe('table: under a gamepad, in a panel', () => {
+  test('the D-pad walks into its rows and out the other end; left and right pick nothing', async () => {
+    const { controlTree } = await import('./widget-semantics.js')
+    const { padNavigator } = await import('./pad-ui.js')
+    const W3 = await import('./widgets3d.js')
+    const { t, picked } = mk({ count: 3, selection: 'single', label: 'clips' })
+    const rows = [
+      W3.button3d({ label: 'above', handleClick: () => {} }),
+      t,
+      W3.button3d({ label: 'below', handleClick: () => {} }),
+    ]
+    // Stacked, as a panel lays its rows out.
+    const boxes = new Map<
+      unknown,
+      { x: number; y: number; w: number; h: number }
+    >()
+    let y = 0
+    for (const w of rows) {
+      const h = w.layout?.(W) ?? 30
+      boxes.set(w, { x: 0, y, w: W, h })
+      y += h
+    }
+    const nav = padNavigator(() =>
+      controlTree(rows, '', (w) => boxes.get(w) ?? null)
+    )
+    nav.focusDefault()
+    expect(nav.focused?.name).toBe('above')
+    nav.move(0, 1)
+    expect(nav.focused?.name).toBe('clips')
+    expect(t.focusIndex).toBe(-1)
+    // Down steps onto its rows, one at a time.
+    nav.move(0, 1)
+    expect(t.focusIndex).toBe(0)
+    nav.move(0, 1)
+    expect(t.focusIndex).toBe(1)
+    // Sideways stays put and picks nothing (a select would step its choice).
+    nav.move(1, 0)
+    nav.move(-1, 0)
+    expect(nav.focused?.name).toBe('clips')
+    expect(t.focusIndex).toBe(1)
+    expect(picked).toEqual([])
+    // A press commits the row it is on.
+    nav.activate()
+    expect(picked).toEqual([['r1']])
+    // Past the last row the focus goes on, and the row's highlight with it.
+    nav.move(0, 1)
+    expect(t.focusIndex).toBe(2)
+    nav.move(0, 1)
+    expect(nav.focused?.name).toBe('below')
+    expect(t.focusIndex).toBe(-1)
+  })
+})
