@@ -140,25 +140,29 @@ const DEFAULT_AXES: AxisDef[] = [
 // Mouse buttons map to the three "fire" pad buttons via pseudo-keycodes (added to
 // `pressedKeys` on a canvas click): LEFT = primary (buttonA), RIGHT = secondary
 // (buttonB), MIDDLE = tertiary (rightBumper) — matching A / B / right-bumper.
+/*
+A BUTTON IS DOWN THE MOMENT ITS KEY IS. These ramped like the axes (5 a
+second, read as pressed past a half), so every press acted 100 ms late and a
+tap shorter than that was never seen: a quick E beside a car did nothing. What
+is read as an AMOUNT keeps its ramp: the triggers (pedals, climb and descend)
+and the left bumper (how hard you sprint).
+*/
+const PRESS = { attack: 100, decay: 30 }
+const RAMP = { attack: 5, decay: 10 }
 const DEFAULT_BUTTONS: ButtonDef[] = [
-  { field: 'buttonA', keys: ['Space', 'Mouse0'], attack: 5, decay: 10 },
-  { field: 'buttonB', keys: ['F', 'Mouse2'], attack: 5, decay: 10 },
-  { field: 'buttonX', keys: ['E'], attack: 5, decay: 10 },
-  { field: 'leftBumper', keys: ['ShiftLeft'], attack: 5, decay: 10 },
-  { field: 'leftStickPress', keys: ['C'], attack: 5, decay: 10 },
-  {
-    field: 'rightBumper',
-    keys: ['ShiftRight', 'Mouse1'],
-    attack: 5,
-    decay: 10,
-  },
-  { field: 'leftTrigger', keys: ['Q'], attack: 5, decay: 10 },
-  { field: 'rightTrigger', keys: ['R'], attack: 5, decay: 10 },
+  { field: 'buttonA', keys: ['Space', 'Mouse0'], ...PRESS },
+  { field: 'buttonB', keys: ['F', 'Mouse2'], ...PRESS },
+  { field: 'buttonX', keys: ['E'], ...PRESS },
+  { field: 'leftBumper', keys: ['ShiftLeft'], ...RAMP },
+  { field: 'leftStickPress', keys: ['C'], ...PRESS },
+  { field: 'rightBumper', keys: ['ShiftRight', 'Mouse1'], ...PRESS },
+  { field: 'leftTrigger', keys: ['Q'], ...RAMP },
+  { field: 'rightTrigger', keys: ['R'], ...RAMP },
   { field: 'dpadDown', keys: ['G'], attack: 5, decay: 10, type: 'toggle' },
   // Reload, for a biped (d-pad left on a pad).
-  { field: 'dpadLeft', keys: ['J'], attack: 5, decay: 10 },
+  { field: 'dpadLeft', keys: ['J'], ...PRESS },
   // The view button: first or third person, a vehicle's camera (GTA V's V).
-  { field: 'view', keys: ['V'], attack: 5, decay: 10 },
+  { field: 'view', keys: ['V'], ...PRESS },
 ]
 
 export class GameController extends Component implements GamepadSource {

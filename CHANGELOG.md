@@ -14,6 +14,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ### Added
 
+- The [input focus](/b3d-input-focus/) page has a live demo: a person on open ground with a car, the tank and the scout ship, each one **E** away from being driven or flown.
 - `<tosi-b3d-panel>.rebuild(() => svg)` shows new content once nothing on the panel is pressed, scrolled where it was. Use it, not `el.svg = next`, when the content changes for a reason of its own: a drag is no longer cut off by it ([panel](/b3d-panel/)). `iconBar3d`'s `refresh()` lights its buttons in place, and an outline field has a `note` under it.
 - In a headset, the hand holding a gun aims it: the shot lands where your hand points (bullet drop allowed for), the character's body follows the gun, and your view turns only with the stick. You walk the way you look. In first person the gun is in your hand, the character's arm reaching to it and its other hand on the foregrip. A bow is aimed with the left hand and loosed with the right trigger. The pointer's beam stays on the hand that aims, except while the other points at a panel. `<tosi-b3d-biped xr-aim="stick">` aims with the right stick, as before ([biped](/b3d-biped/)).
 
@@ -39,6 +40,9 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ### Fixed
 
+- What you leave behind stays where you left it. A parked aircraft and a biped nobody is driving now follow a floating-origin shift (they stayed at the old coordinates, kilometres from where they stood), an NPC's remembered places move with it (`npcBrain().shift`), and a biped's follow camera goes with the origin, where it swooped back across the shift and set off a second one. A parked car or tank is held where it is while it is more than 250 m from the viewer or has no ground loaded under it (it fell through the world), and goes to sleep once still (a tank at rest crept about a centimetre a second) ([car](/b3d-car/), [input focus](/b3d-input-focus/)).
+- Getting out of a vehicle puts you on its own left, clear of its body: two metres along the world's x stood you in the bonnet of a car facing that way ([input focus](/b3d-input-focus/)).
+- A keyboard button acts the moment its key goes down: jump, fire, interact and the rest were read 100 ms late, and a tap shorter than that was missed (a quick **E** beside a car did nothing). The triggers and sprint still ramp ([game controller](/game-controller/)).
 - A thing dragged in an inventory or any carry panel lands on the socket it is let go just beside: within `CARRY_SNAP` (24 units) of one, or with its carried picture over one, where it had to be let go exactly on it and otherwise sprang back (a loadout's slots are 21 px across on a doc page). The socket a drag is aimed at is the one lit. `carrySocket({ snap: false })` keeps a socket to a pointer on it, as the inventory's drop is; `box.nearest(x, y, reach, want)` is the query behind it ([carry](/carry-box/), [box](/box/)).
 - Effects show against a thin-air or airless sky. With a star cube bound and any air thinner than full, the sky was drawn after every particle system and painted over it, so an effect was hidden wherever the sky was behind it ([skybox](/b3d-skybox/)).
 - The on-screen pad works a button given a tap and a ring (`setDpad`, `holdMenu`): its D-pad and buttons did nothing there, on a phone as anywhere. Either of its sticks points at the ring. The game reads such a button as up from the on-screen pad too, as it does from a hardware one.

@@ -133,9 +133,12 @@ const dist = (a: { x: number; z: number }, b: { x: number; z: number }) =>
 export function npcBrain(options: NpcBrainOptions) {
   const skill = Math.max(0, Math.min(1, options.skill ?? 0))
   const senses = options.senses ?? {}
-  const home = options.home
+  // Its own copies: `shift` moves them with the world's origin.
+  const home = { ...options.home }
   const wanderRadius = options.wanderRadius ?? 0
-  const patrol = options.patrol?.length ? options.patrol : null
+  const patrol = options.patrol?.length
+    ? options.patrol.map((p) => ({ ...p }))
+    : null
   let leg = 0
   let pauseFor = 0
   const attackRange = options.attackRange ?? 1.4
@@ -354,6 +357,19 @@ export function npcBrain(options: NpcBrainOptions) {
         sinceKnown = 0
       }
       thinkIn = 0
+    },
+    /**
+     * The world's origin moved by (dx, dz): every place it remembers (home,
+     * its route, where it is going, where it last knew you were, a noise it
+     * is walking to) is now that much less. Its body is moved by whoever
+     * owns it.
+     */
+    shift(dx: number, dz: number) {
+      for (const p of [home, moveTo, known, lure, detour, ...(patrol ?? [])])
+        if (p) {
+          p.x -= dx
+          p.z -= dz
+        }
     },
     get mode() {
       return mode

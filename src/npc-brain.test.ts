@@ -221,3 +221,66 @@ describe('npc brain', () => {
     expect(i.moveTo).toEqual({ x: 0, z: -15 })
   })
 })
+
+describe('the world moved its origin', () => {
+  // Walk a body after a brain, moving the body with the world when it shifts.
+  const walk = (
+    brain: ReturnType<typeof npcBrain>,
+    self: { x: number; z: number; heading: number },
+    seconds: number
+  ) => {
+    for (let t = 0; t < seconds; t += DT) {
+      const intent = brain.step({ self, target: null, noises: [] }, DT)
+      if (intent.moveTo && intent.pace !== 'stop') {
+        const dx = intent.moveTo.x - self.x
+        const dz = intent.moveTo.z - self.z
+        const d = Math.hypot(dx, dz)
+        if (d > 0.05) {
+          self.heading = headingDeg({ x: dx, z: dz })
+          const v = (intent.pace === 'run' ? 3 : 1.2) * DT
+          self.x += (dx / d) * Math.min(v, d)
+          self.z += (dz / d) * Math.min(v, d)
+        }
+      }
+    }
+  }
+  test('a patrol goes on round the same ground, in the new coordinates', () => {
+    const route = [
+      { x: 0, z: 0 },
+      { x: 6, z: 0 },
+      { x: 6, z: 6 },
+      { x: 0, z: 6 },
+    ]
+    const brain = npcBrain({ home: { x: 0, z: 0 }, patrol: route, seed: 3 })
+    const self = { x: 0, z: 0, heading: 0 }
+    walk(brain, self, 10)
+    // The origin moves 500 m east and 200 south: the body is moved with it.
+    brain.shift(500, -200)
+    self.x -= 500
+    self.z += 200
+    let far = 0
+    for (let i = 0; i < 60; i++) {
+      walk(brain, self, 1)
+      // Still on its square, which is now at (-500…-494, 200…206).
+      far = Math.max(
+        far,
+        Math.max(-500 - self.x, self.x + 494, 200 - self.z, self.z - 206)
+      )
+    }
+    expect(far).toBeLessThan(1)
+    // The route it was given is its author's, untouched.
+    expect(route[1]).toEqual({ x: 6, z: 0 })
+  })
+  test('a guard that wandered off goes home to where home now is', () => {
+    const brain = npcBrain({ home: { x: 10, z: 10 }, seed: 1 })
+    const self = { x: 10, z: 10, heading: 0 }
+    brain.hurt({ x: 14, z: 10 })
+    walk(brain, self, 3)
+    brain.shift(100, 100)
+    self.x -= 100
+    self.z -= 100
+    // It forgets, searches, and walks back.
+    walk(brain, self, 60)
+    expect(Math.hypot(self.x + 90, self.z + 90)).toBeLessThan(2)
+  })
+})

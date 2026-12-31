@@ -2463,6 +2463,11 @@ export class B3dAircraft extends B3dControllable {
   }
 
   private setupMesh(root: BABYLON.TransformNode, owner: B3d) {
+    // Parked, it follows a floating-origin shift (flown, it is the carrier
+    // the shift moves, and is moved once): a ship left on the ground while
+    // the player drove a kilometre off stayed behind when the origin moved.
+    if (this.meshNode) owner.unregisterWorldRoot(this.meshNode)
+    owner.registerWorldRoot(root)
     this.meshNode = root
     this._ownMeshes = null // rebuild the raycast exclusion set for the new model
     // Vehicle node convention: root origin = on-ground stance point; a
@@ -2694,6 +2699,7 @@ export class B3dAircraft extends B3dControllable {
       this._reticleMesh.dispose()
       this._reticleMesh = null
     }
+    if (this.meshNode) this.owner?.unregisterWorldRoot(this.meshNode)
     this.meshNode = null
     this._radar = undefined
     this.inputProvider = null

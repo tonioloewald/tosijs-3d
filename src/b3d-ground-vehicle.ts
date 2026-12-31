@@ -58,6 +58,12 @@ const V = (p: { x: number; y: number; z: number }) =>
 const IDLE: VehicleControls = { throttle: 0, steer: 0, handbrake: 0 }
 /** The right stick's orbit of the chase camera at full tilt, radians. */
 const ORBIT_MAX = 150 * (Math.PI / 180)
+/** A parked vehicle further than this from the viewer is held as it is (m). */
+const FAR_HOLD = 250
+/** Slower than this (m/s, rad/s) for a second, a parked vehicle goes to sleep. */
+const STILL = 0.03
+/** How often a sleeping vehicle looks at the ground under it (s). */
+const NAP = 0.5
 /** The steps the chase camera climbs to get out of a wall, radians. */
 const LIFTS = [0, 10, 20, 32, 45, 60].map((d) => d * (Math.PI / 180))
 /** Its boom, the whole range a second and a bit at full tilt. */
@@ -745,6 +751,28 @@ export abstract class B3dGroundVehicle extends B3dControllable {
     const before = { ...state.position }
     this.groundCache.length = 0
     this.groundFound = false
+    if (this.inputProvider) {
+      this.adrift = false
+      this.asleep = false
+      this.stillFor = 0
+    } else {
+      // PARKED (see below): held far from the viewer, with nothing under it,
+      // or asleep at rest. Any of them costs at most a ray now and then.
+      if (this.farFromView(scene, state)) return
+      if (this.adrift) {
+        if (!this.groundBelow(scene, state)) return
+        this.adrift = false
+      }
+      if (this.asleep) {
+        this.napFor -= dt
+        if (this.napFor > 0) return
+        this.napFor = NAP
+        const y = this.groundUnder(scene, state)
+        if (y != null && Math.abs(y - this.sleptOn) < 0.03) return
+        this.asleep = false
+        this.stillFor = 0
+      }
+    }
     // At most a tenth of a second of physics a frame, so a stall cannot pile up
     // steps. A thirtieth was too tight: at 10 fps the car ran at a third of
     // real time and felt gutless. Wheel rays are cheap now (pickWorld).
@@ -756,13 +784,111 @@ export abstract class B3dGroundVehicle extends B3dControllable {
       this.ground
     )
     this.blockByWalls(before, state)
-    if (!this.groundFound) this.surface(scene, state)
+    if (!this.groundFound) {
+      this.surface(scene, state)
+      /*
+      NOTHING UNDER A PARKED VEHICLE, however far down: the ground there is
+      not loaded (a terrain draws only round the viewer, and the player has
+      driven or flown kilometres off). It holds where it is until there is
+      ground again; left to fall, it was hundreds of metres under the world
+      when the player came back, out of the safety net's reach. A vehicle
+      being driven still falls: there the drop is real.
+      */
+      if (!this.inputProvider && !this.groundBelow(scene, state)) {
+        state.position = before
+        state.velocity = { x: 0, y: 0, z: 0 }
+        state.angularVelocity = { x: 0, y: 0, z: 0 }
+        this.adrift = true
+      }
+    }
+    if (!this.inputProvider) this.restWhenStill(scene, state, dt)
     this.afterStep(state, dt)
     this.place()
     this.updateLights()
     this.updateEngine(state)
     this.updateLook(dt)
     if (chasing) this.aimCamera(dt)
+  }
+
+  /*
+  A PARKED VEHICLE STAYS WHERE IT WAS LEFT. Nobody driving, it is held:
+  - FAR from the viewer (FAR_HOLD m): the ground there is drawn coarser, and
+    lower or higher than the real ground by tens of metres; a car left on a
+    field rode it down 30 m when the player flew off.
+  - with NOTHING under it at any depth (`adrift`): the ground is not loaded.
+  - ASLEEP, once it has been still for a second: its brakes are a damper, not
+    a lock, and a tank at rest crept a centimetre a second. Asleep it looks
+    at the ground under it twice a second and wakes if that has moved (a
+    lift, a terrain tile drawn finer).
+  Getting in wakes it.
+  */
+  private adrift = false
+  private asleep = false
+  private stillFor = 0
+  private napFor = 0
+  private sleptOn = NaN
+
+  private farFromView(scene: BABYLON.Scene, state: VehicleState): boolean {
+    const c = scene.activeCamera?.globalPosition
+    if (c == null) return false
+    const p = state.position
+    return (c.x - p.x) ** 2 + (c.z - p.z) ** 2 > FAR_HOLD * FAR_HOLD
+  }
+
+  /** The height of the ground under its middle, if there is any within reach. */
+  private groundUnder(
+    scene: BABYLON.Scene,
+    state: VehicleState
+  ): number | null {
+    const p = state.position
+    const hit = pickWorld(
+      scene,
+      new BABYLON.Ray(
+        new BABYLON.Vector3(p.x, p.y + 2, p.z),
+        BABYLON.Axis.Y.negate(),
+        12
+      ),
+      this.collides
+    )
+    return hit == null ? null : p.y + 2 - hit.distance
+  }
+
+  private restWhenStill(
+    scene: BABYLON.Scene,
+    state: VehicleState,
+    dt: number
+  ) {
+    const v = state.velocity
+    const w = state.angularVelocity
+    const still =
+      this.groundFound &&
+      Math.hypot(v.x, v.y, v.z) < STILL &&
+      Math.hypot(w.x, w.y, w.z) < STILL
+    this.stillFor = still ? this.stillFor + dt : 0
+    if (this.stillFor < 1) return
+    const y = this.groundUnder(scene, state)
+    if (y == null) return
+    this.asleep = true
+    this.sleptOn = y
+    this.napFor = NAP
+    state.velocity = { x: 0, y: 0, z: 0 }
+    state.angularVelocity = { x: 0, y: 0, z: 0 }
+  }
+
+  /** Is there ground anywhere under it (or just over it, should it have sunk)? */
+  private groundBelow(scene: BABYLON.Scene, state: VehicleState): boolean {
+    const p = state.position
+    return (
+      pickWorld(
+        scene,
+        new BABYLON.Ray(
+          new BABYLON.Vector3(p.x, p.y + 50, p.z),
+          BABYLON.Axis.Y.negate(),
+          5000
+        ),
+        this.collides
+      ) != null
+    )
   }
 
   /*

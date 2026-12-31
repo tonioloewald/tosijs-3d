@@ -165,9 +165,15 @@ export class B3dNpc extends B3dChild {
     this._body = body
     body.addEventListener('hurt', this._onHurt)
     body.inputProvider = { poll: (dt: number) => this._poll(owner, dt) }
+    owner.addOriginListener(this._originShift)
   }
 
+  // The world's origin moved: so did every place the brain remembers (its
+  // body is the biped's, which moves it).
+  private _originShift = (dx: number, dz: number) => this._brain?.shift(dx, dz)
+
   sceneDispose(): void {
+    this.owner?.removeOriginListener(this._originShift)
     this._body?.removeEventListener('hurt', this._onHurt)
     if (this._body?.inputProvider != null) this._body.inputProvider = null
     if (this._blow != null)
@@ -198,7 +204,12 @@ export class B3dNpc extends B3dChild {
         seed: this.seed,
         skill: this.skill,
         wanderRadius: this.wanderRadius,
-        patrol: this.patrol ?? undefined,
+        // A route is written in the world's coordinates as authored: less
+        // however far the origin has moved since.
+        patrol: this.patrol?.map((p) => ({
+          x: p.x - owner.originOffset.x,
+          z: p.z - owner.originOffset.z,
+        })),
         memory: this.memory,
         attackRange: this.attackRange,
         attackCooldown: this.attackCooldown,

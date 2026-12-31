@@ -156,8 +156,7 @@ export function homeScene(): HTMLElement {
     biomeTemperature: 0.7,
     biomeMoisture: 0.9,
     biomeLapseRate: 0.002,
-    // The beach is small: nothing walks far enough to need the origin moved,
-    // and the people on it are not moved with it.
+    // The beach is small: nothing walks far enough to need the origin moved.
     originResetThreshold: 3000,
   }) as any
   terrain.landform = composeLandforms(coast, theVolcano.landform)

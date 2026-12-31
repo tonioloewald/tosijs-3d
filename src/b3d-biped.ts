@@ -5513,7 +5513,29 @@ export class B3dBiped extends B3dControllable {
     })
   }
 
+  /*
+  THE FOLLOW CAMERA GOES WITH THE ORIGIN. It eases toward its target in world
+  space and is nobody's child, so a shift that moved the biped left it where
+  it was: it took seconds to swoop back across four kilometres, and the
+  terrain, seeing the camera that far off, moved the origin again.
+  */
+  private _cameraOrigin = (dx: number, dz: number) => {
+    const cam = this.camera
+    if (cam instanceof BABYLON.FollowCamera && cam.parent == null) {
+      cam.position.x -= dx
+      cam.position.z -= dz
+    }
+  }
+
   private _modelReady(owner: B3d, scene: BABYLON.Scene) {
+    // A biped nobody is driving follows a floating-origin shift (the driven
+    // one is the carrier the shift moves, and is moved once).
+    const worldRoot = this.entries?.rootNodes[0] as
+      | BABYLON.TransformNode
+      | undefined
+    if (worldRoot) owner.registerWorldRoot(worldRoot)
+    owner.removeOriginListener(this._cameraOrigin)
+    owner.addOriginListener(this._cameraOrigin)
     const attrs = this as any
     if (this.entries == null) return
     const meshes = this.entries.rootNodes
@@ -5703,6 +5725,11 @@ export class B3dBiped extends B3dControllable {
       this.fpvCamera = null
     }
     this.hiddenBody = []
+    const worldRoot = this.entries?.rootNodes[0] as
+      | BABYLON.TransformNode
+      | undefined
+    if (worldRoot) this.owner?.unregisterWorldRoot(worldRoot)
+    this.owner?.removeOriginListener(this._cameraOrigin)
     if (this.owner != null && this.entries && this.figure) {
       this.owner.scene.unregisterBeforeRender(this._update)
       this.entries.dispose()

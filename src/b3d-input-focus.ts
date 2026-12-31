@@ -1,8 +1,102 @@
 /*#
 # b3d-input-focus
 
-Focus manager that wires input to the active controllable entity and handles
-enter/exit vehicle mechanics.
+**Walk up to a thing and get in.** `inputFocus` gives your controls to whoever
+you are being: a person on foot, then the car you got into, then the aircraft.
+Press **E** beside anything `enterable` and you are driving it; **E** again
+and you are standing beside it.
+
+## Demo
+
+```js
+import {
+  b3d, b3dSun, b3dSkybox, b3dLight, b3dFog, b3dTerrain, b3dDecorator, b3dWater, b3dLibrary,
+  b3dBiped, b3dCar, b3dTank, b3dAircraft, inputFocus, pad, assetUrl, ualAnimationStates,
+  effectiveTier, headsetDevice,
+} from 'tosijs-3d'
+
+// A lighter world on a headset or a low-powered device.
+const light = headsetDevice() || effectiveTier() === 'low'
+
+// A level field to start on, eased into the hills round it.
+const level = 30
+const field = pad({ x: 0, z: 0, radius: 45, level, blend: 120 })
+const terrain = b3dTerrain({
+  seed: 7,
+  biome: 'on',
+  surfaceType: 'cylinder',
+  radius: 1000,
+  cylinderHeight: 1000,
+  // Small tiles near you: a person stands on the ground as it is drawn.
+  tileSize: 32,
+  lodLevels: light ? 4 : 5,
+  splitFactor: 2,
+  reach: light ? 2000 : 4000,
+  grossScale: 0.015,
+  detailScale: 0.09,
+  horizScale: 8,
+  grossAmplitude: 160,
+  detailAmplitude: 8,
+  baseHeight: -40,
+  biomeMoisture: 0.9,
+  biomeLapseRate: 0.0015,
+})
+terrain.landform = field
+terrain.regenerate()
+
+const woods = b3dDecorator(light ? { budget: 800, radius: 300 } : { budget: 3000, radius: 700 })
+// Nothing on the field.
+woods.clear = (x, z) => Math.max(0, Math.min(1, (Math.hypot(x, z) - 50) / 30))
+
+preview.append(
+  b3d(
+    { style: 'width: 100%; height: 100%', gamepad: true },
+    b3dSun({ shadowTextureSize: 2048 }),
+    b3dSkybox({ timeOfDay: 10 }),
+    b3dLight({ intensity: 0.5, groundColor: '#4b4d52' }),
+    b3dFog({ syncSkybox: true, start: light ? 400 : 800, end: light ? 1400 : 3500 }),
+    terrain,
+    woods,
+    b3dWater({ y: 0, waterSize: 8000, follow: true, twoSided: true }),
+    b3dLibrary({ url: assetUrl('tonio/vehicles/cars.glb'), type: 'cars' }),
+    b3dLibrary({ url: '/test-3.glb', type: 'vehicles' }),
+    // EVERYTHING YOU CAN BE is inside the focus: the one with `player` is who
+    // you start as, and the rest are `enterable`.
+    inputFocus(
+      b3dBiped({
+        url: assetUrl('quaternius/UAL1_core.glb', 5),
+        animationStates: ualAnimationStates(),
+        // Facing the ship (a biped's `ry` 0 faces -z).
+        x: 0, y: level + 0.05, z: 0, ry: 180, player: true, cameraType: 'follow',
+        // Low behind you: the ship, the hills and the sky are in view.
+        cameraHeightOffset: 1.1,
+      }),
+      b3dCar({ library: 'cars', meshName: 'Coupe', scale: 2, enterable: true, x: 8, y: level + 0.5, z: 10, ry: 90 }),
+      b3dTank({ url: assetUrl('tonio/tank/tank2.glb'), enterable: true, x: -10, y: level + 0.5, z: 11 }),
+      b3dAircraft({ library: 'vehicles', meshName: 'scout', enterable: true, x: 0, y: level, z: 22, vtolSpeed: 6, maxSpeed: 55 })
+    )
+  )
+)
+```
+```css
+.preview { height: 100%; }
+```
+
+You start on foot (**WASD**, the mouse to look; the left stick on a pad). The
+coupe is to your right, the tank to your left and the scout ship ahead. Walk up
+to one and press **E** (**X** on a pad): you are in it, and the same press
+gets you out.
+
+- **The car and the tank**: **W** or the right trigger drives, **S** or the
+  left trigger brakes and then reverses, **A** and **D** or the left stick
+  steer, **space** is the handbrake. The tank turns on the spot.
+- **The scout ship** takes off straight up: **R** or the right trigger climbs,
+  **Q** or the left trigger descends. Put the nose down to move off; once you
+  are fast or high it flies as a plane (**W** and **S** pitch, **A** and **D**
+  bank). Come down slowly to land, then **E** to get out.
+
+Whatever you leave stays where you left it, however far you go: drive the car
+over the hills and the ship is on the field when you come back.
 
 ## How It Works
 
@@ -21,22 +115,6 @@ When switching entities, the input mapping is swapped to match the entity type
 | Attribute | Default | Description |
 |-----------|---------|-------------|
 | `enterDistance` | `3` | Max distance to enter a vehicle |
-
-## Usage
-
-```javascript
-import { assetUrl, b3d, b3dBiped, b3dCar, b3dLibrary, inputFocus } from 'tosijs-3d'
-
-document.body.append(
-  b3d({},
-    b3dLibrary({ url: assetUrl('tonio/vehicles/cars.glb'), type: 'cars' }),
-    inputFocus(
-      b3dBiped({ url: '/character.glb', player: true, cameraType: 'follow' }),
-      b3dCar({ library: 'cars', meshName: 'Sedan', scale: 2, enterable: true, x: 5 })
-    )
-  )
-)
-```
 */
 /*{ "parent": "input", "order": 20 }*/
 
@@ -385,8 +463,27 @@ export class B3dInputFocus extends B3dChild {
         ).clone()
       : new BABYLON.Vector3(0, 0, 0)
 
-    // Offset the biped to the side of the vehicle
-    exitPos.x += 2
+    /*
+    OUT ON ITS LEFT, CLEAR OF ITS BODY (the driver's side). Two metres along
+    the world's x, whichever way the vehicle faced, stood you in the bonnet of
+    a car pointing that way. The side is the vehicle's own; how far is half
+    its width that way (from its bounds) and a pace more.
+    */
+    const body = vehicleTarget as BABYLON.TransformNode | null
+    const left = body?.getDirection?.(BABYLON.Axis.X).scale(-1) ?? null
+    if (body && left) left.y = 0
+    if (body && left && left.lengthSquared() > 1e-6) {
+      left.normalize()
+      body.computeWorldMatrix(true)
+      const { min, max } = body.getHierarchyBoundingVectors(true)
+      const wide =
+        Math.abs(left.x) * (max.x - min.x) + Math.abs(left.z) * (max.z - min.z)
+      // A node with no geometry under it (a car's level anchor) has no
+      // bounds: a car's half width, then.
+      const half =
+        Number.isFinite(wide) && wide > 0 ? Math.min(6, wide / 2) : 1.5
+      exitPos.addInPlace(left.scale(half + 0.9))
+    } else exitPos.x += 2
 
     // Show and reposition the biped
     const playerTarget = this.playerEntity.getCameraTarget()
