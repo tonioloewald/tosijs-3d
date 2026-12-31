@@ -422,7 +422,11 @@ import {
   paceShare,
   type Pace,
 } from './gait.js'
-import type { WalkProfile } from './agent-driver.js'
+import {
+  headingDeg,
+  type DriverPose,
+  type WalkProfile,
+} from './agent-driver.js'
 import type { RumbleName } from './rumble.js'
 import { realNow } from './clock.js'
 import { FALL_START_DROP, fallRules, landingOutcome } from './fall.js'
@@ -2327,6 +2331,14 @@ export class B3dBiped extends B3dControllable {
   private _pace: Pace = 'walk'
   private _paceAttr: Pace | null = null
   /** What pushing forward does now: 'walk', 'jog' or 'run'. */
+  /** Where it is, and where it looks: along its aim, which a weapon up turns apart from the feet. */
+  agentPose(): DriverPose | null {
+    const pose = super.agentPose()
+    if (pose == null) return null
+    const aim = this.aimDirection
+    return { ...pose, look: headingDeg(aim) }
+  }
+
   /** On foot: an agent's `go` turns and walks, at these speeds. */
   agentGo(): WalkProfile {
     const a = this as unknown as {

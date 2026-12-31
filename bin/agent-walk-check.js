@@ -1,10 +1,11 @@
 /*
 AN AGENT ON FOOT (#3699): with only the scene's tools, walk the Biped
-Playground's hero to a point, run to another, walk up to the shopkeeper by
-name, and be told `stuck` at the yard's wall. Then the player's side: a key
-takes the controls back, and a go still arrives with a weapon up (where the
-stick turns the aim and the feet follow it). Run against the dev server in
-headless Chrome:
+Playground's hero to a point, turn it to face the shopkeeper, run to another
+point, walk up to the shopkeeper by name, and be told `stuck` at the yard's
+wall. Then the player's side: a key takes the controls back, and with a
+weapon up (where the stick turns the aim and the feet follow it) a go still
+arrives and a face turns the aim. Run against the dev server in headless
+Chrome:
 
   bun run agent-check
 
@@ -59,6 +60,14 @@ first that did not do what it should.
   if (t.r.state !== 'arrived' || off(t.at, -4, 2) > 1.05) fail('the walk')
   if (t.r.elapsed < 4) fail('a walk that was no walk')
 
+  // 1b. Turn to face the shopkeeper, by name, without a step.
+  const stood = t.at
+  let f = await call('control_face', { place: 'Shopkeeper', wait: 10 })
+  let seen = (await call('places')).find((p) => p.name === 'Shopkeeper')
+  result.face = { state: f.state, bearing: seen?.bearing, at: (await you()).at }
+  if (f.state !== 'done' || !(Math.abs(seen?.bearing) <= 3)) fail('the face')
+  if (off(result.face.at, stood[0], stood[2]) > 0.05) fail('a face that walked')
+
   // 2. A run: 5 m/s is past a walk, so the sprint is held.
   t = await trip('run', { x: 4, z: -4, speed: 5 })
   if (t.r.state !== 'arrived' || off(t.at, 4, -4) > 1.05) fail('the run')
@@ -104,5 +113,11 @@ first that did not do what it should.
   t = await trip('weaponUp', { x: -4, z: 10, speed: 3 })
   if (t.r.state !== 'arrived' || off(t.at, -4, 10) > 1.05)
     fail('the walk with a weapon up')
+  // And a face turns the aim: east, 90 degrees.
+  f = await call('control_face', { heading: 90, wait: 10 })
+  const aim = hero.aimDirection
+  const aimed = ((Math.atan2(aim.x, aim.z) * 180) / Math.PI + 360) % 360
+  result.aim = { state: f.state, heading: Math.round(aimed * 10) / 10 }
+  if (f.state !== 'done' || Math.abs(aimed - 90) > 3) fail('the aim')
   return result
 })()

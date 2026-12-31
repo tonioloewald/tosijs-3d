@@ -264,6 +264,73 @@ describe('go, on foot', () => {
   })
 })
 
+describe('face', () => {
+  /** Turn where it stands: the stick turns what it looks along, 180° a second. */
+  function turn(d: AgentDriver, who: { look: number }, seconds = 20) {
+    let t = 0
+    let moved = false
+    for (; t < seconds && d.running; t += 1 / 60) {
+      const c = {
+        ...emptyInput(),
+        ...d.step(1 / 60, { x: 0, z: 0, heading: 0, speed: 0, look: who.look }),
+      }
+      if (c.forward !== 0 || c.jump !== 0) moved = true
+      who.look = (who.look + c.turn * 180 * (1 / 60) + 360) % 360
+    }
+    return { took: t, moved }
+  }
+
+  test('a person turns to face a place, the short way round, without a step', () => {
+    const who = { look: 0 }
+    const d = new AgentDriver()
+    // Behind and to the left: 225°, which is 135° to the left.
+    d.face({ x: -5, z: -5 }, { place: 'door' })
+    expect(d.status).toMatchObject({ command: 'face', place: 'door' })
+    const first = d.step(1 / 60, { x: 0, z: 0, heading: 0, speed: 0 })
+    expect(first).toEqual({ turn: -1 })
+    const { took, moved } = turn(d, who)
+    expect(d.status.state).toBe('done')
+    expect(Math.abs(who.look - 225)).toBeLessThanOrEqual(2)
+    expect(moved).toBe(false)
+    // 135° at 180° a second, easing in over the last 30°.
+    expect(took).toBeLessThan(1.5)
+  })
+
+  test('a heading is faced as a place is; already facing it, done at once', () => {
+    const who = { look: 350 }
+    const d = new AgentDriver()
+    d.face({ heading: 90 })
+    turn(d, who)
+    expect(d.status.state).toBe('done')
+    expect(Math.abs(who.look - 90)).toBeLessThanOrEqual(2)
+    d.face({ heading: 91 })
+    expect(
+      d.step(1 / 60, { x: 0, z: 0, heading: 0, speed: 0, look: 90 })
+    ).toEqual({ turn: 0 })
+    expect(d.status.state).toBe('done')
+  })
+
+  test('it is what it looks along that is faced, not its feet', () => {
+    const d = new AgentDriver()
+    d.face({ heading: 90 })
+    // The feet face 90 already, but the aim is 40° short of it.
+    const c = d.step(1 / 60, { x: 0, z: 0, heading: 90, speed: 0, look: 50 })
+    expect(c).toEqual({ turn: 1 })
+    expect(d.status.bearing).toBe(40)
+  })
+
+  test('what will not turn is stuck, and says how far round it is', () => {
+    const d = new AgentDriver()
+    d.face({ heading: 120 })
+    let t = 0
+    for (; t < 10 && d.running; t += 1 / 60)
+      d.step(1 / 60, { x: 0, z: 0, heading: 0, speed: 0 })
+    expect(d.status.state).toBe('stuck')
+    expect(d.status.reason).toBe('not turning: 120° round after 3 s')
+    expect(t).toBeLessThan(3.2)
+  })
+})
+
 describe('hold and stop', () => {
   test('a hold gives its input for its time, then is done', () => {
     const d = new AgentDriver()

@@ -108,6 +108,7 @@ replaces the page's whole tool set, which would blank every other script's.
 | `b3d_<scene>_places` | named places to go to, nearest first: named beacons and named things |
 | `b3d_<scene>_snapshot` | `{ width? }`: a PNG of what the camera sees |
 | `b3d_<scene>_control_go` | `{ place }` or `{ x, z }`, `speed?`, `arrive?`, `wait?`: take what is in focus there with its own controls: a vehicle drives, a person turns to it and walks (at their pace; a `speed` above it runs); it reports `arrived`, or `stuck` when it stops making progress |
+| `b3d_<scene>_control_face` | `{ place }`, `{ x, z }` or `{ heading }`, `wait?`: turn the person in focus, where they stand, to face it (with a weapon up, to aim at it) |
 | `b3d_<scene>_control_hold` | `{ input, seconds }`: hold controls (`forward`, `turn`, `jump`…) for a time |
 | `b3d_<scene>_control_status` / `_control_stop` | what the command is doing (`wait` to wait for it), or end it |
 | `b3d_<scene>_panel` | the settings panel as a tree of named controls (role, name, path, value, options, range) and any name problems |
@@ -127,7 +128,7 @@ The controls are driven the way a player drives: the
 in place of the player's, so the car keeps its grip, walls and traffic. The
 player's own deliberate input cancels the command at once. `go` is a
 straight line (no route finding yet), for ground vehicles and people on foot;
-an aircraft takes a hold.
+`face` is for people, who turn where they stand; an aircraft takes a hold.
 
 A control is addressed by its path of names; see
 [widget semantics](/widget-semantics/). A path that names nothing, or more
@@ -464,6 +465,36 @@ const waitFor = async (d: AgentDriver, seconds: number): Promise<void> => {
   }
 }
 
+/** Where a command is aimed: a named place, or a point given as x and z. */
+function placeOrPoint(
+  host: SceneAgentHost,
+  input: Record<string, unknown>
+):
+  | { target: { x: number; z: number }; place?: string }
+  | { error: string; missing?: boolean } {
+  if (typeof input.place === 'string' && input.place !== '') {
+    const want = input.place.toLowerCase()
+    const all = sceneEntities(host).entities.filter((e) => !e.focused)
+    const hits = all.filter((e) => e.name.toLowerCase() === want)
+    if (hits.length !== 1)
+      return {
+        error:
+          hits.length > 1
+            ? `"${input.place}" names ${hits.length} places`
+            : `no place "${input.place}". Places: ${
+                all.map((e) => e.name).join(', ') || 'none'
+              }`,
+      }
+    return {
+      target: { x: hits[0].at[0], z: hits[0].at[2] },
+      place: hits[0].name,
+    }
+  }
+  if (typeof input.x === 'number' && typeof input.z === 'number')
+    return { target: { x: input.x, z: input.z } }
+  return { error: 'go: a place, or x and z', missing: true }
+}
+
 const waitInput = {
   wait: {
     type: 'number',
@@ -553,27 +584,9 @@ export function controlTools(host: SceneAgentHost): B3dAgentTool[] {
         },
       },
       execute: (input) => {
-        let target: { x: number; z: number } | null = null
-        let place: string | undefined
-        if (typeof input.place === 'string' && input.place !== '') {
-          const want = input.place.toLowerCase()
-          const all = sceneEntities(host).entities.filter((e) => !e.focused)
-          const hits = all.filter((e) => e.name.toLowerCase() === want)
-          if (hits.length !== 1)
-            return {
-              error:
-                hits.length > 1
-                  ? `"${input.place}" names ${hits.length} places`
-                  : `no place "${input.place}". Places: ${
-                      all.map((e) => e.name).join(', ') || 'none'
-                    }`,
-            }
-          target = { x: hits[0].at[0], z: hits[0].at[2] }
-          place = hits[0].name
-        } else if (typeof input.x === 'number' && typeof input.z === 'number')
-          target = { x: input.x, z: input.z }
-        if (target == null) return { error: 'go: a place, or x and z' }
-        const to = target
+        const found = placeOrPoint(host, input)
+        if ('error' in found) return { error: found.error }
+        const { target: to, place } = found
         return answer(
           start((d, who) => {
             const style = goStyle(who)
@@ -591,6 +604,50 @@ export function controlTools(host: SceneAgentHost): B3dAgentTool[] {
                 ? { arrive: input.arrive }
                 : {}),
             })
+          }),
+          input.wait
+        )
+      },
+    },
+    {
+      name: 'control_face',
+      description:
+        "Turn the person in focus, where they stand, to face a named place (see places), a point (x, z in world metres) or a heading (degrees: 0 faces +z, 90 faces +x). With a weapon up it is the aim that turns. It reports done once within two degrees. The player's own input cancels it. A vehicle cannot turn where it stands: control_go drives it.",
+      write: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          place: { type: 'string', description: 'A name from places' },
+          x: { type: 'number' },
+          z: { type: 'number' },
+          heading: { type: 'number', description: 'Degrees, 0 faces +z' },
+          ...waitInput,
+        },
+      },
+      execute: (input) => {
+        const found = placeOrPoint(host, input)
+        const heading =
+          typeof input.heading === 'number' && Number.isFinite(input.heading)
+            ? input.heading
+            : null
+        if ('error' in found) {
+          // A place that names nothing is its own answer; with neither a
+          // place nor a point, a heading will do.
+          if (found.missing !== true) return { error: found.error }
+          if (heading == null)
+            return { error: 'face: a place, x and z, or a heading' }
+        }
+        return answer(
+          start((d, who) => {
+            const style = goStyle(who)
+            if (style == null || style === 'drive')
+              return {
+                error: `face turns a person where they stand; ${who.tagName.toLowerCase()} can take ${
+                  style === 'drive' ? 'control_go' : 'control_hold'
+                }`,
+              }
+            if ('error' in found) d.face({ heading: heading as number })
+            else d.face(found.target, { place: found.place })
           }),
           input.wait
         )

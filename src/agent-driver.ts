@@ -7,7 +7,7 @@ controllable in focus merges in place of the player's (see
 [agents](/b3d-agent/)). So an agent's car obeys the same grip, walls and
 traffic as yours, and anything it can do, a player could.
 
-Two commands:
+Three commands:
 
 - **hold**: some controls held for a time (`{ forward: 1, turn: -0.3 }` for
   2 s). The raw form.
@@ -18,6 +18,10 @@ Two commands:
   above their pace runs. A straight line, no route finding: when it stops
   making progress (a vehicle 3 m in 5 s, the rule traffic uses; a person 1 m
   in 4 s) it reports `stuck` rather than pushing on.
+
+- **face**: a person turns, where they stand, to face a point or a heading:
+  what they look along, which with a weapon up is its aim. Done within two
+  degrees; `stuck` if the turn stops coming round.
 
 Any deliberate input from the player cancels the command: the player's own
 hands always win. Pure: no Babylon, no clock (time is the `dt` it is given).
@@ -59,6 +63,11 @@ export interface DriverPose {
   z: number
   heading: number
   speed: number
+  /**
+   * Where it looks, degrees, when that is not its heading: a person with a
+   * weapon up looks along its aim, and the stick turns that.
+   */
+  look?: number
 }
 
 export type DriverState =
@@ -71,12 +80,14 @@ export type DriverState =
 
 export interface DriverStatus {
   state: DriverState
-  command?: 'hold' | 'go'
+  command?: 'hold' | 'go' | 'face'
   /** A go's destination, by name when it has one. */
   place?: string
   target?: { x: number; z: number }
   /** Metres left, on a go. */
   distance?: number
+  /** Degrees left to turn, on a face: negative is left. */
+  bearing?: number
   /** Seconds since the command started (world time). */
   elapsed: number
   /** Why it ended, when it did not simply finish. */
@@ -134,6 +145,11 @@ const WALK_PROGRESS_M = 1
 const WALK_PROGRESS_S = 4
 /** On foot, stand and turn while the place is further round than this. */
 const WALK_FACING_DEG = 60
+/** Facing it: within this many degrees. */
+const FACING_DEG = 2
+/** A turn that has not come round by this much in this long is stuck. */
+const TURN_PROGRESS_DEG = 5
+const TURN_PROGRESS_S = 3
 
 export class AgentDriver {
   private _status: DriverStatus = { state: 'idle', elapsed: 0 }
@@ -144,6 +160,10 @@ export class AgentDriver {
         z: number
         walk: WalkProfile | null
       })
+    | null = null
+  private facing:
+    | { x: number; z: number; heading?: undefined }
+    | { heading: number }
     | null = null
   private best = Infinity
   private sinceProgress = 0
@@ -191,17 +211,41 @@ export class AgentDriver {
     }
   }
 
+  /**
+   * Turn, where it stands, to face a point (world metres) or a heading
+   * (degrees): for what turns on the spot, a person.
+   */
+  face(
+    target: { x: number; z: number } | { heading: number },
+    options: { place?: string } = {}
+  ): void {
+    this.reset()
+    this.facing =
+      'heading' in target
+        ? { heading: target.heading }
+        : { x: target.x, z: target.z }
+    this._status = {
+      state: 'running',
+      command: 'face',
+      ...(options.place ? { place: options.place } : {}),
+      ...('heading' in target ? {} : { target: { x: target.x, z: target.z } }),
+      elapsed: 0,
+    }
+  }
+
   /** End the command: `cancelled` with a reason. */
   stop(reason = 'stopped'): void {
     if (!this.running) return
     this._status = { ...this._status, state: 'cancelled', reason }
     this.hold = null
     this.goal = null
+    this.facing = null
   }
 
   private reset(): void {
     this.hold = null
     this.goal = null
+    this.facing = null
     this.best = Infinity
     this.sinceProgress = 0
   }
@@ -210,6 +254,7 @@ export class AgentDriver {
     this._status = { ...this._status, state, ...(reason ? { reason } : {}) }
     this.hold = null
     this.goal = null
+    this.facing = null
   }
 
   /**
@@ -225,6 +270,31 @@ export class AgentDriver {
         return null
       }
       return this.hold.input
+    }
+    const f = this.facing
+    if (f != null) {
+      const look = pose.look ?? pose.heading
+      let bearing =
+        f.heading != null ? f.heading - look : bearingDeg(pose, look, f)
+      while (bearing > 180) bearing -= 360
+      while (bearing <= -180) bearing += 360
+      this._status.bearing = Math.round(bearing * 10) / 10
+      const round = Math.abs(bearing)
+      if (round <= FACING_DEG) {
+        this.end('done')
+        return { turn: 0 }
+      }
+      if (round < this.best - TURN_PROGRESS_DEG) {
+        this.best = round
+        this.sinceProgress = 0
+      } else if ((this.sinceProgress += dt) >= TURN_PROGRESS_S) {
+        this.end(
+          'stuck',
+          `not turning: ${round.toFixed(0)}° round after ${TURN_PROGRESS_S} s`
+        )
+        return { turn: 0 }
+      }
+      return { turn: clamp(bearing / 30) }
     }
     const g = this.goal
     if (g == null) return null

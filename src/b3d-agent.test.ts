@@ -344,6 +344,59 @@ describe('the scene tools', () => {
     expect(who.agentDriver.status.state).toBe('arrived')
   })
 
+  const faceTo = (
+    host: ReturnType<typeof sceneHost>,
+    input: Record<string, unknown>
+  ) =>
+    controlTools(host as any)
+      .find((t) => t.name === 'control_face')!
+      .execute(input) as Promise<any>
+
+  test('face: a person turns to a place, a point or a heading', async () => {
+    const host = sceneHost()
+    const who = inFocus(host, {
+      agentGo: () => ({ walk: 1.3, run: 7, sprint: 0 }),
+    })
+    expect(await faceTo(host, { place: 'gate' })).toMatchObject({
+      state: 'running',
+      command: 'face',
+      place: 'gate',
+      target: { x: 97, z: 0 },
+    })
+    // The gate is 90° to the left.
+    expect(who.agentDriver.step(1 / 60, who.agentPose())).toEqual({ turn: -1 })
+    expect(who.agentDriver.status.bearing).toBe(-90)
+    expect(await faceTo(host, { x: 100, z: 10 })).toMatchObject({
+      target: { x: 100, z: 10 },
+    })
+    const r = await faceTo(host, { heading: 180 })
+    expect(r.command).toBe('face')
+    expect(r.target).toBeUndefined()
+    expect(who.agentDriver.step(1 / 60, who.agentPose())).toEqual({ turn: 1 })
+  })
+
+  test('face: refused for what cannot turn where it stands, and for nothing to face', async () => {
+    const host = sceneHost()
+    const who = inFocus(host, { speed: 0 })
+    expect(await faceTo(host, { heading: 90 })).toEqual({
+      error:
+        'face turns a person where they stand; tosi-b3d-car can take control_go',
+    })
+    who.agentGo = () => null
+    expect(await faceTo(host, { place: 'gate' })).toEqual({
+      error:
+        'face turns a person where they stand; tosi-b3d-car can take control_hold',
+    })
+    who.agentGo = () => ({ walk: 1.3, run: 7 })
+    expect(await faceTo(host, {})).toEqual({
+      error: 'face: a place, x and z, or a heading',
+    })
+    // A place that names nothing is not rescued by a heading.
+    expect(await faceTo(host, { place: 'market', heading: 90 })).toEqual({
+      error: 'no place "market". Places: gate, harbour',
+    })
+  })
+
   test('go: what cannot be taken there is refused, and no place says which there are', async () => {
     const host = sceneHost()
     const who = inFocus(host, { agentGo: () => null })
