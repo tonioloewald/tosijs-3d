@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
+import { CHARACTER_CORE } from './character-core.js'
 
 /*
 HEADLESS IMPORTABILITY, pinned.
@@ -15,7 +16,7 @@ Each module is imported in a FRESH subprocess, because this test runner's own
 process may already have a DOM installed by some other test file.
 */
 
-const PURE = [
+const PURE: string[] = [
   'scene-schemas',
   'light-settings',
   'color',
@@ -38,39 +39,11 @@ const PURE = [
   'fly-by-wire',
   'library-catalogue',
   'pose-solve',
-  'spring-vrm',
   'geo-frame',
   'geo-source',
-  // The engine-free character core (pure-core.test.ts keeps Babylon out).
-  'human-pack',
-  'human-morph',
-  'human-rig',
-  'rig-fit',
-  'rig-recipe',
-  'retarget',
-  'bone-heat',
-  'spatial-transform',
-  'proxy-fit',
-  'proxy-rigid',
-  'hair-fit',
-  'garment-cut',
-  'garment-file',
-  'uv-unwrap',
-  'skin-tone',
-  'character-file',
-  'rigged-body',
-  'character-settings',
-  'proxy-cover',
-  'asset-url',
-  'skinned-glb',
-  'glb-chunks',
-  'eye-art',
-  'png',
-  'hair-place',
-  'mesh-sdf',
-  'fit-extremes',
-  'skin-paint',
-  'cloth-bake',
+  // The engine-free character core: its one list (pure-core.test.ts keeps
+  // Babylon out of the same modules).
+  ...CHARACTER_CORE,
 ]
 
 describe('declared-pure modules import with no DOM', () => {

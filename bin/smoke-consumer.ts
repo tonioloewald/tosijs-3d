@@ -27,6 +27,7 @@ import { $ } from 'bun'
 import { copyFileSync, mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import * as path from 'path'
+import { CHARACTER_CORE } from '../src/character-core.js'
 
 const failures: string[] = []
 const passes: string[] = []
@@ -41,7 +42,7 @@ const work = mkdtempSync(path.join(tmpdir(), 'tosijs-3d-consumer-'))
 
 // Modules documented as importable with no DOM (see src/no-dom.test.ts, which
 // pins the same property from source; this pins it from the PUBLISHED files).
-const PURE = [
+const PURE: string[] = [
   'scene-schemas',
   'light-settings',
   'color',
@@ -52,48 +53,12 @@ const PURE = [
   'mersenne-twister',
   'perlin-noise',
   'fly-by-wire',
-  // The engine-free character core (pure-core.test.ts keeps Babylon out).
-  'human-pack',
-  'human-morph',
-  'human-rig',
-  'rig-fit',
-  'rig-recipe',
-  'retarget',
-  'bone-heat',
-  'spatial-transform',
-  'proxy-fit',
-  'proxy-rigid',
-  'hair-fit',
-  'garment-cut',
-  'garment-file',
-  'uv-unwrap',
-  'skin-tone',
-  'character-file',
-  'rigged-body',
-  'character-settings',
-  'proxy-cover',
-  'asset-url',
-  'skinned-glb',
-  'glb-chunks',
-  'eye-art',
-  'png',
-  'hair-place',
-  'mesh-sdf',
-  'fit-extremes',
-  'skin-paint',
-  'cloth-bake',
-  'character-sources',
-  'glb-rig',
-  'rigged-body-glb',
-  'ual-rest',
-  'spring-vrm',
   'library-catalogue',
   'pose-solve',
-  'hand-socket',
-  'garment-proxy',
-  'garment-bind',
   'material-recipe',
-  'glb-clips',
+  // The engine-free character core: its one list (pure-core.test.ts keeps
+  // Babylon out of the same modules).
+  ...CHARACTER_CORE,
 ]
 
 try {

@@ -1,7 +1,7 @@
 /*#
 # character core
 
-**The character creator's working parts, for any engine.** Twenty-nine modules
+**The character creator's working parts, for any engine.** These modules
 make a character without Babylon or a DOM: they read MakeHuman's body, shape
 it, fit and bind a skeleton, retarget clips, fit hair and clothes, and save
 the result. Each is its own subpath, so a three.js app (or a server, or a
@@ -57,8 +57,9 @@ import { humanBodyMaker } from 'tosijs-3d/human-rig'
 What makes it a promise: `pure-core.test.ts` walks their import graph, type
 imports included, and fails if any of them reaches `@babylonjs` or a module
 outside the list; `no-dom.test.ts` imports each with no DOM, and the packed
-tarball is checked the same way under plain Node. The barrel still exports
-all of it, unchanged.
+tarball is checked the same way under plain Node. All three read one list,
+`CHARACTER_CORE`, exported from this module. The barrel still exports all of
+it, unchanged.
 
 Where a body carries something an engine loaded (a file's own materials on
 `RiggedBody.surfaces`), the core types it by name only (`SurfaceMaterial`):
@@ -66,4 +67,82 @@ it is a handle, never data.
 */
 /*{ "parent": "b3d-biped", "order": 65 }*/
 
-export {}
+/**
+ * The character core's modules, by subpath (`tosijs-3d/<name>`): the one list.
+ * The checks that keep the promise read it (`pure-core.test.ts`,
+ * `no-dom.test.ts`, the packed-tarball smoke test), and this page must name
+ * every one. A module added here is held to all of them.
+ */
+export const CHARACTER_CORE = [
+  'character-sources',
+  'hand-socket',
+  'garment-proxy',
+  'garment-bind',
+  'glb-clips',
+  'bvh',
+  'clip-edit',
+  'human-pack',
+  'human-morph',
+  'human-rig',
+  'rig-fit',
+  'rig-recipe',
+  'retarget',
+  'bone-heat',
+  'spatial-transform',
+  'two-bone-ik',
+  'proxy-fit',
+  'proxy-rigid',
+  'hair-fit',
+  'garment-cut',
+  'body-sweep',
+  'tailor-recipe',
+  'remesh',
+  'cloth-drape',
+  'garment-file',
+  'uv-unwrap',
+  'skin-tone',
+  'character-file',
+  'allowed-url',
+  'rigged-body',
+  'character-settings',
+  'proxy-cover',
+  'asset-url',
+  'skinned-glb',
+  'glb-chunks',
+  'glb-rig',
+  'rigged-body-glb',
+  'ual-rest',
+  'spring-vrm',
+  'strand-skin',
+  'spring-chain',
+  'eye-art',
+  'png',
+  'jpeg',
+  'hair-place',
+  'mesh-sdf',
+  'fit-extremes',
+  'skin-paint',
+  'cloth-bake',
+] as const
+
+/**
+ * Engine-free modules the core reaches that are not character modules (the
+ * extremes sweep's parts, the clock, colours, a matrix solver): promised with
+ * it and held to the same rules, not listed on the page.
+ */
+export const CHARACTER_CORE_REACHED = [
+  'extremes-corners',
+  'extremes-penetration',
+  'extremes-bones',
+  'extremes-sweep',
+  'extremes-report',
+  'extremes-sheet',
+  'clock',
+  'color',
+  'material-recipe',
+  'fabrics',
+  'fabric-textures',
+  'curve',
+  'gradient-filter',
+  'sparse-cholesky',
+] as const

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { CHARACTER_CORE, CHARACTER_CORE_REACHED } from './character-core.js'
 
 /*
 THE ENGINE-FREE CHARACTER CORE: no Babylon, not even in its types.
@@ -17,78 +18,9 @@ Two rules for every module reachable from the list: it imports nothing from
 `@babylonjs` (type or value), and every local module it reaches is in the list
 (so the promise covers the whole closure, and a new import of an engine module
 fails here, not in someone else's build). `no-dom.test.ts` separately imports
-each one with no DOM.
+each one with no DOM. The list is `CHARACTER_CORE` in `character-core.ts`,
+the one copy.
 */
-
-export const CHARACTER_CORE = [
-  'character-sources',
-  'hand-socket',
-  'garment-proxy',
-  'garment-bind',
-  'glb-clips',
-  'bvh',
-  'clip-edit',
-  'human-pack',
-  'human-morph',
-  'human-rig',
-  'rig-fit',
-  'rig-recipe',
-  'retarget',
-  'bone-heat',
-  'spatial-transform',
-  'two-bone-ik',
-  'proxy-fit',
-  'proxy-rigid',
-  'hair-fit',
-  'garment-cut',
-  'body-sweep',
-  'tailor-recipe',
-  'remesh',
-  'cloth-drape',
-  'garment-file',
-  'uv-unwrap',
-  'skin-tone',
-  'character-file',
-  'allowed-url',
-  'rigged-body',
-  'character-settings',
-  'proxy-cover',
-  'asset-url',
-  'skinned-glb',
-  'glb-chunks',
-  'glb-rig',
-  'rigged-body-glb',
-  'ual-rest',
-  'spring-vrm',
-  'strand-skin',
-  'spring-chain',
-  'eye-art',
-  'png',
-  'jpeg',
-  'hair-place',
-  'mesh-sdf',
-  'fit-extremes',
-  'skin-paint',
-  'cloth-bake',
-]
-
-/** Engine-free modules the core reaches that are not character modules (the sweep's parts, the clock, colours, a matrix solver): promised with it, not listed on the page. */
-const EXTREMES_PARTS = [
-  'extremes-corners',
-  'extremes-penetration',
-  'extremes-bones',
-  'extremes-sweep',
-  'extremes-report',
-  'extremes-sheet',
-  'clock',
-  'color',
-  'material-recipe',
-  'fabrics',
-  'fabric-textures',
-  'curve',
-  'gradient-filter',
-  'sparse-cholesky',
-]
 
 /** Every import or re-export specifier in a source file, comments stripped (doc examples import the barrel). */
 function specifiers(name: string): string[] {
@@ -127,7 +59,7 @@ function closure(roots: string[], allowed: Set<string>) {
 
 describe('the character core is engine-free', () => {
   test('no Babylon anywhere in its import graph, types included', () => {
-    const all = [...CHARACTER_CORE, ...EXTREMES_PARTS]
+    const all: string[] = [...CHARACTER_CORE, ...CHARACTER_CORE_REACHED]
     const { problems } = closure(all, new Set(all))
     expect(problems).toEqual([])
   })
