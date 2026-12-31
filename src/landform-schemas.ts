@@ -124,6 +124,13 @@ export function volcanoSchema(extra: Prop = {}): Prop {
           { value: 1, label: 'erupting' },
         ],
       }),
+      effect: {
+        type: 'string',
+        default: 'volcano',
+        enum: ['volcano', 'plume'],
+        description:
+          "The vent's effect preset: volcano (steam, ash and lava bombs, carried by the wind), or plume where there is no air (an umbrella of dust falling back along its arcs).",
+      },
       gullies: num(0, {
         minimum: 0,
         maximum: 24,

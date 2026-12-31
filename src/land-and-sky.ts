@@ -277,8 +277,8 @@ Object.assign(BUILT_IN, {
     sky: { atmosphere: 0, dust: 0, coverage: 0, cirrus: 0, orographic: 0, sunSize: 1, sunBrightness: 1, moons: 'Earth', decoBudget: 1500, decoLife: false, wind: 0 },
   },
   // Sulfur and fire: yellow, orange and white ground, black lava, a field of
-  // hot volcanoes, a tiny sun, and Jupiter filling a fifth of the sky. No air
-  // to speak of. (Plumes to come.)
+  // hot volcanoes, half of them throwing up plumes, a tiny sun, and Jupiter
+  // filling a fifth of the sky. No air to speak of.
   Io: {
     name: 'Io',
     // (A hack: 9 °C picks the sulfur palette's middle row. Io is about -130 °C.)
@@ -358,15 +358,21 @@ function lapse() {
 }
 
 // A FIELD of volcanoes (Io): seeded positions around you, small paterae
-// with hot floors. Each is the ordinary volcano landform.
+// with hot floors. Each is the ordinary volcano landform. About half are
+// erupting, and what they throw up depends on the air: with none (Io), a
+// PLUME, an umbrella of dust falling back along its arcs; with air, ash.
 function volcanoField(n, seed) {
   const out = []
   let s = seed * 9301 + 49297
   const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280)
+  const effect = sky.atmosphere.valueOf() < 0.05 ? 'plume' : 'volcano'
   for (let i = 0; i < n; i++) {
     const a = rnd() * Math.PI * 2
     const d = 250 + rnd() * 1600
-    out.push(volcano({ x: Math.cos(a) * d, z: Math.sin(a) * d, radius: 160 + rnd() * 220, height: 30 + rnd() * 90, craterRadius: 50 + rnd() * 60, craterDepth: 20 + rnd() * 30 }))
+    const at = { x: Math.cos(a) * d, z: Math.sin(a) * d, radius: 160 + rnd() * 220, height: 30 + rnd() * 90, craterRadius: 50 + rnd() * 60, craterDepth: 20 + rnd() * 30 }
+    // (Rolled after the shape, so the field's volcanoes are where they were.)
+    const activity = i % 2 === 0 ? 0.5 + rnd() * 0.5 : 0
+    out.push(volcano({ ...at, activity, effect }))
   }
   return out
 }
@@ -441,6 +447,11 @@ demo.craters.observe(() => {
 demo.ranges.observe(() => {
   applyVolcano(demo.volcano.valueOf())
   terrain.regenerate()
+})
+// What a field's volcanoes throw up follows the air (a preset sets the
+// ground before the sky): the vents alone, the ground is as it was.
+sky.atmosphere.observe(() => {
+  if (demo.volcanoes.valueOf() > 0) applyVolcano(demo.volcano.valueOf())
 })
 // A new seed re-rolls the craters too (registered before the terrain's own
 // seed observer below, so the landform is current when it regenerates).

@@ -250,10 +250,16 @@ export interface AuthoredLandform {
 
 export interface VolcanoOptions {
   /**
-   * How active, 0 to 1: the vent's `volcano` effect (0.15 dormant, 0.5
+   * How active, 0 to 1: the vent's effect (for `volcano`: 0.15 dormant, 0.5
    * semi-active, 1 erupting). 0, the default, is extinct: no effect.
    */
   activity?: number
+  /**
+   * The vent's effect preset: `volcano` (the default: steam, ash and lava
+   * bombs, carried by the wind), or `plume` where there is no air (an
+   * umbrella of dust falling back along its arcs).
+   */
+  effect?: string
   /** Vent position (world coords). */
   x: number
   z: number
@@ -364,14 +370,15 @@ export function volcano(opts: VolcanoOptions): AuthoredLandform {
     return gullyDepth * along * cut
   }
   // The vent's effect is sized by the crater: the volcano preset is a vent
-  // about 4.5 m across, so a 55 m crater takes it at 12.
+  // about 4.5 m across, so a 55 m crater takes it at 12 (and a plume, 40 m
+  // high as a preset, stands some 500 m over it).
   const vents: Vent[] =
     activity > 0
       ? [
           {
             x: cx,
             z: cz,
-            preset: 'volcano',
+            preset: opts.effect ?? 'volcano',
             scale: craterRadius / 4.5,
             activity: Math.min(1, activity),
           },

@@ -1,7 +1,7 @@
 /*
 THE STEP-1 EFFECT PRESETS (EFFECTS-DESIGN.md), as recipes: volcano (one
-recipe, dormant to erupting by ACTIVITY), geyser, splash, explosion,
-fireball and electrical sparks. Stylized: bold, readable shapes, a few
+recipe, dormant to erupting by ACTIVITY), plume (a volcano with no air
+round it), geyser, splash, explosion, fireball and electrical sparks. Stylized: bold, readable shapes, a few
 large particles over many small ones. Pure data; `effectPreset(name)` hands
 out a copy, so editing one never edits the preset.
 
@@ -199,6 +199,67 @@ export const EFFECT_PRESETS: Record<string, EffectRecipe> = {
         gain: 0.8,
         refDistance: 40,
         activity: above(0.7),
+      },
+    ],
+  },
+
+  /*
+  PLUME: a volcano with no air round it (Io). Nothing rises and nothing
+  drifts: gas and dust leave the vent fast, in a wide fan, all at about one
+  speed, and fall back along their arcs, which draws an umbrella some 40 m
+  high and twice as wide (v² / 2g, before scaling). Pale and thin, with a
+  brighter jet up the middle and a glow at the vent. No sound: there is no
+  air to carry one.
+  */
+  plume: {
+    version: EFFECT_RECIPE_VERSION,
+    name: 'plume',
+    activity: 0.7,
+    layers: [
+      {
+        kind: 'particles',
+        name: 'umbrella',
+        sprite: 'puff',
+        blend: 'alpha',
+        emitter: { shape: 'cone', radius: 1, angleDeg: 38 },
+        rate: 40,
+        life: [5.5, 6.2],
+        speed: [26, 29],
+        // Big and thin: a veil, drawn with few particles (a device with a
+        // small budget draws a hundred or so for the whole umbrella).
+        size: [2.4, 3.8],
+        gravity: 9.8,
+        land: true,
+        colors: ['#f6f2dc90', '#e2e8f068', '#c8d8f000'],
+        grow: [
+          { x: 0, y: 0.5 },
+          { x: 1, y: 2.2 },
+        ],
+        activity: floor(0.4),
+      },
+      {
+        kind: 'particles',
+        name: 'jet',
+        sprite: 'puff',
+        blend: 'alpha',
+        emitter: { shape: 'cone', radius: 0.6, angleDeg: 8 },
+        rate: 14,
+        life: [2.4, 3],
+        speed: [27, 30],
+        size: [0.9, 1.5],
+        gravity: 9.8,
+        colors: ['#fffae6e0', '#f2ecd090', '#e0e0d400'],
+        activity: floor(0.4),
+      },
+      {
+        kind: 'light',
+        name: 'vent glow',
+        color: '#ff7a30',
+        intensity: 3,
+        range: 20,
+        height: 1.5,
+        flicker: 0.2,
+        activity: above(0.3),
       },
     ],
   },

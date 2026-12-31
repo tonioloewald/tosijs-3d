@@ -598,6 +598,23 @@ describe('a volcano says where it is active', () => {
     ])
     expect(vent.scale).toBeCloseTo(55 / 4.5)
   })
+  test('where there is no air its vent is a plume', () => {
+    const v = volcano({
+      x: 0,
+      z: 0,
+      radius: 200,
+      height: 60,
+      craterRadius: 90,
+      activity: 0.8,
+      effect: 'plume',
+    })
+    expect(v.vents![0]).toMatchObject({ preset: 'plume', activity: 0.8 })
+    expect(v.vents![0].scale).toBeCloseTo(20)
+    // Extinct, it has no vent whatever its effect.
+    expect(
+      volcano({ x: 0, z: 0, radius: 200, height: 60, effect: 'plume' }).vents
+    ).toEqual([])
+  })
 })
 
 describe('a volcano with ravines', () => {

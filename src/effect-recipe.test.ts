@@ -92,6 +92,45 @@ describe('the layer clock', () => {
   })
 })
 
+describe('plume: a volcano with no air round it', () => {
+  const plume = EFFECT_PRESETS.plume
+  const particles = plume.layers.filter((l) => l.kind === 'particles')
+  test('nothing rises, drifts or is slowed: every particle falls back along its arc', () => {
+    expect(particles.length).toBeGreaterThan(0)
+    for (const l of particles) {
+      if (l.kind !== 'particles') continue
+      expect(l.gravity).toBeGreaterThan(0)
+      expect(l.wind ?? 0).toBe(0)
+      expect(l.drag ?? 0).toBe(0)
+    }
+  })
+  test('there is no air to carry a sound', () => {
+    expect(plume.layers.some((l) => l.kind === 'sound')).toBe(false)
+  })
+  test('its umbrella is about 40 m high and lives as long as its dust flies', () => {
+    const u = particles.find((l) => l.name === 'umbrella')!
+    if (u.kind !== 'particles') throw new Error('not particles')
+    const g = u.gravity!
+    const [slow, fast] = u.speed
+    // One speed, near enough, is what draws a shell and not a cloud.
+    expect(fast / slow).toBeLessThan(1.15)
+    // Straight up: v² / 2g.
+    expect((fast * fast) / (2 * g)).toBeGreaterThan(38)
+    expect((fast * fast) / (2 * g)).toBeLessThan(46)
+    // The dust thrown straight up is back down in 2v / g: it lives that long.
+    expect(u.life[1]).toBeGreaterThanOrEqual((2 * fast) / g)
+    expect(u.land).toBe(true)
+  })
+  test('it thins as it quietens but never stops while active', () => {
+    const level = (a: number) =>
+      layerAt(plume.layers.find((l) => l.name === 'umbrella')!, plume, 1, a)
+        .level
+    expect(level(1)).toBeCloseTo(1)
+    expect(level(0.2)).toBeGreaterThan(0.4)
+    expect(level(0.2)).toBeLessThan(level(1))
+  })
+})
+
 describe('activity: one volcano, three states', () => {
   const v = EFFECT_PRESETS.volcano
   const level = (name: string, a: number) =>
