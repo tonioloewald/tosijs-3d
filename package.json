@@ -77,7 +77,7 @@
     "tunnel": "tosijs-tunnel",
     "xr": "bun bin/xr-emulate.ts",
     "screen-reader": "bun bin/screen-reader.ts",
-    "agent-check": "bun bin/xr-emulate.ts /city-drive/ --flat --script bin/agent-check.js",
+    "agent-check": "bun bin/xr-emulate.ts /city-drive/ --flat --script bin/agent-check.js && bun bin/xr-emulate.ts /playground/ --flat --script bin/agent-walk-check.js",
     "name-check": "bun bin/name-check.ts",
     "pose-notes": "bun bin/pose-notes.ts",
     "deploy": "tosijs-deploy",

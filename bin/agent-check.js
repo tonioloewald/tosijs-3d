@@ -5,7 +5,8 @@ a named place. Run against the dev server in headless Chrome:
 
   bun run agent-check
 
-(`bun bin/xr-emulate.ts /city-drive/ --flat --script bin/agent-check.js`).
+(its first half: `bun bin/xr-emulate.ts /city-drive/ --flat --script
+bin/agent-check.js`; the second is `agent-walk-check.js`, an agent on foot).
 Prints what each tool answered and throws if the car did not arrive.
 */
 /* global __deep */

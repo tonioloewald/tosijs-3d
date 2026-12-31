@@ -11,10 +11,13 @@ Two commands:
 
 - **hold**: some controls held for a time (`{ forward: 1, turn: -0.3 }` for
   2 s). The raw form.
-- **go**: drive to a point. A ground vehicle aims its heading at it, slows
-  for the turn and for the stop, and brakes to rest on arrival. A straight
-  line, no route finding: when it stops making progress (3 m in 5 s, the
-  rule traffic uses) it reports `stuck` rather than pushing on.
+- **go**: get to a point. A ground vehicle aims its heading at it, slows
+  for the turn and for the stop, and brakes to rest on arrival. A person
+  (`walk`, the speeds of whoever is walking) turns to face it where they
+  stand, then walks: at their own pace unless a `speed` is asked for, and one
+  above their pace runs. A straight line, no route finding: when it stops
+  making progress (a vehicle 3 m in 5 s, the rule traffic uses; a person 1 m
+  in 4 s) it reports `stuck` rather than pushing on.
 
 Any deliberate input from the player cancels the command: the player's own
 hands always win. Pure: no Babylon, no clock (time is the `dt` it is given).
@@ -25,6 +28,9 @@ const d = new AgentDriver()
 d.go({ x: 30, z: 40 }, { place: 'harbour', speed: 12 })
 const input = d.step(dt, { x, z, heading, speed })   // each frame
 d.status   // { state: 'running', distance: 41.2, … } → 'arrived'
+
+// On foot: walks at 1.3 m/s, runs at 7, and is set to walk.
+d.go({ x: 3, z: 8 }, { walk: { walk: 1.3, run: 7, sprint: 0 } })
 ```
 */
 /*{ "parent": "b3d-agent", "order": 10 }*/
@@ -77,15 +83,33 @@ export interface DriverStatus {
   reason?: string
 }
 
-/** How a go drives: the defaults suit a car in town. */
+/**
+ * How fast whoever is walking goes, in metres per second at full stick:
+ * `walk` with no sprint, `run` with all of it, and `sprint`, the share of
+ * running their pace gives already (0 walks, 0.5 jogs, 1 runs).
+ */
+export interface WalkProfile {
+  walk: number
+  run: number
+  sprint?: number
+}
+
+/** A walker's speed at full stick with the sprint left alone. */
+export function paceSpeed(w: WalkProfile): number {
+  return w.walk + clamp(w.sprint ?? 0, 0, 1) * Math.max(0, w.run - w.walk)
+}
+
+/** How a go gets there: the defaults suit a car in town, or a person. */
 export interface GoOptions {
   place?: string
-  /** Top speed, m/s (default 10). */
+  /** Top speed, m/s (default 10; on foot, the walker's own pace). */
   speed?: number
-  /** Close enough, metres (default 4). */
+  /** Close enough, metres (default 4; on foot, 1). */
   arrive?: number
   /** Give up after this long, seconds of world time (default 120). */
   timeout?: number
+  /** On foot: turn to face it, then walk. Without it, a vehicle drives. */
+  walk?: WalkProfile
 }
 
 /** Smallest stick or button the player can press on purpose. */
@@ -98,17 +122,28 @@ export function isDeliberate(input: ControlInput): boolean {
   return false
 }
 
-const clamp = (v: number, lo = -1, hi = 1) => Math.max(lo, Math.min(hi, v))
+function clamp(v: number, lo = -1, hi = 1): number {
+  return Math.max(lo, Math.min(hi, v))
+}
 
 /** Progress needed to not be stuck: this far in this long. */
 const PROGRESS_M = 3
 const PROGRESS_S = 5
+/** On foot: a person covers less ground, and stops sooner at a wall. */
+const WALK_PROGRESS_M = 1
+const WALK_PROGRESS_S = 4
+/** On foot, stand and turn while the place is further round than this. */
+const WALK_FACING_DEG = 60
 
 export class AgentDriver {
   private _status: DriverStatus = { state: 'idle', elapsed: 0 }
   private hold: { input: Partial<ControlInput>; seconds: number } | null = null
   private goal:
-    | (Required<Omit<GoOptions, 'place'>> & { x: number; z: number })
+    | (Required<Omit<GoOptions, 'place' | 'walk'>> & {
+        x: number
+        z: number
+        walk: WalkProfile | null
+      })
     | null = null
   private best = Infinity
   private sinceProgress = 0
@@ -128,15 +163,24 @@ export class AgentDriver {
     this._status = { state: 'running', command: 'hold', elapsed: 0 }
   }
 
-  /** Drive to `target` (world metres). */
+  /** Get to `target` (world metres): driving, or on foot with `walk`. */
   go(target: { x: number; z: number }, options: GoOptions = {}): void {
     this.reset()
+    const walk = options.walk ?? null
     this.goal = {
       x: target.x,
       z: target.z,
-      speed: options.speed ?? 10,
-      arrive: options.arrive ?? 4,
+      speed:
+        walk != null
+          ? clamp(
+              options.speed ?? paceSpeed(walk),
+              0.2,
+              Math.max(walk.walk, walk.run)
+            )
+          : options.speed ?? 10,
+      arrive: options.arrive ?? (walk != null ? 1 : 4),
       timeout: options.timeout ?? 120,
+      walk,
     }
     this._status = {
       state: 'running',
@@ -187,7 +231,13 @@ export class AgentDriver {
     const dist = Math.hypot(g.x - pose.x, g.z - pose.z)
     this._status.distance = Math.round(dist * 10) / 10
 
+    const w = g.walk
     if (dist <= g.arrive) {
+      // A person stops where they stand.
+      if (w != null) {
+        this.end('arrived')
+        return { forward: 0 }
+      }
       // Brake to rest; arrived once stopped.
       if (Math.abs(pose.speed) < 0.5) {
         this.end('arrived')
@@ -195,13 +245,15 @@ export class AgentDriver {
       }
       return { forward: pose.speed > 0 ? -1 : 1 }
     }
-    if (dist < this.best - PROGRESS_M) {
+    const [progress, within] =
+      w != null ? [WALK_PROGRESS_M, WALK_PROGRESS_S] : [PROGRESS_M, PROGRESS_S]
+    if (dist < this.best - progress) {
       this.best = dist
       this.sinceProgress = 0
-    } else if ((this.sinceProgress += dt) >= PROGRESS_S) {
+    } else if ((this.sinceProgress += dt) >= within) {
       this.end(
         'stuck',
-        `no progress in ${PROGRESS_S} s, ${dist.toFixed(0)} m short`
+        `no progress in ${within} s, ${dist.toFixed(w != null ? 1 : 0)} m short`
       )
       return { forward: 0 }
     }
@@ -211,6 +263,7 @@ export class AgentDriver {
     }
 
     const bearing = bearingDeg(pose, pose.heading, g)
+    if (w != null) return walkTo(w, g.speed, dist, bearing)
     // Slow for the stop (about 3 m/s² of braking) and for the turn.
     const brakeTo = Math.sqrt(2 * 3 * Math.max(0, dist - g.arrive * 0.5))
     const turnFactor = Math.max(
@@ -221,5 +274,33 @@ export class AgentDriver {
     const forward = clamp((want - pose.speed) * 0.4)
     const turn = clamp(bearing / 25)
     return { forward, turn }
+  }
+}
+
+/**
+ * A walker's controls toward a place `dist` metres off and `bearing` degrees
+ * round: turn to it, standing while it is far round, and walk as it comes
+ * ahead. Near the place the speed comes down so a run does not step over it.
+ */
+function walkTo(
+  w: WalkProfile,
+  speed: number,
+  dist: number,
+  bearing: number
+): Partial<ControlInput> {
+  const turn = clamp(bearing / 30)
+  const round = Math.abs(bearing)
+  if (round >= WALK_FACING_DEG) return { forward: 0, turn }
+  // 1 dead ahead, 0 at the edge: the feet follow the facing, so it cannot
+  // circle a place inside its own turn.
+  const ahead = Math.cos((round / WALK_FACING_DEG) * (Math.PI / 2))
+  const v = Math.min(speed, Math.max(0.6, dist * 4)) * ahead
+  const pace = paceSpeed(w)
+  if (v <= pace || w.run <= w.walk)
+    return { forward: pace > 0 ? clamp(v / pace, 0, 1) : 0, turn }
+  return {
+    forward: 1,
+    turn,
+    sprint: clamp((v - w.walk) / (w.run - w.walk), 0, 1),
   }
 }

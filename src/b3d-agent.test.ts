@@ -3,6 +3,7 @@ import { Window } from 'happy-dom'
 import {
   _resetSceneAgents,
   callSceneTool,
+  controlTools,
   enableSceneAgents,
   panelTools,
   registerAgentScene,
@@ -269,5 +270,90 @@ describe('the scene tools', () => {
       'gate',
       'harbour',
     ])
+  })
+
+  /** The thing in focus, as a controllable gives itself to the driver. */
+  function inFocus(host: ReturnType<typeof sceneHost>, more: object) {
+    const who = (host.querySelector('tosi-b3d-input-focus') as any).focused
+    Object.assign(who, {
+      agentDriver: null,
+      // World metres: the origin's 100 m added back.
+      agentPose: () => ({ x: 100, z: 0, heading: 0, speed: 0 }),
+      ...more,
+    })
+    return who
+  }
+  const goTo = (
+    host: ReturnType<typeof sceneHost>,
+    input: Record<string, unknown>
+  ) =>
+    controlTools(host as any)
+      .find((t) => t.name === 'control_go')!
+      .execute(input) as Promise<any>
+
+  test('go: a person in focus walks to a named place, and stops a metre off', async () => {
+    const host = sceneHost()
+    const who = inFocus(host, {
+      agentGo: () => ({ walk: 1.3, run: 7, sprint: 0 }),
+    })
+    const r = await goTo(host, { place: 'Harbour' })
+    expect(r).toMatchObject({
+      driving: 'car',
+      state: 'running',
+      command: 'go',
+      place: 'harbour',
+      target: { x: 110, z: 10 },
+    })
+    // The harbour is 45° round: it walks, turning, with no handbrake.
+    const step = who.agentDriver.step(1 / 60, who.agentPose())
+    expect(step.forward).toBeGreaterThan(0)
+    expect(step.forward).toBeLessThan(1)
+    expect(step.turn).toBe(1)
+    expect(step.sprint).toBeUndefined()
+    // A metre off is there, with no braking and no jump.
+    expect(
+      who.agentDriver.step(1 / 60, { x: 109.4, z: 9.4, heading: 45, speed: 0 })
+    ).toEqual({ forward: 0 })
+    expect(who.agentDriver.status.state).toBe('arrived')
+  })
+
+  test('go: a speed past a walk holds the sprint', async () => {
+    const host = sceneHost()
+    const who = inFocus(host, {
+      agentGo: () => ({ walk: 1.3, run: 7, sprint: 0 }),
+    })
+    await goTo(host, { x: 100, z: 50, speed: 4.15 })
+    const step = who.agentDriver.step(1 / 60, who.agentPose())
+    expect(step.forward).toBe(1)
+    expect(step.sprint).toBeCloseTo(0.5)
+  })
+
+  test('go: a vehicle in focus drives, braking to a stop four metres off', async () => {
+    const host = sceneHost()
+    // No `agentGo` of its own: a speed along its nose is a vehicle.
+    const who = inFocus(host, { speed: 0 })
+    const r = await goTo(host, { place: 'harbour' })
+    expect(r.state).toBe('running')
+    // Three metres off and still rolling, it brakes; at rest it has arrived.
+    expect(
+      who.agentDriver.step(1 / 60, { x: 108, z: 8, heading: 45, speed: 3 })
+    ).toEqual({ forward: -1 })
+    expect(
+      who.agentDriver.step(1 / 60, { x: 108, z: 8, heading: 45, speed: 0 })
+    ).toEqual({ forward: 0, jump: 1 })
+    expect(who.agentDriver.status.state).toBe('arrived')
+  })
+
+  test('go: what cannot be taken there is refused, and no place says which there are', async () => {
+    const host = sceneHost()
+    const who = inFocus(host, { agentGo: () => null })
+    expect(await goTo(host, { x: 0, z: 0 })).toEqual({
+      error:
+        'go takes ground vehicles and people on foot; tosi-b3d-car can take control_hold',
+    })
+    expect(who.agentDriver.running).toBe(false)
+    expect(await goTo(host, { place: 'market' })).toEqual({
+      error: 'no place "market". Places: gate, harbour',
+    })
   })
 })

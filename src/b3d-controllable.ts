@@ -51,6 +51,7 @@ import {
   isDeliberate,
   type AgentDriver,
   type DriverPose,
+  type WalkProfile,
 } from './agent-driver.js'
 
 type FocusManager = {
@@ -90,6 +91,18 @@ export class B3dControllable extends AbstractMesh {
     const speed =
       typeof own === 'number' ? own : v != null ? v.x * f.x + v.z * f.z : 0
     return { x: p.x + off.x, z: p.z + off.z, heading: headingDeg(f), speed }
+  }
+
+  /**
+   * How an agent's `go` gets this somewhere: `'drive'` (a ground vehicle
+   * steers and brakes: anything with a `speed` along its nose), a walker's
+   * speeds (a person turns and walks), or null when a go cannot take it
+   * there (an aircraft: it takes a hold).
+   */
+  agentGo(): 'drive' | WalkProfile | null {
+    return typeof (this as { speed?: unknown }).speed === 'number'
+      ? 'drive'
+      : null
   }
   protected lastUpdate = 0
 

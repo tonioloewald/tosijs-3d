@@ -4,6 +4,8 @@ import {
   bearingDeg,
   headingDeg,
   isDeliberate,
+  paceSpeed,
+  type WalkProfile,
 } from './agent-driver.js'
 import { emptyInput } from './control-input.js'
 import {
@@ -107,6 +109,158 @@ describe('go', () => {
     })
     expect(d.status.state).toBe('stuck')
     expect(d.status.reason).toMatch(/no progress/)
+  })
+})
+
+/** A person as the biped moves: the stick turns the body, forward walks along it. */
+const PERSON: WalkProfile = { walk: 1.3, run: 7, sprint: 0 }
+interface Walker {
+  x: number
+  z: number
+  heading: number
+  /** Metres walked, top speed, and how far it moved while facing away. */
+  walked: number
+  top: number
+  movedFacingAway: number
+}
+const walker = (heading = 0): Walker => ({
+  x: 0,
+  z: 0,
+  heading,
+  walked: 0,
+  top: 0,
+  movedFacingAway: 0,
+})
+function walk(
+  d: AgentDriver,
+  who: Walker,
+  profile = PERSON,
+  { seconds = 120, dt = 1 / 60, wall = (_: Walker) => {} } = {}
+) {
+  let t = 0
+  for (; t < seconds && d.running; t += dt) {
+    const target = d.status.target
+    const c = {
+      ...emptyInput(),
+      ...d.step(dt, { x: who.x, z: who.z, heading: who.heading, speed: 0 }),
+    }
+    who.heading = (who.heading + c.turn * 180 * dt + 360) % 360
+    const share = Math.max(c.sprint, profile.sprint ?? 0)
+    const v = c.forward * (profile.walk + share * (profile.run - profile.walk))
+    const rad = (who.heading * Math.PI) / 180
+    if (target != null && Math.abs(bearingDeg(who, who.heading, target)) > 90)
+      who.movedFacingAway += Math.abs(v) * dt
+    who.x += Math.sin(rad) * v * dt
+    who.z += Math.cos(rad) * v * dt
+    who.walked += Math.abs(v) * dt
+    who.top = Math.max(who.top, v)
+    wall(who)
+  }
+  return t
+}
+
+describe('go, on foot', () => {
+  test('the pace is what full stick gives: walk, jog, run', () => {
+    expect(paceSpeed({ walk: 1.3, run: 7 })).toBeCloseTo(1.3)
+    expect(paceSpeed({ walk: 1.3, run: 7, sprint: 0.5 })).toBeCloseTo(4.15)
+    expect(paceSpeed({ walk: 1.3, run: 7, sprint: 1 })).toBeCloseTo(7)
+  })
+
+  test('a person turns to face a place behind them, then walks there and stops', () => {
+    const who = walker(0)
+    const d = new AgentDriver()
+    d.go({ x: 2, z: -8 }, { place: 'chest', walk: PERSON })
+    const took = walk(d, who)
+    const s = d.status
+    expect(s.state).toBe('arrived')
+    expect(s.place).toBe('chest')
+    expect(Math.hypot(who.x - 2, who.z + 8)).toBeLessThanOrEqual(1)
+    // It stood while it turned: no step taken with its back to the place.
+    expect(who.movedFacingAway).toBe(0)
+    // At a walk, never faster: about 7 m at 1.3 m/s plus the turn.
+    expect(who.top).toBeLessThanOrEqual(1.3 + 1e-9)
+    expect(took).toBeGreaterThan(5)
+    expect(took).toBeLessThan(8)
+    // Nearly a straight line.
+    expect(who.walked).toBeLessThan(Math.hypot(2, 8) - 1 + 0.5)
+  })
+
+  test('asked for more than its pace, it runs, and still stops on the place', () => {
+    const who = walker(90)
+    const d = new AgentDriver()
+    d.go({ x: 0, z: 40 }, { walk: PERSON, speed: 5, arrive: 0.5 })
+    const took = walk(d, who)
+    expect(d.status.state).toBe('arrived')
+    expect(Math.hypot(who.x, who.z - 40)).toBeLessThanOrEqual(0.5)
+    expect(who.top).toBeGreaterThan(4.5)
+    expect(who.top).toBeLessThanOrEqual(5 + 1e-9)
+    expect(took).toBeLessThan(12)
+  })
+
+  test('a speed past its run is its run; a jogger goes at a jog unasked', () => {
+    const fast = walker()
+    const d = new AgentDriver()
+    d.go({ x: 0, z: 60 }, { walk: PERSON, speed: 30 })
+    walk(d, fast)
+    expect(d.status.state).toBe('arrived')
+    expect(fast.top).toBeCloseTo(7)
+    const jogger = walker()
+    const jog = { walk: 1.3, run: 7, sprint: 0.5 }
+    d.go({ x: 0, z: 30 }, { walk: jog })
+    walk(d, jogger, jog)
+    expect(d.status.state).toBe('arrived')
+    expect(jogger.top).toBeCloseTo(4.15)
+    // And slower than its pace when asked.
+    const slow = walker()
+    d.go({ x: 0, z: 10 }, { walk: jog, speed: 2 })
+    walk(d, slow, jog)
+    expect(d.status.state).toBe('arrived')
+    expect(slow.top).toBeCloseTo(2)
+  })
+
+  test('a place inside its own turn is reached, not circled', () => {
+    const who = walker(0)
+    const d = new AgentDriver()
+    // Flat out, the turn is 2.2 m across; the place is 1.5 m off to the side.
+    d.go({ x: 1.5, z: -0.2 }, { walk: PERSON, speed: 7, arrive: 0.3 })
+    const took = walk(d, who)
+    expect(d.status.state).toBe('arrived')
+    expect(took).toBeLessThan(4)
+    expect(who.walked).toBeLessThan(2)
+  })
+
+  test('at ten frames a second a run still stops on a small place', () => {
+    const who = walker(180)
+    const d = new AgentDriver()
+    d.go({ x: -3, z: 25 }, { walk: PERSON, speed: 7, arrive: 0.3 })
+    walk(d, who, PERSON, { dt: 0.1 })
+    expect(d.status.state).toBe('arrived')
+    expect(Math.hypot(who.x + 3, who.z - 25)).toBeLessThanOrEqual(0.3)
+    expect(who.walked).toBeLessThan(26)
+  })
+
+  test('at a wall it says it is stuck, within a few seconds', () => {
+    const who = walker(0)
+    const d = new AgentDriver()
+    d.go({ x: 0, z: 20 }, { walk: PERSON })
+    const took = walk(d, who, PERSON, {
+      wall: (w) => {
+        w.z = Math.min(w.z, 5)
+      },
+    })
+    expect(d.status.state).toBe('stuck')
+    expect(d.status.reason).toMatch(/no progress in 4 s, 15\.0 m short/)
+    // 5 m at a walk, then the four seconds.
+    expect(took).toBeLessThan(5 / 1.3 + 5.2)
+  })
+
+  test('already there, it arrives without a step or a jump', () => {
+    const d = new AgentDriver()
+    d.go({ x: 0.5, z: 0.5 }, { walk: PERSON })
+    expect(d.step(1 / 60, { x: 0, z: 0, heading: 0, speed: 0 })).toEqual({
+      forward: 0,
+    })
+    expect(d.status.state).toBe('arrived')
   })
 })
 

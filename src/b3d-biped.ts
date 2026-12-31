@@ -422,6 +422,7 @@ import {
   paceShare,
   type Pace,
 } from './gait.js'
+import type { WalkProfile } from './agent-driver.js'
 import type { RumbleName } from './rumble.js'
 import { realNow } from './clock.js'
 import { FALL_START_DROP, fallRules, landingOutcome } from './fall.js'
@@ -2326,6 +2327,20 @@ export class B3dBiped extends B3dControllable {
   private _pace: Pace = 'walk'
   private _paceAttr: Pace | null = null
   /** What pushing forward does now: 'walk', 'jog' or 'run'. */
+  /** On foot: an agent's `go` turns and walks, at these speeds. */
+  agentGo(): WalkProfile {
+    const a = this as unknown as {
+      forwardSpeed: number
+      runSpeed: number
+      sneakSpeed: number
+    }
+    // Sneaking is slower and does not run.
+    const walk = Number(a.forwardSpeed) * (this._sneaking ? a.sneakSpeed : 1)
+    return this._sneaking
+      ? { walk, run: walk, sprint: 0 }
+      : { walk, run: Number(a.runSpeed), sprint: paceShare(this._pace) }
+  }
+
   get currentPace(): Pace {
     return this._pace
   }

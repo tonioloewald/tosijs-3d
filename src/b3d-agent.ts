@@ -107,7 +107,7 @@ replaces the page's whole tool set, which would blank every other script's.
 | `b3d_<scene>_scene` | you (the controllable in focus), the camera, time of day, daylight, the weather here, and every named thing: kind, position, heading, distance, a proximity word, bearing |
 | `b3d_<scene>_places` | named places to go to, nearest first: named beacons and named things |
 | `b3d_<scene>_snapshot` | `{ width? }`: a PNG of what the camera sees |
-| `b3d_<scene>_control_go` | `{ place }` or `{ x, z }`, `speed?`, `wait?`: drive the vehicle in focus there with its own controls; it reports `arrived`, or `stuck` when it stops making progress |
+| `b3d_<scene>_control_go` | `{ place }` or `{ x, z }`, `speed?`, `arrive?`, `wait?`: take what is in focus there with its own controls: a vehicle drives, a person turns to it and walks (at their pace; a `speed` above it runs); it reports `arrived`, or `stuck` when it stops making progress |
 | `b3d_<scene>_control_hold` | `{ input, seconds }`: hold controls (`forward`, `turn`, `jump`…) for a time |
 | `b3d_<scene>_control_status` / `_control_stop` | what the command is doing (`wait` to wait for it), or end it |
 | `b3d_<scene>_panel` | the settings panel as a tree of named controls (role, name, path, value, options, range) and any name problems |
@@ -125,8 +125,9 @@ Distances come with world-topology's proximity rung (`reach`, `obvious`,
 The controls are driven the way a player drives: the
 [agent driver](/agent-driver/) turns a command into `ControlInput` each frame,
 in place of the player's, so the car keeps its grip, walls and traffic. The
-player's own deliberate input cancels the command at once. `go` drives a
-straight line (no route finding yet) and ground vehicles only, so far.
+player's own deliberate input cancels the command at once. `go` is a
+straight line (no route finding yet), for ground vehicles and people on foot;
+an aircraft takes a hold.
 
 A control is addressed by its path of names; see
 [widget semantics](/widget-semantics/). A path that names nothing, or more
@@ -166,6 +167,7 @@ import {
   bearingDeg,
   headingDeg,
   type DriverPose,
+  type WalkProfile,
 } from './agent-driver.js'
 import {
   findControl,
@@ -432,8 +434,17 @@ export function sceneTools(host: SceneAgentHost): B3dAgentTool[] {
 interface Drivable extends Element {
   agentDriver: AgentDriver | null
   agentPose(): DriverPose | null
+  agentGo?(): 'drive' | WalkProfile | null
   speed?: number
 }
+
+/** How a go takes this there: driving, a walker's speeds, or not at all. */
+const goStyle = (who: Drivable): 'drive' | WalkProfile | null =>
+  typeof who.agentGo === 'function'
+    ? who.agentGo()
+    : typeof who.speed === 'number'
+    ? 'drive'
+    : null
 
 function drivable(host: SceneAgentHost): Drivable | { error: string } {
   const f = (
@@ -520,7 +531,7 @@ export function controlTools(host: SceneAgentHost): B3dAgentTool[] {
     {
       name: 'control_go',
       description:
-        "Drive the vehicle in focus to a named place (see places) or a point (x, z in world metres): it steers with its own controls in a straight line and stops there, reporting arrived, or stuck if something is in the way. The player's own input cancels it. Ground vehicles only, so far.",
+        "Take what is in focus to a named place (see places) or a point (x, z in world metres) with its own controls, in a straight line: a vehicle steers there and brakes to a stop; a person turns to face it, then walks (at their own pace; a speed above it runs). It reports arrived, or stuck if something is in the way. The player's own input cancels it.",
       write: true,
       inputSchema: {
         type: 'object',
@@ -528,10 +539,15 @@ export function controlTools(host: SceneAgentHost): B3dAgentTool[] {
           place: { type: 'string', description: 'A name from places' },
           x: { type: 'number' },
           z: { type: 'number' },
-          speed: { type: 'number', description: 'Top speed, m/s (default 10)' },
+          speed: {
+            type: 'number',
+            description:
+              'Top speed, m/s (default: a vehicle 10, a person their own pace)',
+          },
           arrive: {
             type: 'number',
-            description: 'Close enough, metres (default 4)',
+            description:
+              'Close enough, metres (default: a vehicle 4, a person 1)',
           },
           ...waitInput,
         },
@@ -560,12 +576,14 @@ export function controlTools(host: SceneAgentHost): B3dAgentTool[] {
         const to = target
         return answer(
           start((d, who) => {
-            if (typeof who.speed !== 'number')
+            const style = goStyle(who)
+            if (style == null)
               return {
-                error: `go drives ground vehicles so far; ${who.tagName.toLowerCase()} can take control_hold`,
+                error: `go takes ground vehicles and people on foot; ${who.tagName.toLowerCase()} can take control_hold`,
               }
             d.go(to, {
               place,
+              ...(style !== 'drive' ? { walk: style } : {}),
               ...(typeof input.speed === 'number'
                 ? { speed: input.speed }
                 : {}),
