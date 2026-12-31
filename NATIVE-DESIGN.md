@@ -247,8 +247,9 @@ godot-rust, on a desktop.
 
 ## Where things are
 
-- `CLAUDE.md`: the map. Its "Key Files" table has one row per module with
-  what it does and the traps found in it. Read it before anything else.
+- `CLAUDE.md`: the conventions and hard rules. `MODULES.md` is the map: one
+  row per module with what it does and the traps found in it. Read both
+  before anything else.
 - The root `*-DESIGN.md` docs hold decisions AND rejected alternatives (the
   table at the top of CLAUDE.md lists them). The ones that matter most here:
   `PLATFORM.md`, `PERF-DESIGN.md`, `CHARACTER-DESIGN.md`, `AI-DESIGN.md`,

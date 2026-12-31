@@ -103,16 +103,16 @@ to it. A `^8`-pinned consumer hitting an `ERESOLVE` deserves a note that says
 why, and so does one whose test broke because a default moved (0.14.0 shipped
 its page without the block until the gate asked).
 
-3b. **Map-drift gate** — every new `src/*.ts` this release must be in **both**
-`CLAUDE.md`'s "Key Files" table, **and** its doc comment must name a `parent`
-(the category tocs in `src/docs/*.md` are regenerated from the parents on every
-build). The parent is easy to remember; the CLAUDE.md map is the one that
-silently rots. Quick check:
+3b. **Map-drift gate** — every new `src/*.ts` this release must have a row in
+**`MODULES.md`** (the map of `src/`, which was `CLAUDE.md`'s "Key Files" table),
+**and** its doc comment must name a `parent` (the category tocs in
+`src/docs/*.md` are regenerated from the parents on every build). The parent is
+easy to remember; the map is the one that silently rots. Quick check:
 
 ```sh
 for f in $(git diff --name-only <lasttag>..HEAD -- 'src/*.ts' | grep -v test \
              | xargs -n1 basename | sed 's/\.ts$//'); do
-  grep -q "$f\.ts" CLAUDE.md || echo "MISSING: $f"
+  grep -q "$f\.ts" MODULES.md || echo "MISSING: $f"
 done
 ```
 
