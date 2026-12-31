@@ -512,3 +512,60 @@ describe('box — sticky children', () => {
     expect(pressed).toBe('b')
   })
 })
+
+describe('box — the child nearest a point', () => {
+  const item = (h = 40) => ({
+    ...mod.blockItem(
+      document.createElementNS('http://www.w3.org/2000/svg', 'rect') as any,
+      h
+    ),
+    focusable: true,
+  })
+  // Three 40-high rows at y 0, 50 and 100 (gap 10).
+  const three = () => {
+    const kids = [item(), item(), item()]
+    return { kids, b: mod.box({ width: 200, gap: 10 }, ...kids) }
+  }
+  test('a point on a child is at distance 0, and is given back as it is', () => {
+    const { b } = three()
+    expect(b.nearest(30, 60, 0)).toEqual({ index: 1, x: 30, y: 60, distance: 0 })
+  })
+  test('a point between two goes to the nearer, with a point just inside it', () => {
+    const { b } = three()
+    // 3 under the first row (0…40), 7 over the second (50…90).
+    const hit = b.nearest(30, 43, 8)!
+    expect(hit.index).toBe(0)
+    expect(hit.distance).toBe(3)
+    expect([hit.x, hit.y]).toEqual([30, 39])
+    expect(b.nearest(30, 46, 8)!.index).toBe(1)
+  })
+  test('out of reach is null', () => {
+    const { b } = three()
+    expect(b.nearest(30, 45, 4)).toBeNull()
+    expect(b.nearest(30, 45, 0)).toBeNull()
+  })
+  test('`want` passes over the others', () => {
+    const { b, kids } = three()
+    const hit = b.nearest(30, 43, 20, (c) => c === kids[1])!
+    expect(hit.index).toBe(1)
+    expect(hit.distance).toBe(7)
+  })
+  test('a child that takes no pointer does not count', () => {
+    const plain = mod.blockItem(
+      document.createElementNS('http://www.w3.org/2000/svg', 'rect') as any,
+      40
+    )
+    const b = mod.box({ width: 200 }, plain)
+    expect(b.nearest(30, 20, 0)).toBeNull()
+  })
+  test('only what shows of a scrolled child counts', () => {
+    const kids = Array.from({ length: 6 }, () => item())
+    const b = mod.box({ width: 200, height: 100 }, ...kids)
+    b.scrollBy(60)
+    // Row 1 (content 40…80) shows as -20…20: its nearest point is in view.
+    const hit = b.nearest(30, 5, 0)!
+    expect(hit.index).toBe(1)
+    // Row 0 is scrolled away altogether.
+    expect(b.nearest(30, 5, 200, (c) => c === kids[0])).toBeNull()
+  })
+})

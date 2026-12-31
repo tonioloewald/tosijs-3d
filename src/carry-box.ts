@@ -110,7 +110,13 @@ hands free; the shield is cracked (its outline) and the lamp is running low
 - **`carryPanel(box, carry)`** goes between the host's pointer events and the
   box: a press on a tile that moves `DRAG_THRESHOLD` becomes a drag, a
   ghost follows the pointer, and letting go drops it on the socket under the
-  pointer. A drop that is refused, lands on nothing or is cancelled
+  pointer. A socket is a small thing to hit with a finger or a controller's
+  ray, so a drag is AIMED: on empty space it goes to the nearest socket
+  within `CARRY_SNAP` (24 units; one that takes the thing before one that
+  does not), else to the socket the carried picture is over (it hangs above
+  the pointer, and is what the eye lines up). The socket it is aimed at is
+  the one lit. `carrySocket({ snap: false })` is a socket only a pointer ON
+  it reaches (one that throws the thing away). A drop that is refused, lands on nothing or is cancelled
   outside every panel springs back: the ghost returns to where it was picked
   up, carrying the reason it was refused. A tap on a tile and then a tap on a
   socket does the same without carrying it.
@@ -167,6 +173,10 @@ const lastRefusal = new WeakMap<Carry<any>, string[]>()
 /** How long a refused thing takes to spring back, and how long its reason stays. */
 const SPRING_MS = 220
 const LINGER_MS = 900
+/** How far above the pointer a carried thing hangs (its lower edge is 22 up). */
+const LIFT = 46
+/** How far off a socket a drag may be and still be aimed at it. */
+export const CARRY_SNAP = 24
 
 /** How a thing looks while it is dragged: its picture, or its name. */
 export interface CarryLook {
@@ -385,6 +395,8 @@ export function carryTile<T>(opts: CarryTileOptions<T>): CarryTileChild<T> {
 
 export interface CarrySocketChild<T> extends BoxChild {
   carryTarget: CarryTarget<T>
+  /** A drag let go just beside it is aimed at it (see `carryPanel`). */
+  carrySnap: boolean
   /** Stop listening to the carry (call when the socket is thrown away). */
   dispose: () => void
 }
@@ -423,6 +435,12 @@ export interface CarrySocketOptions<T> {
    * it, say. Its thing's own info covers it when full.
    */
   info?: () => string[] | null
+  /**
+   * `false`: only a pointer ON it reaches it. By default a drag let go just
+   * beside a socket, or with its picture over it, is aimed at it; a socket
+   * that loses the thing (drop, delete) should not be reached that way.
+   */
+  snap?: boolean
 }
 
 /** A socket that would take what is held, and the one under the pointer. */
@@ -575,6 +593,7 @@ export function carrySocket<T>(
     kind: opts.inline ? 'inline' : 'block',
     focusable: true,
     carryTarget: target,
+    carrySnap: opts.snap !== false,
     measure: () => ({ width: w, height: h }),
     setState(s: BoxChildState) {
       hovered = s.hovered || s.focused
@@ -620,7 +639,6 @@ type Pt = { x: number; y: number }
  * sight (and on a touch screen, out from under the finger).
  */
 function carryGhost(parent: Element) {
-  const LIFT = 46
   let run = 0
   let shownLook: CarryLook | null = null
   const pill = rect({
@@ -1028,6 +1046,29 @@ export function carryPanel<T>(
       )
   }
   const hideGhost = () => ghost.hide()
+  /*
+  WHERE A DRAG IS AIMED. On a child of the box, it is where it is. On empty
+  space in a panel with no fallback: the nearest socket within CARRY_SNAP
+  (one that takes the thing before one that does not), else the socket the
+  carried picture is over. The box is told the aimed point, so its hover
+  bookkeeping lights the socket that will take the drop. (A real loadout's
+  slots were 21 px across on a doc page; drops let go 3 and 7 px under one
+  sprang back.)
+  */
+  const snaps = (c: BoxChild) => {
+    const k = c as Partial<CarrySocketChild<T>>
+    return k.carryTarget != null && k.carrySnap !== false
+  }
+  const aimed = (x: number, y: number): { x: number; y: number } => {
+    if (opts.fallback || box.nearest(x, y, 0)) return { x, y }
+    const takes = (c: BoxChild) =>
+      carry.verdictFor((c as CarrySocketChild<T>).carryTarget)?.ok === true
+    const to =
+      box.nearest(x, y, CARRY_SNAP, (c) => snaps(c) && takes(c)) ??
+      box.nearest(x, y, CARRY_SNAP, snaps) ??
+      box.nearest(x, y - LIFT, 0, snaps)
+    return to ? { x: to.x, y: to.y } : { x, y }
+  }
   const startDrag = () => {
     const tile = pressedTile.get(carry)
     if (!press || dragging() || !tile) return
@@ -1072,8 +1113,9 @@ export function carryPanel<T>(
           startDrag()
         if (dragging()) showGhost(x, y)
         // The box keeps its hover bookkeeping, which is how a socket knows
-        // the pointer is on it.
-        box.handlePointer(kind, x, y)
+        // the pointer is on it (or aimed at it).
+        const p = dragging() ? aimed(x, y) : { x, y }
+        box.handlePointer(kind, p.x, p.y)
         if (dragging() && opts.fallback && carry.state.target == null)
           carry.over(opts.fallback)
         return
@@ -1083,6 +1125,11 @@ export function carryPanel<T>(
         pressedTile.delete(carry)
         if (dragging()) {
           last = { x, y }
+          // Let go HERE, which the last move may not have been.
+          const p = aimed(x, y)
+          box.handlePointer('move', p.x, p.y)
+          if (opts.fallback && carry.state.target == null)
+            carry.over(opts.fallback)
           const r = carry.drop()
           if (r.done) lastRefusal.delete(carry)
           else

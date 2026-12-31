@@ -566,6 +566,7 @@ export {
   carryPanel,
   carryOverlay,
   carryGhostLayer,
+  CARRY_SNAP,
 } from './carry-box.js'
 export { createInventory } from './inventory.js'
 export {

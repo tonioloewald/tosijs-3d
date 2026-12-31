@@ -1001,6 +1001,8 @@ export function inventoryPanel(opts: InventoryPanelOptions): InventoryPanel {
         carry,
         target: drop,
         label: 'drop',
+        // Let go beside it, a thing is not thrown away: only ON it.
+        snap: false,
         icon: opts.dropIcon,
         width: w,
         height: 30,

@@ -600,15 +600,21 @@ export function demoLoadout(
     k?.tags?.includes('two-handed') && at.slot?.startsWith('hand_')
       ? [at.slot === 'hand_left' ? 'hand_right' : 'hand_left']
       : []
-  // What is put away goes to a free holster or the back, else into the bag.
-  const away = () => [
-    ...['right_side', 'left_side', 'back'].map((slot) => ({
-      holder: 'hero',
-      container: 'body',
-      slot,
-    })),
-    { holder: 'hero', container: 'bag' },
-  ]
+  // What is put away goes to a free holster or the back, else into the bag:
+  // the holster on the side of the hand that held it first (two things put
+  // away at once crossed over otherwise, the pistol to the left hip).
+  const away = (item?: { id: string }) => {
+    const left = item != null && inv.where(item.id)?.slot === 'hand_left'
+    const sides = left ? ['left_side', 'right_side'] : ['right_side', 'left_side']
+    return [
+      ...[...sides, 'back'].map((slot) => ({
+        holder: 'hero',
+        container: 'body',
+        slot,
+      })),
+      { holder: 'hero', container: 'bag' },
+    ]
+  }
   const equip = (item: string, slot: string) => {
     const to = { holder: 'hero', container: 'body', slot }
     const r = inv.move(
@@ -622,7 +628,7 @@ export function demoLoadout(
   }
   const putAway = (item: string) => {
     let why: string[] = []
-    for (const to of away()) {
+    for (const to of away({ id: item })) {
       why = inv.check({ item, to })
       if (why.length === 0) {
         inv.move({ item, to })

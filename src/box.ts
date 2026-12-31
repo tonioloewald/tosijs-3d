@@ -444,6 +444,19 @@ export interface Box {
   focusTo: (i: number, opts?: { ring?: boolean }) => void
   /** Child `i`'s rect as drawn now, scroll applied (it may be out of sight: `focusTo` brings it in). */
   visibleRect: (i: number) => FlowBox | null
+  /**
+   * The child nearest a point and within `reach` of it: its index, how far
+   * off it is (0 when the point is on it) and a point just inside it, or
+   * null. For a pointer that should land on a target it just missed (a drop
+   * let go beside a socket). Only children a pointer can reach count, as
+   * much of each as shows; `want` narrows them further.
+   */
+  nearest: (
+    x: number,
+    y: number,
+    reach: number,
+    want?: (child: BoxChild, i: number) => boolean
+  ) => { index: number; x: number; y: number; distance: number } | null
 }
 
 let boxSeq = 0
@@ -987,6 +1000,44 @@ export function box(opts: BoxOptions, ...children: BoxChild[]): Box {
       if (!b) return null
       const y = padding + b.y - (isSticky(i) ? 0 : scroll)
       return { x: padding + b.x, y, width: b.width, height: b.height }
+    },
+    nearest(x, y, reach, want) {
+      let best: {
+        index: number
+        x: number
+        y: number
+        distance: number
+      } | null = null
+      for (let i = 0; i < children.length; i++) {
+        const b = laidBoxes[i]
+        if (!b || !isFocusable(i) || (want && !want(children[i], i))) continue
+        const stuck = isSticky(i)
+        // What shows of it: inside the viewport, and below the sticky strip.
+        const top = padding + b.y - (stuck ? 0 : scroll)
+        const t = Math.max(
+          top,
+          !stuck && stickyBottom > 0 ? padding + stickyBottom : 0
+        )
+        const bt = Math.min(top + b.height, viewportHeight)
+        const l = Math.max(padding + b.x, 0)
+        const r = Math.min(padding + b.x + b.width, width)
+        if (bt <= t || r <= l) continue
+        const d = Math.hypot(
+          x - Math.min(r, Math.max(l, x)),
+          y - Math.min(bt, Math.max(t, y))
+        )
+        if (d > reach || (best && d >= best.distance)) continue
+        // A point INSIDE it, not on its edge (a neighbour may share the edge).
+        const ix = Math.min(1, (r - l) / 2)
+        const iy = Math.min(1, (bt - t) / 2)
+        best = {
+          index: i,
+          x: Math.min(r - ix, Math.max(l + ix, x)),
+          y: Math.min(bt - iy, Math.max(t + iy, y)),
+          distance: d,
+        }
+      }
+      return best
     },
   }
 }

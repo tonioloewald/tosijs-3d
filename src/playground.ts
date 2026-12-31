@@ -533,26 +533,38 @@ loadout.inv.subscribe(() => {
 // opens a ring you point at. The right bumper's tap raises and lowers your
 // weapon (`toggleWeapon`); D-pad right's tap, with a weapon up, takes the
 // next of the weapons to hand. A hold on either opens the weapon wheel: what
-// is in your holsters and on your back, and what you hold (ticked). D-pad
-// down: the loadout.
+// is in your holsters and on your back, and what you hold (ticked), then
+// Unarmed. D-pad down: the loadout.
+//
+// THE WEAPONS TO HAND IN ONE ORDER, the catalogue's, whichever is in your
+// hand and wherever the last one was put away: a ring you point at is only
+// quick if each thing keeps its place on it, and a full turn of D-pad right
+// visits each once.
+const toHand = () => {
+  const order = Object.keys(WEAPONS)
+  const rank = (id) => order.indexOf(kindOf(id))
+  const held = wielded()
+  return [...(held ? [held] : []), ...stowed()].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1))
+}
 const wheel = () => {
   const held = wielded()
-  const others = stowed().map((id) => ({ label: kindOf(id), id }))
-  // Nothing else to hand: no ring, and the hold is a tap.
-  return others.length ? [...(held ? [{ label: kindOf(held), id: held, checked: true }] : []), ...others] : []
+  const ring = toHand()
+  // No weapon to hand at all: no ring, and the hold is a tap.
+  if (!ring.length) return []
+  return [
+    ...ring.map((id) => ({ label: kindOf(id), id, checked: id === held })),
+    // Empty hands: set apart, so it is always straight down whatever you carry.
+    { label: 'Unarmed', id: null, apart: true, checked: !held },
+  ]
 }
 const nextWeapon = () => {
   const held = wielded()
   if (!held) return say('Weapon down: the right bumper draws')
-  // In the catalogue's order, so a full turn visits each once wherever the
-  // last one was put away.
-  const order = Object.keys(WEAPONS)
-  const rank = (id) => order.indexOf(kindOf(id))
-  const ring = [held, ...stowed()].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1))
+  const ring = toHand()
   if (ring.length < 2) return say('No other weapon to hand')
   draw(ring[(ring.indexOf(held) + 1) % ring.length])
 }
-const weaponRing = { title: 'Weapon', menu: wheel, handleSelect: (item) => draw(item.id) }
+const weaponRing = { title: 'Weapon', menu: wheel, handleSelect: (item) => (item.id ? draw(item.id) : putAway()) }
 
 // The characters saved in this browser, and swapping the hero for one. The
 // figure open in the character builder is one of them, under its own label.
@@ -792,8 +804,9 @@ open one with a two-handed weapon up and it is put away first.
 
 **The weapon wheel and the D-pad.** Hold the bumper, or D-pad **right**
 (**K**), and the weapon wheel opens: the weapons in your holsters and on your
-back. Point either stick (or the mouse) at one and let go. With a weapon up,
-a tap on D-pad right takes the next of them. Tap **down** (**M**) to open the loadout. There,
+back and the one in your hand, each always in the same place on the ring,
+and **Unarmed** straight down. Point either stick (or the mouse) at one and
+let go. With a weapon up, a tap on D-pad right takes the next of them. Tap **down** (**M**) to open the loadout. There,
 step to a thing (or a slot) with the D-pad and **hold B**: a ring of the
 places it can go opens (on an empty slot, the things that fit); point either
 stick at one and let go, and it goes there (with the mouse, drag the thing).
