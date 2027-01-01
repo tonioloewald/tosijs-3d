@@ -6370,6 +6370,44 @@
     ]
   },
   {
+    "module": "notifications",
+    "summary": "notifications",
+    "attributes": [
+      {
+        "name": "message",
+        "description": "what it says"
+      },
+      {
+        "name": "type",
+        "default": "'info'",
+        "description": "or `'success'`, `'log'`, `'warn'`, `'error'`, `'progress'`: its colour and mark"
+      },
+      {
+        "name": "icon",
+        "default": "the type's mark",
+        "description": "an `svgIcons` name"
+      },
+      {
+        "name": "duration",
+        "default": "none",
+        "description": "seconds it stays active; with none, until it is dismissed"
+      },
+      {
+        "name": "progress",
+        "description": "`() => 0…100`, read every frame: the list shows it, and at 100 it is done"
+      },
+      {
+        "name": "close",
+        "description": "called when it goes, however it went"
+      },
+      {
+        "name": "color",
+        "default": "the type's",
+        "description": "its accent"
+      }
+    ]
+  },
+  {
     "module": "picker",
     "summary": "picker",
     "attributes": [

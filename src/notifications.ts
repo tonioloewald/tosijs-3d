@@ -47,15 +47,15 @@ row in the list dismisses that one, and **dismiss all** clears it.
 `scene.postNotification(spec)` takes a message, or what tosijs-ui's
 `postNotification` takes, and returns a function that dismisses it:
 
-| | |
-| --- | --- |
-| `message` | what it says |
-| `type` | `'info'` (default), `'success'`, `'log'`, `'warn'`, `'error'` or `'progress'`: its colour and mark |
-| `icon` | an `svgIcons` name, in place of the type's mark |
-| `duration` | seconds it stays active; none: until it is dismissed |
-| `progress` | `() => 0…100`, read every frame: the list shows it, and at 100 it is done |
-| `close` | called when it goes, however it went |
-| `color` | its accent, in place of the type's |
+| Field | Default | Description |
+| --- | --- | --- |
+| `message` | | what it says |
+| `type` | `'info'` | or `'success'`, `'log'`, `'warn'`, `'error'`, `'progress'`: its colour and mark |
+| `icon` | the type's mark | an `svgIcons` name |
+| `duration` | none | seconds it stays active; with none, until it is dismissed |
+| `progress` | | `() => 0…100`, read every frame: the list shows it, and at 100 it is done |
+| `close` | | called when it goes, however it went |
+| `color` | the type's | its accent |
 
 `scene.notifications` is what is active, oldest first, and
 `scene.dismissNotifications()` clears them.

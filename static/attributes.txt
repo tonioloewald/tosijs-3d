@@ -1597,6 +1597,17 @@ materialPicker3d
   handleChange  — Live, mid-drag included, with the canonical recipe
   handleCommit  — Once per preset, type change, or when the popup closes after an edit: one undo step
 
+## notifications
+notifications
+
+  message  — what it says
+  type  = 'info'  — or `'success'`, `'log'`, `'warn'`, `'error'`, `'progress'`: its colour and mark
+  icon  = the type's mark  — an `svgIcons` name
+  duration  = none  — seconds it stays active; with none, until it is dismissed
+  progress  — `() => 0…100`, read every frame: the list shows it, and at 100 it is done
+  close  — called when it goes, however it went
+  color  = the type's  — its accent
+
 ## picker
 picker
 
