@@ -63,7 +63,7 @@ not just the current state:
 
 Requires [Bun](https://bun.sh). Run `bun install` once after cloning.
 
-- **Dev server**: `bun start` (formats code, then runs HTTPS dev server on port 8030 with file watching). Because it runs `bun format && …`, **"the server won't start" can mean "lint failed"** — read the format output before debugging the server.
+- **Dev server**: `bun start` (formats code, then runs HTTPS dev server on port 8030 with file watching). Because it runs `bun format && …`, **"the server won't start" can mean "lint failed"** — read the format output before debugging the server. It can also mean **its dependency audit failed**: tosijs-ui refuses to start over a new high advisory, and under the keeper that is silent (the port just stays shut). Run `bun bin/site.ts` to read it; the fix is a targeted pin in `overrides` (as `ws`, `brace-expansion`), after checking who published the patched version. And `site.config.ts` is read once: a change to it needs the server restarted (`bun stop`, then `bun run keep`).
 - **Build**: `bun run build` (runs `bun bin/site.ts --build`: doc-site build + library `tsc -p tsconfig.build.json`, exits)
 - **Format**: `bun format` (ESLint fix + Prettier)
 - **Run tests**: `bun test` (Bun's native test runner, test files use `*.test.ts` pattern)
