@@ -119,7 +119,12 @@ fetch('/scene-pages.json')
         ? [{ label: 'More', places: [...byLabel.values()] }]
         : []),
     ]
-    tosijs3d.setSceneNavigation({ title: 'Pages', places: () => places })
+    // A book, not the map: a page's own places (a game's modes) wear the map.
+    tosijs3d.setSceneNavigation({
+      title: 'Pages',
+      icon: 'bookOpen',
+      places: () => places,
+    })
   })
   .catch(() => {})
 

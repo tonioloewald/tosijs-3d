@@ -15,31 +15,29 @@ import { b3d, b3dLight, b3dGround, b3dSphere, b3dBox, sceneNav } from 'tosijs-3d
 // Two "modes" of one page, switched in place, and a page to go to.
 const ball = b3dSphere({ y: 1, diameter: 1.2, color: '#d9663a' })
 const crate = b3dBox({ y: 0.6, width: 1.2, height: 1.2, depth: 1.2, color: '#4f8fd9' })
-crate.hidden = true
 let mode = 'play'
+const scene = b3d(
+  { style: 'width: 100%; height: 100%' },
+  b3dLight({ intensity: 1 }),
+  b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
+  ball,
+  sceneNav({
+    places: () => [
+      { label: 'play the table', icon: 'play', current: mode === 'play', handleSelect: () => show('play') },
+      { label: 'build the table', icon: 'settings', current: mode === 'build', handleSelect: () => show('build') },
+      { separator: true },
+      { label: 'Biped Playground', url: '/playground/' },
+    ],
+  })
+)
+// A mode is what is in the scene: the ball to play with, the crate to build.
 const show = (next) => {
   mode = next
-  ball.hidden = mode !== 'play'
-  crate.hidden = mode !== 'build'
+  const [put, take] = mode === 'play' ? [ball, crate] : [crate, ball]
+  take.remove()
+  scene.append(put)
 }
-
-preview.append(
-  b3d(
-    { style: 'width: 100%; height: 100%' },
-    b3dLight({ intensity: 1 }),
-    b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
-    ball,
-    crate,
-    sceneNav({
-      places: () => [
-        { label: 'play the table', icon: 'play', current: mode === 'play', handleSelect: () => show('play') },
-        { label: 'build the table', icon: 'settings', current: mode === 'build', handleSelect: () => show('build') },
-        { separator: true },
-        { label: 'Biped Playground', url: '/playground/' },
-      ],
-    })
-  )
-)
+preview.append(scene)
 ```
 ```css
 .preview { height: 100%; }
