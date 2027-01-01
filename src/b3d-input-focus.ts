@@ -241,6 +241,12 @@ export class B3dInputFocus extends B3dChild {
       !player.dead
     ) {
       this.exitVehicle()
+      // Said, as well as done: nothing else marks the moment.
+      this.owner?.postNotification({
+        message: 'Wrecked. You are on foot.',
+        type: 'warn',
+        duration: 20,
+      })
       return true
     }
     this.releaseFocus()

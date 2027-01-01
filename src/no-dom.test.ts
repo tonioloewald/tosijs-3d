@@ -41,6 +41,7 @@ const PURE: string[] = [
   'pose-solve',
   'geo-frame',
   'geo-source',
+  'notifications',
   // The engine-free character core: its one list (pure-core.test.ts keeps
   // Babylon out of the same modules).
   ...CHARACTER_CORE,

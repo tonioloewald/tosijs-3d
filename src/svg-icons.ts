@@ -394,6 +394,11 @@ export type SvgIconCreator = (...parts: ElementPart[]) => SVGSVGElement
  */
 export const iconAliases: IconMap = {
   moreHorizontal: 'moreVertical90r',
+  // Drawn here, for notifications (their bell on the system bar and the marks
+  // of a note's type), until they are files under icons/ like the rest.
+  bell: '<svg class="stroked" viewBox="0 0 24 24"><path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-3 8.5-3 8.5h18s-3-2-3-8.5"></path><path d="M13.7 20.5a2 2 0 0 1-3.4 0"></path></svg>',
+  info: '<svg class="stroked" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="11" x2="12" y2="17"></line><line x1="12" y1="7" x2="12" y2="7.01"></line></svg>',
+  warn: '<svg class="stroked" viewBox="0 0 24 24"><path d="M12 3 2 20.5h20z"></path><line x1="12" y1="10" x2="12" y2="14.5"></line><line x1="12" y1="17.5" x2="12" y2="17.51"></line></svg>',
 }
 
 /**

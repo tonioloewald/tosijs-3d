@@ -502,6 +502,15 @@ export {
   type ViewMenuOptions,
   type ViewMenuExtra,
 } from './bar-menu.js'
+export { notificationCenter, toastHold, toastPose } from './notifications.js'
+export type {
+  NotificationCenter,
+  NotificationSpec,
+  NotificationType,
+  PostedNotification,
+  ToastFlight,
+  ToastPose,
+} from './notifications.js'
 export {
   radialMenuSvg,
   RADIAL_SIZE,

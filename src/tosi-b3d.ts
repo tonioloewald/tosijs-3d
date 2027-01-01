@@ -370,6 +370,12 @@ import { mergeGamepads, type VirtualGamepad } from './virtual-gamepad.js'
 import { holdMenusOn } from './hold-menus.js'
 import { barMenu } from './bar-menu.js'
 import {
+  notificationCenter,
+  type NotificationSpec,
+  type PostedNotification,
+} from './notifications.js'
+import { toastLayer, type ToastLayer } from './notification-layer.js'
+import {
   RADIAL_DWELL_MS,
   RadialHost,
   type DpadAction,
@@ -3149,6 +3155,161 @@ export class B3d extends Component {
   lozenge is hidden while this is up; `flat-ui="dom"` keeps it instead.
   */
   private _sceneBar: SystemBar | null = null
+
+  /*
+  NOTIFICATIONS (notifications.ts). What is posted is kept by the centre;
+  each is drawn in flight by the toast layer (a little above the eyeline,
+  then up into the system bar), and while any is active the bar has a bell
+  whose list shows them and dismisses one or all. Nothing is built until the
+  first is posted.
+  */
+  private _notes = notificationCenter()
+  private _toasts: ToastLayer | null = null
+  private _bell: ReturnType<typeof barMenu> | null = null
+  private _notesOff: (() => void) | null = null
+
+  /**
+   * Tell the player something: a message, or what tosijs-ui's
+   * `postNotification` takes (`message`, `type`, `icon`, `duration` in
+   * seconds, `progress`, `close`, `color`). It appears a little above their
+   * eyeline, then rises into the system bar, whose bell lists what is still
+   * active. Returns what dismisses it.
+   */
+  postNotification(spec: NotificationSpec | string): () => void {
+    this._notesOff ??= this._notes.subscribe(() => this._syncBell())
+    // A screen reader hears it: the scene's status region says it.
+    const said = this.parts?.sceneAnnouncer as HTMLElement | undefined
+    if (said != null)
+      said.textContent = typeof spec === 'string' ? spec : spec.message
+    return this._notes.post(spec, realNow() / 1000)
+  }
+  /** The active notifications, oldest first. */
+  get notifications(): PostedNotification[] {
+    return this._notes.active
+  }
+  /** Dismiss every active notification. */
+  dismissNotifications(): void {
+    this._notes.dismissAll()
+  }
+
+  /** The bell is on the bar while anything is active. */
+  private _syncBell(): void {
+    const any = this._notes.active.length > 0
+    if (any && this._bell == null) {
+      // A row holds about this many characters: a longer message is cut
+      // short there and read in full beside it.
+      const ROW = 32
+      const lines = (m: string) => {
+        const out: string[] = []
+        let line = ''
+        for (const word of m.split(/\s+/)) {
+          if (line && (line + ' ' + word).length > ROW) {
+            out.push(line)
+            line = word
+          } else line = line ? line + ' ' + word : word
+        }
+        if (line) out.push(line)
+        return out
+      }
+      this._bell = barMenu({
+        icon: 'bell',
+        title: 'Notifications',
+        layout: 'list',
+        // Newest first; a row dismisses its own, and the last row all.
+        options: () => {
+          const notes = this._notes.active.slice().reverse()
+          return [
+            ...notes.map((n) => {
+              const said =
+                n.progress != null
+                  ? `${n.message} ${Math.round(n.progress)}%`
+                  : n.message
+              const dismiss = () => this._notes.dismiss(n.id)
+              if (said.length <= ROW)
+                return { label: said, icon: 'close', handleSelect: dismiss }
+              return {
+                label: said.slice(0, ROW - 1).trimEnd() + '…',
+                items: [
+                  ...lines(said).map((label) => ({ label, disabled: true })),
+                  { separator: true },
+                  { label: 'dismiss', icon: 'close', handleSelect: dismiss },
+                ],
+              }
+            }),
+            ...(notes.length > 1
+              ? [
+                  { separator: true },
+                  {
+                    label: 'dismiss all',
+                    icon: 'trash',
+                    handleSelect: () => this._notes.dismissAll(),
+                  },
+                ]
+              : []),
+          ]
+        },
+      })
+    }
+    const bell = this._bell
+    if (bell == null) return
+    if (any && !bell.isConnected) this.append(bell)
+    else if (!any && bell.isConnected) bell.remove()
+  }
+
+  /** Each frame, where the panels are posed: time passes and what is in flight is drawn. */
+  private _toastFrame(): void {
+    if (this._notesOff == null) return
+    const now = realNow() / 1000
+    this._notes.step(now)
+    const scene = this.scene
+    if (scene == null) return
+    this._toasts ??= toastLayer(this._notes, {
+      scene,
+      flat: () => {
+        const cam = scene.activeCamera as BABYLON.TargetCamera | null
+        return !this.xrActive && this._flatFrames != null && cam != null
+          ? { frame: this._flatFrames.get('face'), camera: cam }
+          : null
+      },
+      xr: () => {
+        const cam = this.xrHelper?.baseExperience?.camera
+        return this.xrActive && this.xrFrames != null && cam != null
+          ? {
+              frame: this.xrFrames.get('eye'),
+              camera: cam,
+              distance: XR_BAR_DISTANCE,
+              unit: XR_BAR_UNIT,
+            }
+          : null
+      },
+      flatTarget: () => {
+        const bar = this._sceneBar
+        const b = this._bell ? this._systemButtonOf.get(this._bell) : null
+        const c = bar != null && b != null ? bar.buttonCentre(b) : null
+        if (bar == null || c == null) return null
+        return {
+          x: this._flatBarLeft(bar.svg.viewBox.baseVal.width) + c,
+          y: 8 + BAR_HEIGHT / 2,
+        }
+      },
+      xrTarget: () => {
+        const bar = this._xrBar
+        const b = this._bell ? this._systemButtonOf.get(this._bell) : null
+        const c = bar != null && b != null ? bar.buttonCentre(b) : null
+        const across =
+          bar == null || c == null
+            ? 0
+            : (c - bar.svg.viewBox.baseVal.width / 2) * XR_BAR_UNIT
+        return {
+          azimuthDeg: (Math.atan2(across, XR_BAR_DISTANCE) * 180) / Math.PI,
+          elevationDeg: this._xrBarElev,
+        }
+      },
+      // It has arrived: the bell says so.
+      handleArrive: () => this._bell?.attention?.(),
+    })
+    this._toasts.frame(now)
+  }
   /*
   FOCUS IN PANELS, for a gamepad and the keyboard. When a panel opens, its
   default control takes the focus (`button3d({ default: true })`, else the
@@ -4466,6 +4627,7 @@ export class B3d extends Component {
     }
     for (const p of this._flatPanels) p.dispose()
     this._flatPanels = []
+    this._toasts?.dispose()
     this._flatFrames?.dispose()
     this._flatFrames = null
     this._flatCam = -1
@@ -4540,6 +4702,7 @@ export class B3d extends Component {
               if (rendering !== cam || this._flatFrames == null) return
               this._flatFrames.update(0)
               for (const p of this._flatPanels) p.update()
+              this._toastFrame()
             }
           )
         }
@@ -8811,6 +8974,7 @@ export class B3d extends Component {
       for (const p of bodyPanels) p.update(viewCtx)
       xrBar.update()
       for (const p of this._sysPanels.values()) p.panel.update()
+      this._toastFrame()
 
       // getCameraTarget() (not .mesh) — the aircraft's node is `meshNode`, so
       // .mesh is undefined and it would never be chased.
@@ -9402,6 +9566,7 @@ export class B3d extends Component {
         this._closeXrSettings = noop
         this._toggleXrSettings = noop
         this._carrySystemPanels(false)
+        this._toasts?.dispose()
         xrBar.dispose()
         for (const p of bodyPanels) p.dispose()
         this._roomAnchors?.dispose()
@@ -10657,6 +10822,11 @@ export class B3d extends Component {
       return bar
     }
     let bar = makeBar()
+    // Where the controls are, said by something that goes there.
+    this.postNotification({
+      message: 'Settings and Exit VR are on the bar above you',
+      duration: 15,
+    })
     const vb = bar.svg.viewBox.baseVal
     const width = XR_BAR_UNIT * (vb.width || 100)
     /*
@@ -11615,6 +11785,8 @@ export class B3d extends Component {
   }
   private _audioUnmute: (() => void) | null = null
   private _teardown(): void {
+    this._toasts?.dispose()
+    this._toasts = null
     this._radial?.dispose()
     this._radial = null
     this._radialPointerOn = false
