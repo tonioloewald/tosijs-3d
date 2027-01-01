@@ -330,8 +330,11 @@ export function meshSdf(
           u = 1 - v
           feature = 2
         } else {
+          // `denom` is the square of twice the triangle's area: a triangle of
+          // half a square millimetre has one under 1e-12, and was taken for
+          // its first corner. Only one with no area has none.
           const denom = va + vb + vc
-          const inv = Math.abs(denom) < EPS ? 0 : 1 / denom
+          const inv = denom > 0 ? 1 / denom : 0
           u = vb * inv
           v = vc * inv
         }

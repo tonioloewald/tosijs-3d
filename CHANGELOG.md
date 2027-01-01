@@ -52,6 +52,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 - The main entry's types compile where the optional `@babylonjs/gui`, `@babylonjs/materials` and `@babylonjs/loaders` are not installed, so a package built on tosijs-3d passes a type check of its own tarball with `skipLibCheck` off. An app still needs all four Babylon packages to run the scene components.
 - A mesh with a vertex that is nowhere (`NaN`) was held almost wholly by one bone a vertex, and tore when it bent. It now binds like any other.
 - `meshSdf` could call a point just off a texture seam inside when it was outside.
+- `meshSdf` measured to a triangle smaller than about half a square millimetre as if it were its first corner. MakeHuman's body has 308 of them: within 2 mm of one, one point in ten was up to 0.13 mm out, so a garment's vertex could be bound to the wrong triangle. Results change a little near such triangles ([mesh-sdf](/mesh-sdf/)).
 - The tailor lost edits. A drape starting or settling let go of the point or slider you were dragging and moved the outline under the pointer. Closing the panel before the cloth had settled kept the cloth from before the edit, opening it again at once brought the old outline back, a colour changed on a garment already worn went back when you closed it, and edits to a saved garment were lost if the page was reloaded. All are kept now; a saved garment is stored as you edit it. The rig and effect tools' own panels no longer cut a drag short either.
 
 ## 0.15.0

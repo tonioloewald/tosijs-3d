@@ -138,6 +138,16 @@ describe('the nearest triangle', () => {
     )
     expect(sdf.nearest(1, 1, 1).triangle).toBeGreaterThan(0)
   })
+
+  test('a very small triangle is still a triangle, not its first corner', () => {
+    // 1 mm by 0.9 mm: 0.45 square millimetres (MakeHuman's body has 308
+    // smaller than half a square millimetre, at the eyes and mouth).
+    const sdf = meshSdf([0, 0, 0, 0.001, 0, 0, 0, 0.0009, 0], [0, 1, 2])
+    // Half a millimetre over its middle: that far from it, and 0.67 mm from
+    // its first corner, which is what it used to be measured to.
+    const over = sdf.nearest(0.00033, 0.0003, 0.0005)
+    expect(Math.abs(over.distance)).toBeCloseTo(0.0005, 7)
+  })
 })
 
 describe('which side', () => {
