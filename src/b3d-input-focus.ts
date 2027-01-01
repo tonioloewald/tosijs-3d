@@ -11,7 +11,7 @@ and you are standing beside it.
 ```js
 import {
   b3d, b3dSun, b3dSkybox, b3dLight, b3dFog, b3dTerrain, b3dDecorator, b3dWater, b3dLibrary,
-  b3dBiped, b3dCar, b3dTank, b3dAircraft, inputFocus, pad, assetUrl, ualAnimationStates,
+  b3dBiped, b3dCar, b3dTank, b3dAircraft, b3dDeath, inputFocus, pad, assetUrl, ualAnimationStates,
   effectiveTier, headsetDevice,
 } from 'tosijs-3d'
 
@@ -48,6 +48,24 @@ const woods = b3dDecorator(light ? { budget: 800, radius: 300 } : { budget: 3000
 // Nothing on the field.
 woods.clear = (x, z) => Math.max(0, Math.min(1, (Math.hypot(x, z) - 50) / 30))
 
+// The ship, new each time: wreck one and the next stands on the field.
+const ship = () => b3dAircraft({ library: 'vehicles', meshName: 'scout', enterable: true, x: 0, y: level, z: 22, vtolSpeed: 6, maxSpeed: 55 })
+// EVERYTHING YOU CAN BE is inside the focus: the one with `player` is who you
+// start as, and the rest are `enterable`.
+const focus = inputFocus(
+  b3dBiped({
+    url: assetUrl('quaternius/UAL1_core.glb', 5),
+    animationStates: ualAnimationStates(),
+    // Facing the ship (a biped's `ry` 0 faces -z).
+    x: 0, y: level + 0.05, z: 0, ry: 180, player: true, cameraType: 'follow',
+    // Low behind you: the ship, the hills and the sky are in view.
+    cameraHeightOffset: 1.1,
+  }),
+  b3dCar({ library: 'cars', meshName: 'Coupe', scale: 2, enterable: true, x: 8, y: level + 0.5, z: 10, ry: 90 }),
+  b3dTank({ url: assetUrl('tonio/tank/tank2.glb'), enterable: true, x: -10, y: level + 0.5, z: 11 }),
+  ship()
+)
+
 preview.append(
   b3d(
     { style: 'width: 100%; height: 100%', gamepad: true },
@@ -60,21 +78,17 @@ preview.append(
     b3dWater({ y: 0, waterSize: 8000, follow: true, twoSided: true }),
     b3dLibrary({ url: assetUrl('tonio/vehicles/cars.glb'), type: 'cars' }),
     b3dLibrary({ url: '/test-3.glb', type: 'vehicles' }),
-    // EVERYTHING YOU CAN BE is inside the focus: the one with `player` is who
-    // you start as, and the rest are `enterable`.
-    inputFocus(
-      b3dBiped({
-        url: assetUrl('quaternius/UAL1_core.glb', 5),
-        animationStates: ualAnimationStates(),
-        // Facing the ship (a biped's `ry` 0 faces -z).
-        x: 0, y: level + 0.05, z: 0, ry: 180, player: true, cameraType: 'follow',
-        // Low behind you: the ship, the hills and the sky are in view.
-        cameraHeightOffset: 1.1,
-      }),
-      b3dCar({ library: 'cars', meshName: 'Coupe', scale: 2, enterable: true, x: 8, y: level + 0.5, z: 10, ry: 90 }),
-      b3dTank({ url: assetUrl('tonio/tank/tank2.glb'), enterable: true, x: -10, y: level + 0.5, z: 11 }),
-      b3dAircraft({ library: 'vehicles', meshName: 'scout', enterable: true, x: 0, y: level, z: 22, vtolSpeed: 6, maxSpeed: 55 })
-    )
+    // A WRECK HAS AN EXIT: fly the ship into a hill and it burns; Respawn
+    // puts a new one on the field and you back on foot where you got in.
+    b3dDeath({
+      title: 'DOWN',
+      respawn() {
+        for (const wreck of focus.querySelectorAll('tosi-b3d-aircraft')) if (wreck.crashed) wreck.remove()
+        focus.appendChild(ship())
+        focus.focusPlayer()
+      },
+    }),
+    focus
   )
 )
 ```
@@ -93,7 +107,9 @@ gets you out.
 - **The scout ship** takes off straight up: **R** or the right trigger climbs,
   **Q** or the left trigger descends. Put the nose down to move off; once you
   are fast or high it flies as a plane (**W** and **S** pitch, **A** and **D**
-  bank). Come down slowly to land, then **E** to get out.
+  bank). Come down slowly to land, then **E** to get out. Come down hard,
+  or into a hill, and it is wrecked: **Respawn** puts a new ship on the field
+  and you back on foot where you got in.
 
 Whatever you leave stays where you left it, however far you go: drive the car
 over the hills and the ship is on the field when you come back.
@@ -184,6 +200,51 @@ export class B3dInputFocus extends B3dChild {
     // Defer discovery to ensure all children have completed sceneReady
     // (inputFocus is notified before its children in document order)
     requestAnimationFrame(() => this.discoverEntities())
+    this.addEventListener('crash', this._onWreck)
+    this.addEventListener('destroyed', this._onWreck)
+  }
+
+  /*
+  THE VEHICLE YOU ARE IN IS WRECKED, and the scene has no `<tosi-b3d-death>`
+  to make something of it: you are thrown clear, on foot beside it. Left as
+  it was, the focus stayed on a dead vehicle that takes no input and has no
+  camera of its own: a landing a little too hard in a scout ship left "a
+  disembodied camera with no feedback" (Tonio, in a headset). With a death
+  element the exit is its to make (the wreck, the spectating, the panel),
+  and when it is your own body that died there is nobody to go back to.
+  */
+  private _onWreck = (e: Event) => {
+    const vehicle = this.focusedEntity
+    if (vehicle == null || vehicle === this.playerEntity) return
+    if (!(e.target as Node)?.contains?.(vehicle)) return
+    if (this.owner?.querySelector('tosi-b3d-death') != null) return
+    this.abandon()
+  }
+
+  /**
+   * What is in focus is wrecked and nothing else will make an exit of it. A
+   * vehicle the player got into: they are thrown clear, on foot beside it
+   * (true). Their own body, or an aircraft that IS the player: the controls
+   * are let go (false), so a respawned one can be adopted.
+   */
+  abandon(): boolean {
+    const entity = this.focusedEntity
+    if (entity == null) return false
+    const player = this.playerEntity as
+      | (B3dControllable & { crashed?: boolean; dead?: boolean })
+      | null
+    if (
+      player != null &&
+      player !== entity &&
+      player.isConnected &&
+      !player.crashed &&
+      !player.dead
+    ) {
+      this.exitVehicle()
+      return true
+    }
+    this.releaseFocus()
+    return false
   }
 
   /**
@@ -233,6 +294,11 @@ export class B3dInputFocus extends B3dChild {
     const player = this.findPlayer()
     if (player == null) return null
     this.playerEntity = player
+    // Hidden while they were in a vehicle: back in their own body, where
+    // they got in.
+    ;(player.getCameraTarget() as BABYLON.AbstractMesh | null)?.setEnabled?.(
+      true
+    )
     if (this.inputMappedProvider) this.focusEntity(player)
     return player
   }
@@ -386,7 +452,8 @@ export class B3dInputFocus extends B3dChild {
       const candidates = Array.from(this.querySelectorAll('*')).filter((el) => {
         if (!(el instanceof B3dControllable)) return false
         if (el === this.playerEntity) return false
-        return (el as any).enterable === true
+        const e = el as any
+        return e.enterable === true && !e.crashed && !e.dead
       }) as unknown as B3dControllable[]
 
       let closest: B3dControllable | null = null
@@ -497,6 +564,8 @@ export class B3dInputFocus extends B3dChild {
   }
 
   sceneDispose() {
+    this.removeEventListener('crash', this._onWreck)
+    this.removeEventListener('destroyed', this._onWreck)
     if (this.owner) {
       this.owner.scene.unregisterBeforeRender(this._checkInteract)
     }

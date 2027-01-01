@@ -2122,17 +2122,20 @@ export class B3dAircraft extends B3dControllable {
     if (this.owner?.querySelector('tosi-b3d-death') == null) {
       const focus = this.closest('tosi-b3d-input-focus') as {
         focused?: unknown
-        releaseFocus?: () => void
+        abandon?: () => boolean
       } | null
       // Only if we are the one holding it: an AI wingman crashing must not
-      // take the controls away from the player.
-      if (focus?.focused === this) focus.releaseFocus?.()
+      // take the controls away from the player. A person who got INTO this
+      // aircraft is thrown clear, on foot beside it (the focus manager's
+      // `abandon`); one who IS it has the controls let go.
+      const onFoot = focus?.focused === this && focus.abandon?.() === true
       // Say so. Releasing focus is the honest state, but silence is what made
       // this read as broken hardware in the first place.
       this._hud?.setWarnings([{ text: 'CRASHED' }])
-      console.warn(
-        'tosi-b3d-aircraft: crashed with no <tosi-b3d-death> in the scene — input focus released. Handle the `crash` event (respawn, or add a <tosi-b3d-death>) to give the player something to fly.'
-      )
+      if (!onFoot)
+        console.warn(
+          'tosi-b3d-aircraft: crashed with no <tosi-b3d-death> in the scene — input focus released. Handle the `crash` event (respawn, or add a <tosi-b3d-death>) to give the player something to fly.'
+        )
     } else {
       // The HUD is not updated past this point (a wreck returns early), so
       // put it away now: in a headset's chase view it hangs on the craft and
