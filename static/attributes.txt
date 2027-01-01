@@ -1662,6 +1662,17 @@ scatter
   clumpGroup  = kind  — Rules in one group gather in the SAME places: stones around boulders
   sink  = 0.02  — How much of the model's height the decorator buries. Rocks use a quarter or more
 
+## scene-nav
+scene-nav
+
+  label  — what the row says
+  url  — where it goes: a page of this site, or any address
+  handleSelect  — or what it does, in place (show another scene, open an editor)
+  icon  — an `svgIcons` name beside the label
+  places  — places under it: a list opened beside this one
+  current  = url  — you are here: it is ticked. A place with a `url` is current when that is this page
+  separator  = false  — a rule between groups
+
 ## seam-material
 seam-material
 
@@ -1725,6 +1736,7 @@ b3d
   panelSections  = 'fold'  — How collapsible sections in the settings panel present: `'fold'` (headers you open and close, one open at a time: opening one closes the others), `'folds'` (several may be open) or `'tabs'` (file tabs, one section at a time). A `label3d({ collapsible: true, level: 2 })` is a sub-section that folds inside its section or tab
   panelPause  = 'on'  — The Pause button on the settings panel's icon bar; `'off'` leaves it out, for a page whose own play and pause (a clip's) it would be confused with. The pause panel and `pause()` still work
   agent  = ''  — What an agent may do with this scene through its tools (`b3d_<scene>_…` on WebMCP and `window.b3dAgent`; see [agents](/b3d-agent/)). `''` follows the page (`enableSceneAgents`; closed by default), `'read'` offers the read tools, `'on'` everything, `'off'` nothing
+  navigation
   gamepadScale  = 1  — Scale factor for the glass gamepad clusters
   gamepadFade  = 'on'  — `'off'` keeps the glass gamepad visible instead of fading it once a key is pressed or a hardware pad is used (the pointer never fades it)
   quality  = 'auto'  — Device tier. `'auto'` follows the measured or cached device profile (and probes in the background on a first visit); `'low'`, `'medium'` or `'high'` force one. Drives the `auto` defaults of shadows, reflections, terrain and render scaling. See [[b3d-quality]]

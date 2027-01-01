@@ -191,9 +191,33 @@ export default defineSiteConfig({
     */
     const { buildIndex, asText } = await import('./bin/attribute-index.js')
     const index = buildIndex()
+    /*
+    THE PAGES THAT HAVE A SCENE, for the map on every scene's system bar
+    (scene-nav; demo/site.ts fetches this and sets the site's places). Read
+    off the same doc comments the pages are made from, so it cannot name a
+    page that is not there.
+    */
+    const { readScenePage, scenePageIndex } = await import(
+      './src/scene-pages.js'
+    )
+    const { readdirSync, readFileSync } = await import('node:fs')
+    const sources = [
+      ...readdirSync('src')
+        .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+        .map((f) => `src/${f}`),
+      ...readdirSync('src/docs')
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => `src/docs/${f}`),
+    ].sort()
+    const scenePages = scenePageIndex(
+      sources
+        .map((f) => readScenePage(f, readFileSync(f, 'utf8')))
+        .filter((p) => p != null)
+    )
     for (const [path, body] of [
       ['static/attributes.json', JSON.stringify(index, null, 2)],
       ['static/attributes.txt', asText(index)],
+      ['static/scene-pages.json', JSON.stringify(scenePages)],
     ] as const) {
       const prev = await Bun.file(path)
         .text()

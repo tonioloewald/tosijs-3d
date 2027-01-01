@@ -512,6 +512,14 @@ export type {
   ToastPose,
 } from './notifications.js'
 export {
+  navigateTo,
+  samePlace,
+  sceneNav,
+  sceneNavigation,
+  setSceneNavigation,
+} from './scene-nav.js'
+export type { NavPlace, SceneNavigation } from './scene-nav.js'
+export {
   radialMenuSvg,
   RADIAL_SIZE,
   type RadialItem,

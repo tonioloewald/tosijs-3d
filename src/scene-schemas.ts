@@ -652,6 +652,8 @@ export const SCENE_OMITTED: Record<string, string[]> = {
     'panelIcon',
     // What an agent may do: the page's policy, not the scene.
     'agent',
+    // Whether the page's places are on this scene's bar: the page's, too.
+    'navigation',
     'gamepadScale',
     'gamepadFade',
     'quality',

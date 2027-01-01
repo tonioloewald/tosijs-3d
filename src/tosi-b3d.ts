@@ -375,6 +375,7 @@ import {
   type PostedNotification,
 } from './notifications.js'
 import { toastLayer, type ToastLayer } from './notification-layer.js'
+import { watchSceneNav, whenSessionGranted } from './scene-nav.js'
 import {
   RADIAL_DWELL_MS,
   RadialHost,
@@ -917,6 +918,9 @@ export class B3d extends Component {
      * '' follows the page (`enableSceneAgents`, closed by default), 'read'
      * offers the read tools, 'on' everything, 'off' nothing. */
     agent: '' as '' | 'off' | 'read' | 'on',
+    /** The page's places on the system bar (`setSceneNavigation`, see
+     * [scene-nav](/scene-nav/)): 'off' leaves them off this scene's bar. */
+    navigation: 'on' as 'on' | 'off',
     // Scale factor for the glass gamepad clusters. Touch-target pixel sizes vary
     // wildly across devices, so this is exposed for tuning per scene/device.
     gamepadScale: 1,
@@ -7204,6 +7208,8 @@ export class B3d extends Component {
     this._agentOff = registerAgentScene(this)
     // The dev server's test checklist on the bar; a no-op off the dev server.
     this._checklistOff = watchSceneChecklist(this)
+    // The page's places, if it has said where there is to go (scene-nav).
+    this._navOff = watchSceneNav(this)
     // Described on demand only (see the canvas in `content`).
     this.shadowRoot?.addEventListener('focusin', this._wakeOnFocus)
     this.addEventListener('pointerdown', this._notePointer, true)
@@ -8027,6 +8033,12 @@ export class B3d extends Component {
 
     const vrButton = this.parts.enterVrButton as HTMLButtonElement
     vrButton.addEventListener('click', () => void this._enterXr())
+    // Arrived from another page of this site in a headset, where the browser
+    // hands the session on: straight back in (scene-nav).
+    this._grantedOff?.()
+    this._grantedOff = whenSessionGranted(() => {
+      if (!this.xrActive) void this._enterXr()
+    })
     // A live map of XR controller component states (thumbsticks/buttons), built
     // once so we don't double-register listeners across sessions.
     const controllers: TosiXRControllerMap = xrControllers(xr)
@@ -10572,8 +10584,11 @@ export class B3d extends Component {
   so a set reaches the same widget that is then read back.
   */
   declare agent: '' | 'off' | 'read' | 'on'
+  declare navigation: 'on' | 'off'
   private _agentOff: (() => void) | null = null
   private _checklistOff: (() => void) | null = null
+  private _navOff: (() => void) | null = null
+  private _grantedOff: (() => void) | null = null
   /** The scene in words, into the canvas's description; `aloud` also speaks it. */
   private _describe(aloud: boolean): void {
     const desc = this.parts?.sceneDescription as HTMLElement | undefined
@@ -11805,6 +11820,10 @@ export class B3d extends Component {
     this._agentOff = null
     this._checklistOff?.()
     this._checklistOff = null
+    this._navOff?.()
+    this._navOff = null
+    this._grantedOff?.()
+    this._grantedOff = null
     this._originOffset = { x: 0, z: 0 }
     this._errorCaptureOff?.()
     this._errorCaptureOff = null

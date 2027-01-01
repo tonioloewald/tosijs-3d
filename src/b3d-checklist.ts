@@ -33,6 +33,7 @@ import {
   sendChecklistAnswer,
   type ChecklistState,
 } from './checklist-client.js'
+import { navigateTo } from './scene-nav.js'
 export { setChecklistEndpoint } from './checklist-client.js'
 import { allowedUrl } from './allowed-url.js'
 import { sendDebug } from './debug-sink.js'
@@ -248,9 +249,9 @@ export function checklistPanel(
               button3d({
                 label: 'open',
                 title: `open ${item.url}`,
-                handleClick: () => {
-                  location.href = page
-                },
+                // The way this page goes places (scene-nav): a site with a
+                // router keeps the scene, and a headset its session.
+                handleClick: () => navigateTo(page),
               })
             )
           : verdicts

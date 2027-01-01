@@ -22,6 +22,7 @@ import * as dials from '../src/dials'
 import * as demoUtils from './demo-utils' // shared "when in doubt" helpers for live examples
 import { scenePosters } from './scene-posters'
 import { homeScene } from './home-scene'
+import { scenePagePlaces, type ScenePage } from '../src/scene-pages'
 // Point live examples' asset lookups (assetUrl) at the shared CDN.
 tosijs3d.setAssetBase('https://cdn.tosijs.net')
 
@@ -59,6 +60,68 @@ for (const el of document.querySelectorAll('tosi-doc-system')) {
     'demo-utils': demoUtils,
   }
 }
+
+// THE SITE'S PAGES ON EVERY SCENE'S BAR (scene-nav): the map lists the pages
+// that have a scene, by category, so you can go from demo to demo without
+// leaving the scene to find the sidebar, in a headset too. The list is made
+// by the build (site.config.ts writes scene-pages.json).
+fetch('/scene-pages.json')
+  .then((r) => (r.ok ? r.json() : []))
+  .then((pages: ScenePage[]) => {
+    if (pages.length === 0) return
+    /*
+    FIVE ROWS, NOT NINETEEN. The site has a category for every subject, and a
+    list of them all is taller than a demo's frame and most of a headset's
+    view. So the categories are gathered under four headings (this site's own
+    grouping); one that is in none of them lands under More, so a new
+    category is never lost.
+    */
+    const byLabel = new Map(scenePagePlaces(pages).map((p) => [p.label, p]))
+    const take = (names: string[]) =>
+      names.flatMap((n) => {
+        const p = byLabel.get(n)
+        byLabel.delete(n)
+        return p ? [p] : []
+      })
+    const demos = take(['Demos'])[0]
+    const groups = [
+      {
+        label: 'World',
+        places: take([
+          'Core',
+          'Sky and light',
+          'Weather and clouds',
+          'Terrain',
+          'Water',
+          'Effects',
+          'Space',
+        ]),
+      },
+      {
+        label: 'Characters and play',
+        places: take([
+          'Characters and vehicles',
+          'Input',
+          'Interacting with the world',
+          'Combat',
+          'World Sim',
+        ]),
+      },
+      {
+        label: 'UI and tools',
+        places: take(['UI', 'Content library', 'Performance']),
+      },
+    ]
+    const places = [
+      ...(demos ? [demos] : []),
+      ...groups.filter((g) => g.places.length > 0),
+      ...(byLabel.size > 0
+        ? [{ label: 'More', places: [...byLabel.values()] }]
+        : []),
+    ]
+    tosijs3d.setSceneNavigation({ title: 'Pages', places: () => places })
+  })
+  .catch(() => {})
 
 // Markdown that comes alive here (the README's logo animates, and its beach
 // is a live scene): see scene-posters.

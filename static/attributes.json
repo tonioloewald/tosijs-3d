@@ -6586,6 +6586,42 @@
     ]
   },
   {
+    "module": "scene-nav",
+    "summary": "scene-nav",
+    "attributes": [
+      {
+        "name": "label",
+        "description": "what the row says"
+      },
+      {
+        "name": "url",
+        "description": "where it goes: a page of this site, or any address"
+      },
+      {
+        "name": "handleSelect",
+        "description": "or what it does, in place (show another scene, open an editor)"
+      },
+      {
+        "name": "icon",
+        "description": "an `svgIcons` name beside the label"
+      },
+      {
+        "name": "places",
+        "description": "places under it: a list opened beside this one"
+      },
+      {
+        "name": "current",
+        "default": "url",
+        "description": "you are here: it is ticked. A place with a `url` is current when that is this page"
+      },
+      {
+        "name": "separator",
+        "default": "false",
+        "description": "a rule between groups"
+      }
+    ]
+  },
+  {
     "module": "seam-material",
     "summary": "seam-material",
     "attributes": [
@@ -6816,6 +6852,9 @@
         "name": "agent",
         "default": "''",
         "description": "What an agent may do with this scene through its tools (`b3d_<scene>_…` on WebMCP and `window.b3dAgent`; see [agents](/b3d-agent/)). `''` follows the page (`enableSceneAgents`; closed by default), `'read'` offers the read tools, `'on'` everything, `'off'` nothing"
+      },
+      {
+        "name": "navigation"
       },
       {
         "name": "gamepadScale",
