@@ -13,14 +13,14 @@ sdf.nearest(0, 1.2, 0.05).distance   // metres, negative inside the body
 ```
 
 A point's distance is to the nearest point on the mesh (found through a
-uniform grid of triangles); its sign comes from the angle-weighted
+tree of boxes over the triangles); its sign comes from the angle-weighted
 pseudo-normal of the feature it is nearest (face, edge or vertex), which
 is exact for a closed, consistently wound mesh (Baerentzen and Aanaes,
 "Signed distance computation using the angle weighted pseudonormal", 2005).
 A body mesh is not quite closed (MakeHuman's has open boundaries at the
 eyes and mouth), and the pseudo-normal is only trustworthy near the
 surface, so for a point further than `voteBeyond` from it the sign is also
-put to a vote of three rays (crossing parity, through the same grid), and
+put to a vote of three rays (crossing parity, through a uniform grid), and
 the vote wins. That is the robust part: near the skin, where penetration is
 measured in millimetres, the pseudo-normal; deep inside, where a hole in
 the mesh could fool it, parity. The rays are cast once for each cell of the
@@ -64,6 +64,8 @@ export interface SdfOptions {
 }
 
 const EPS = 1e-12
+/** About how many triangles the smallest boxes of the tree hold. */
+const LEAF = 4
 
 /** Build a signed-distance query over a mesh (as it is now: it keeps copies). */
 export function meshSdf(
@@ -468,6 +470,104 @@ export function meshSdf(
     return votes[c] === 1
   }
 
+  // A tree of boxes over the triangles (not those with no area), for the
+  // nearest one: a grid has dozens in a cell where they are small (hands, a
+  // face), and most cells empty. Each box is halved along its longer side
+  // until about LEAF triangles are left. Box k's halves are 2k + 1 and 2k + 2.
+  const order = new Int32Array(nt)
+  let used = 0
+  for (let t = 0; t < nt; t++) if (ok[t]!) order[used++] = t
+  let inner = 0
+  while ((inner + 1) * LEAF < used) inner = inner * 2 + 1
+  const leaves = new Int32Array(inner + 2)
+  leaves[inner + 1] = used
+  const box = new Float64Array((inner * 2 + 1) * 6)
+  const middle = new Float64Array(nt * 3)
+  for (let t = 0; t < nt; t++)
+    for (let k = 0; k < 3; k++)
+      middle[t * 3 + k] =
+        positions[triangles[t * 3]! * 3 + k]! +
+        positions[triangles[t * 3 + 1]! * 3 + k]! +
+        positions[triangles[t * 3 + 2]! * 3 + k]!
+  const halve = (node: number, lo: number, hi: number) => {
+    if (node >= inner) {
+      leaves[node - inner] = lo
+      return
+    }
+    // The side along which the middles are furthest apart.
+    let axis = 0
+    let widest = -1
+    for (let k = 0; k < 3; k++) {
+      let least = Infinity
+      let most = -Infinity
+      for (let q = lo; q < hi; q++) {
+        const x = middle[order[q]! * 3 + k]!
+        if (x < least) least = x
+        if (x > most) most = x
+      }
+      if (most - least > widest) {
+        widest = most - least
+        axis = k
+      }
+    }
+    // Quickselect: the lower half of the middles to the left.
+    const half = (lo + hi) >> 1
+    let l = lo
+    let r = hi - 1
+    while (l < r) {
+      const pivot = middle[order[(l + r) >> 1]! * 3 + axis]!
+      let i = l
+      let j = r
+      while (i <= j) {
+        while (middle[order[i]! * 3 + axis]! < pivot) i++
+        while (middle[order[j]! * 3 + axis]! > pivot) j--
+        if (i <= j) {
+          const swap = order[i]!
+          order[i++] = order[j]!
+          order[j--] = swap
+        }
+      }
+      if (half <= j) r = j
+      else if (half >= i) l = i
+      else break
+    }
+    halve(node * 2 + 1, lo, half)
+    halve(node * 2 + 2, half, hi)
+  }
+  halve(0, 0, used)
+  // The boxes, from the smallest up: round its triangles, or round its halves.
+  for (let node = inner * 2; node >= 0; node--)
+    for (let k = 0; k < 3; k++) {
+      let least = Infinity
+      let most = -Infinity
+      if (node >= inner) {
+        const leaf = node - inner
+        for (let q = leaves[leaf]!; q < leaves[leaf + 1]!; q++)
+          for (let c = 0; c < 3; c++) {
+            const x = positions[triangles[order[q]! * 3 + c]! * 3 + k]!
+            if (x < least) least = x
+            if (x > most) most = x
+          }
+      } else
+        for (let half = node * 2 + 1; half <= node * 2 + 2; half++) {
+          least = Math.min(least, box[half * 6 + k]!)
+          most = Math.max(most, box[half * 6 + 3 + k]!)
+        }
+      box[node * 6 + k] = least
+      box[node * 6 + 3 + k] = most
+    }
+  /** The squared distance from a point to a box (0 inside it). */
+  const apart = (node: number, px: number, py: number, pz: number): number => {
+    const o = node * 6
+    const x = Math.max(0, box[o]! - px, px - box[o + 3]!)
+    const y = Math.max(0, box[o + 1]! - py, py - box[o + 4]!)
+    const z = Math.max(0, box[o + 2]! - pz, pz - box[o + 5]!)
+    return x * x + y * y + z * z
+  }
+  // Boxes still to look at, and how far off they are.
+  const later = new Int32Array(64)
+  const offs = new Float64Array(64)
+
   // The last triangle found. Callers ask about neighbouring points in turn,
   // so it is usually close to the next answer, and starting from its distance
   // passes over most cells. It never changes the answer.
@@ -475,14 +575,9 @@ export function meshSdf(
 
   const nearest = (px: number, py: number, pz: number, cap = Infinity) => {
     if (nt === 0) return { distance: Infinity, triangle: -1 }
-    const i0 = cellOf(px, minX, gx)
-    const j0 = cellOf(py, minY, gy)
-    const k0 = cellOf(pz, minZ, gz)
-    // `best` is the squared distance to beat. A cell further off than that
-    // holds nothing nearer; one exactly as far may hold a tie, and of tied
-    // triangles (they share the edge or vertex the point is nearest) the
-    // lowest index wins, so the answer does not depend on the order they are
-    // met in.
+    // `best` is the squared distance to beat. Of triangles exactly as near (they
+    // share the edge or vertex the point is nearest) the lowest index wins, so
+    // the answer does not depend on the order they are met in.
     let best = cap * cap
     let bestT = -1
     if (last >= 0) {
@@ -492,47 +587,43 @@ export function meshSdf(
         bestT = last
       }
     }
-    const maxRing = Math.max(gx, gy, gz)
-    for (let r = 0; r <= maxRing; r++) {
-      // Everything in ring r is at least (r - 1) cells away.
-      if (r > 1 && (r - 1) * (r - 1) * cell * cell > best) break
-      const kLo = Math.max(0, k0 - r)
-      const kHi = Math.min(gz - 1, k0 + r)
-      const jLo = Math.max(0, j0 - r)
-      const jHi = Math.min(gy - 1, j0 + r)
-      for (let k = kLo; k <= kHi; k++) {
-        const z0 = minZ + k * cell
-        const ez = pz < z0 ? z0 - pz : pz > z0 + cell ? pz - z0 - cell : 0
-        const zz = ez * ez
-        if (zz > best) continue
-        const capK = k === k0 - r || k === k0 + r
-        for (let j = jLo; j <= jHi; j++) {
-          const y0 = minY + j * cell
-          const ey = py < y0 ? y0 - py : py > y0 + cell ? py - y0 - cell : 0
-          const yz = ey * ey + zz
-          if (yz > best) continue
-          // A whole row on the ring's faces, only its two ends between them.
-          const step = capK || j === j0 - r || j === j0 + r ? 1 : 2 * r
-          for (let i = i0 - r; i <= i0 + r; i += step) {
-            if (i < 0 || i >= gx) continue
-            const c = (k * gy + j) * gx + i
-            const end = counts[c + 1]!
-            let q = counts[c]!
-            if (q === end) continue
-            const x0 = minX + i * cell
-            const ex = px < x0 ? x0 - px : px > x0 + cell ? px - x0 - cell : 0
-            if (ex * ex + yz > best) continue
-            for (; q < end; q++) {
-              const t = items[q]!
-              const d = closest(t, px, py, pz)
-              if (d < best || (d === best && (bestT < 0 || t < bestT))) {
-                best = d
-                bestT = t
-              }
-            }
+    // The nearer half first, and the other one if it can still hold something.
+    let top = 0
+    let node = 0
+    let off = apart(0, px, py, pz)
+    for (;;) {
+      // A hair more than `best`: rounding must not pass over a triangle that ties.
+      if (off <= best * (1 + 1e-9) + 1e-20) {
+        if (node < inner) {
+          const l = 2 * node + 1
+          const dl = apart(l, px, py, pz)
+          const dr = apart(l + 1, px, py, pz)
+          if (dl <= dr) {
+            later[top] = l + 1
+            offs[top++] = dr
+            node = l
+            off = dl
+          } else {
+            later[top] = l
+            offs[top++] = dl
+            node = l + 1
+            off = dr
+          }
+          continue
+        }
+        const leaf = node - inner
+        for (let q = leaves[leaf]!; q < leaves[leaf + 1]!; q++) {
+          const t = order[q]!
+          const d = closest(t, px, py, pz)
+          if (d < best || (d === best && (bestT < 0 || t < bestT))) {
+            best = d
+            bestT = t
           }
         }
       }
+      if (top === 0) break
+      node = later[--top]!
+      off = offs[top]!
     }
     if (bestT < 0)
       return { distance: farVote(px, py, pz, cap) ? -cap : cap, triangle: -1 }

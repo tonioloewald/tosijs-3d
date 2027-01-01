@@ -273,6 +273,39 @@ function* flatPieceSteps(
   return { positions: r.positions, triangles: r.triangles, boundary, steep }
 }
 
+/**
+ * One pass over the edges of a cloth: each that is longer than it is cut is
+ * pulled in, in turn, by moving its ends. Cloth stretches very little, and
+ * does not resist being pushed together.
+ */
+function hold(
+  X: Float64Array,
+  ends: Int32Array,
+  lengths: Float32Array,
+  share: Float64Array,
+  n: number
+): void {
+  for (let e = 0; e < n; e++) {
+    const a = ends[e * 2]
+    const b = ends[e * 2 + 1]
+    const dx = X[b] - X[a]
+    const dy = X[b + 1] - X[a + 1]
+    const dz = X[b + 2] - X[a + 2]
+    // Not Math.hypot, which is most of this loop's time.
+    const l = Math.sqrt(dx * dx + dy * dy + dz * dz)
+    if (l <= lengths[e] || l < 1e-9) continue
+    const s = (l - lengths[e]) / l
+    const sa = s * share[e * 2]
+    const sb = s * share[e * 2 + 1]
+    X[a] += sa * dx
+    X[a + 1] += sa * dy
+    X[a + 2] += sa * dz
+    X[b] -= sb * dx
+    X[b + 1] -= sb * dy
+    X[b + 2] -= sb * dz
+  }
+}
+
 // What draping asks of a surface, made once per surface (the tailor keeps one).
 const lookups = new WeakMap<
   Remeshed,
@@ -596,6 +629,23 @@ export function* drapeSteps(
       Math.hypot(X[a] - X[b], X[a + 1] - X[b + 1], X[a + 2] - X[b + 2])
     )
   }
+  // The same edges for `hold`: those that can move, where in X their ends are,
+  // and how much of a correction each end takes (none where it is pinned).
+  const holds = Array.from(rest.keys()).filter(
+    (e) => !pinned[edges[e * 2]] || !pinned[edges[e * 2 + 1]]
+  )
+  const ends = new Int32Array(holds.length * 2)
+  const lengths = new Float32Array(holds.length)
+  const share = new Float64Array(holds.length * 2)
+  holds.forEach((e, i) => {
+    const a = edges[e * 2]
+    const b = edges[e * 2 + 1]
+    ends[i * 2] = a * 3
+    ends[i * 2 + 1] = b * 3
+    lengths[i] = rest[e]
+    share[i * 2] = pinned[a] ? 0 : pinned[b] ? 1 : 0.5
+    share[i * 2 + 1] = pinned[b] ? 0 : pinned[a] ? 1 : 0.5
+  })
   // LONG-RANGE ATTACHMENTS (Kim, Chentanez and Müller 2012): edge passes
   // alone let a hanging panel stretch, a correction travels only a few edges
   // a pass. Each free vertex may be no further from its nearest pinned vertex
@@ -673,27 +723,7 @@ export function* drapeSteps(
     // Enough passes that a long panel does not stretch under its own weight.
     for (let it = 0; it < 24; it++) {
       if (it % 8 === 7) yield
-      for (let e = 0; e < rest.length; e++) {
-        const a = edges[e * 2]
-        const b = edges[e * 2 + 1]
-        const wa = pinned[a] ? 0 : 1
-        const wb = pinned[b] ? 0 : 1
-        if (wa + wb === 0) continue
-        const dx = X[b * 3] - X[a * 3]
-        const dy = X[b * 3 + 1] - X[a * 3 + 1]
-        const dz = X[b * 3 + 2] - X[a * 3 + 2]
-        // Not Math.hypot, which is most of this loop's time.
-        const l = Math.sqrt(dx * dx + dy * dy + dz * dz)
-        // Cloth stretches very little, and does not resist being pushed together.
-        if (l <= rest[e] || l < 1e-9) continue
-        const s = (l - rest[e]) / l / (wa + wb)
-        X[a * 3] += wa * s * dx
-        X[a * 3 + 1] += wa * s * dy
-        X[a * 3 + 2] += wa * s * dz
-        X[b * 3] -= wb * s * dx
-        X[b * 3 + 1] -= wb * s * dy
-        X[b * 3 + 2] -= wb * s * dz
-      }
+      hold(X, ends, lengths, share, lengths.length)
     }
     for (let v = 0; v < nv; v++) {
       const t = tether[v]
@@ -715,25 +745,7 @@ export function* drapeSteps(
 
   // FINISH: lengths only, no gravity, so what hangs is not also stretched.
   for (let it = 0; it < 120; it++) {
-    for (let e = 0; e < rest.length; e++) {
-      const a = edges[e * 2]
-      const b = edges[e * 2 + 1]
-      const wa = pinned[a] ? 0 : 1
-      const wb = pinned[b] ? 0 : 1
-      if (wa + wb === 0) continue
-      const dx = X[b * 3] - X[a * 3]
-      const dy = X[b * 3 + 1] - X[a * 3 + 1]
-      const dz = X[b * 3 + 2] - X[a * 3 + 2]
-      const l = Math.sqrt(dx * dx + dy * dy + dz * dz)
-      if (l <= rest[e] || l < 1e-9) continue
-      const s = (l - rest[e]) / l / (wa + wb)
-      X[a * 3] += wa * s * dx
-      X[a * 3 + 1] += wa * s * dy
-      X[a * 3 + 2] += wa * s * dz
-      X[b * 3] -= wb * s * dx
-      X[b * 3 + 1] -= wb * s * dy
-      X[b * 3 + 2] -= wb * s * dz
-    }
+    hold(X, ends, lengths, share, lengths.length)
     if (it % 10 === 9) {
       for (let v = 0; v < nv; v++) if (!pinned[v]) pushOut(X, v)
       yield

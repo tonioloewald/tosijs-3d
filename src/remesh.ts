@@ -164,9 +164,6 @@ export function surfaceProjector(
   }
 }
 
-const KEY = 2 ** 26
-const ek = (a: number, b: number) => (a < b ? a * KEY + b : b * KEY + a)
-
 /** Isotropic remeshing of a triangle mesh onto itself. */
 export function remesh(
   positions: ArrayLike<number>,
@@ -278,6 +275,8 @@ export function* remeshSteps(
         if (inside > r) r = inside
         // Past the middle of the limb: the ball only shrinks from here.
         if (inside < t * 0.5) break
+        // Thick enough for the full edge: a larger ball changes nothing.
+        if (perRadius * r >= L) break
       }
       if (r > 0) want[v] = Math.max(minEdge, Math.min(L, perRadius * r))
     }
@@ -323,31 +322,67 @@ export function* remeshSteps(
     return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
   }
 
-  // Topology, rebuilt between steps: triangles per edge, per vertex.
-  let edgeTris = new Map<number, number[]>()
-  let vertTris: number[][] = []
+  // Topology, rebuilt between steps. The edges are numbered as they are met,
+  // triangle by triangle, and gone through in that order, which decides the
+  // result. In typed arrays that are kept, because this is done some fifty
+  // times: as a Map of arrays it was a third of a remesh.
+  let edgeCount = 0
+  let low = new Int32Array(0) // an edge's two vertices, the lower one first
+  let high = new Int32Array(0)
+  let uses = new Int32Array(0) // how many triangles have it; 0: flipped away
+  let first = new Int32Array(0) // the first two of them
+  let second = new Int32Array(0)
+  let table = new Int32Array(0) // where to find an edge: its number + 1
   let boundary = new Uint8Array(0)
+  /** Where in `table` the edge is, or the free place where it belongs. */
+  const place = (a: number, b: number) => {
+    let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663)
+    h = (h ^ (h >>> 15)) & (table.length - 1)
+    for (;;) {
+      const e = table[h]
+      if (e === 0 || (low[e - 1] === a && high[e - 1] === b)) return h
+      h = (h + 1) & (table.length - 1)
+    }
+  }
+  /** The number of an edge, or -1. */
+  const edgeOf = (a: number, b: number) => {
+    const e = table[a < b ? place(a, b) : place(b, a)] - 1
+    return e >= 0 && uses[e] > 0 ? e : -1
+  }
   const rebuild = () => {
-    edgeTris = new Map()
-    vertTris = Array.from({ length: P.length / 3 }, () => [])
-    for (let t = 0; t < T.length / 3; t++) {
+    // Twice what is needed at most: `flip` adds an edge for each it removes.
+    const most = T.length * 2
+    if (low.length < most) {
+      const room = Math.ceil(most * 1.3)
+      low = new Int32Array(room)
+      high = new Int32Array(room)
+      uses = new Int32Array(room)
+      first = new Int32Array(room)
+      second = new Int32Array(room)
+      let size = 1024
+      while (size < room) size *= 2
+      table = new Int32Array(size)
+    } else table.fill(0)
+    edgeCount = 0
+    for (let i = 0; i < T.length; i += 3)
       for (let k = 0; k < 3; k++) {
-        const a = T[t * 3 + k],
-          b = T[t * 3 + ((k + 1) % 3)]
-        const key = ek(a, b)
-        const l = edgeTris.get(key)
-        if (l) l.push(t)
-        else edgeTris.set(key, [t])
-        vertTris[a].push(t)
+        const x = T[i + k]
+        const y = T[k === 2 ? i : i + k + 1]
+        const a = x < y ? x : y
+        const b = x < y ? y : x
+        const h = place(a, b)
+        const e = table[h] - 1
+        if (e < 0) {
+          low[edgeCount] = a
+          high[edgeCount] = b
+          uses[edgeCount] = 1
+          first[edgeCount] = i / 3
+          table[h] = ++edgeCount
+        } else if (uses[e]++ === 1) second[e] = i / 3
       }
-    }
     boundary = new Uint8Array(P.length / 3)
-    for (const [key, l] of edgeTris) {
-      if (l.length !== 2) {
-        boundary[Math.floor(key / KEY)] = 1
-        boundary[key % KEY] = 1
-      }
-    }
+    for (let e = 0; e < edgeCount; e++)
+      if (uses[e] !== 2) boundary[low[e]] = boundary[high[e]] = 1
   }
   const third = (t: number, a: number, b: number) => {
     for (let k = 0; k < 3; k++) {
@@ -367,23 +402,21 @@ export function* remeshSteps(
     for (let round = 0; round < 8; round++) {
       rebuild()
       const long: [number, number][] = []
-      for (const [key, l] of edgeTris) {
-        if (l.length > 2) continue
-        const a = Math.floor(key / KEY),
-          b = key % KEY
-        const d = len2(a, b)
-        const t = (4 / 3) * target(a, b)
-        if (d > t * t) long.push([key, d / (t * t)])
+      for (let e = 0; e < edgeCount; e++) {
+        if (uses[e] > 2) continue
+        const d = len2(low[e], high[e])
+        const t = (4 / 3) * target(low[e], high[e])
+        if (d > t * t) long.push([e, d / (t * t)])
       }
       if (!long.length) return
       long.sort((x, y) => y[1] - x[1])
       const touched = new Uint8Array(T.length / 3)
       const add: number[] = []
-      for (const [key] of long) {
-        const l = edgeTris.get(key)!
-        if (l.some((t) => touched[t])) continue
-        const a = Math.floor(key / KEY),
-          b = key % KEY
+      for (const [e] of long) {
+        const two = uses[e] === 2
+        if (touched[first[e]] || (two && touched[second[e]])) continue
+        const a = low[e],
+          b = high[e]
         const m = P.length / 3
         size.push((size[a] + size[b]) / 2)
         P.push(
@@ -391,10 +424,13 @@ export function* remeshSteps(
           (P[a * 3 + 1] + P[b * 3 + 1]) / 2,
           (P[a * 3 + 2] + P[b * 3 + 2]) / 2
         )
-        for (const t of l) {
+        for (let i = 0; i < (two ? 2 : 1); i++) {
+          const t = i ? second[e] : first[e]
           touched[t] = 1
           // Keep the triangle's own order: x → y → c becomes x → m → c and m → y → c.
-          const [x, y] = runs(t, a, b) ? [a, b] : [b, a]
+          const forward = runs(t, a, b)
+          const x = forward ? a : b
+          const y = forward ? b : a
           const c = third(t, a, b)
           T[t * 3] = x
           T[t * 3 + 1] = m
@@ -408,93 +444,120 @@ export function* remeshSteps(
 
   const collapse = () => {
     rebuild()
+    const n = P.length / 3
     const dead = new Uint8Array(T.length / 3)
-    const gone = new Uint8Array(P.length / 3)
-    const keys = [...edgeTris.keys()]
-    for (const key of keys) {
-      const a = Math.floor(key / KEY),
-        b = key % KEY
+    const gone = new Uint8Array(n)
+    // Each vertex's corners as a chain (a corner is a place in T), so that
+    // giving one vertex's to another is one step.
+    const head = new Int32Array(n).fill(-1)
+    const tail = new Int32Array(n).fill(-1)
+    const next = new Int32Array(T.length).fill(-1)
+    for (let i = 0; i < T.length; i++) {
+      const v = T[i]
+      if (head[v] < 0) head[v] = i
+      else next[tail[v]] = i
+      tail[v] = i
+    }
+    const triOf = (corner: number) => Math.floor(corner / 3)
+    // Who is round a, and round b, for the edge being looked at.
+    const roundA = new Int32Array(n).fill(-1)
+    const roundB = new Int32Array(n).fill(-1)
+    for (let e = 0; e < edgeCount; e++) {
+      const a = low[e],
+        b = high[e]
       if (gone[a] || gone[b] || boundary[a] || boundary[b]) continue
-      const l = (edgeTris.get(key) ?? []).filter((t) => !dead[t])
-      if (l.length !== 2) continue
       const lo = (4 / 5) * target(a, b)
       if (len2(a, b) >= lo * lo) continue
-      // Link condition: a and b share exactly the two opposite vertices.
-      const ringOf = (v: number) => {
-        const s = new Set<number>()
-        for (const t of vertTris[v])
-          if (!dead[t]) for (let k = 0; k < 3; k++) s.add(T[t * 3 + k])
-        s.delete(v)
-        return s
+      // The triangles that have both.
+      let both = 0
+      for (let i = head[a]; i >= 0; i = next[i]) {
+        const t = triOf(i)
+        if (dead[t]) continue
+        for (let k = 0; k < 3; k++) {
+          roundA[T[t * 3 + k]] = e
+          if (T[t * 3 + k] === b) both++
+        }
       }
-      const ra = ringOf(a),
-        rb = ringOf(b)
+      if (both !== 2) continue
+      // Link condition: a and b share exactly the two opposite vertices.
       let common = 0
-      for (const v of ra) if (rb.has(v)) common++
+      for (let i = head[b]; i >= 0; i = next[i]) {
+        const t = triOf(i)
+        if (dead[t]) continue
+        for (let k = 0; k < 3; k++) {
+          const v = T[t * 3 + k]
+          if (roundB[v] === e) continue
+          roundB[v] = e
+          if (roundA[v] === e && v !== a && v !== b) common++
+        }
+      }
       if (common !== 2) continue
       // b goes into a, at their middle.
       const mx = (P[a * 3] + P[b * 3]) / 2,
         my = (P[a * 3 + 1] + P[b * 3 + 1]) / 2,
         mz = (P[a * 3 + 2] + P[b * 3 + 2]) / 2
-      let ok = true
       const sm = (size[a] + size[b]) / 2
-      for (const v of new Set([...ra, ...rb])) {
-        if (v === a || v === b) continue
-        const x = P[v * 3] - mx,
-          y = P[v * 3 + 1] - my,
-          z = P[v * 3 + 2] - mz
-        const hi = (4 / 3) * ((sm + size[v]) / 2)
-        if (x * x + y * y + z * z > hi * hi) {
-          ok = false
-          break
+      let ok = true
+      // Not where it makes an edge too long, or turns a triangle over.
+      for (let side = 0; side < 2 && ok; side++)
+        for (let i = head[side ? b : a]; i >= 0 && ok; i = next[i]) {
+          const t = triOf(i)
+          if (dead[t]) continue
+          for (let k = 0; k < 3; k++) {
+            const v = T[t * 3 + k]
+            if (v === a || v === b) continue
+            const x = P[v * 3] - mx,
+              y = P[v * 3 + 1] - my,
+              z = P[v * 3 + 2] - mz
+            const hi = (4 / 3) * ((sm + size[v]) / 2)
+            if (x * x + y * y + z * z > hi * hi) ok = false
+          }
         }
-      }
       if (!ok) continue
-      // No surviving triangle may turn over.
-      const live = [...new Set([...vertTris[a], ...vertTris[b]])].filter(
-        (t) => !dead[t] && !l.includes(t)
-      )
-      const save = [P[a * 3], P[a * 3 + 1], P[a * 3 + 2]]
-      const before = live.map((t) =>
-        normal(T[t * 3], T[t * 3 + 1], T[t * 3 + 2])
-      )
-      const sub = (v: number) => (v === b ? a : v)
+      const ax = P[a * 3],
+        ay = P[a * 3 + 1],
+        az = P[a * 3 + 2]
+      const bx = P[b * 3],
+        by = P[b * 3 + 1],
+        bz = P[b * 3 + 2]
+      for (let side = 0; side < 2 && ok; side++)
+        for (let i = head[side ? b : a]; i >= 0 && ok; i = next[i]) {
+          const t = triOf(i)
+          if (dead[t]) continue
+          const p = T[t * 3],
+            q = T[t * 3 + 1],
+            r = T[t * 3 + 2]
+          const hasA = p === a || q === a || r === a
+          const hasB = p === b || q === b || r === b
+          if (hasA && hasB) continue
+          const n0 = normal(p, q, r)
+          P[a * 3] = P[b * 3] = mx
+          P[a * 3 + 1] = P[b * 3 + 1] = my
+          P[a * 3 + 2] = P[b * 3 + 2] = mz
+          const n1 = normal(p, q, r)
+          P[a * 3] = ax
+          P[a * 3 + 1] = ay
+          P[a * 3 + 2] = az
+          P[b * 3] = bx
+          P[b * 3 + 1] = by
+          P[b * 3 + 2] = bz
+          if (n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2] <= 0) ok = false
+        }
+      if (!ok) continue
       P[a * 3] = mx
       P[a * 3 + 1] = my
       P[a * 3 + 2] = mz
-      for (let i = 0; i < live.length && ok; i++) {
-        const t = live[i]
-        const n1 = normal(sub(T[t * 3]), sub(T[t * 3 + 1]), sub(T[t * 3 + 2]))
-        const n0 = before[i]
-        if (n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2] <= 0) ok = false
-      }
-      if (!ok) {
-        P[a * 3] = save[0]
-        P[a * 3 + 1] = save[1]
-        P[a * 3 + 2] = save[2]
-        continue
-      }
       size[a] = sm
-      for (const t of l) dead[t] = 1
-      for (const t of vertTris[b]) {
+      for (let i = head[b]; i >= 0; i = next[i]) {
+        const t = triOf(i)
         if (dead[t]) continue
-        for (let k = 0; k < 3; k++) if (T[t * 3 + k] === b) T[t * 3 + k] = a
-        vertTris[a].push(t)
+        if (T[t * 3] === a || T[t * 3 + 1] === a || T[t * 3 + 2] === a)
+          dead[t] = 1
+        else T[i] = a
       }
+      next[tail[a]] = head[b]
+      tail[a] = tail[b]
       gone[b] = 1
-      // Keep edgeTris honest for a's new edges (later collapses read it).
-      for (const t of vertTris[a]) {
-        if (dead[t]) continue
-        for (let k = 0; k < 3; k++) {
-          const x = T[t * 3 + k],
-            y = T[t * 3 + ((k + 1) % 3)]
-          if (x !== a && y !== a) continue
-          const kk = ek(x, y)
-          const e = edgeTris.get(kk)
-          if (!e) edgeTris.set(kk, [t])
-          else if (!e.includes(t)) e.push(t)
-        }
-      }
     }
     const kept: number[] = []
     for (let t = 0; t < T.length / 3; t++)
@@ -505,27 +568,37 @@ export function* remeshSteps(
   const flip = () => {
     rebuild()
     const valence = new Int32Array(P.length / 3)
-    for (const key of edgeTris.keys()) {
-      valence[Math.floor(key / KEY)]++
-      valence[key % KEY]++
+    for (let e = 0; e < edgeCount; e++) {
+      valence[low[e]]++
+      valence[high[e]]++
     }
-    const target = (v: number) => (boundary[v] ? 4 : 6)
-    for (const [key, l] of [...edgeTris]) {
-      if (l.length !== 2) continue
-      const a = Math.floor(key / KEY),
-        b = key % KEY
-      const [t1, t2] = l
+    const off = (v: number, more: number) =>
+      Math.abs(valence[v] + more - (boundary[v] ? 4 : 6))
+    /** Triangle `from` was on edge x-y, and `to` is now. */
+    const move = (x: number, y: number, from: number, to: number) => {
+      const e = edgeOf(x, y)
+      if (e < 0) return
+      if (first[e] === from) first[e] = to
+      else if (second[e] === from) second[e] = to
+    }
+    const before = edgeCount
+    for (let e = 0; e < before; e++) {
+      if (uses[e] !== 2) continue
+      const a = low[e],
+        b = high[e]
+      const t1 = first[e],
+        t2 = second[e]
       // t1 runs a → b, t2 runs b → a.
-      const [s, u] = runs(t1, a, b) ? [t1, t2] : [t2, t1]
+      const forward = runs(t1, a, b)
+      const s = forward ? t1 : t2
+      const u = forward ? t2 : t1
       if (!runs(s, a, b) || !runs(u, b, a)) continue
       const c = third(s, a, b),
         d = third(u, a, b)
-      if (c < 0 || d < 0 || c === d || edgeTris.has(ek(c, d))) continue
-      const dev = (x: number, dv: number) =>
-        Math.abs(valence[x] + dv - target(x))
-      const now = dev(a, 0) + dev(b, 0) + dev(c, 0) + dev(d, 0)
-      const then = dev(a, -1) + dev(b, -1) + dev(c, 1) + dev(d, 1)
-      if (then >= now) continue
+      if (c < 0 || d < 0 || c === d) continue
+      const now = off(a, 0) + off(b, 0) + off(c, 0) + off(d, 0)
+      const then = off(a, -1) + off(b, -1) + off(c, 1) + off(d, 1)
+      if (then >= now || edgeOf(c, d) >= 0) continue
       // The new pair must face the same way as the old.
       const no1 = normal(a, b, c),
         no2 = normal(b, a, d)
@@ -540,18 +613,22 @@ export function* remeshSteps(
       T[u * 3] = d
       T[u * 3 + 1] = c
       T[u * 3 + 2] = a
-      edgeTris.delete(key)
-      edgeTris.set(ek(c, d), [s, u])
-      for (const [x, y, from, to] of [
-        [a, c, s, u],
-        [b, d, u, s],
-      ] as const) {
-        const e = edgeTris.get(ek(x, y))
-        if (e) {
-          const i = e.indexOf(from)
-          if (i >= 0) e[i] = to
-        }
+      uses[e] = 0
+      // The new edge: one that was flipped away before, or a new number.
+      const x = Math.min(c, d)
+      const y = Math.max(c, d)
+      const h = place(x, y)
+      if (table[h] === 0) {
+        low[edgeCount] = x
+        high[edgeCount] = y
+        table[h] = ++edgeCount
       }
+      const made = table[h] - 1
+      uses[made] = 2
+      first[made] = s
+      second[made] = u
+      move(a, c, s, u)
+      move(b, d, u, s)
       valence[a]--
       valence[b]--
       valence[c]++
@@ -564,24 +641,21 @@ export function* remeshSteps(
     const n = P.length / 3
     const sum = new Float64Array(n * 3)
     const count = new Int32Array(n)
-    for (const key of edgeTris.keys()) {
-      const a = Math.floor(key / KEY),
-        b = key % KEY
-      for (const [x, y] of [
-        [a, b],
-        [b, a],
-      ]) {
-        sum[x * 3] += P[y * 3]
-        sum[x * 3 + 1] += P[y * 3 + 1]
-        sum[x * 3 + 2] += P[y * 3 + 2]
-        count[x]++
+    for (let e = 0; e < edgeCount; e++) {
+      const a = low[e],
+        b = high[e]
+      for (let k = 0; k < 3; k++) {
+        sum[a * 3 + k] += P[b * 3 + k]
+        sum[b * 3 + k] += P[a * 3 + k]
       }
+      count[a]++
+      count[b]++
     }
     const N = new Float64Array(n * 3)
-    for (let t = 0; t < T.length / 3; t++) {
-      const nn = normal(T[t * 3], T[t * 3 + 1], T[t * 3 + 2])
+    for (let i = 0; i < T.length; i += 3) {
+      const nn = normal(T[i], T[i + 1], T[i + 2])
       for (let k = 0; k < 3; k++) {
-        const v = T[t * 3 + k]
+        const v = T[i + k]
         N[v * 3] += nn[0]
         N[v * 3 + 1] += nn[1]
         N[v * 3 + 2] += nn[2]
@@ -609,7 +683,11 @@ export function* remeshSteps(
     const n = P.length / 3
     const ref = new Uint32Array(n * 3)
     const weight = new Float32Array(n * 3)
+    // Not the vertices that were collapsed away: they stay in P, and no triangle uses them.
+    const inUse = new Uint8Array(n)
+    for (const v of T) inUse[v] = 1
     for (let v = 0; v < n; v++) {
+      if (!inUse[v]) continue
       const s = project(P[v * 3], P[v * 3 + 1], P[v * 3 + 2])
       let x = 0,
         y = 0,
