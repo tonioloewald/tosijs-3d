@@ -24,13 +24,14 @@ for them. `<tosi-b3d flat-ui="dom">` keeps the HTML ones flat.
 
 ## Demo
 
-This scene allows its bar four buttons (`barMax`). It has four panels and a
-weather menu as well as its own buttons, so most of them are under **More**
-(the three dots): press it, open a panel from the list, and pick the weather
-from the submenu beside it.
-
 ```js
-import { b3d, b3dPanel, barMenu, b3dLight, b3dGround, fitPanel, label3d } from 'tosijs-3d'
+import { b3d, b3dPanel, barMenu, b3dLight, b3dGround, fitPanel, label3d, select3d } from 'tosijs-3d'
+import { tosi } from 'tosijs'
+
+// A phone is narrow enough to run out of room by itself. A wider screen is
+// not, so there the bar starts with a limit.
+const narrow = window.innerWidth < 500
+const { barDemo } = tosi({ barDemo: { most: narrow ? 0 : 4 } })
 
 const panel = (title, icon) => {
   const p = b3dPanel({ icon, title })
@@ -41,13 +42,29 @@ const say = document.createElement('p')
 say.textContent = 'The weather is clear.'
 preview.append(
   b3d(
-    { barMax: 4 },
+    {
+      barMax: barDemo.most,
+      panelTitle: 'System bar',
+      scenePanel: () => [
+        select3d({
+          label: 'buttons',
+          value: barDemo.most,
+          options: [
+            { label: 'as many as fit', value: 0 },
+            { label: 'at most 4', value: 4 },
+            { label: 'at most 5', value: 5 },
+          ],
+        }),
+      ],
+    },
     b3dLight({ intensity: 1 }),
     b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
     panel('Inventory', 'copy'),
     panel('Map', 'map'),
     panel('Snapshots', 'camera'),
     panel('Clock', 'clock'),
+    panel('Links', 'link'),
+    panel('Tools', 'scissors'),
     barMenu({
       icon: 'sun',
       title: 'Weather',
@@ -67,6 +84,12 @@ preview.append(
 tosi-b3d { flex: 1; }
 p { margin: 4px 8px; }
 ```
+
+This scene has six panels and a weather menu as well as its own buttons, more
+than its bar has room for, so the rest are under **More** (the three dots).
+Press it, open a panel from the list, and pick the weather from the submenu
+beside it. On a phone the bar shows as many as fit; on a wider screen, where
+they all would, it is allowed four. The owl's panel changes the limit.
 
 ## When they do not all fit
 
