@@ -285,6 +285,7 @@ document.body.append(
 | `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
 | `xrAnchors` | `'off'` | `'on'` asks the session for WebXR anchors (optional, so a browser without them still enters), for `pinInRoom(point)`: a node pinned to that place in the real room, which stays there however you are moved or scaled. Read on entering a session |
 | `xrLayoutWide` | `0` | In a headset: how wide the rectangle a page's panels are laid out in is, in degrees all the way across (see [system panels](/b3d-panel/)). `0` is auto: as wide as the person's view less a margin (about 82° on a Quest 3). An editor with a column of panels each side might ask for `100` or more; wider than the view, its outer columns are reached by turning the head |
+| `barMax` | `0` | The most buttons the system bar shows. `0` is auto: as many as fit (the canvas's width flat, the view's in a headset). Past it, the rest are under a **More** button as a list, bar menus as its submenus (see [system bar](/system-bar/)). `5` is a native tab bar's rule |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |
@@ -374,7 +375,7 @@ import {
 } from './radial-layout.js'
 import { mergeGamepads, type VirtualGamepad } from './virtual-gamepad.js'
 import { holdMenusOn } from './hold-menus.js'
-import { barMenu } from './bar-menu.js'
+import { barMenu, type BarMenuOption } from './bar-menu.js'
 import {
   notificationCenter,
   type NotificationSpec,
@@ -477,6 +478,7 @@ import {
 import { faceViewer } from './dialog-placement.js'
 import { attachSceneLayer, type PopupOwner } from './panel-layer.js'
 import {
+  XR_LAYOUT_MARGIN_DEG,
   angularHeight,
   bandOrbit,
   clampOrbit,
@@ -493,7 +495,7 @@ import {
   orbitPosition,
   type Orbit,
 } from './panel-orbit.js'
-import { svgIcons } from './svg-icons.js'
+import { iconExists, svgIcons } from './svg-icons.js'
 import {
   systemBar,
   BAR_HEIGHT,
@@ -503,6 +505,7 @@ import {
   ATTENTION_FILL,
   barShows,
   type SystemBar,
+  type SystemBarOptions,
 } from './system-bar.js'
 import { RADIAL_SIZE, type RadialItem } from './radial-menu.js'
 import { CombatWorld } from './destroyable.js'
@@ -746,6 +749,16 @@ const muteBabylonAudio = sharedMute(
 const PAD_UI_HOLD_MS = 600
 /** Flat, where a panel opened from the system bar starts: under the bar. */
 const UNDER_BAR = 8 + BAR_HEIGHT + 8
+/** The icons of the scene's own bar buttons, for their rows under More. */
+const ROW_ICON: Record<string, string> = {
+  scenePanelGear: 'tosiXr',
+  enterVrButton: 'xrColor',
+  fullscreenButton: 'maximize',
+  Settings: 'tosiXr',
+  'Exit VR': 'logOut',
+  View: 'copy',
+  Menu: 'menu',
+}
 const XR_BAR_DISTANCE = 1.4
 /** The headset bar's metres per unit of its drawing. */
 const XR_BAR_UNIT = 0.0022
@@ -999,6 +1012,9 @@ export class B3d extends Component {
     // In a headset: how wide the panels' layout rectangle is, degrees all
     // the way across. 0 is auto: the person's view, less a margin.
     xrLayoutWide: 0,
+    // The most buttons the system bar shows; the rest go under More. 0 is
+    // auto: as many as fit.
+    barMax: 0,
     // The ground (biome) shader's form. `auto` is the device tier's: the
     // cheap one on the low tier, and in a headset on the medium tier.
     groundDetail: 'auto' as 'auto' | 'full' | 'lite',
@@ -1754,8 +1770,14 @@ export class B3d extends Component {
     const w = vb?.width || this._sysPanels.get(key)?.shownBox().width || 0
     const W = (this.parts?.canvas as HTMLElement | undefined)?.clientWidth ?? 0
     const barW = bar.svg.viewBox?.baseVal?.width ?? 0
+    const menu = key as { maxWidth?: number; firstWidth?: number }
+    // The room it has across: past it, it shows only the lists that fit.
+    if (W > 0) menu.maxWidth = W - 16
+    // Its FIRST list is what sits under the button: a submenu opens beside
+    // it without moving it, unless the canvas's edge is in the way.
+    const first = Math.min(w, menu.firstWidth ?? w) || w
     const left = Math.round(
-      Math.max(8, Math.min(W - w - 8, this._flatBarLeft(barW) + x - w / 2))
+      Math.max(8, Math.min(W - w - 8, this._flatBarLeft(barW) + x - first / 2))
     )
     // Its notch at the button, wherever the list had to go.
     ;(key as { pointFrom?: (x: number | null) => void }).pointFrom?.(
@@ -1912,6 +1934,7 @@ export class B3d extends Component {
   declare xrAnchors: 'on' | 'off'
   declare xrPassthrough: 'on' | 'off' | 'offer'
   declare xrLayoutWide: number
+  declare barMax: number
   declare xrGrid: 'on' | 'off' | 'auto'
   declare xrReticle: 'on' | 'off'
   declare scenePanelOpen: boolean
@@ -3229,6 +3252,146 @@ export class B3d extends Component {
     this._notes.dismissAll()
   }
 
+  /*
+  MORE: the buttons a bar has no room for (system-bar's `barOverflow`), as a
+  list under a three-dots button. Each row is the button it stands for: its
+  icon and name, ticked while its panel shows, and a press is that button's
+  own click; a bar menu's row opens its choices beside the list, as a
+  submenu. Made the first time a bar is too full, so a scene whose buttons
+  fit never has it.
+  */
+  private _more: ReturnType<typeof barMenu> | null = null
+  /** The buttons the bar on show left out (More's rows). */
+  private _barOverflow: readonly HTMLButtonElement[] = []
+  private _moreButton(): HTMLButtonElement | null {
+    if (this._more == null) {
+      this._more = barMenu({
+        icon: 'moreHorizontal',
+        title: 'More',
+        layout: 'list',
+        options: () => this._moreOptions(),
+      })
+      this.append(this._more)
+    }
+    // Minted with the other system buttons (and seated in the lozenge).
+    let b = this._systemButtonOf.get(this._more)
+    if (b == null) {
+      this._systemButtons()
+      b = this._systemButtonOf.get(this._more)
+    }
+    return b ?? null
+  }
+  /** Where `b` is on `bar`: its own place, or More's when it is under More. */
+  private _barCentre(bar: SystemBar, b: HTMLButtonElement): number | null {
+    const own = bar.buttonCentre(b)
+    if (own != null || !bar.overflow.includes(b)) return own
+    const more = this._more ? this._systemButtonOf.get(this._more) : null
+    return more != null ? bar.buttonCentre(more) : null
+  }
+  /** What a bar is built with: how many fit, and More for the rest. */
+  private _barOptions(fit: () => number): SystemBarOptions {
+    return {
+      fit: () => {
+        const max = Number(this.barMax) || 0
+        return Math.max(1, max > 0 ? Math.min(max, fit()) : fit())
+      },
+      more: () => this._moreButton(),
+      handleOverflow: (rest) => {
+        this._barOverflow = rest
+        const b = this._more ? this._systemButtonOf.get(this._more) : null
+        if (b != null && b.hidden !== (rest.length === 0))
+          b.hidden = rest.length === 0
+        // Nothing left in it: a list that is open closes.
+        if (rest.length === 0 && this._more && this._sysPanels.has(this._more))
+          this._closeSystemPanel(this._more)
+      },
+    }
+  }
+  /** The flat bar's room: the canvas's width, less a margin each side. */
+  private _flatBarFit(): number {
+    const W = (this.parts?.canvas as HTMLElement | undefined)?.clientWidth ?? 0
+    if (!(W > 0)) return Infinity
+    return Math.floor((W - 16 - 2 * BAR_PAD + BAR_GAP) / (BAR_BUTTON + BAR_GAP))
+  }
+  /** The headset bar's room: the person's view across, less a margin each side. */
+  private _xrBarFit(): number {
+    const half =
+      XR_BAR_DISTANCE *
+      Math.tan(
+        (Math.max(10, this._xrViewHalfWideDeg - XR_LAYOUT_MARGIN_DEG) *
+          Math.PI) /
+          180
+      )
+    const units = (2 * half) / XR_BAR_UNIT
+    return Math.floor((units - 2 * BAR_PAD + BAR_GAP) / (BAR_BUTTON + BAR_GAP))
+  }
+  /** More's rows: one for each button the bar left out. */
+  private _moreOptions(): BarMenuOption[] {
+    const panelOf = this._panelOfButton()
+    const option = (it: RadialItem): BarMenuOption => ({
+      label: it.label,
+      ...(typeof it.icon === 'string' ? { icon: it.icon } : {}),
+      ...(it.disabled ? { disabled: true } : {}),
+      ...(it.checked ? { checked: true } : {}),
+      ...(it.items != null
+        ? {
+            items: () =>
+              (typeof it.items === 'function' ? it.items() : it.items ?? [])
+                .filter((sub) => !sub.spacer)
+                .map(option),
+          }
+        : { handleSelect: () => it.handleSelect?.() }),
+    })
+    return this._barOverflow.map((b) => {
+      const item = this._barItem(b, panelOf)
+      // A row wears the button's icon by name (a list draws names): a system
+      // panel's button says which, and the scene's own are known.
+      const named =
+        b.dataset.icon ||
+        ROW_ICON[b.getAttribute('part') ?? ''] ||
+        ROW_ICON[b.title]
+      return option({
+        ...item,
+        icon: named && iconExists(named) ? named : undefined,
+      })
+    })
+  }
+  /** Each system panel's button, back to its panel. */
+  private _panelOfButton(): Map<HTMLButtonElement, Element> {
+    const panelOf = new Map<HTMLButtonElement, Element>()
+    for (const { el } of this._systemEntries()) {
+      const b = this._systemButtonOf.get(el)
+      if (b != null) panelOf.set(b, el)
+    }
+    return panelOf
+  }
+  /**
+   * A bar button as a choice (a ring's slice, a row of More): its name and
+   * icon, ticked while its panel shows; picking it is its click, and a bar
+   * menu's is its own choices.
+   */
+  private _barItem(
+    b: HTMLButtonElement,
+    panelOf: Map<HTMLButtonElement, Element>
+  ): RadialItem {
+    const menu = panelOf.get(b) as
+      | { radialItems?: () => RadialItem[] }
+      | undefined
+    const icon = b.querySelector('svg') as SVGElement | null
+    return {
+      label: b.title || b.getAttribute('aria-label') || '',
+      ...(icon != null ? { icon } : {}),
+      disabled: b.disabled,
+      // Its panel showing: ticked, and picking it closes it (its click toggles).
+      checked:
+        b.getAttribute('aria-pressed') === 'true' ||
+        b.getAttribute('aria-expanded') === 'true',
+      ...(menu?.radialItems != null
+        ? { items: () => menu.radialItems!() }
+        : { handleSelect: () => b.click() }),
+    }
+  }
+
   /** The bell is on the bar while anything is active. */
   private _syncBell(): void {
     const any = this._notes.active.length > 0
@@ -3322,7 +3485,7 @@ export class B3d extends Component {
       flatTarget: () => {
         const bar = this._sceneBar
         const b = this._bell ? this._systemButtonOf.get(this._bell) : null
-        const c = bar != null && b != null ? bar.buttonCentre(b) : null
+        const c = bar != null && b != null ? this._barCentre(bar, b) : null
         if (bar == null || c == null) return null
         return {
           x: this._flatBarLeft(bar.svg.viewBox.baseVal.width) + c,
@@ -3332,7 +3495,7 @@ export class B3d extends Component {
       xrTarget: () => {
         const bar = this._xrBar
         const b = this._bell ? this._systemButtonOf.get(this._bell) : null
-        const c = bar != null && b != null ? bar.buttonCentre(b) : null
+        const c = bar != null && b != null ? this._barCentre(bar, b) : null
         const across =
           bar == null || c == null
             ? 0
@@ -3901,7 +4064,10 @@ export class B3d extends Component {
       if (barAct(svg) != null) this._systemPressed(svg)
       // A panel something else opens has no button of its own; the bars
       // leave out a hidden one.
-      const away = (svg as { barButton?: string }).barButton === 'off'
+      // More, too, while every button fits: its list would be empty.
+      const away =
+        (svg as { barButton?: string }).barButton === 'off' ||
+        (svg === this._more && this._barOverflow.length === 0)
       if (b.hidden !== away) b.hidden = away
       return b
     })
@@ -4075,6 +4241,21 @@ export class B3d extends Component {
     const next = this._systemEntries().find((x) => x.el === el)?.spec.svg
     if (next == null || next === open.content) return
     open.swap(next)
+    /*
+    A BAR MENU THAT GREW (a submenu opened beside its list) STAYS ON THE
+    CANVAS: it is placed again for its new width. With room beside it
+    nothing moves; against the edge of a phone the list slides over to make
+    room. It used to keep its place, and the submenu opened off screen.
+    */
+    if (this.xrActive || !this._isBarMenu(el)) return
+    const spot = this._systemSpots.get(el)
+    if (spot == null || screenAnchorDragged(spot)) return
+    const vb = next.viewBox.baseVal
+    const left = this._flatMenuLeft(el, { width: vb.width, height: vb.height })
+    if (left != null && spot.left !== left) {
+      spot.left = left
+      open.reanchored?.(false)
+    }
   }
   /**
    * A new `screenAnchor` on a system panel's element: an open one that no one
@@ -4617,9 +4798,19 @@ export class B3d extends Component {
       return null
     }
     const part = (p: string) => this.parts[p] as HTMLButtonElement | undefined
+    // More is the bar's to place (system-bar: only while some do not fit).
+    const more = this._more ? this._systemButtonOf.get(this._more) : null
+    // The ways into the scene's settings and into VR stay on a full bar
+    // (Enter VR is a menu where there is more than one way in).
+    for (const keep of [
+      part('scenePanelGear'),
+      part('enterVrButton'),
+      this._xrModeMenu ? this._systemButtonOf.get(this._xrModeMenu) : null,
+    ])
+      if (keep != null && keep.dataset.barKeep == null) keep.dataset.barKeep = ''
     const buttons = [
       part('scenePanelGear'),
-      ...system,
+      ...system.filter((b) => b !== more),
       part('enterVrButton'),
       part('fullscreenButton'),
     ].filter((b): b is HTMLButtonElement => b != null)
@@ -4629,11 +4820,16 @@ export class B3d extends Component {
       buttons.every((b, i) => b === this._sceneBarButtons[i])
     if (!same || this._sceneBar == null) {
       this._sceneBar?.dispose()
-      this._sceneBar = systemBar(buttons)
+      this._sceneBar = systemBar(
+        buttons,
+        this._barOptions(() => this._flatBarFit())
+      )
       this._sceneBarButtons = buttons
       this._sceneBarVersion++
     }
     const bar = this._sceneBar!
+    // The canvas may have changed width (or `bar-max`): what fits now.
+    bar.refit()
     if (bar.count === 0) return null
     /*
     MIRRORED, NOT HIDDEN. The SVG bar draws these buttons; the HTML ones stay
@@ -6068,11 +6264,9 @@ export class B3d extends Component {
   */
   private _systemRingItems(): RadialItem[] {
     const part = (p: string) => this.parts[p] as HTMLButtonElement | undefined
-    const panelOf = new Map<HTMLButtonElement, Element>()
-    for (const { el } of this._systemEntries()) {
-      const b = this._systemButtonOf.get(el)
-      if (b != null) panelOf.set(b, el)
-    }
+    const panelOf = this._panelOfButton()
+    // More is the bar's own shorthand: the ring has every button already.
+    const more = this._more ? this._systemButtonOf.get(this._more) : null
     // The bar you can see: in a headset its own buttons (the owl that opens
     // the headset's panel, Exit VR), not the page's.
     const buttons = (
@@ -6084,25 +6278,10 @@ export class B3d extends Component {
             part('enterVrButton'),
             part('fullscreenButton'),
           ]
-    ).filter((b): b is HTMLButtonElement => b != null && barShows(b))
-    const items: RadialItem[] = buttons.map((b) => {
-      const menu = panelOf.get(b) as
-        | { radialItems?: () => RadialItem[] }
-        | undefined
-      const icon = b.querySelector('svg') as SVGElement | null
-      return {
-        label: b.title || b.getAttribute('aria-label') || '',
-        ...(icon != null ? { icon } : {}),
-        disabled: b.disabled,
-        // Its panel showing: ticked, and picking it closes it (its click toggles).
-        checked:
-          b.getAttribute('aria-pressed') === 'true' ||
-          b.getAttribute('aria-expanded') === 'true',
-        ...(menu?.radialItems != null
-          ? { items: () => menu.radialItems!() }
-          : { handleSelect: () => b.click() }),
-      }
-    })
+    ).filter(
+      (b): b is HTMLButtonElement => b != null && b !== more && barShows(b)
+    )
+    const items: RadialItem[] = buttons.map((b) => this._barItem(b, panelOf))
     /*
     One more: close them all (set apart, at the bottom). Always there, dimmed
     with nothing open: a ring is learned by the hand, so nothing in it comes
@@ -10852,6 +11031,11 @@ export class B3d extends Component {
       )
     const settingsButton = mk(owl, 'Settings', act.settings)
     const exitButton = mk(svgIcons.logOut(), 'Exit VR', act.exit)
+    // The way to the settings and the way out stay on a full bar.
+    settingsButton.dataset.barKeep = ''
+    exitButton.dataset.barKeep = ''
+    const notMore = (b: HTMLButtonElement) =>
+      b !== (this._more ? this._systemButtonOf.get(this._more) : null)
     /*
     The system panels can change during a session (a menu that leaves the bar
     in a headset, a panel added late), so the bar is rebuilt when they do,
@@ -10868,11 +11052,14 @@ export class B3d extends Component {
     const makeBar = () => {
       this._xrBarButtons = [
         settingsButton,
-        ...system,
+        ...system.filter(notMore),
         ...padButtons,
         exitButton,
       ]
-      const bar = systemBar(this._xrBarButtons)
+      const bar = systemBar(
+        this._xrBarButtons,
+        this._barOptions(() => this._xrBarFit())
+      )
       /*
       WHAT A PRESS ON THE BAR DID, to the debug sink: in the aircraft a
       headset lit a button and the press never landed, while the emulated

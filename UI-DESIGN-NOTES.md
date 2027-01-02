@@ -2051,3 +2051,41 @@ scene and the magnifier bubble sat on the slice under the finger, and the
 drag moved them as well as the ring. The scene element is now `user-select:
 none` with no touch callout. An emulated phone answers questions of size and
 arithmetic. What the system does with a gesture needs the real browser.
+
+## A bar that does not fit: More, and lists that stay on screen (2027-01-02)
+
+Tonio: "When a system bar can't fit (especially if it's trying to look like a
+native tab bar) it should turn the extra icons into a more menu with
+submenus."
+
+**The rule is a native tab bar's.** The buttons keep their order, as many as
+fit are shown, and one place becomes More, which lists the rest. What a page
+puts first is what stays, so the page decides what matters without a second
+vocabulary for it. Two things stay whatever else goes, because they are the
+scene's and not the page's: the way into its settings, and the way into or
+out of VR (a headset's way out must never be a menu away). More stands where
+the first button that did not fit was, so Enter VR keeps its place at the end.
+
+**Room is measured, or declared.** Flat it is the canvas's width: eight
+buttons on a phone held upright. In a headset it is the person's view across,
+which is about 24 buttons on a Quest 3, so there it is the page's own limit
+that matters: `bar-max="5"` makes a bar read as a tab bar does on any surface.
+
+**More is a list, not a toolbar.** Under More a button has lost its place on
+the bar, and with it the tooltip that named it, so each row is its icon and
+its name. A bar menu under More is a submenu of it, one level deeper than it
+was on the bar; nothing else about it changes. The ring (D-pad up) still has
+every button, and More is not in it: a ring does not run out of room the way
+a row does, it turns to icons.
+
+**A cascade needs a rule for running out of room too.** Adding a level to
+every bar menu on a phone found that a third list, and on a phone against
+the edge even a second, opened off the screen. The list now slides over to
+make room, and past the canvas's width only the deepest lists that fit are
+shown, the first with a row that goes back a level. That is a phone's
+drill-down, arrived at from a desktop's cascade by the same rule the bar
+follows: show what fits, and give a way to the rest.
+
+**What asks for attention under More lights More.** A notification rising
+into a bell that is under More flies to More, and More takes the bell's
+blink.

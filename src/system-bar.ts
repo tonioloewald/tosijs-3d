@@ -22,13 +22,84 @@ event instead: the scene puts that button's panel back where it started). So ent
 their one definition, and both still run inside the press the browser requires
 for them. `<tosi-b3d flat-ui="dom">` keeps the HTML ones flat.
 
+## Demo
+
+This scene allows its bar four buttons (`barMax`). It has four panels and a
+weather menu as well as its own buttons, so most of them are under **More**
+(the three dots): press it, open a panel from the list, and pick the weather
+from the submenu beside it.
+
+```js
+import { b3d, b3dPanel, barMenu, b3dLight, b3dGround, fitPanel, label3d } from 'tosijs-3d'
+
+const panel = (title, icon) => {
+  const p = b3dPanel({ icon, title })
+  p.svg = fitPanel([label3d({ text: title })], { width: 200 }).svg
+  return p
+}
+const say = document.createElement('p')
+say.textContent = 'The weather is clear.'
+preview.append(
+  b3d(
+    { barMax: 4 },
+    b3dLight({ intensity: 1 }),
+    b3dGround({ width: 20, height: 20, texture: 'checker', textureTiles: 10 }),
+    panel('Inventory', 'copy'),
+    panel('Map', 'map'),
+    panel('Snapshots', 'camera'),
+    panel('Clock', 'clock'),
+    barMenu({
+      icon: 'sun',
+      title: 'Weather',
+      layout: 'list',
+      value: 'clear',
+      options: ['clear', 'rain', 'storm'],
+      handleChange: (v) => {
+        say.textContent = `The weather is ${v}.`
+      },
+    })
+  ),
+  say
+)
+```
+```css
+.preview { display: flex; flex-direction: column; }
+tosi-b3d { flex: 1; }
+p { margin: 4px 8px; }
+```
+
+## When they do not all fit
+
+A bar has room for so many buttons: as many as the canvas is wide (eight on
+a phone held upright), as many as the view is wide in a headset, or the
+scene's own limit, `<tosi-b3d bar-max="5">`, for a bar that should read as a
+native tab bar does. Past that, the bar shows the ones that fit and a
+**More** button (three dots) in place of the first that did not. More opens
+a list of the rest, each with its icon and name: a panel's row opens it (and
+is ticked while it shows), an action's row does it, and a bar menu's row
+opens its choices beside the list, as a submenu.
+
+The buttons are kept in their order, so a page decides what matters by what
+it puts first. The scene's own way into its settings and into or out of VR
+stay on the bar whatever else has to go (`data-bar-keep` on a button says
+so). A button under More that asks for a look (a notification arriving at
+the bell) lights More. Holding D-pad up still opens every button as a ring.
+
 ```javascript
 import { systemBar } from 'tosijs-3d/system-bar'
 
 const bar = systemBar([gearButton, vrButton, fullscreenButton])
 // bar.svg: give it to a frame panel (its handlePointer is on it)
 // bar.dispose(): stop watching the buttons
+
+// With a limit: `fit` is how many it has room for now, `more` the button
+// that stands for the rest (made when first needed), and `bar.overflow` the
+// buttons it left out. Call `bar.refit()` when the room changes.
+const few = systemBar(buttons, { fit: () => 5, more: () => moreButton })
 ```
+
+`barOverflow(keep, fit)` is the rule alone, pure: which buttons show, which
+do not, and where More goes.
 */
 /*{ "parent": "b3d-panel", "order": 30 }*/
 
@@ -72,11 +143,63 @@ export const HOLD_MS = 600
  */
 export const ATTENTION_FILL = 'rgba(255,190,60,0.8)'
 
+/** Which buttons a bar with too little room shows (`barOverflow`). */
+export interface BarOverflow {
+  /** The buttons it shows, as indices, in order. */
+  shown: number[]
+  /** The ones it leaves to More, in order. */
+  rest: number[]
+  /** Where More goes among `shown` (an index into it), or -1: all fit. */
+  moreAt: number
+}
+
+/**
+ * Which of a bar's buttons show when it has room for `fit` of them. `keep`
+ * has one entry per button, in order: true for one that stays on the bar
+ * whatever else has to go.
+ *
+ * All of them, when they fit. Otherwise one place is More's, the kept ones
+ * take theirs first, and the others fill what is left IN ORDER, so what a
+ * page puts first is what stays (a native tab bar's rule: the first four,
+ * then More). More stands where the first button that did not fit was, so
+ * the ones after it (Enter VR, at the end) keep their place.
+ */
+export function barOverflow(keep: readonly boolean[], fit: number): BarOverflow {
+  const n = keep.length
+  const all = Array.from({ length: n }, (_, i) => i)
+  if (!(n > fit)) return { shown: all, rest: [], moreAt: -1 }
+  const room = Math.max(0, Math.floor(fit) - 1)
+  const take = new Set<number>()
+  for (const wanted of [true, false])
+    for (const i of all)
+      if (keep[i] === wanted && take.size < room) take.add(i)
+  const shown = all.filter((i) => take.has(i))
+  const rest = all.filter((i) => !take.has(i))
+  return { shown, rest, moreAt: shown.filter((i) => i < rest[0]).length }
+}
+
+export interface SystemBarOptions {
+  /** How many buttons the bar has room for, read on each build. Default: all. */
+  fit?: () => number
+  /**
+   * The button that stands for the ones that do not fit (More), asked for
+   * when first needed. It is not one of the bar's `buttons`, and is drawn
+   * only while some do not fit. Without it nothing is left out.
+   */
+  more?: () => HTMLButtonElement | null
+  /** Told which buttons do not fit, each time that changes. */
+  handleOverflow?: (rest: HTMLButtonElement[]) => void
+}
+
 export interface SystemBar {
   /** The toolbar's SVG, with `handlePointer` for a frame panel to route to. */
   svg: SVGSVGElement
   /** How many buttons it is showing (0: nothing to show). */
   readonly count: number
+  /** The buttons that did not fit: More's list. */
+  readonly overflow: readonly HTMLButtonElement[]
+  /** The room may have changed (`fit`): draw again if it has. True if it did. */
+  refit: () => boolean
   /** The button a gamepad has focus on (-1: none). */
   readonly padFocus: number
   /** Give the gamepad's focus to button `i` (-1 clears it). */
@@ -94,8 +217,30 @@ export interface SystemBar {
   dispose: () => void
 }
 
+/** The attributes of a button the bar draws from: a change to one draws it again. */
+const WATCHED = {
+  attributes: true,
+  attributeFilter: [
+    'hidden',
+    'disabled',
+    'title',
+    'aria-label',
+    'style',
+    'class',
+    'part',
+    'data-attention',
+    'aria-pressed',
+    'aria-expanded',
+    'data-bar-keep',
+  ],
+  childList: true,
+}
+
 /** Mirror `buttons` as an SVG toolbar: what shows, what is enabled, and a press is their click. */
-export function systemBar(buttons: HTMLButtonElement[]): SystemBar {
+export function systemBar(
+  buttons: HTMLButtonElement[],
+  options: SystemBarOptions = {}
+): SystemBar {
   const { svg, g, rect, title } = svgElements
   const root = svg({
     xmlns: 'http://www.w3.org/2000/svg',
@@ -103,9 +248,16 @@ export function systemBar(buttons: HTMLButtonElement[]): SystemBar {
     'data-texture-cache': '',
   }) as unknown as SVGSVGElement
   let shown: HTMLButtonElement[] = []
+  let overflow: HTMLButtonElement[] = []
+  let fitWas = Infinity
+  let moreWatched: HTMLButtonElement | null = null
   let pressed = -1
   let hover = -1
   let padFocus = -1
+
+  // What shows, what is enabled and the icon all live on the HTML buttons.
+  // (`build` is a function declaration below: an observer may call it at once.)
+  const watch = new MutationObserver(() => build())
 
   const indexAt = (x: number, y: number) => {
     if (y < PAD || y > PAD + SIZE) return -1
@@ -114,10 +266,38 @@ export function systemBar(buttons: HTMLButtonElement[]): SystemBar {
     return i >= 0 && i < shown.length && within <= SIZE ? i : -1
   }
 
-  const build = () => {
+  function build(): void {
     // Hidden by the attribute, or by the page's own styling (a
     // `::part(enterVrButton) { display: none }` should hide it here too).
     shown = buttons.filter(barShows)
+    // More of them than there is room for: the rest are More's.
+    fitWas = options.fit?.() ?? Infinity
+    let rest: HTMLButtonElement[] = []
+    if (shown.length > fitWas) {
+      const more = options.more?.() ?? null
+      if (more != null) {
+        const all = shown
+        const plan = barOverflow(
+          all.map((b) => b.hasAttribute('data-bar-keep')),
+          fitWas
+        )
+        shown = plan.shown.map((i) => all[i])
+        rest = plan.rest.map((i) => all[i])
+        shown.splice(plan.moreAt, 0, more)
+        // Lit while its list shows, as any button: watched like the others.
+        if (more !== moreWatched) {
+          moreWatched = more
+          watch.observe(more, WATCHED)
+        }
+      }
+    }
+    if (
+      rest.length !== overflow.length ||
+      rest.some((b, i) => b !== overflow[i])
+    ) {
+      overflow = rest
+      options.handleOverflow?.(rest)
+    }
     const w = shown.length
       ? PAD * 2 + shown.length * SIZE + (shown.length - 1) * GAP
       : 1
@@ -192,7 +372,12 @@ export function systemBar(buttons: HTMLButtonElement[]): SystemBar {
             width: SIZE,
             height: SIZE,
             rx: SIZE / 2,
-            fill: b.hasAttribute('data-attention')
+            // (More asks for a look when a button under it does.)
+            fill: (
+              b.hasAttribute('data-attention') ||
+              (b === moreWatched &&
+                overflow.some((o) => o.hasAttribute('data-attention')))
+            )
               ? ATTENTION_FILL
               : lit
               ? 'rgba(74,158,255,0.55)'
@@ -262,31 +447,21 @@ export function systemBar(buttons: HTMLButtonElement[]): SystemBar {
   ;(root as unknown as { handlePointer: typeof handlePointer }).handlePointer =
     handlePointer
 
-  // What shows, what is enabled and the icon all live on the HTML buttons.
-  const watch = new MutationObserver(build)
-  for (const b of buttons)
-    watch.observe(b, {
-      attributes: true,
-      attributeFilter: [
-        'hidden',
-        'disabled',
-        'title',
-        'aria-label',
-        'style',
-        'class',
-        'part',
-        'data-attention',
-        'aria-pressed',
-        'aria-expanded',
-      ],
-      childList: true,
-    })
+  for (const b of buttons) watch.observe(b, WATCHED)
   build()
 
   return {
     svg: root,
     get count() {
       return shown.length
+    },
+    get overflow() {
+      return overflow
+    },
+    refit() {
+      if ((options.fit?.() ?? Infinity) === fitWas) return false
+      build()
+      return true
     },
     buttonCentre(button) {
       const i = shown.indexOf(button)

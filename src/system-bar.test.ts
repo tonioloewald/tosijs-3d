@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 
 let systemBar: typeof import('./system-bar.js').systemBar
+let barOverflow: typeof import('./system-bar.js').barOverflow
 let ATTENTION_FILL = ''
 beforeAll(async () => {
   const win = new Window() as any
@@ -17,7 +18,7 @@ beforeAll(async () => {
   // happy-dom's own, or its dispatchEvent rejects Bun's (the hold event).
   g.Event = win.Event
   g.CustomEvent = win.CustomEvent
-  ;({ systemBar, ATTENTION_FILL } = await import('./system-bar.js'))
+  ;({ systemBar, barOverflow, ATTENTION_FILL } = await import('./system-bar.js'))
 })
 
 const button = (opts: { hidden?: boolean; disabled?: boolean } = {}) => {
@@ -150,6 +151,169 @@ describe('systemBar press and hold', () => {
     await new Promise((r) => setTimeout(r, HOLD_MS + 50))
     expect(one.clicks()).toBe(1)
     expect(holds).toBe(0)
+    bar.dispose()
+  })
+})
+
+describe('barOverflow: which buttons a bar with too little room shows', () => {
+  const none = (n: number) => Array.from({ length: n }, () => false)
+
+  test('they all show when they fit', () => {
+    expect(barOverflow(none(5), 5)).toEqual({
+      shown: [0, 1, 2, 3, 4],
+      rest: [],
+      moreAt: -1,
+    })
+    expect(barOverflow(none(3), Infinity).rest).toEqual([])
+  })
+
+  test("a native tab bar's rule: the first four, then More", () => {
+    expect(barOverflow(none(7), 5)).toEqual({
+      shown: [0, 1, 2, 3],
+      rest: [4, 5, 6],
+      moreAt: 4,
+    })
+  })
+
+  test('kept buttons stay, and More stands where the first lost one was', () => {
+    // The owl, four panels, Enter VR, full screen; room for five.
+    const keep = [true, false, false, false, false, true, false]
+    expect(barOverflow(keep, 5)).toEqual({
+      // The owl, two panels, [More], Enter VR.
+      shown: [0, 1, 2, 5],
+      rest: [3, 4, 6],
+      moreAt: 3,
+    })
+  })
+
+  test('with more kept than there is room, the first of them stay', () => {
+    expect(barOverflow([true, true, true, true], 3)).toEqual({
+      shown: [0, 1],
+      rest: [2, 3],
+      moreAt: 2,
+    })
+  })
+
+  test('room for one is More alone', () => {
+    expect(barOverflow(none(3), 1)).toEqual({
+      shown: [],
+      rest: [0, 1, 2],
+      moreAt: 0,
+    })
+  })
+})
+
+describe('a bar with more buttons than room', () => {
+  const setup = (n: number, fit: number) => {
+    const made = Array.from({ length: n }, () => button())
+    const more = button()
+    let room = fit
+    let asked = 0
+    const told: number[] = []
+    const bar = systemBar(
+      made.map((m) => m.b),
+      {
+        fit: () => room,
+        more: () => {
+          asked++
+          return more.b
+        },
+        handleOverflow: (rest) => told.push(rest.length),
+      }
+    )
+    return {
+      bar,
+      made,
+      more,
+      told,
+      asked: () => asked,
+      setRoom: (r: number) => {
+        room = r
+      },
+    }
+  }
+
+  test('shows the ones that fit and More in place of the first that did not', () => {
+    const { bar, made, more, told } = setup(7, 5)
+    expect(bar.count).toBe(5)
+    expect(bar.overflow).toEqual([made[4].b, made[5].b, made[6].b])
+    expect(told).toEqual([3])
+    // More is the fifth button drawn, and a press on it is its click.
+    expect(bar.buttonCentre(more.b)).toBe(at(4)[0])
+    expect(bar.buttonCentre(made[5].b)).toBeNull()
+    const hp = (bar.svg as any).handlePointer
+    hp('down', ...at(4))
+    hp('up', ...at(4))
+    expect(more.clicks()).toBe(1)
+    bar.dispose()
+  })
+
+  test('More is not asked for, or drawn, while everything fits', () => {
+    const { bar, more, asked, told } = setup(4, 5)
+    expect(bar.count).toBe(4)
+    expect(asked()).toBe(0)
+    expect(bar.buttonCentre(more.b)).toBeNull()
+    expect(bar.overflow).toEqual([])
+    expect(told).toEqual([])
+    bar.dispose()
+  })
+
+  test('a kept button stays on the bar', () => {
+    const made = Array.from({ length: 7 }, () => button())
+    // The last one (Enter VR, say) stays whatever else has to go.
+    made[6].b.setAttribute('data-bar-keep', '')
+    const bar = systemBar(
+      made.map((m) => m.b),
+      { fit: () => 5, more: () => button().b }
+    )
+    expect(bar.overflow).toEqual([made[3].b, made[4].b, made[5].b])
+    // Three that fit, More, then the kept one in the fifth place.
+    expect(bar.buttonCentre(made[6].b)).toBe(at(4)[0])
+    bar.dispose()
+  })
+
+  test('more room, and refit draws them again; none left over, More goes', () => {
+    const { bar, made, more, told, setRoom } = setup(7, 5)
+    expect(bar.refit()).toBe(false)
+    setRoom(6)
+    expect(bar.refit()).toBe(true)
+    expect(bar.overflow).toEqual([made[5].b, made[6].b])
+    setRoom(7)
+    expect(bar.refit()).toBe(true)
+    expect(bar.count).toBe(7)
+    expect(bar.buttonCentre(more.b)).toBeNull()
+    expect(told).toEqual([3, 2, 0])
+    bar.dispose()
+  })
+
+  test('More asks for a look when a button under it does', async () => {
+    const { bar, made } = setup(7, 5)
+    const fills = () =>
+      [...bar.svg.querySelectorAll('g > rect')].map((r) =>
+        r.getAttribute('fill')
+      )
+    expect(fills()).not.toContain(ATTENTION_FILL)
+    // The last button is under More.
+    made[6].b.setAttribute('data-attention', '')
+    await new Promise((r) => setTimeout(r, 0))
+    // More is the fifth drawn.
+    expect(fills()[4]).toBe(ATTENTION_FILL)
+    expect(fills().filter((f) => f === ATTENTION_FILL).length).toBe(1)
+    made[6].b.removeAttribute('data-attention')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(fills()).not.toContain(ATTENTION_FILL)
+    bar.dispose()
+  })
+
+  test('a hidden button takes no room, so one fewer is left out', () => {
+    const made = Array.from({ length: 6 }, (_, i) => button({ hidden: i === 1 }))
+    const bar = systemBar(
+      made.map((m) => m.b),
+      { fit: () => 5, more: () => button().b }
+    )
+    // Five show: they fit.
+    expect(bar.count).toBe(5)
+    expect(bar.overflow).toEqual([])
     bar.dispose()
   })
 })

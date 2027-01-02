@@ -656,6 +656,8 @@ export const SCENE_OMITTED: Record<string, string[]> = {
     'navigation',
     // How wide a headset lays the page's panels out: its chrome again.
     'xrLayoutWide',
+    // How many buttons its system bar shows before More: chrome too.
+    'barMax',
     'gamepadScale',
     'gamepadFade',
     'quality',

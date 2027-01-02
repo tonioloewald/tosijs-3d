@@ -65,6 +65,14 @@ barMenu({
 })
 ```
 
+**Where there is no room across** (a phone), a submenu still opens on
+screen. The list slides over to make room for it; and when the lists side by
+side are wider than the canvas, only the deepest that fit are shown: the one
+you are choosing from and as many of those it came from as there is room
+for. The first list shown then has a row at its top, named for the row that
+opened it (◂ Weapons), that goes back a level. Two lists fit a phone held
+upright; a third takes the place of the first.
+
 A menu that fronts a panel (the panel has `barButton: 'off'` and the menu's
 first item opens it, as the character builder's **Animation** menu does with
 Playback controls) names it as `panel`: holding the menu's button then brings
@@ -167,6 +175,15 @@ export type BarMenu = B3dPanel & {
    * the list is not centred under its button (pushed in from an edge).
    */
   pointFrom: (x: number | null) => void
+  /**
+   * The room it has across, in its own units (a CSS pixel flat): the scene
+   * sets it to the canvas's width less a margin. A list and its submenus
+   * that are wider show only the deepest lists that fit, the first with a
+   * row that goes back (see "NO ROOM ACROSS"). Default: no limit.
+   */
+  maxWidth: number
+  /** How wide the first list it is showing is: the scene centres THAT under its button. */
+  readonly firstWidth: number
 }
 
 const ROW = 36
@@ -182,7 +199,11 @@ const CELL_HOT = '#2f5786'
 const INK = '#c8d2e0'
 const INK_ON = '#ffffff'
 
-type Opt = Required<Pick<BarMenuOption, 'label'>> & BarMenuOption
+type Opt = Required<Pick<BarMenuOption, 'label'>> &
+  BarMenuOption & {
+    /** The way back to the list this one was opened from (see "NO ROOM ACROSS"). */
+    back?: boolean
+  }
 
 const normal = (list: Array<string | BarMenuOption>): Opt[] =>
   list.map((o) =>
@@ -290,6 +311,8 @@ export function barMenu(config: BarMenuConfig): BarMenu {
   */
   const NOTCH = 6
   let notchX: number | null = null
+  /** How wide the first list on show is (`firstWidth`). */
+  let firstWidth = LIST_WIDTH
 
   const make = () => {
     const top = cols[0].options
@@ -298,9 +321,44 @@ export function barMenu(config: BarMenuConfig): BarMenu {
       config.layout !== 'list' &&
       top.length > 0 &&
       top.every((o) => o.icon != null && !o.separator)
+    // How wide a list is: wide enough for its longest caption (about half
+    // an em a letter).
+    const wideOf = (opts: Opt[]) => {
+      const icons = opts.some((o) => o.icon != null)
+      const longest = Math.max(
+        0,
+        ...opts.map((o) =>
+          o.separator ? 0 : o.label.length + (o.items ? 2 : 0)
+        )
+      )
+      return toolbar
+        ? PAD * 2 + opts.length * CELL
+        : Math.min(
+            320,
+            Math.max(LIST_WIDTH, (icons ? 48 : 40) + longest * 8.6 + 34)
+          )
+    }
+    /*
+    NO ROOM ACROSS (a phone: two lists side by side fill it, three do not).
+    The lists that fit are the DEEPEST ones: the one being chosen from and
+    as many of those it came from as there is room for. The rest are left
+    out, and the first list shown has a row at its top, named for the row
+    that opened it, that goes back a level: the deepest list closes and the
+    one left out shows again. Cascading off the edge of the screen put the
+    choices where they could not be reached.
+    */
+    let first = 0
+    const across = (from: number) =>
+      cols
+        .slice(from)
+        .reduce((t, c) => t + wideOf(c.options) + COL_GAP, -COL_GAP)
+    const room = el.maxWidth > 0 ? el.maxWidth : Infinity
+    while (first < cols.length - 1 && across(first) > room) first++
     // Each column: its rows, its size and where it sits.
     const laid: Array<{
       col: Col
+      /** Its place among `cols` (the lists left out come before it). */
+      k: number
       rows: Row[]
       icons: boolean
       x: number
@@ -309,43 +367,44 @@ export function barMenu(config: BarMenuConfig): BarMenu {
       h: number
     }> = []
     let x = 0
-    for (let k = 0; k < cols.length; k++) {
+    for (let k = first; k < cols.length; k++) {
       const col = cols[k]
-      const opts = col.options
+      const opener = k > 0 ? cols[k - 1].options[cols[k - 1].open] : undefined
+      const opts: Opt[] =
+        k === first && first > 0
+          ? [
+              { label: opener?.label ?? 'back', back: true },
+              { label: '', separator: true },
+              ...col.options,
+            ]
+          : col.options
       const rows = rowsOf(opts)
       const icons = opts.some((o) => o.icon != null)
-      // Wide enough for its longest caption (about half an em a letter).
-      const longest = Math.max(
-        0,
-        ...opts.map((o) =>
-          o.separator ? 0 : o.label.length + (o.items ? 2 : 0)
-        )
-      )
-      const w = toolbar
-        ? PAD * 2 + opts.length * CELL
-        : Math.min(
-            320,
-            Math.max(LIST_WIDTH, (icons ? 48 : 40) + longest * 8.6 + 34)
-          )
+      const w = wideOf(opts)
       const h = toolbar
         ? PAD * 2 + CELL
         : PAD * 2 + rows.reduce((t, r) => t + r.h, 0)
       // Level with its opener, but lifted so it ends no lower than the list
       // it came from when it fits: a submenu off the last row would hang off
       // the screen.
-      const prev = laid[k - 1]
+      const prev = laid[laid.length - 1]
+      // (A list with a way back has two rows above its own.)
+      const lead = prev != null && prev.k === first && first > 0 ? 2 : 0
       const y = prev
         ? Math.max(
             0,
             Math.min(
-              prev.y + prev.rows[prev.col.open].y - PAD,
+              prev.y + prev.rows[prev.col.open + lead].y - PAD,
               prev.y + prev.h - h
             )
           )
         : 0
-      laid.push({ col, rows, icons, x, y, w, h })
+      laid.push({ col, k, rows, icons, x, y, w, h })
       x += w + COL_GAP
     }
+    firstWidth = laid[0].w
+    /** The rows a list has above its own (the way back, and a rule). */
+    const leadOf = (c: { k: number }) => (c.k === first && first > 0 ? 2 : 0)
     const WIDTH = x - COL_GAP
     const height = Math.max(...laid.map((c) => c.y + c.h))
     const root = svg({
@@ -433,7 +492,8 @@ export function barMenu(config: BarMenuConfig): BarMenu {
           const off = o.disabled === true
           const hot = !off && (same(pressed, [k, i]) || same(hover, [k, i]))
           // The row whose submenu is open beside it.
-          const opener = o.items != null && cols[k + 1] && c.col.open === i
+          const opener =
+            o.items != null && cols[c.k + 1] && c.col.open === i - leadOf(c)
           const textX = c.icons ? 48 : 40
           parts.push(
             g(
@@ -450,6 +510,20 @@ export function barMenu(config: BarMenuConfig): BarMenu {
                   ? 'rgba(74,158,255,0.3)'
                   : 'rgba(255,255,255,0)',
               }),
+              ...(o.back
+                ? [
+                    text(
+                      {
+                        x: 18,
+                        y: r.y + ROW / 2 + 6,
+                        fill: INK,
+                        'font-size': 16,
+                        'font-family': 'system-ui, sans-serif',
+                      },
+                      '◂'
+                    ),
+                  ]
+                : []),
               ...(o.icon
                 ? [
                     iconGlyph(o.icon, {
@@ -529,7 +603,16 @@ export function barMenu(config: BarMenuConfig): BarMenu {
         pressed = null
         const o = hit ? laid[hit[0]].rows[hit[1]].opt : null
         if (hit != null && o != null && !o.separator && !o.disabled) {
-          const [k, i] = hit
+          // Its list among `cols`, and its row among that list's options.
+          const c = laid[hit[0]]
+          const k = c.k
+          const i = hit[1] - leadOf(c)
+          // Back: the deepest list goes, which makes room for the one
+          // that was left out.
+          if (o.back) {
+            cols = cols.slice(0, -1)
+            return show()
+          }
           if (o.items) {
             // Open it beside this list (closing anything deeper), or close
             // it if it is the one already open.
@@ -574,6 +657,8 @@ export function barMenu(config: BarMenuConfig): BarMenu {
   // What a hold on its button brings home (see `panel`).
   ;(el as unknown as { homePanel?: Element }).homePanel = config.panel
   let drawNow: () => void = () => {}
+  el.maxWidth = Infinity
+  Object.defineProperty(el, 'firstWidth', { get: () => firstWidth })
   el.pointFrom = (x) => {
     if (x === notchX) return
     notchX = x

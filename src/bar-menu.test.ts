@@ -207,3 +207,134 @@ describe('barMenu', () => {
     expect(tip()).toBe(w / 2)
   })
 })
+
+describe('a bar menu with no room across (a phone)', () => {
+  const deep = () =>
+    barMenu({
+      icon: 'animation',
+      title: 'Animation',
+      layout: 'list',
+      options: [
+        { label: 'Idle' },
+        {
+          label: 'Weapons',
+          items: [
+            { label: 'Pistol', items: ['Pistol_Aim', 'Pistol_Shoot'] },
+            { label: 'Sword', items: ['Sword_Slash'] },
+          ],
+        },
+      ],
+    }) as any
+  const words = (m: any) =>
+    [...m.svg.querySelectorAll('text')].map((t: any) => t.textContent)
+  const wide = (m: any) => m.svg.viewBox.baseVal.width
+  /** Press and release on the row that says `label`, wherever it is drawn. */
+  const pick = (m: any, label: string) => {
+    const t = ([...m.svg.querySelectorAll('text')] as any[]).find(
+      (n) => n.textContent === label
+    )
+    if (t == null) throw new Error(`no row says ${label}`)
+    let x = Number(t.getAttribute('x')) + 10
+    let y = Number(t.getAttribute('y')) - 6
+    for (let n = t.parentNode; n && n !== m.svg; n = n.parentNode) {
+      const at = /translate\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)/.exec(
+        n.getAttribute?.('transform') ?? ''
+      )
+      if (at) {
+        x += Number(at[1])
+        y += Number(at[2])
+      }
+    }
+    m.svg.handlePointer('down', x, y)
+    m.svg.handlePointer('up', x, y)
+  }
+
+  test('with room, lists cascade as they always did', () => {
+    const m = deep()
+    pick(m, 'Weapons')
+    expect(wide(m)).toBeGreaterThan(330)
+    expect(words(m)).toContain('Idle')
+    expect(words(m)).toContain('Pistol')
+    pick(m, 'Pistol')
+    // Three lists side by side, and no way back: none is needed.
+    expect(wide(m)).toBeGreaterThan(500)
+    expect(words(m)).toContain('Idle')
+    expect(words(m)).toContain('Pistol_Shoot')
+    expect(words(m)).not.toContain('◂')
+    expect(m.firstWidth).toBe(168)
+  })
+
+  test('two lists fit a phone; the third takes the place of the first', () => {
+    const m = deep()
+    m.maxWidth = 374 // a 390 px screen, less a margin each side
+    pick(m, 'Weapons') // two lists, 340 across
+    expect(wide(m)).toBeLessThanOrEqual(374)
+    expect(words(m)).toContain('Idle')
+    // Pistol, in the second list: three lists are 512 across, so the first
+    // is left out and the second has a way back, named for what opened it.
+    pick(m, 'Pistol')
+    expect(wide(m)).toBeLessThanOrEqual(374)
+    const shown = words(m)
+    expect(shown).not.toContain('Idle')
+    expect(shown.slice(0, 2)).toEqual(['◂', 'Weapons'])
+    expect(shown).toContain('Sword')
+    expect(shown).toContain('Pistol_Shoot')
+  })
+
+  test('the way back shows the list before, and picking still works', () => {
+    const picked: string[] = []
+    const m: any = barMenu({
+      icon: 'animation',
+      title: 'Animation',
+      layout: 'list',
+      options: [
+        { label: 'Idle' },
+        {
+          label: 'Weapons',
+          items: [
+            {
+              label: 'Pistol',
+              items: [
+                { label: 'Aim', handleSelect: () => picked.push('Aim') },
+                { label: 'Shoot', handleSelect: () => picked.push('Shoot') },
+              ],
+            },
+            { label: 'Sword', handleSelect: () => picked.push('Sword') },
+          ],
+        },
+      ],
+    })
+    m.maxWidth = 374
+    pick(m, 'Weapons')
+    pick(m, 'Pistol') // the first list goes
+    expect(words(m).slice(0, 2)).toEqual(['◂', 'Weapons'])
+    // A choice in the last list.
+    pick(m, 'Shoot')
+    expect(picked).toEqual(['Shoot'])
+    // Open it again, go down, and back: the first list is there again, and
+    // Pistol's list is gone.
+    m.dispatchEvent(new CustomEvent('paneltoggle', { detail: { open: true } }))
+    pick(m, 'Weapons')
+    pick(m, 'Pistol')
+    pick(m, 'Weapons') // the way back is named for what opened this list
+    const back = words(m)
+    expect(back).toContain('Idle')
+    expect(back).toContain('Pistol')
+    expect(back).not.toContain('Aim')
+    expect(back).not.toContain('◂')
+    // A row of the list with the way back above it is still its own row.
+    pick(m, 'Pistol')
+    pick(m, 'Sword')
+    expect(picked).toEqual(['Shoot', 'Sword'])
+  })
+
+  test('one list alone is never left out, however little room there is', () => {
+    const m = deep()
+    m.maxWidth = 100
+    pick(m, 'Weapons') // only its list fits
+    const shown = words(m)
+    expect(shown.slice(0, 2)).toEqual(['◂', 'Weapons'])
+    expect(shown).toContain('Pistol')
+    expect(shown).not.toContain('Idle')
+  })
+})
