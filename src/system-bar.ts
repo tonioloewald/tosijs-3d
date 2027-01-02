@@ -99,7 +99,8 @@ const few = systemBar(buttons, { fit: () => 5, more: () => moreButton })
 ```
 
 `barOverflow(keep, fit)` is the rule alone, pure: which buttons show, which
-do not, and where More goes.
+do not, and where More goes. `barRoom(width)` is how many buttons a bar that
+wide has room for.
 */
 /*{ "parent": "b3d-panel", "order": 30 }*/
 
@@ -176,6 +177,15 @@ export function barOverflow(keep: readonly boolean[], fit: number): BarOverflow 
   const shown = all.filter((i) => take.has(i))
   const rest = all.filter((i) => !take.has(i))
   return { shown, rest, moreAt: shown.filter((i) => i < rest[0]).length }
+}
+
+/**
+ * How many buttons a bar `across` units wide has room for (its own units: a
+ * CSS pixel flat). The bar's to say, since it is the bar's drawing: a caller
+ * measures the room it has and asks.
+ */
+export function barRoom(across: number): number {
+  return Math.max(0, Math.floor((across - 2 * PAD + GAP) / (SIZE + GAP)))
 }
 
 export interface SystemBarOptions {

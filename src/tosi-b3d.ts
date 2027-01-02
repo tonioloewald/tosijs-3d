@@ -503,6 +503,7 @@ import {
   BAR_GAP,
   BAR_PAD,
   ATTENTION_FILL,
+  barRoom,
   barShows,
   type SystemBar,
   type SystemBarOptions,
@@ -3311,7 +3312,7 @@ export class B3d extends Component {
   private _flatBarFit(): number {
     const W = (this.parts?.canvas as HTMLElement | undefined)?.clientWidth ?? 0
     if (!(W > 0)) return Infinity
-    return Math.floor((W - 16 - 2 * BAR_PAD + BAR_GAP) / (BAR_BUTTON + BAR_GAP))
+    return barRoom(W - 16)
   }
   /** The headset bar's room: the person's view across, less a margin each side. */
   private _xrBarFit(): number {
@@ -3322,8 +3323,7 @@ export class B3d extends Component {
           Math.PI) /
           180
       )
-    const units = (2 * half) / XR_BAR_UNIT
-    return Math.floor((units - 2 * BAR_PAD + BAR_GAP) / (BAR_BUTTON + BAR_GAP))
+    return barRoom((2 * half) / XR_BAR_UNIT)
   }
   /** More's rows: one for each button the bar left out. */
   private _moreOptions(): BarMenuOption[] {

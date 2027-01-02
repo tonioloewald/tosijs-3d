@@ -3,6 +3,7 @@ import { Window } from 'happy-dom'
 
 let systemBar: typeof import('./system-bar.js').systemBar
 let barOverflow: typeof import('./system-bar.js').barOverflow
+let barRoom: typeof import('./system-bar.js').barRoom
 let ATTENTION_FILL = ''
 beforeAll(async () => {
   const win = new Window() as any
@@ -18,7 +19,9 @@ beforeAll(async () => {
   // happy-dom's own, or its dispatchEvent rejects Bun's (the hold event).
   g.Event = win.Event
   g.CustomEvent = win.CustomEvent
-  ;({ systemBar, barOverflow, ATTENTION_FILL } = await import('./system-bar.js'))
+  ;({ systemBar, barOverflow, barRoom, ATTENTION_FILL } = await import(
+    './system-bar.js'
+  ))
 })
 
 const button = (opts: { hidden?: boolean; disabled?: boolean } = {}) => {
@@ -315,5 +318,22 @@ describe('a bar with more buttons than room', () => {
     expect(bar.count).toBe(5)
     expect(bar.overflow).toEqual([])
     bar.dispose()
+  })
+})
+
+describe('barRoom: how many buttons a bar has room for', () => {
+  test('a bar of n buttons is exactly wide enough for n', () => {
+    for (const n of [1, 3, 8]) {
+      const made = Array.from({ length: n }, () => button())
+      const bar = systemBar(made.map((m) => m.b))
+      const wide = bar.svg.viewBox.baseVal.width
+      expect(barRoom(wide)).toBe(n)
+      expect(barRoom(wide - 1)).toBe(n - 1)
+      bar.dispose()
+    }
+  })
+  test('a phone held upright has room for eight', () => {
+    expect(barRoom(390 - 16)).toBe(8)
+    expect(barRoom(0)).toBe(0)
   })
 })

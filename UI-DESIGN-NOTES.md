@@ -2089,3 +2089,35 @@ follows: show what fits, and give a way to the rest.
 **What asks for attention under More lights More.** A notification rising
 into a bell that is under More flies to More, and More takes the bell's
 blink.
+
+**Where the bar is going (Tonio, 2027-01-02, on #6465).** "There's a need
+for 3d only apps to use the system bar as a tab bar or nav bar and look
+reasonably native … a number of native apps built in this library in the
+pipeline … they might also want the bar to fade away and reappear on pause …
+prospective functionality but very definitely needed. So don't go nuts
+building it out but understand the direction when making decisions." The
+pieces are on the board: a tab-bar mode across the top or bottom of a phone,
+full width, inside the safe area, its menus dropping from a top bar and
+rising from a bottom one (#6380, #5872); Glass-like and Material-like themes
+from tosijs-ui's presets, which need shape tokens (#6381, #4600); and
+immersion levels, the bar hidden and a hold or a pause away (#4296).
+
+None of it is built. What it asks of decisions made now:
+
+- **Rules about the bar say nothing of where it is or how wide a button is.**
+  `barOverflow` takes a count; the room (`fit`) is the caller's to measure,
+  so a bar of labelled tabs measures its own. Do not write the top of the
+  screen, the lozenge's width or 40 px into anything new.
+- **More is a bar menu, and nothing more.** When bar menus learn to rise
+  from a bottom bar, More rises with them; it must not grow a placement of
+  its own.
+- **A button the scene keeps on a full bar is one an app may hide.** The
+  owl and Enter VR are kept by a mark on the button (`data-bar-keep`), and
+  an app that styles them away has a bar that is all its own tabs, More
+  last, as a native tab bar is.
+- **New drawing takes its colours and radii from the theme**
+  (`w3dTheme`), not literals: the bar and the bar menu still have literals
+  of their own, which is the debt a native theme will have to pay first.
+- **The bar is one thing that can be shown or not.** Whatever hangs from it
+  (More, the bell, a menu) is reached through it, so hiding the bar hides
+  them and bringing it back brings them back.
