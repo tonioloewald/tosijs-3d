@@ -2042,3 +2042,12 @@ in December (a fold at 70%, 6° more at each side), and the layout follows the
 view instead of stopping at 35°. A page with more to lay out says how wide
 (`xr-layout-wide`). His judgement in the headset decides whether that is
 enough.
+
+**A press and hold is the scene's, and on an iPhone the system wanted it
+too.** The last fault was invisible in Chrome's phone emulation and plain in
+real Mobile Safari (the iOS simulator): a long press on the canvas began
+selecting the page's text, so a tinted selection and its handles lay over the
+scene and the magnifier bubble sat on the slice under the finger, and the
+drag moved them as well as the ring. The scene element is now `user-select:
+none` with no touch callout. An emulated phone answers questions of size and
+arithmetic. What the system does with a gesture needs the real browser.

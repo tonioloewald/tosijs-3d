@@ -50,6 +50,7 @@ Upgrading across a minor? Start with [Migration](/Migration/).
 
 ### Fixed
 
+- On an iPhone, a press and hold on a scene no longer starts the system's text selection: the page's text was selected over the scene, with the magnifier bubble over whatever was under the finger. `<tosi-b3d>` is now `user-select: none` with no touch callout.
 - A radial menu is read as it is drawn. A ring drawn smaller than full size (a small canvas, a phone), or moved to stay on screen, was still picked from in screen pixels from the press: a tap on a slice near the middle closed the ring, and a drag lit the slice in the drag's direction, which was not the one under the finger.
 - A press and hold with a finger, or with a headset's laser in its flat browser, opens its ring: it may wander 20 px and still be a hold (a mouse, 8), and the view does not turn while that is decided. At 8 px for everything, four in ten of a Quest laser's presses that ended about where they began had wandered further than that.
 - With hand tracking, a pinch lost for a moment is still held (`pinchStep`, 200 ms), so a pinch and hold opens its ring; and the pinch that opened a ring leaves it open when it goes with nothing chosen. Pinch a slice to pick it, or the middle to close.

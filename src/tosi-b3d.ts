@@ -1098,6 +1098,17 @@ export class B3d extends Component {
       // zoomed an iPhone's page, and the scene (which takes every touch)
       // left no way to pinch it back.
       touchAction: 'none',
+      /*
+      A PRESS AND HOLD IS THE SCENE'S (a ring, a drag), never the system's.
+      On an iPhone a long press on the canvas also began selecting the page's
+      text: a tinted selection with its handles over the scene, and the
+      magnifier bubble over the slice under the finger, which the drag then
+      moved as well as the ring. Seen only in real Mobile Safari (the iOS
+      simulator); Chrome's phone emulation has none of it.
+      */
+      userSelect: 'none',
+      WebkitUserSelect: 'none',
+      WebkitTouchCallout: 'none',
     },
     // Full screen where the browser has no Fullscreen API (iPhone Safari):
     // the scene fills what is visible. dvh follows Safari's toolbars.
