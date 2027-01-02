@@ -320,8 +320,10 @@ console or an iPhone in Lockdown Mode would: what a frame costs there
 (`reviews/no-jit-2026-12-28.md`: 9 to 10 times more).
 
 `--flat --phone` is an iPhone's screen instead (390×844 at 3×, touch, its
-user agent), and a script's `window.__taps = [[x, y], …]` are real touches:
-how a phone report gets reproduced before asking for another try. It is
+user agent), and a script's `window.__taps = [[x, y], …]` are real touches
+(`[x, y, ms, x2, y2]` holds for `ms`, then drags there; a `__clicks` drag
+takes a hold time as its fifth number): how a phone report gets reproduced
+before asking for another try. It is
 Chrome, not WebKit, so what it clears still needs the phone; the debug sink's
 `input` trace says what a real phone's touches landed on.
 

@@ -18,7 +18,9 @@ two controllers can be posed and their triggers pulled from script.
   --phone    with --flat: an iPhone's screen (390×844 at 3×, touch, its user
              agent), and `window.__taps = [[x, y], …]` from the script are
              real touches, `window.__afterTap(i)` read after each
-             (`[x, y, ms]` holds the finger down that long)
+             (`[x, y, ms]` holds the finger down that long; `[x, y, ms, x2,
+             y2]` then drags it there before lifting: shots `hold{i}` and
+             `tdrag{i}`, and `window.__duringTap(i)` read while it is down)
   --landscape with --phone: the phone turned sideways (844×390)
   --cpu N    slow the page's CPU N times while the scripts run (a headset is
              several times slower than a laptop: timing bugs show here)
@@ -253,11 +255,12 @@ try {
     // which synthetic DOM events are not, and `window.__afterClick(i)` read
     // after each. `[x, y, x2, y2]` is a DRAG: pressed at the first point,
     // moved to the second, screenshot `drag{i}` and `window.__duringDrag(i)`
-    // taken before the release.
+    // taken before the release. A fifth number is how long the press is
+    // HELD before it moves, in ms (a press and hold, then a drag).
     const clicks = (await evaluate(
       'JSON.stringify(window.__clicks || [])'
     )) as string
-    for (const [i, [x, y, x2, y2]] of (
+    for (const [i, [x, y, x2, y2, holdMs]] of (
       JSON.parse(clicks) as number[][]
     ).entries()) {
       const mouse = (type: string, at: [number, number], buttons: number) =>
@@ -272,7 +275,7 @@ try {
       await mouse('mouseMoved', [x, y], 0)
       await Bun.sleep(120)
       await mouse('mousePressed', [x, y], 1)
-      await Bun.sleep(120)
+      await Bun.sleep(holdMs ?? 120)
       let end: [number, number] = [x, y]
       if (x2 != null && y2 != null) {
         for (let k = 1; k <= 10; k++) {
@@ -305,15 +308,37 @@ try {
     }
     // REAL touches (with --phone): `window.__taps = [[x, y], …]`, each a
     // finger down and up, `window.__afterTap(i)` read after each. A third
-    // number is how long the finger stays down, in ms (a hold).
+    // number is how long the finger stays down, in ms (a hold). Two more,
+    // `[x, y, ms, x2, y2]`, are a HOLD THEN A DRAG: screenshot `hold{i}`
+    // after the hold, the finger moved to the second point, screenshot
+    // `tdrag{i}` and `window.__duringTap(i)` taken before it lifts.
     const taps = (await evaluate(
       'JSON.stringify(window.__taps || [])'
     )) as string
-    for (const [i, [x, y, ms]] of (JSON.parse(taps) as number[][]).entries()) {
+    for (const [i, [x, y, ms, x2, y2]] of (
+      JSON.parse(taps) as number[][]
+    ).entries()) {
       const touch = (type: string, points: { x: number; y: number }[]) =>
         send('Input.dispatchTouchEvent', { type, touchPoints: points })
       await touch('touchStart', [{ x, y }])
       await Bun.sleep(ms ?? 120)
+      if (x2 != null && y2 != null) {
+        await shot(`hold${i}`)
+        for (let k = 1; k <= 10; k++) {
+          await touch('touchMove', [
+            { x: x + ((x2 - x) * k) / 10, y: y + ((y2 - y) * k) / 10 },
+          ])
+          await Bun.sleep(50)
+        }
+        await Bun.sleep(400)
+        await shot(`tdrag${i}`)
+        console.log(
+          `during tap ${i}:`,
+          JSON.stringify(
+            await evaluate(`window.__duringTap ? window.__duringTap(${i}) : null`)
+          )
+        )
+      }
       await touch('touchEnd', [])
       await Bun.sleep(800)
       console.log(
