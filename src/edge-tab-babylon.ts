@@ -30,9 +30,13 @@ import {
 import { comfortViewOf, viewComfort, type ViewComfort } from './view-comfort.js'
 
 export interface EdgeTabOptions {
-  /** What the header says: the panel's title. */
+  /** The panel's title: the tab's name, and what it says when it has no icon. */
   title?: string
-  /** An `svgIcons` name drawn before the title (or alone, with no title). */
+  /**
+   * An `svgIcons` name. A tab with an icon is the icon alone: it is a
+   * reminder of where the panel is, not an account of it. Pointed at, it
+   * shows the title too.
+   */
   icon?: string
   /** A tap on the tab. */
   handleTap?: () => void
@@ -78,14 +82,25 @@ const placedTabs = new WeakMap<
   { frame: number; tabs: PlacedTab[] }
 >()
 
-/** The header's picture: a pill, a chevron toward the panel, icon, title. */
-function tabSvg(
-  title: string,
+/*
+The header's picture: a pill, a chevron toward the panel, then its icon, or
+its title when it has none.
+
+AN ICON STANDS ALONE. A tab says where a panel went, and the icon is the one
+its button on the system bar wears, so it is already known; the title beside
+it made every tab a sentence at the edge of the view (Tonio: "They're
+positional reminders and don't need to be fully explained"). Pointed at
+(`lit`), it says its title too, as any icon names itself on hover; and the
+title is always in the drawing as its `<title>`.
+*/
+export function edgeTabSvg(
+  name: string,
   icon: string | undefined,
   angleDeg: number,
   lit: boolean
 ): SVGSVGElement {
-  const { svg, rect, text, path, g } = svgElements
+  const { svg, rect, text, path, g, title: titleEl } = svgElements
+  const title = icon && !lit ? '' : name
   const chevron = 22
   const iconW = icon ? 26 : 0
   const textW = title ? Math.ceil(title.length * FONT * 0.56) : 0
@@ -98,6 +113,7 @@ function tabSvg(
     height: H,
     'data-texture-cache': '',
   }) as unknown as SVGSVGElement
+  if (name) root.append(titleEl(name) as unknown as Node)
   root.append(
     rect({
       x: 0,
@@ -232,7 +248,7 @@ export function attachEdgeTab(
   const icon = options.icon
   let angle = 90
   let lit = false
-  let el = tabSvg(title, icon, angle, lit)
+  let el = edgeTabSvg(title, icon, angle, lit)
   const tex = new SvgTexture({
     scene: drawScene,
     element: el,
@@ -258,7 +274,7 @@ export function attachEdgeTab(
   excludeFromGlow(drawScene, mesh)
   mesh.setEnabled(false)
   const redraw = () => {
-    el = tabSvg(title, icon, angle, lit)
+    el = edgeTabSvg(title, icon, angle, lit)
     tex.setElement(el)
     tex.render()
   }

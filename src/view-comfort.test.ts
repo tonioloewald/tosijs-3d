@@ -35,18 +35,18 @@ const view = (l: number, r: number, b: number, t: number) => ({
 describe('view-comfort', () => {
   beforeEach(() => store.clear())
 
-  test('defaults: folds half out, 18° less at the top, 10° less at the bottom', async () => {
+  test('defaults: folds 70% out, 6° more at the sides, 18° less at the top, 10° less at the bottom', async () => {
     const { m, restore } = await load()
     try {
       expect(m.viewComfort()).toEqual({
-        fold: 50,
-        sides: 0,
+        fold: 70,
+        sides: 6,
         top: -18,
         bottom: -10,
       })
       const v = m.comfortView(view(-40, 42, -48, 46))
-      expect(deg(v.left)).toBeCloseTo(-40, 6)
-      expect(deg(v.right)).toBeCloseTo(42, 6)
+      expect(deg(v.left)).toBeCloseTo(-46, 6)
+      expect(deg(v.right)).toBeCloseTo(48, 6)
       expect(deg(v.bottom)).toBeCloseTo(-38, 6)
       expect(deg(v.top)).toBeCloseTo(28, 6)
     } finally {
@@ -62,7 +62,7 @@ describe('view-comfort', () => {
       m.setViewComfort({ bottom: -15 })
       off()
       m.setViewComfort({ sides: 8 })
-      expect(heard).toEqual([{ fold: 50, sides: 0, top: -18, bottom: -15 }])
+      expect(heard).toEqual([{ fold: 70, sides: 6, top: -18, bottom: -15 }])
       // Only what the person changed is kept, so new defaults reach the rest.
       expect(JSON.parse(store.get('tosijs-3d:view-comfort/2')!)).toEqual({
         sides: 8,
@@ -74,15 +74,15 @@ describe('view-comfort', () => {
     const again = await load()
     try {
       expect(again.m.viewComfort()).toEqual({
-        fold: 50,
+        fold: 70,
         sides: 8,
         top: -18,
         bottom: -15,
       })
       again.m.resetViewComfort()
       expect(again.m.viewComfort()).toEqual({
-        fold: 50,
-        sides: 0,
+        fold: 70,
+        sides: 6,
         top: -18,
         bottom: -10,
       })
@@ -100,8 +100,8 @@ describe('view-comfort', () => {
     const { m, restore } = await load()
     try {
       expect(m.viewComfort()).toEqual({
-        fold: 50,
-        sides: 0,
+        fold: 70,
+        sides: 6,
         top: -18,
         bottom: -10,
       })
@@ -109,7 +109,7 @@ describe('view-comfort', () => {
         m.readViewComfort({ fold: 2, sides: 'wide', top: 99, bottom: -1e9 })
       ).toEqual({
         fold: 10,
-        sides: 0,
+        sides: 6,
         top: 15,
         bottom: -25,
       })
@@ -123,7 +123,7 @@ describe('view-comfort', () => {
     const { m, restore } = await load()
     try {
       const narrow = m.comfortView(view(-12, 12, -10, 10), {
-        fold: 50,
+        fold: 70,
         sides: -25,
         top: -25,
         bottom: -25,
@@ -131,7 +131,7 @@ describe('view-comfort', () => {
       expect(deg(narrow.right) - deg(narrow.left)).toBeCloseTo(10, 6)
       expect(deg(narrow.top) - deg(narrow.bottom)).toBeCloseTo(10, 6)
       const wide = m.comfortView(view(-80, 80, -80, 80), {
-        fold: 50,
+        fold: 70,
         sides: 15,
         top: 15,
         bottom: 15,
@@ -171,8 +171,8 @@ describe('view-comfort', () => {
     try {
       const m = await import(`./view-comfort.ts?isolated=${Math.random()}`)
       expect(m.setViewComfort({ top: -5 })).toEqual({
-        fold: 50,
-        sides: 0,
+        fold: 70,
+        sides: 6,
         top: -5,
         bottom: -10,
       })
@@ -196,7 +196,7 @@ describe('an edit (Headset view): shown at once, kept only when saved', () => {
       const edit = m.editViewComfort()
       edit.set({ top: -5 })
       expect(m.viewComfort()).toEqual({
-        fold: 50,
+        fold: 70,
         sides: 4,
         top: -5,
         bottom: -10,
@@ -227,8 +227,8 @@ describe('an edit (Headset view): shown at once, kept only when saved', () => {
       m.onViewComfort((c: { top: number }) => heard.push(c.top))
       edit.cancel()
       expect(m.viewComfort()).toEqual({
-        fold: 50,
-        sides: 0,
+        fold: 70,
+        sides: 6,
         top: -12,
         bottom: -10,
       })
@@ -287,8 +287,8 @@ describe('a setting kept by an earlier build', () => {
     const { m, restore } = await load()
     try {
       expect(m.viewComfort()).toEqual({
-        fold: 50,
-        sides: 0,
+        fold: 70,
+        sides: 6,
         top: -18,
         bottom: -10,
       })
@@ -303,14 +303,14 @@ describe('a setting kept by an earlier build', () => {
     try {
       m.setViewComfort({ sides: NaN, top: Infinity, bottom: -Infinity })
       expect(m.viewComfort()).toEqual({
-        fold: 50,
-        sides: 0,
+        fold: 70,
+        sides: 6,
         top: -18,
         bottom: -10,
       })
       const measured = view(-44, 44, -45, 45)
       m.setViewComfort(m.dragViewEdge('left', { x: NaN, y: 0 }, measured))
-      expect(m.viewComfort().sides).toBe(0)
+      expect(m.viewComfort().sides).toBe(6)
     } finally {
       restore()
     }

@@ -654,6 +654,8 @@ export const SCENE_OMITTED: Record<string, string[]> = {
     'agent',
     // Whether the page's places are on this scene's bar: the page's, too.
     'navigation',
+    // How wide a headset lays the page's panels out: its chrome again.
+    'xrLayoutWide',
     'gamepadScale',
     'gamepadFade',
     'quality',

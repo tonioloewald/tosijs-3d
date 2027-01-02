@@ -6,8 +6,13 @@ import {
   radialLayout,
   pressStep,
   radialPick,
+  radialPlace,
+  pinchState,
+  pinchStep,
+  PINCH_GRACE_MS,
   radialSlice,
   radialSlot,
+  RADIAL_FIT,
 } from './radial-layout.js'
 
 describe('radialPick', () => {
@@ -152,5 +157,75 @@ describe('pressStep', () => {
     expect(pressStep(s, false, 1000)).toBe('release')
     expect(pressStep(s, true, 1100)).toBe(null)
     expect(pressStep(s, false, 1150)).toBe('tap')
+  })
+})
+
+describe('radialPlace: where a ring goes on a canvas', () => {
+  const desk = { left: 0, top: 0, width: 1200, height: 800 }
+  // A phone held upright: narrower than a ring is tall.
+  const phone = { left: 0, top: 0, width: 390, height: 844 }
+
+  test('on a big canvas it is the size asked, centred on the press', () => {
+    const p = radialPlace({ x: 600, y: 400 }, 400, desk)
+    expect(p).toEqual({ x: 600, y: 400, size: 400, moved: false })
+  })
+
+  test('it is never more than most of the SHORTER side', () => {
+    const p = radialPlace({ x: 195, y: 400 }, 400, phone)
+    expect(p.size).toBeCloseTo(RADIAL_FIT * 390, 9)
+    // So all of it is on the screen, which 400 px on 390 was not.
+    expect(p.x - p.size / 2).toBeGreaterThanOrEqual(0)
+    expect(p.x + p.size / 2).toBeLessThanOrEqual(390)
+    // Turned sideways the height is the shorter side.
+    const wide = radialPlace(null, 400, { ...phone, width: 844, height: 390 })
+    expect(wide.size).toBeCloseTo(RADIAL_FIT * 390, 9)
+  })
+
+  test('near an edge it moves only as far as keeps it on the canvas', () => {
+    const p = radialPlace({ x: 20, y: 400 }, 400, phone)
+    expect(p.moved).toBe(true)
+    expect(p.x).toBeCloseTo(p.size / 2, 9)
+    expect(p.y).toBe(400)
+    // A corner moves it both ways, and no further than it must.
+    const c = radialPlace({ x: 1190, y: 790 }, 400, desk)
+    expect([c.x, c.y]).toEqual([1000, 600])
+    expect(c.moved).toBe(true)
+  })
+
+  test("it is placed in the canvas's own place on the page", () => {
+    const inPage = { left: 100, top: 300, width: 390, height: 300 }
+    const p = radialPlace(null, 400, inPage)
+    expect([p.x, p.y]).toEqual([295, 450])
+    expect(p.size).toBeCloseTo(RADIAL_FIT * 300, 9)
+    expect(p.moved).toBe(false)
+  })
+
+  test('room is kept clear above it when asked', () => {
+    // A press at the top: the ring and the room over it both stay on.
+    const p = radialPlace({ x: 195, y: 10 }, 400, phone, 0.13)
+    expect(p.y - p.size / 2 - 0.13 * p.size).toBeCloseTo(0, 9)
+    // Lower down the room changes nothing.
+    const q = radialPlace({ x: 195, y: 500 }, 400, phone, 0.13)
+    expect(q.y).toBe(500)
+    expect(q.moved).toBe(false)
+  })
+})
+
+describe('pinchStep: a pinch held through a short loss', () => {
+  test('a frame or two of loss is still a hold', () => {
+    const s = pinchState()
+    expect(pinchStep(s, false, 0)).toBe(false)
+    expect(pinchStep(s, true, 100)).toBe(true)
+    // Lost for 50 ms, then back: held throughout.
+    expect(pinchStep(s, false, 120)).toBe(true)
+    expect(pinchStep(s, false, 150)).toBe(true)
+    expect(pinchStep(s, true, 170)).toBe(true)
+  })
+  test('gone for the grace time, it is let go', () => {
+    const s = pinchState()
+    pinchStep(s, true, 100)
+    expect(pinchStep(s, false, 100 + PINCH_GRACE_MS - 1)).toBe(true)
+    expect(pinchStep(s, false, 100 + PINCH_GRACE_MS)).toBe(false)
+    expect(pinchStep(s, false, 1000)).toBe(false)
   })
 })

@@ -90,8 +90,29 @@ open.onpointerdown = (e) =>
     handleSelect: pick,
     pointer: { x: e.clientX, y: e.clientY },
   })
+// A CROWDED ring: twelve tools, so it draws icons alone, and names the one
+// you point at in the middle.
+const TOOLS = [
+  ['Select', 'mousePointer'], ['Move', 'move'], ['Rotate', 'rotateCw'],
+  ['Scale', 'maximize'], ['Add a piece', 'plus'], ['Duplicate', 'copy'],
+  ['Cut', 'scissors'], ['Link', 'link'], ['Snapshot', 'camera'],
+  ['Time of day', 'clock'], ['Settings', 'settings'], ['Delete', 'trash'],
+]
+let tool = 0
+const tools = document.createElement('button')
+tools.textContent = 'A crowded ring'
+tools.onpointerdown = (e) =>
+  scene.openRadialMenu({
+    title: 'Tools',
+    items: TOOLS.map(([label, icon], i) => ({ label, icon, checked: i === tool })),
+    handleSelect: (item, i) => {
+      tool = i
+      say.textContent = `The tool is ${item.label}.`
+    },
+    pointer: { x: e.clientX, y: e.clientY },
+  })
 say.textContent = 'The box is red.'
-preview.append(scene, say, open)
+preview.append(scene, say, open, tools)
 ```
 ```css
 .preview { display: flex; flex-direction: column; }
@@ -111,9 +132,52 @@ does its everyday job on a tap and offers the menu on a hold, as GTA VI does
 with its D-pad.
 
 **With the mouse** (or a finger, or a headset's trigger), press and hold the
-box: the ring opens where you pressed, drag toward a colour and let go. A quick click on the box
-is the tap. The button does the same from code: press it and drag off toward a
+box: the ring opens where you pressed, drag onto a colour and let go. A quick click on the box
+is the tap. The button does the same from code: press it and drag off onto a
 slice, or just click it and then click a slice.
+
+## On a screen
+
+**A ring fits the screen it is on.** It is 400 pixels across where there is
+room, and never more than 0.8 of the canvas's shorter side, so on a phone
+held upright it is about 310 across, all of it on screen. It opens centred on
+the press, and is moved only as far as keeps it on the canvas.
+
+**What lights is the slice under the pointer.** The ring is read as it is
+drawn, at whatever size and wherever it ended up. The press that opened it
+lights nothing until it has moved a little, because a ring that had to be
+moved is not under the press. Dragged from its middle, a slice lights after
+30 pixels, before the pointer has left the hub: a flick is enough.
+
+**A press on an open ring holds it.** Let go of the opening press without
+choosing and the ring stays open. Press it again and the slice under the
+press lights; slide and another lights; let go and that one is picked. So a
+click on a slice picks it, and a finger, which cannot hover, can slide round
+the ring reading before it chooses. Let go in the middle and the ring closes.
+
+**A hold may wander.** A press and hold stays a hold while a mouse moves up
+to 8 pixels and a finger up to 20 (a headset's laser in its flat browser is a
+finger to the page, and shakes more than one). The view does not turn while
+that is decided; past it the press is a drag, and turns the view as usual.
+
+## A crowded ring
+
+A ring is read by where things are, and a name is needed only for the one you
+are about to pick. So a crowded ring draws its **icons alone**, larger, and
+names the slice you are pointing at in the middle, in place of what is
+current. A ring is crowded when it has more than eight slices
+(`RADIAL_ROOMY`), or when a name would not fit its slice and would run over
+its neighbours (`radialCrowded(items)` is the test). An item with no icon
+keeps its name, as large as fits, cut short with an ellipsis when it must be;
+the middle has it in full.
+
+Under a finger the middle is covered for any slice in the top half (the hand
+comes from below), so a crowded ring a finger opened shows the name **above
+the ring** as well. Flat or in a headset, with a mouse, a stick or a ray, the
+middle is enough.
+
+`look: { compact: true }` (or `false`) on a menu forces either way. The
+example's **A crowded ring** button opens one: twelve tools.
 
 ## Using it
 
@@ -133,7 +197,7 @@ A and B on the right, X and Y on the left, the grips as bumpers, so a held Y
 opens a ring without aiming at anything. A headset has no D-pad, so a
 `setDpad` hold waits there.
 
-`b3d.openRadialMenu({ title, items, handleSelect })` opens one from code:
+`b3d.openRadialMenu({ title, items, handleSelect, look })` opens one from code:
 either stick or the mouse points, a click or A picks, and B or a click in the
 middle dismisses. It returns its close.
 In a headset, opened from code it hangs ahead of you and either thumbstick
@@ -142,8 +206,13 @@ it is drawn where the press landed, a hand-span wide and turned to you, and
 the controller's ray points at it: aim at a slice and let go, or aim at the
 middle and let go to pick nothing. Rest on a chevron to go down a level. Given
 `pointer` (a press's client x, y, from a `pointerdown` handler), it is drawn
-there and the press holds it open: the drag from that point lights a slice and letting go picks.
+there and the press holds it open: drag onto a slice and let go.
 Let go without dragging and it stays open, to click.
+
+**With hands** (no controllers), a pinch is the trigger. A pinch dropped for
+a moment by the tracker is still held (`pinchStep`: 200 ms), so a pinch and
+hold opens its ring. The pinch that opened a ring leaves it open when it goes
+with nothing lit; pinch a slice to pick it, or the middle to close the ring.
 
 `b3d.meshMenu(mesh, { tap, menu, title, handleSelect })` puts a ring on a
 press and hold on a mesh (or its children; or pass a test on the mesh pressed).
@@ -200,7 +269,8 @@ round the ring lands there by accident. A gated slice is narrow, with empty
 space either side, and is drawn as a T: the stem from the middle out, an arm
 along the rim each way. The inventory's drop and close are gated; so would be a shop's "sell all
 junk" or "repair all". `icon` is an icon name. Up to
-eight read well.
+eight read well with their names; past that the ring draws icons alone (see
+"A crowded ring"), so give each item an icon.
 
 **Sub-rings.** An item with `items` (a list, or a function read when it
 opens) opens them in its place, marked by a chevron at its rim. Its way
@@ -236,7 +306,8 @@ press did not open is drawn straight ahead of your eyes. `b3d.openSystemRing()` 
 with no visible UI still has all of it a hold away.
 
 `radialMenuSvg(items, options)` is the drawing alone (a `highlight(i)` on
-it moves the lit slice in place); `radialPick` (radial-layout) is the pick.
+it moves the lit slice in place); `radialPick` (radial-layout) is the pick,
+and `radialPlace(at, size, canvasRect)` is where a ring goes on a canvas.
 */
 /*{ "parent": "ui" }*/
 
@@ -302,17 +373,33 @@ export interface RadialMenuSvg extends SVGSVGElement {
   /**
    * Light item `i` (-1: none), in place. `armed` is a gated item pulled into
    * and waiting for its sideways move: drawn half lit, its edge solid.
+   * `keepName`: unlit, a crowded ring still names the slice that was lit (a
+   * pick blinking).
    */
-  highlight(i: number, armed?: number): void
+  highlight(i: number, armed?: number, keepName?: boolean): void
   /** The lit item, -1 for none. */
   readonly lit: number
   /** Light the hub (the pointer is over it: a click dismisses, or picks the middle), or not. */
   hubLit(zone: RadialHubZone): void
   readonly items: readonly RadialItem[]
+  /** Drawn with icons alone, the lit slice named in the middle (`radialCrowded`). */
+  readonly compact: boolean
+  /**
+   * Room above the ring's square, in drawing units (`RADIAL_TIP` or 0): the
+   * drawing is that much taller than `RADIAL_SIZE`, and the ring's middle is
+   * that much lower in it.
+   */
+  readonly head: number
 }
 
 /** The drawing's size, in its own units (a square). */
 export const RADIAL_SIZE = 400
+
+/** The room a name over the ring takes above it (`tip`), drawing units. */
+export const RADIAL_TIP = 52
+
+/** A ring of more slices than this draws icons alone (`radialCrowded`). */
+export const RADIAL_ROOMY = 8
 
 const R_OUT = 190
 const R_IN = 70
@@ -442,6 +529,37 @@ function gatedWedge(from: number, to: number, reach: number): string {
   )
 }
 
+/** A label's lines: one, or two split at the middle space. */
+function labelLines(label: string): string[] {
+  const words = label.split(' ')
+  if (!(label.length > 8 && words.length > 1)) return [label]
+  let best = 1
+  for (let k = 1; k < words.length; k++) {
+    const a = words.slice(0, k).join(' ').length
+    const b = words.slice(k).join(' ').length
+    const was = Math.abs(
+      words.slice(0, best).join(' ').length - words.slice(best).join(' ').length
+    )
+    if (Math.abs(a - b) < was) best = k
+  }
+  return [words.slice(0, best).join(' '), words.slice(best).join(' ')]
+}
+
+const longestOf = (lines: string[]) =>
+  Math.max(...lines.map((l) => [...l].length))
+
+/**
+ * A label's size as drawn in a slice. One character (a keyboard's accent, a
+ * punctuation mark) is a small glyph: drawn larger.
+ */
+const labelSize = (lines: string[], scale: number) => {
+  const longest = longestOf(lines)
+  return (longest > 9 ? 17 : longest === 1 ? 26 : 21) * scale
+}
+
+/** How wide a character is drawn, as a share of its font size (an estimate). */
+const CHAR_EM = 0.56
+
 /** A label in a slice: one line, or two split at the middle space. */
 function labelText(
   label: string,
@@ -449,28 +567,12 @@ function labelText(
   cy: number,
   ink: string,
   scale = 1,
-  weight: string = w3dTheme.headingWeight
+  weight: string = w3dTheme.headingWeight,
+  fit: { lines: string[]; size: number } | null = null
 ) {
   const { text, tspan } = svgElements
-  const words = label.split(' ')
-  let lines = [label]
-  if (label.length > 8 && words.length > 1) {
-    let best = 1
-    for (let k = 1; k < words.length; k++) {
-      const a = words.slice(0, k).join(' ').length
-      const b = words.slice(k).join(' ').length
-      const was = Math.abs(
-        words.slice(0, best).join(' ').length -
-          words.slice(best).join(' ').length
-      )
-      if (Math.abs(a - b) < was) best = k
-    }
-    lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')]
-  }
-  // One character (a keyboard's accent, a punctuation mark) is a small glyph:
-  // drawn larger.
-  const longest = Math.max(...lines.map((l) => [...l].length))
-  const size = (longest > 9 ? 17 : longest === 1 ? 26 : 21) * scale
+  const lines = fit?.lines ?? labelLines(label)
+  const size = fit?.size ?? labelSize(lines, scale)
   const top = cy - ((lines.length - 1) * size * 1.1) / 2 + size * 0.35
   return text(
     {
@@ -482,6 +584,116 @@ function labelText(
     },
     ...lines.map((l, i) => tspan({ x: cx, y: top + i * size * 1.1 }, l))
   )
+}
+
+/** How far text may run past its slice's edge (the gap between slices), drawing units. */
+const SLACK = 6
+
+/*
+Does a box of text (w by h, centred at cx, cy, upright whatever the slice's
+angle) lie in the slice from `from` to `to`? Each corner must be between the
+hub and the rim and within the slice's angle, give or take SLACK.
+*/
+function boxInSlice(
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  from: number,
+  to: number
+): boolean {
+  const TAU = Math.PI * 2
+  if (to - from >= TAU - 1e-6) return true
+  const mid = (from + to) / 2
+  const halfSpan = (to - from) / 2
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1]) {
+      const x = cx + (sx * w) / 2
+      const y = cy + (sy * h) / 2
+      const r = Math.hypot(x, y)
+      if (r < R_IN - SLACK || r > R_OUT + SLACK) return false
+      const a = Math.atan2(x, -y)
+      const off = Math.abs(((((a - mid + Math.PI) % TAU) + TAU) % TAU) - Math.PI)
+      if (off > halfSpan + SLACK / r) return false
+    }
+  return true
+}
+
+/** Where item `i` of `items` is drawn, and its slice. */
+function slotOf(i: number, items: readonly RadialItem[]) {
+  const { from, to } = radialSlice(i, items)
+  const at = radialSlot(i, items)
+  const rMark = items[i].gated ? (R_IN + R_OUT - ARM) / 2 : R_ICON
+  return { from, to, cx: at.x * rMark, cy: at.y * rMark, at }
+}
+
+/** Does item `i`'s name fit its slice, drawn as a roomy ring draws it? */
+function nameFits(
+  i: number,
+  items: readonly RadialItem[],
+  fontScale: number
+): boolean {
+  const item = items[i]
+  const { from, to, cx, cy } = slotOf(i, items)
+  if (item.icon) {
+    // Under its icon: one line.
+    const w = [...item.label].length * 19 * CHAR_EM
+    return boxInSlice(cx, cy + 18, w, 19, from, to)
+  }
+  const lines = labelLines(item.label)
+  const size = labelSize(lines, fontScale)
+  const w = longestOf(lines) * size * CHAR_EM
+  return boxInSlice(cx, cy, w, lines.length * size * 1.1, from, to)
+}
+
+/**
+ * Is a ring CROWDED? It is when it has more than `RADIAL_ROOMY` slices, or
+ * when a slice's name would not fit it (run over its neighbours). A crowded
+ * ring is drawn with icons alone, and names the slice being pointed at in the
+ * middle: a ring is read by where things are, and a name is needed only for
+ * the one you are about to pick.
+ */
+export function radialCrowded(
+  items: readonly RadialItem[],
+  fontScale = 1
+): boolean {
+  const drawn = items.filter((it) => !it.spacer)
+  if (drawn.length > RADIAL_ROOMY) return true
+  return items.some((it, i) => !it.spacer && !nameFits(i, items, fontScale))
+}
+
+/*
+A name with no icon in a crowded ring still has to be drawn: as large as fits
+its slice, down to FLOOR; below that it is cut short, with an ellipsis (the
+middle names it in full when it is pointed at).
+*/
+function fitName(
+  i: number,
+  items: readonly RadialItem[],
+  fontScale: number
+): { lines: string[]; size: number } {
+  const FLOOR = 12
+  const { from, to, cx, cy } = slotOf(i, items)
+  let lines = labelLines(items[i].label)
+  const fits = (size: number) =>
+    boxInSlice(
+      cx,
+      cy,
+      longestOf(lines) * size * CHAR_EM,
+      lines.length * size * 1.1,
+      from,
+      to
+    )
+  for (let size = labelSize(lines, fontScale); size >= FLOOR; size -= 1)
+    if (fits(size)) return { lines, size }
+  // One line, cut until it fits.
+  let text = [...items[i].label]
+  lines = [text.join('')]
+  while (text.length > 1 && !fits(FLOOR)) {
+    text = text.slice(0, -1)
+    lines = [text.join('').trimEnd() + '…']
+  }
+  return { lines, size: FLOOR }
 }
 
 /*
@@ -508,6 +720,8 @@ export interface RadialLook {
   centre?: string
   fontScale?: number
   fontWeight?: string
+  /** Icons alone, the slice pointed at named in the middle (default: when crowded). */
+  compact?: boolean
 }
 
 export function radialMenuSvg(
@@ -530,17 +744,30 @@ export function radialMenuSvg(
      * a button's colour, in place of the title.
      */
     centre?: string
+    /**
+     * Icons alone, the slice pointed at named in the middle. Default: when
+     * the ring is crowded (`radialCrowded`).
+     */
+    compact?: boolean
+    /**
+     * Also name the slice pointed at ABOVE the ring, in room of its own
+     * (`RADIAL_TIP`): for a ring a finger is on, which covers the middle.
+     * Only a compact ring draws it.
+     */
+    tip?: boolean
   } = {}
 ): RadialMenuSvg {
   const fontScale = options.fontScale ?? 1
   const fontWeight = options.fontWeight ?? w3dTheme.headingWeight
-  const { path, text, g, svg, circle } = svgElements
+  const compact = options.compact ?? radialCrowded(items, fontScale)
+  const head = compact && options.tip ? RADIAL_TIP : 0
+  const { path, text, g, svg, circle, rect, tspan } = svgElements
   const n = Math.max(1, items.length)
   const half = RADIAL_SIZE / 2
   const theme = w3dTheme
   const slices: SVGPathElement[] = []
   const inks: SVGElement[] = []
-  const ring = g({ transform: `translate(${half} ${half})` })
+  const ring = g({ transform: `translate(${half} ${half + head})` })
   /*
   A slice's two fills, at rest and lit. A coloured item is its colour mixed
   45% toward the theme's button at rest and the colour itself when lit, with
@@ -602,29 +829,35 @@ export function radialMenuSvg(
     const cy = at.y * rMark
     const ink = item.disabled ? theme.muted : fills[i].ink ?? theme.text
     // An icon carries its name under it, on the slice: the centre does not
-    // change while you choose.
+    // change while you choose. In a crowded ring the icon stands alone,
+    // larger, and the middle names what is pointed at.
     const glyph = item.icon
-      ? (g(
-          mark(item.icon, { color: ink, size: 34, x: cx - 17, y: cy - 30 }),
-          text(
-            {
-              x: cx,
-              y: cy + 24,
-              'text-anchor': 'middle',
-              'font-size': 19,
-              'font-family': theme.fontFamily,
-              fill: ink,
-            },
-            item.label
-          )
-        ) as unknown as SVGElement)
+      ? compact
+        ? (g(
+            mark(item.icon, { color: ink, size: 44, x: cx - 22, y: cy - 22 })
+          ) as unknown as SVGElement)
+        : (g(
+            mark(item.icon, { color: ink, size: 34, x: cx - 17, y: cy - 30 }),
+            text(
+              {
+                x: cx,
+                y: cy + 24,
+                'text-anchor': 'middle',
+                'font-size': 19,
+                'font-family': theme.fontFamily,
+                fill: ink,
+              },
+              item.label
+            )
+          ) as unknown as SVGElement)
       : (labelText(
           item.label,
           cx,
           cy,
           ink,
           fontScale,
-          fontWeight
+          fontWeight,
+          compact && !item.spacer ? fitName(i, items, fontScale) : null
         ) as unknown as SVGElement)
     inks.push(glyph)
     ring.append(glyph)
@@ -718,19 +951,84 @@ export function radialMenuSvg(
       ? fills[current].litInk ?? theme.text
       : theme.text
   const currentLabel = current >= 0 ? items[current].label : ''
+  /*
+  The name in the middle, as large as fits the hub: one line, or two split at
+  the middle space, smaller for a long one.
+  */
+  const HUB_WIDE = RADIAL_HUB * 2 - 18
+  const setHubLabel = (name: string) => {
+    const lines = name ? labelLines(name) : ['']
+    const size = Math.max(
+      11,
+      Math.min(24, HUB_WIDE / Math.max(1, longestOf(lines) * CHAR_EM))
+    )
+    label.setAttribute('font-size', String(size))
+    label.replaceChildren(
+      ...lines.map((l, k) =>
+        tspan(
+          { x: 0, y: (lines.length > 1 ? 14 : 22) + k * size * 1.1 },
+          l
+        )
+      )
+    )
+  }
   hub.setAttribute('fill', hubFill)
-  label.textContent = currentLabel
+  setHubLabel(currentLabel)
   label.setAttribute('fill', hubInk)
   if (hubFill !== theme.panelBg && options.centre == null) {
     title.setAttribute('fill', hubInk)
     title.setAttribute('opacity', '0.7')
   }
+  /*
+  THE NAME OVER THE RING (`tip`): a pill in room of its own above the ring,
+  shown while a slice is lit. A finger on a slice in the top half covers the
+  middle (the hand comes from below), so the name there cannot be read; above
+  the ring it always can.
+  */
+  const TIP_FONT = 24
+  const tipBox = rect({
+    y: -half - head + 6,
+    height: 38,
+    rx: 19,
+    ry: 19,
+    fill: theme.panelBg,
+    stroke: 'rgba(255,255,255,0.25)',
+    'stroke-width': 2,
+  })
+  const tipText = text(
+    {
+      x: 0,
+      y: -half - head + 6 + 19 + TIP_FONT * 0.35,
+      'text-anchor': 'middle',
+      'font-size': TIP_FONT,
+      'font-family': theme.fontFamily,
+      'font-weight': theme.headingWeight,
+      fill: theme.text,
+    },
+    ''
+  )
+  const tip = g({ display: 'none' }, tipBox, tipText)
+  if (head > 0) ring.append(tip)
+  const setTip = (name: string) => {
+    if (head === 0) return
+    tip.setAttribute('display', name ? '' : 'none')
+    if (!name) return
+    // As wide as its name, never wider than the drawing.
+    let shown = name
+    const wide = (t: string) => [...t].length * TIP_FONT * CHAR_EM + 36
+    while ([...shown].length > 2 && wide(shown) > RADIAL_SIZE - 8)
+      shown = [...shown].slice(0, -2).join('').trimEnd() + '…'
+    const w = wide(shown)
+    tipText.textContent = shown
+    tipBox.setAttribute('x', String(-w / 2))
+    tipBox.setAttribute('width', String(w))
+  }
   const el = svg(
     {
       xmlns: 'http://www.w3.org/2000/svg',
-      viewBox: `0 0 ${RADIAL_SIZE} ${RADIAL_SIZE}`,
+      viewBox: `0 0 ${RADIAL_SIZE} ${RADIAL_SIZE + head}`,
       width: RADIAL_SIZE,
-      height: RADIAL_SIZE,
+      height: RADIAL_SIZE + head,
       // A pick blinks between two pictures: the texture keeps them.
       'data-texture-cache': '',
     },
@@ -738,6 +1036,7 @@ export function radialMenuSvg(
   ) as unknown as RadialMenuSvg
   let lit = -1
   let armedNow = -1
+  let zoneNow: RadialHubZone = null
   // An Event of the element's own window (a test's DOM has its own).
   const askRepaint = () => {
     const view = el.ownerDocument?.defaultView as
@@ -745,9 +1044,10 @@ export function radialMenuSvg(
       | null
     el.dispatchEvent(new (view?.Event ?? Event)('panelrepaint'))
   }
-  const highlight = (i: number, armed = -1) => {
+  const highlight = (i: number, armed = -1, keepName = false) => {
     const next = i >= 0 && i < items.length && !items[i].disabled ? i : -1
     if (next === lit && armed === armedNow) return
+    const named = lit
     lit = next
     armedNow = armed
     slices.forEach((s, k) => {
@@ -767,16 +1067,29 @@ export function radialMenuSvg(
       )
       s.setAttribute('stroke-width', k === lit && items[k].color ? '4' : '2')
     })
+    // A crowded ring names the slice pointed at: in the middle, in place of
+    // what is current, and over the ring for a finger.
+    // A pick blinking (`keepName`) goes dark and lit again under one name.
+    const name = lit >= 0 ? lit : keepName ? named : -1
+    if (compact) {
+      setTip(name >= 0 ? items[name].label : '')
+      if (zoneNow == null) {
+        setHubLabel(name >= 0 ? items[name].label : currentLabel)
+        label.setAttribute('fill', name >= 0 ? theme.text : hubInk)
+        hub.setAttribute('fill', name >= 0 ? theme.panelBg : hubFill)
+        if (hubFill !== theme.panelBg && options.centre == null)
+          title.setAttribute('fill', name >= 0 ? theme.muted : hubInk)
+      }
+    }
     // Drawn on the next frame, not on its panel's timer (a blink is 1/30 s).
     askRepaint()
   }
-  let zoneNow: RadialHubZone = null
   const hubLit = (zone: RadialHubZone) => {
     if (zone === zoneNow) return
     zoneNow = zone
     if (zone != null) highlight(-1)
     hub.setAttribute('fill', zone ? halfAccent : hubFill)
-    label.textContent = zone === 'close' ? zone : currentLabel
+    setHubLabel(zone === 'close' ? zone : currentLabel)
     label.setAttribute('fill', zone ? theme.text : hubInk)
     askRepaint()
   }
@@ -785,6 +1098,8 @@ export function radialMenuSvg(
     highlight: { value: highlight },
     lit: { get: () => lit },
     items: { value: items },
+    compact: { value: compact },
+    head: { value: head },
   })
   return el
 }

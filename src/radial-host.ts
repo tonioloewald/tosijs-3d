@@ -21,6 +21,7 @@ import {
   DPAD_HOLD_MS,
   radialLayout,
   radialPick,
+  radialPlace,
   type GateState,
   type PressState,
 } from './radial-layout.js'
@@ -28,6 +29,7 @@ import {
   radialMenuSvg,
   RADIAL_HUB,
   RADIAL_SIZE,
+  RADIAL_TIP,
   type RadialHubZone,
   type RadialItem,
   type RadialLook,
@@ -125,8 +127,11 @@ export interface RadialScene {
    */
   uiOwns(button: keyof VirtualGamepad): boolean
   /**
-   * Show an SVG over the scene, centred on `at` (client x, y) when given, else
-   * in the middle; returns its close.
+   * Show an SVG over the scene, `height` CSS pixels tall. Given `at` (client
+   * x, y), its middle is exactly there at exactly that height: the host has
+   * already fitted it to the canvas (`radialPlace`), and measures the pointer
+   * from it. With no `at` (a scene with no canvas to measure), in the middle,
+   * fitted by the scene. Returns its close.
    */
   present(
     svg: SVGSVGElement,
@@ -153,9 +158,16 @@ export interface RadialScene {
   /**
    * In a headset, is a controller's trigger down? The press that opens a ring
    * on a panel goes to the panel's layer, so the scene never hears its
-   * release: the trigger itself is the only reliable word.
+   * release: the trigger itself is the only reliable word. A hand's pinch
+   * counts, held through a short loss (`pinchStep`).
    */
   xrTriggerHeld?(): boolean
+  /**
+   * In a headset, was the latest press a HAND's pinch, not a controller's
+   * trigger? A pinch is easily lost, so a ring it opened stays open when it
+   * goes with nothing lit (see `tick`).
+   */
+  xrByHand?(): boolean
   /** The canvas (pointer picking, flat). */
   canvas(): HTMLCanvasElement | null
   /** The headset's controllers' gamepads (either thumbstick points). */
@@ -233,6 +245,23 @@ export function withBack(items: RadialItem[]): RadialItem[] {
 }
 /** A slice unlit by the stick springing back this recently still picks on release, ms. */
 const RELEASE_GRACE_MS = 150
+/**
+ * How far the press that opened a ring moves before it points, CSS pixels. A
+ * finger at rest wanders a few; and a ring moved to stay on screen is not
+ * under the press, so what is under it must not light by itself.
+ */
+const DRAG_START = 12
+/** A drag from the middle of a ring lights a slice this far out, CSS pixels: a flick. */
+const FLICK_PX = 30
+/*
+HOW STILL A HOLD MUST BE, CSS pixels from where it was pressed. A mouse sits
+still. A finger does not, and a headset's laser in its flat browser (which
+arrives as a touch pointer) still less: of its presses that ended near where
+they began, 40% had moved more than 8 px and 13% more than 20 (this site's
+own input traces, 1,080 presses). At 8 px a held trigger mostly became a drag,
+and the view turned instead of the ring opening.
+*/
+const HOLD_STILL = { mouse: 8, touch: 20 }
 /*
 A PICK BLINKS, as a Mac menu's chosen item did. It is lit when picked, then
 off, on, off, on, a thirtieth of a second each (4/30 in all), and then the
@@ -256,8 +285,20 @@ interface Open {
   opener: RadialHold | null
   /** A and B must be let go of before they pick (the press that opened it). */
   armed: boolean
-  /** Where it is drawn (client x, y), or null: the middle of the canvas. */
+  /** Where its middle is drawn (client x, y), or null: the middle of the canvas. */
   centre: { x: number; y: number } | null
+  /** Its side as drawn, CSS pixels. */
+  size: number
+  /** Drawing units per CSS pixel, as drawn: the pointer is read in drawing units. */
+  scale: number
+  /** It could not be centred on the press that opened it (it would have left the canvas). */
+  offCentre: boolean
+  /** The press that opened it has moved far enough to point (`DRAG_START`). */
+  dragged: boolean
+  /** Opened by a finger: room is kept above it for the name of the slice pointed at. */
+  touch: boolean
+  /** The press that opened it still holds it (its first hold). */
+  firstHold: boolean
   /** In a headset, where the press landed (the ring is drawn there), or null. */
   xrAt: unknown
   /** Where it is drawn in a headset: `xrAt`, else ahead of the eyes. */
@@ -270,6 +311,8 @@ interface Open {
   /** The slice lit until the pointing came back to the middle, and when (release grace). */
   lastLit: number
   unlitAt: number
+  /** Was the lit slice lit by a stick (which springs back), not a pointer? */
+  litByStick: boolean
   /**
    * Opened or left by a rest: the slice the pointing is on as it opens does
    * not light until the pointing moves off it (`skip`, read on the next tick).
@@ -295,8 +338,18 @@ export class RadialHost {
   private pointerHeld = false
   /** The pointer's last client position (flat). */
   private client: { x: number; y: number } | null = null
-  /** Where a pointer-held ring was opened (client): it picks by the drag from here. */
+  /**
+   * Where the press that opened the ring (and still holds it) began, client
+   * x and y. Null once that press is over: a later press holds the ring too,
+   * and points from its first moment.
+   */
   private origin: { x: number; y: number } | null = null
+  /**
+   * Was the latest press a finger's? Null before any press is heard (a ring
+   * opened from code by the first tap on a page): then a device whose main
+   * pointer is a finger counts as one.
+   */
+  private touch: boolean | null = null
   private meshHolds: {
     test: (mesh: unknown) => boolean
     action: MeshHoldAction
@@ -373,9 +426,13 @@ export class RadialHost {
     const open = this.open
     if (open != null && open.heldBy == null && this.scene.xrActive) {
       open.heldBy = { pointer: true }
+      open.firstHold = false
       return
     }
     if (open != null || mesh == null) return
+    // A pinch lost and made again on the same thing (see `pinchStep`) is the
+    // same hold: its time does not start over.
+    if (this.scene.xrActive && this.pending?.mesh === mesh) return
     const hold = this.meshHolds.find((h) => h.test(mesh))
     if (hold) this.pending = { action: hold.action, mesh, since: realNow(), at }
   }
@@ -407,7 +464,28 @@ export class RadialHost {
       this.pointerHeld = true
     }
     this.origin = heldBy?.pointer ? at : null
-    const centre = this.scene.xrActive ? null : at
+    /*
+    WHERE IT IS DRAWN, flat: fitted to the canvas (`radialPlace`: no bigger
+    than most of its shorter side, so a ring fits a phone held upright),
+    centred on the press and moved only to stay on the canvas. The pointer is
+    then read from THAT middle, in the drawing's units: what lights is the
+    slice under the pointer, at whatever size and wherever the ring ended up.
+    */
+    const flat = !this.scene.xrActive
+    const want = opts.size ?? RADIAL_SIZE
+    const rect = flat
+      ? this.scene.canvas()?.getBoundingClientRect() ?? null
+      : null
+    const touch =
+      rect != null &&
+      (this.touch ??
+        (typeof matchMedia === 'function' &&
+          matchMedia('(hover: none) and (pointer: coarse)').matches))
+    const placed =
+      rect != null && rect.width > 0 && rect.height > 0
+        ? radialPlace(at, want, rect, touch ? RADIAL_TIP / RADIAL_SIZE : 0)
+        : null
+    const centre = !flat ? null : placed ? { x: placed.x, y: placed.y } : at
     const xrAt =
       this.scene.xrActive && heldBy?.pointer
         ? this.scene.xrPressPoint?.() ?? null
@@ -415,6 +493,12 @@ export class RadialHost {
     const open: Open = {
       svg: null as unknown as RadialMenuSvg,
       centre,
+      size: placed?.size ?? want,
+      scale: placed ? RADIAL_SIZE / placed.size : 1,
+      offCentre: placed?.moved === true,
+      dragged: false,
+      touch: placed != null && touch,
+      firstHold: heldBy?.pointer === true,
       xrAt,
       // A ring a controller ray did not open is drawn where you look and
       // pointed at with a stick: a resting ray must not light a slice that
@@ -440,6 +524,7 @@ export class RadialHost {
       skip: null,
       lastLit: -1,
       unlitAt: -Infinity,
+      litByStick: false,
     }
     this.show(open)
     this.open = open
@@ -457,15 +542,20 @@ export class RadialHost {
     const svg = radialMenuSvg(open.items, {
       title: open.title,
       ...open.opts.look,
+      // A finger covers the middle: a crowded ring names its slice above too.
+      tip: open.touch,
     })
     open.svg = svg
+    // The drawing is taller by its room above (`head`); the ring's middle
+    // stays where it is.
+    const head = svg.head / open.scale
+    const frame = {
+      height: open.size + head,
+      at: open.centre && { x: open.centre.x, y: open.centre.y - head / 2 },
+    }
     open.close =
-      this.scene.present(
-        svg,
-        open.opts.size ?? RADIAL_SIZE,
-        open.centre,
-        open.xrPlace
-      ) ?? this.domFallback(svg)
+      this.scene.present(svg, frame.height, frame.at, open.xrPlace) ??
+      this.domFallback(svg, open.size, frame)
     open.stickGate = gateState()
     open.pointerGate = gateState()
     open.armed = false
@@ -610,7 +700,7 @@ export class RadialHost {
         if (phase >= BLINK_PHASES) {
           this.blink = null
           this.act(bl.open, bl.pick)
-        } else bl.open.svg.highlight(phase % 2 === 0 ? -1 : bl.pick)
+        } else bl.open.svg.highlight(phase % 2 === 0 ? -1 : bl.pick, -1, true)
         return
       }
     }
@@ -642,11 +732,7 @@ export class RadialHost {
     // the view), a ring held by the pointer once held long enough.
     const pending = this.pending
     if (pending != null) {
-      const moved =
-        pending.at != null &&
-        this.client != null &&
-        Math.hypot(this.client.x - pending.at.x, this.client.y - pending.at.y) >
-          8
+      const moved = this.pendingMoved()
       if (!this.pointerHeld) {
         this.pending = null
         if (!moved) pending.action.tap?.(pending.mesh)
@@ -711,7 +797,10 @@ export class RadialHost {
     if (open == null) return
     // In a headset a ring waiting for a press (a sub-ring) is held again by
     // a new trigger press: aim, let go to pick.
-    if (xrPressed && open.heldBy == null) open.heldBy = { pointer: true }
+    if (xrPressed && open.heldBy == null) {
+      open.heldBy = { pointer: true }
+      open.firstHold = false
+    }
     // Let go of what held it open: pick what is lit. A pointer let go with
     // nothing lit (a click, not a drag) leaves it open, to click a slice.
     /*
@@ -748,14 +837,39 @@ export class RadialHost {
       const structural =
         lit >= 0 &&
         (isRadialBack(open.items[lit]) || open.items[lit]?.items != null)
-      // A pointer let go on nothing leaves the ring open to click, except in
-      // a headset, where letting go in the middle is the way out.
-      if (!(open.heldBy.pointer && lit < 0) || this.scene.xrActive)
-        return this.close(structural ? -1 : lit)
+      /*
+      A POINTER LET GO ON NOTHING. The press that opened the ring leaves it
+      open, to press again (a hold, then a look, then a choice). A later
+      press let go in the middle, or in the dead space beside a slice set
+      apart, closes it: that is a tap on the hub, or a slide back to it. Let
+      go on a slice that did not light (greyed, or a gate not yet confirmed),
+      it stays open: nothing was chosen and nothing was refused. In a headset
+      letting go in the middle is always the way out.
+      */
+      const onSlice =
+        this.pointer != null &&
+        radialPick(this.pointer, open.items, { deadzone: RADIAL_HUB }) >= 0
+      /*
+      A HAND'S PINCH is the exception in a headset: it is easily lost, and a
+      ring that closed whenever the pinch that opened it dropped could hardly
+      be used (Tonio: "releasing the pinch instantly closes the menu"). So
+      the pinch that opened a ring leaves it open when it goes with nothing
+      lit, as a press does on a screen; pinch again on a slice to pick it, or
+      in the middle to close.
+      */
+      const stays =
+        open.heldBy.pointer === true &&
+        lit < 0 &&
+        (this.scene.xrActive
+          ? open.firstHold && this.scene.xrByHand?.() === true
+          : open.firstHold || onSlice)
+      if (!stays) return this.close(structural ? -1 : lit)
       open.heldBy = null
+      open.firstHold = false
       this.origin = null
       this.pointer = null
       open.armed = false
+      open.dragged = false
     }
     // Either stick points (either thumbstick in a headset); else the
     // mouse, from the middle.
@@ -764,10 +878,27 @@ export class RadialHost {
     const stick = this.stick(pad)
     if (stick != null)
       at = gatedPick(open.stickGate, stick, items, { deadzone: 0.5 })
-    // Clicked rather than dragged, the hub is a target: the deadzone is its
-    // size. So it is for a ray tapping a ring drawn where you look.
-    const dz = open.heldBy?.pointer && !gazeRing ? 30 : RADIAL_HUB
-    if (at.pick < 0 && !at.blocked && this.pointer != null)
+    const byStick = at.pick >= 0 || at.blocked
+    /*
+    THE MIDDLE. A ring is read in its own units, so the hub is the hub at any
+    size. Dragged from its middle by the press that opened it, a slice lights
+    sooner (`FLICK_PX`): a flick, not a journey to the hub's edge. Anything
+    else points at the ring as drawn, and the hub is the hub: a press that
+    came back, a ray on a ring drawn where you look, and a ring that had to be
+    moved away from the press to stay on screen.
+    */
+    const opening = open.heldBy?.pointer === true && this.origin != null
+    const flick = this.scene.xrActive
+      ? open.heldBy?.pointer === true && !gazeRing
+      : opening && !open.offCentre
+    const dz = !flick
+      ? RADIAL_HUB
+      : this.scene.xrActive
+      ? FLICK_PX
+      : Math.min(RADIAL_HUB, FLICK_PX * open.scale)
+    // The press that opened it points once it has moved (`DRAG_START`).
+    const waits = opening && !open.dragged && !this.scene.xrActive
+    if (at.pick < 0 && !at.blocked && this.pointer != null && !waits)
       at = gatedPick(open.pointerGate, this.pointer, items, { deadzone: dz })
     // Just opened by a rest: what the pointing is on now waits for it to
     // move off.
@@ -809,13 +940,16 @@ export class RadialHost {
     if (at.blocked) open.svg.highlight(-1, at.armed)
     else if (pick >= 0 && pick !== open.svg.lit) {
       open.svg.highlight(pick)
+      open.litByStick = byStick
       if (open.svg.lit === pick) this.scene.rumble('tick')
     }
     // Back in the middle (a stick let go): nothing lit, so letting go of the
-    // hold picks nothing. That is the way out, and out of a gate too.
+    // hold picks nothing. That is the way out, and out of a gate too. Only a
+    // STICK gets the release grace: it springs back by itself as the thumb
+    // lifts. A pointer brought back to the middle was brought there.
     else if (pick < 0 && open.svg.lit >= 0) {
-      open.lastLit = open.svg.lit
-      open.unlitAt = now
+      open.lastLit = open.litByStick ? open.svg.lit : -1
+      open.unlitAt = open.litByStick ? now : -Infinity
       open.svg.highlight(-1)
     }
     /*
@@ -849,6 +983,16 @@ export class RadialHost {
       else if (a) open.heldBy = { button: 'buttonA' }
       else this.back()
     }
+  }
+
+  /** Has the press waiting to be a tap or a ring moved too far to be either? */
+  private pendingMoved(): boolean {
+    const pending = this.pending
+    if (pending?.at == null || this.client == null) return false
+    return (
+      Math.hypot(this.client.x - pending.at.x, this.client.y - pending.at.y) >
+      (this.touch ? HOLD_STILL.touch : HOLD_STILL.mouse)
+    )
   }
 
   /** Is the pointer over the hub (within `radius` of the middle)? A click there dismisses. */
@@ -918,31 +1062,33 @@ export class RadialHost {
     const move = (e: PointerEvent) => {
       this.client = { x: e.clientX, y: e.clientY }
       const open = this.open
-      if (open == null) return
-      // A ring held by the pointer picks by the drag from where it opened;
-      // the drag is the ring's, so the view does not turn with it.
-      if (open.heldBy?.pointer && this.origin != null) {
+      /*
+      A PRESS THAT MAY BECOME A RING HOLDS THE VIEW STILL while that is
+      decided: a wandering pointer is not yet a drag, so the camera does not
+      turn with it. Past the tolerance it is a drag, and the camera has it
+      from there (the usual drag threshold).
+      */
+      if (open == null && this.pending != null && !this.pendingMoved())
         e.stopPropagation()
-        this.pointer = {
-          x: e.clientX - this.origin.x,
-          y: e.clientY - this.origin.y,
-        }
-        return
+      if (open == null) return
+      if (open.heldBy?.pointer) {
+        // The drag is the ring's, so the view does not turn with it.
+        e.stopPropagation()
+        if (this.origin != null && !open.dragged)
+          open.dragged =
+            Math.hypot(e.clientX - this.origin.x, e.clientY - this.origin.y) >=
+            DRAG_START
       }
-      // Else from the ring's middle: where it opened, or the canvas's.
-      if (open.centre != null) {
-        this.pointer = {
-          x: e.clientX - open.centre.x,
-          y: e.clientY - open.centre.y,
-        }
-        return
+      // From the ring's middle as drawn, in the drawing's units.
+      let c = open.centre
+      if (c == null) {
+        const r = this.scene.canvas()?.getBoundingClientRect()
+        if (r == null) return
+        c = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
       }
-      const c = this.scene.canvas()
-      if (c == null) return
-      const r = c.getBoundingClientRect()
       this.pointer = {
-        x: e.clientX - (r.left + r.width / 2),
-        y: e.clientY - (r.top + r.height / 2),
+        x: (e.clientX - c.x) * open.scale,
+        y: (e.clientY - c.y) * open.scale,
       }
     }
     const release = (e: PointerEvent) => {
@@ -952,6 +1098,7 @@ export class RadialHost {
     const press = (e: PointerEvent) => {
       mouseDown(e)
       this.pointerHeld = true
+      this.touch = e.pointerType === 'touch'
       this.client = { x: e.clientX, y: e.clientY }
       // Heard before the page's own listeners: a press while a ring is open
       // is the ring's (a pick, the hub, a click outside that closes it).
@@ -961,15 +1108,25 @@ export class RadialHost {
       move(e)
       e.stopPropagation()
       e.preventDefault()
-      // The hub dismisses.
-      if (this.hubZone() === 'close') return this.close()
+      /*
+      A PRESS ON AN OPEN RING HOLDS IT, as the press that opened it did: the
+      slice under it lights, sliding lights another, and letting go picks
+      what is lit. So a click on a slice picks it, as it always did; and a
+      finger, which cannot hover, can slide round a ring reading each name
+      before it lets go (a ring of icons is no use otherwise). Let go in the
+      middle and it closes (see `tick`).
+      */
+      open.heldBy = { pointer: true }
+      open.firstHold = false
+      this.origin = null
+      // Lit now, so a tap shorter than a frame still picks. A gated slice is
+      // left to its gate (out into it, then sideways).
       const at =
         this.pointer == null
           ? -1
           : radialPick(this.pointer, open.items, { deadzone: RADIAL_HUB })
-      // A gated slice is picked only once lit (out into it, then sideways).
-      if (open.items[at]?.gated && open.svg.lit !== at) return
-      this.close(at)
+      open.svg.hubLit(null)
+      if (at >= 0 && !open.items[at]?.gated) open.svg.highlight(at)
     }
     const blur = () => this.keys.clear()
     window.addEventListener('keydown', down, true)
@@ -990,8 +1147,15 @@ export class RadialHost {
     }
   }
 
-  /** `flat-ui="dom"`: the drawing over the canvas, centred. */
-  private domFallback(svg: SVGSVGElement): (() => void) | null {
+  /**
+   * `flat-ui="dom"`: the drawing over the canvas, where it was placed (or
+   * centred, when the scene had no canvas to place it on).
+   */
+  private domFallback(
+    svg: SVGSVGElement,
+    size: number,
+    frame: { height: number; at: { x: number; y: number } | null }
+  ): (() => void) | null {
     const c = this.scene.canvas()
     const host = c?.parentElement
     if (host == null) return null
@@ -999,8 +1163,17 @@ export class RadialHost {
     box.style.cssText =
       'position:absolute;inset:0;display:flex;align-items:center;' +
       'justify-content:center;pointer-events:none;z-index:10'
-    svg.style.width = 'min(60%, 60vh)'
-    svg.style.height = 'auto'
+    if (frame.at == null) {
+      svg.style.width = 'min(60%, 60vh)'
+      svg.style.height = 'auto'
+    } else {
+      const r = host.getBoundingClientRect()
+      svg.style.position = 'absolute'
+      svg.style.left = `${frame.at.x - r.left - size / 2}px`
+      svg.style.top = `${frame.at.y - r.top - frame.height / 2}px`
+      svg.style.width = `${size}px`
+      svg.style.height = `${frame.height}px`
+    }
     box.append(svg)
     host.append(box)
     return () => box.remove()

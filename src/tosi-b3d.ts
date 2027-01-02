@@ -284,6 +284,7 @@ document.body.append(
 | `no-xr` | `false` | Suppress the automatic Enter-VR button (WebXR is offered by default when an immersive-vr session is supported) |
 | `xrPassthrough` | `'off'` | `'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering |
 | `xrAnchors` | `'off'` | `'on'` asks the session for WebXR anchors (optional, so a browser without them still enters), for `pinInRoom(point)`: a node pinned to that place in the real room, which stays there however you are moved or scaled. Read on entering a session |
+| `xrLayoutWide` | `0` | In a headset: how wide the rectangle a page's panels are laid out in is, in degrees all the way across (see [system panels](/b3d-panel/)). `0` is auto: as wide as the person's view less a margin (about 82° on a Quest 3). An editor with a column of panels each side might ask for `100` or more; wider than the view, its outer columns are reached by turning the head |
 | `xrMultiview` | `'off'` | ⚠️ Experimental, not working: `'on'` asks for both eyes in one pass (WebXR layers). On a Quest 3 it gave a blank view, and water and sky do not handle multiview |
 | `xrRenderScale` | `0` | In a headset: the fraction of each eye's width and height drawn. `0` is auto (from the device tier: 0.67 on the low tier). Engine hardware scaling does not reach a headset; this does. Read on entering a session |
 | `xrFoveation` | `-1` | In a headset: fixed foveation, 0-1. `-1` is auto (low tier 1, medium 0.5, high 0). Read on entering a session |
@@ -365,7 +366,12 @@ import '@babylonjs/loaders'
 import type { GUI3DManager } from './babylon-optional.js'
 import { touchOrbit } from './touch-orbit.js'
 import { xrControllers, type TosiXRControllerMap } from './gamepad.js'
-import { pressState, pressStep } from './radial-layout.js'
+import {
+  pinchState,
+  pinchStep,
+  pressState,
+  pressStep,
+} from './radial-layout.js'
 import { mergeGamepads, type VirtualGamepad } from './virtual-gamepad.js'
 import { holdMenusOn } from './hold-menus.js'
 import { barMenu } from './bar-menu.js'
@@ -990,6 +996,9 @@ export class B3d extends Component {
     Passthrough); where it has one, the button enters it. Read on entering.
     */
     xrPassthrough: 'off' as 'on' | 'off' | 'offer',
+    // In a headset: how wide the panels' layout rectangle is, degrees all
+    // the way across. 0 is auto: the person's view, less a margin.
+    xrLayoutWide: 0,
     // The ground (biome) shader's form. `auto` is the device tier's: the
     // cheap one on the low tier, and in a headset on the medium tier.
     groundDetail: 'auto' as 'auto' | 'full' | 'lite',
@@ -1891,6 +1900,7 @@ export class B3d extends Component {
   declare xrMultiview: 'on' | 'off'
   declare xrAnchors: 'on' | 'off'
   declare xrPassthrough: 'on' | 'off' | 'offer'
+  declare xrLayoutWide: number
   declare xrGrid: 'on' | 'off' | 'auto'
   declare xrReticle: 'on' | 'off'
   declare scenePanelOpen: boolean
@@ -2456,7 +2466,9 @@ export class B3d extends Component {
     svg: SVGSVGElement,
     height: number,
     stack: number,
-    at: { x: number; y: number } | null = null
+    at: { x: number; y: number } | null = null,
+    /** `at` and `height` are final: the caller fitted it to the canvas. */
+    exact = false
   ): (() => void) | null {
     // A later modal sits a little nearer than the one before, so two open
     // at once (dead, then the tab hidden) do not share a plane: the newer is
@@ -2503,16 +2515,26 @@ export class B3d extends Component {
     // has none.
     const frames = XrFrames.flat(scene, cam)
     const cnv = this.parts.canvas as HTMLCanvasElement
-    const tall = Math.min(height, (cnv.clientHeight || 600) * 0.8)
+    // No taller than most of the canvas, and no WIDER than it: a phone held
+    // upright is narrower than a panel made for a monitor is wide.
+    const vb = svg.viewBox?.baseVal
+    const aspect = vb != null && vb.height > 0 ? vb.width / vb.height : 1
+    const tall = exact
+      ? height
+      : Math.min(
+          height,
+          (cnv.clientHeight || 600) * 0.8,
+          ((cnv.clientWidth || 800) * 0.94) / aspect
+        )
     // Centred on `at` (client x, y) when given, kept wholly on the canvas.
     let left: ScreenLength = '50%'
     let top: ScreenLength = '50%'
     if (at != null) {
       const r = cnv.getBoundingClientRect()
-      const keep = (v: number, size: number) =>
-        Math.max(tall / 2, Math.min(size - tall / 2, v))
-      left = keep(at.x - r.left, r.width)
-      top = keep(at.y - r.top, r.height)
+      const keep = (v: number, size: number, half: number) =>
+        exact ? v : Math.max(half, Math.min(size - half, v))
+      left = keep(at.x - r.left, r.width, (tall * aspect) / 2)
+      top = keep(at.y - r.top, r.height, tall / 2)
     }
     const panel = attachFramePanel(
       scene,
@@ -5960,6 +5982,29 @@ export class B3d extends Component {
     if (this.xrHelper) this.haptic(oneMotor(e), e.ms, hand)
   }
 
+  /*
+  IS A TRIGGER DOWN, for the rings. A controller's trigger is read as it is.
+  A HAND's pinch is held through a short loss (`pinchStep`): hand tracking
+  drops a fingertip for a frame or two, which read as the pinch let go, so a
+  hold started over and a ring closed under a hand that never opened.
+  */
+  private _pinch = pinchState()
+  /** Was the latest press a hand's pinch (not a controller's trigger)? */
+  private _xrByHand = false
+  private _xrSelectHeld(): boolean {
+    let trigger = false
+    let pinched = false
+    for (const c of (this.xrHelper?.input?.controllers ?? []) as any[]) {
+      if (c.inputSource?.gamepad?.buttons?.[0]?.pressed !== true) continue
+      if (c.inputSource.hand != null) pinched = true
+      else trigger = true
+    }
+    if (trigger) this._xrByHand = false
+    else if (pinched) this._xrByHand = true
+    const pinch = pinchStep(this._pinch, pinched, realNow())
+    return trigger || (this._xrByHand && pinch)
+  }
+
   private _radial: RadialHost | null = null
   private _radialHost(): RadialHost {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -5973,17 +6018,17 @@ export class B3d extends Component {
       },
       // Gamepad UI mode owns the D-pad and B: a hold on one waits.
       uiOwns: (button) => self._padUi != null && padUiOwns.has(button),
+      // Flat, the host has fitted the ring to the canvas: drawn exactly
+      // there, so what it measures the pointer from is what is on screen.
       present: (svg, height, at, xrAt) =>
         this.xrActive && xrAt instanceof BABYLON.Vector3
           ? this._presentRingAt(svg, xrAt)
-          : this._presentModal(svg, height, 0, at),
+          : this._presentModal(svg, height, 0, at, at != null),
       xrPressPoint: () => this._xrPressPoint(),
       xrGazePoint: () => this._xrGazePoint(),
       xrPointer: () => this._xrRingPointer(),
-      xrTriggerHeld: () =>
-        ((this.xrHelper?.input?.controllers ?? []) as any[]).some(
-          (c) => c.inputSource?.gamepad?.buttons?.[0]?.pressed === true
-        ),
+      xrTriggerHeld: () => this._xrSelectHeld(),
+      xrByHand: () => this._xrByHand,
       canvas: () => (this.parts?.canvas as HTMLCanvasElement) ?? null,
       xrGamepads: () =>
         (this.xrHelper?.input?.controllers ?? [])
@@ -11078,6 +11123,8 @@ export class B3d extends Component {
       underBar: UNDER_BAR,
       metresPerUnit: XR_PANEL_K,
       distance: XR_BAR_DISTANCE,
+      // The page's own width for it (`xr-layout-wide`), when it gives one.
+      wideDeg: Number(this.xrLayoutWide) || 0,
     })
     const size = { width: vb.width || 400, height: vb.height || 400 }
     // Panels pinned to the bottom go to the view's bottom where the widest

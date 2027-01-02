@@ -160,7 +160,11 @@ back). Give it an `id` and it opens where it was left on the next visit too,
 flat and in a headset, each its own spot (kept in this browser, per page). In a headset the same panels follow you in, laid out by the same pins
 in the view ahead (the safe frustum standing in for the canvas, under the
 system bar), so columns stay columns, nothing overlaps that does not overlap
-on a screen, and nothing opens out of view. One pinned to the bottom sits
+on a screen, and nothing opens out of view. That view is as wide as the
+person's own (see [view-comfort](/view-comfort/)), less a margin: about 82°
+across on a Quest 3. A page with more to lay out, or less, says how wide on
+its scene: `<tosi-b3d xr-layout-wide="100">`, degrees all the way across;
+wider than the view, its outer columns are reached by turning the head. One pinned to the bottom sits
 at the bottom of the view where it is, which is lower ahead of you than at
 the sides. Where you drag them, they
 overlap in one order for both eyes, the last pressed in front, and never

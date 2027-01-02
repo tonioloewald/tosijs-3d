@@ -1,10 +1,15 @@
 /*#
 # edge-tab
 
-In a headset, a panel that would go out of view is drawn as its header: a
-rounded tab at the edge of what you can see, on the side the panel went. Turn
-back toward it and it opens again where it was. Tap the tab and the panel
-comes to where you are looking.
+In a headset, a panel that would go out of view is drawn as a small rounded
+tab at the edge of what you can see, on the side the panel went. Turn back
+toward it and it opens again where it was. Tap the tab and the panel comes to
+where you are looking.
+
+**A tab is a reminder of where a panel is, so it is as small as it can be.**
+A panel with an icon (the one its button on the system bar wears) is that
+icon and an arrow toward the panel, with no words; point at it and it says
+its title, as any icon names itself. A panel with no icon is its title.
 
 This matters most on glasses with a narrow window, such as optical see-through
 AR, where the picture covers a small part of what you see. There a panel cut
@@ -51,11 +56,13 @@ one edge stand side by side.
 
 `attachEdgeTab(scene, { title, icon, handleTap, drawScene })` returns
 `{ update(panel), hide(), collapsed, intoView(margin), mesh, dispose() }`.
+Given an `icon` (an icon name), the tab draws it alone and shows `title` only
+while pointed at; give both, so the tab always has a name.
 Call `update` each frame with the panel's plane (its corners are read from
 its bounds). It returns true while the panel should be hidden and the tab
 shown; `intoView` is then the least turn that would bring the panel into view. A frame
-panel takes `edgeTab: { title }` and does all of this itself, in a session
-only; its default `handleTap` brings it to your gaze.
+panel takes `edgeTab: { title, icon }` and does all of this itself, in a
+session only; its default `handleTap` brings it to your gaze.
 
 `attachEdgeTab` is in the barrel. The rule is pure and lives in this module
 (`tosijs-3d/edge-tab`: `panelExtent`, `edgeCollapsed`, `turnIntoView`,

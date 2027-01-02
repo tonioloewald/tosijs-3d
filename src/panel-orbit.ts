@@ -64,7 +64,11 @@ A page places its system panels once, with the pins it uses on a screen
 the canvas, in CSS pixels. In a headset they are solved in a RECTANGLE that
 stands in for the canvas: the safe frustum, what is in view ahead without
 turning, from just under the system bar to the bottom of the view and as wide
-as the view, each inset by a margin (`xrLayoutRect`). It is measured in the
+as the view, each inset by a margin (`xrLayoutRect`). The view is the
+person's (view-comfort: by default a little past where both eyes see). A page
+whose layout wants more or less room across says so with
+`<tosi-b3d xr-layout-wide="100">`, degrees all the way across: wider than the
+view, its outer columns are reached by turning the head. It is measured in the
 units a panel is drawn in there (a viewBox unit is 1.8 mm at 1.4 m), laid on
 the sphere the panels ride so that equal units are equal angles.
 
@@ -444,8 +448,15 @@ export function clearOfBar(
 
 /** Room kept inside the view around the headset's layout rectangle, degrees. */
 export const XR_LAYOUT_MARGIN_DEG = 5
-/** At most this far either side of ahead: past it you turn to read. */
-export const XR_LAYOUT_HALF_WIDE_DEG = 35
+/**
+ * At most this far either side of ahead, unless the page says otherwise. It
+ * was 35, which left the rectangle 70° across in a headset that shows 108°:
+ * an editor's two columns crowded into the middle of the view.
+ */
+export const XR_LAYOUT_HALF_WIDE_DEG = 50
+
+/** The widest a page may make it, all the way across: past this it is behind you. */
+export const XR_LAYOUT_MAX_WIDE_DEG = 160
 
 /** A length in a layout: units, a fraction of the axis, or of the shorter side. */
 export type LayoutLength = number | `${number}%` | `${number}vmin`
@@ -480,7 +491,9 @@ export interface XrLayoutRect {
  * (no further than `XR_LAYOUT_HALF_WIDE_DEG`) and its bottom the view's
  * bottom AT those sides, each inset by `XR_LAYOUT_MARGIN_DEG`: a view's edges
  * are straight in tangents, so in angles its bottom rises toward its sides
- * (a -45° bottom is -39° at 35° across).
+ * (a -45° bottom is -39° at 35° across). `wideDeg` is the page's own width
+ * for it, all the way across: used as given, whatever the view (wider than
+ * the view, its outer columns are reached by turning the head).
  */
 export function xrLayoutRect(o: {
   barElevationDeg: number
@@ -490,14 +503,21 @@ export function xrLayoutRect(o: {
   underBar: number
   metresPerUnit: number
   distance: number
+  wideDeg?: number
 }): XrLayoutRect {
   const unitDeg = o.metresPerUnit / o.distance / DEG
   const under = o.barElevationDeg - o.barHalfDeg - 0.5
   const topDeg = under + o.underBar * unitDeg
-  const halfWide = Math.max(
-    10,
-    Math.min(XR_LAYOUT_HALF_WIDE_DEG, o.viewHalfWideDeg - XR_LAYOUT_MARGIN_DEG)
-  )
+  const halfWide =
+    o.wideDeg != null && o.wideDeg > 0
+      ? Math.max(10, Math.min(XR_LAYOUT_MAX_WIDE_DEG, o.wideDeg) / 2)
+      : Math.max(
+          10,
+          Math.min(
+            XR_LAYOUT_HALF_WIDE_DEG,
+            o.viewHalfWideDeg - XR_LAYOUT_MARGIN_DEG
+          )
+        )
   const atSides =
     Math.atan(Math.tan(o.viewBottomDeg * DEG) * Math.cos(halfWide * DEG)) / DEG
   const bottomDeg = Math.min(under - 10, atSides + XR_LAYOUT_MARGIN_DEG)

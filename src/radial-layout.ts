@@ -202,6 +202,64 @@ export function gatedPick(
   return { pick: -1, blocked: true, armed: -1 }
 }
 
+/** A ring is never more than this share of its canvas's shorter side. */
+export const RADIAL_FIT = 0.8
+
+/** A rectangle in client pixels (a canvas's `getBoundingClientRect`). */
+export interface RadialRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/** Where a ring is drawn on a canvas (`radialPlace`). */
+export interface RadialPlacement {
+  /** Its middle, client x and y. */
+  x: number
+  y: number
+  /** Its side, CSS pixels (a ring is square). */
+  size: number
+  /** It could not be centred where asked: it was moved to stay on the canvas. */
+  moved: boolean
+}
+
+/**
+ * Where a ring goes on a canvas, and how big. It is `want` pixels across at
+ * most, and never more than `RADIAL_FIT` of the canvas's SHORTER side (a
+ * phone held upright is narrower than a ring is tall). It is centred on `at`
+ * (client x, y; the middle of the canvas when null) and moved only as far as
+ * keeps all of it on the canvas. `head` is room kept clear above it, as a
+ * share of its size (a name shown over a ring a finger is on).
+ */
+export function radialPlace(
+  at: { x: number; y: number } | null,
+  want: number,
+  rect: RadialRect,
+  head = 0
+): RadialPlacement {
+  const size = Math.max(
+    1,
+    Math.min(want, RADIAL_FIT * Math.min(rect.width, rect.height))
+  )
+  const half = size / 2
+  const keep = (v: number, from: number, length: number, before: number) =>
+    length <= size + before
+      ? from + (length + before) / 2
+      : Math.max(from + half + before, Math.min(from + length - half, v))
+  const cx = rect.left + rect.width / 2
+  const cy = rect.top + rect.height / 2
+  const x = keep(at?.x ?? cx, rect.left, rect.width, 0)
+  const y = keep(at?.y ?? cy, rect.top, rect.height, head * size)
+  return {
+    x,
+    y,
+    size,
+    moved:
+      at != null && (Math.abs(x - at.x) > 0.5 || Math.abs(y - at.y) > 0.5),
+  }
+}
+
 /** Item `i`: its angle (radians clockwise from up) and unit position (+y down). */
 export function radialSlot(
   i: number,
@@ -260,4 +318,32 @@ export function pressStep(
   state.since = -1
   state.held = false
   return was ? 'release' : 'tap'
+}
+
+/** How long a pinch may be lost and still count as held, ms (`pinchStep`). */
+export const PINCH_GRACE_MS = 200
+
+/** What `pinchStep` remembers: when the pinch was last seen (ms). */
+export interface PinchState {
+  at: number
+}
+
+export const pinchState = (): PinchState => ({ at: -Infinity })
+
+/**
+ * A hand's pinch, read as HELD THROUGH A SHORT LOSS. Hand tracking drops a
+ * fingertip for a frame or two, which reads as the pinch let go and made
+ * again: a hold that restarts, or a ring that closes under a hand that never
+ * opened. The pinch counts as held until it has been gone for `grace` ms.
+ * (A controller's trigger has no such gaps and is read as it is.) Mutates
+ * `state`.
+ */
+export function pinchStep(
+  state: PinchState,
+  pinched: boolean,
+  now: number,
+  grace = PINCH_GRACE_MS
+): boolean {
+  if (pinched) state.at = now
+  return now - state.at < grace
 }

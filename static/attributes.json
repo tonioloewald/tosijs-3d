@@ -6927,6 +6927,11 @@
         "description": "`'on'`: Enter VR starts an AR session where the device has one (passthrough: your room behind the scene, no sky, no floor grid and no `b3dGround`, which is still there to stand on; a mesh with `metadata.b3dBackdrop` is left out too, and a ground given `metadata.b3dBackdrop = false` is kept; transparent clear colour); elsewhere it enters VR. `'offer'`: where the device has both, the bar's VR button is a menu (VR, Passthrough), a sub-ring in the system ring; where it has one, the button enters it. In AR you are scaled to the scene: you arrive with what the flat view showed a step ahead (`xrFrame(centre, radius)` frames something else), one grip drags the scene, both resize and turn it, and the sticks walk at your scale. `passthrough` is true during such a session, `xrSupport` says which sessions the device offers, and the scene dispatches `xrenter` (`detail.passthrough`) and `xrexit` around every session. Read on entering"
       },
       {
+        "name": "xrLayoutWide",
+        "default": "0",
+        "description": "In a headset: how wide the rectangle a page's panels are laid out in is, in degrees all the way across (see [system panels](/b3d-panel/)). `0` is auto: as wide as the person's view less a margin (about 82° on a Quest 3). An editor with a column of panels each side might ask for `100` or more; wider than the view, its outer columns are reached by turning the head"
+      },
+      {
         "name": "groundDetail",
         "default": "'auto'",
         "description": "The ground shader's form: `full`, `lite` (three noise samples a pixel for eight, for a GPU that cannot afford the full one), or `auto` (from the device tier: lite on the low tier, and in a headset on the medium one)"

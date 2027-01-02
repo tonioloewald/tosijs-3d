@@ -534,10 +534,22 @@ describe('one layout, two presentations', () => {
   test('nothing runs past the bottom of the view: a tall panel is drawn smaller', () => {
     const c = xrLayoutSeat(left(UNDER + 108 + 448), scene, rect, UNDER)
     expect(c.scale).toBeLessThan(1)
-    // The view's bottom where the column is (it rises toward the sides).
-    const az = Math.abs(c.azimuthDeg) + 10
+    // The view's bottom at the panel's own far edge (it rises toward the
+    // sides): its half width as drawn, not a guess at a column's.
+    const halfWide =
+      Math.atan((scene.width * c.scale * 0.0018) / 2 / 1.4) / rad
+    const az = Math.abs(c.azimuthDeg) + halfWide
     const viewBottom = Math.atan(Math.tan(-45 * rad) * Math.cos(az * rad)) / rad
     expect(extent(c, scene.height).bottom).toBeGreaterThan(viewBottom + 1)
+    // And a column at its full size, on the rectangle's bottom, is above the
+    // view's bottom at ITS far edge too (8° from its middle).
+    const full = xrLayoutSeat({ left: 8, bottom: 0 }, tools, rect, UNDER)
+    expect(full.scale).toBe(1)
+    const fullWide = Math.atan((tools.width * 0.0018) / 2 / 1.4) / rad
+    const far = Math.abs(full.azimuthDeg) + fullWide
+    expect(extent(full, tools.height).bottom).toBeGreaterThan(
+      Math.atan(Math.tan(-45 * rad) * Math.cos(far * rad)) / rad
+    )
   })
   test('a column keeps its pinned edge straight and inside the sides of the view', () => {
     const halfAz = (s: {
@@ -585,7 +597,7 @@ describe('one layout, two presentations', () => {
   })
 
   // PINNED TO THE BOTTOM. The rectangle's bottom is the view's at its sides
-  // (35 deg across, -39.3 + 5); ahead the view goes down to -45.
+  // (40 deg across, -37.5 + 5); ahead the view goes down to -45.
   const status = { width: 180, height: 40 }
   const centred = { left: '50%', anchorX: 0.5, bottom: '2%', anchorY: 1 } as const
   const rectBottom = rect.topDeg - rect.height * rect.unitDeg
@@ -594,9 +606,9 @@ describe('one layout, two presentations', () => {
     Math.atan(Math.tan(-45 * rad) * Math.cos(az * rad)) / rad + 5
   test('a narrow panel in the middle goes lower than the rectangle', () => {
     const drop = xrBottomDrop([{ pin: centred, size: status }], rect, UNDER, -45)
-    // About five degrees on a Quest 3: from the sides' bottom to the middle's.
-    expect(drop).toBeGreaterThan(4)
-    expect(drop).toBeLessThan(6)
+    // About seven degrees on a Quest 3: from the sides' bottom to the middle's.
+    expect(drop).toBeGreaterThan(6)
+    expect(drop).toBeLessThan(8)
     const s = xrLayoutSeat(centred, status, rect, UNDER, drop)
     const b = extent(s, status.height).bottom
     // Below the rectangle, and still the margin above the view's bottom at
@@ -684,5 +696,54 @@ describe('the system bar follows the top of the view, inside the lens', () => {
       if (D(view.top) <= D(lens.top))
         expect(bar).toBeCloseTo(D(view.top) - half - XR_VIEW_MARGIN_DEG, 6)
     }
+  })
+})
+
+describe("the headset's layout rectangle: how wide", () => {
+  const base = {
+    barElevationDeg: 15,
+    barHalfDeg: 2.4,
+    viewBottomDeg: -45,
+    underBar: 64,
+    metresPerUnit: 0.0018,
+    distance: 1.4,
+  }
+  const across = (r: { width: number; unitDeg: number }) => r.width * r.unitDeg
+
+  test('it is as wide as the view, less a margin each side', () => {
+    // A Quest 3 with the default comfort: 46 either side.
+    expect(across(xrLayoutRect({ ...base, viewHalfWideDeg: 46 }))).toBeCloseTo(
+      82,
+      6
+    )
+    // It was 70 whatever the view, which crowded two columns.
+    expect(
+      across(xrLayoutRect({ ...base, viewHalfWideDeg: 46 }))
+    ).toBeGreaterThan(70)
+  })
+
+  test('a very wide view is still capped, unless the page asks', () => {
+    expect(across(xrLayoutRect({ ...base, viewHalfWideDeg: 80 }))).toBeCloseTo(
+      100,
+      6
+    )
+  })
+
+  test("a page's own width is used as given, whatever the view", () => {
+    const wide = xrLayoutRect({ ...base, viewHalfWideDeg: 46, wideDeg: 120 })
+    expect(across(wide)).toBeCloseTo(120, 6)
+    const narrow = xrLayoutRect({ ...base, viewHalfWideDeg: 46, wideDeg: 50 })
+    expect(across(narrow)).toBeCloseTo(50, 6)
+    // Not all the way round, and never nothing.
+    expect(
+      across(xrLayoutRect({ ...base, viewHalfWideDeg: 46, wideDeg: 400 }))
+    ).toBeCloseTo(160, 6)
+    expect(
+      across(xrLayoutRect({ ...base, viewHalfWideDeg: 46, wideDeg: 4 }))
+    ).toBeCloseTo(20, 6)
+    // 0 is "not set".
+    expect(
+      across(xrLayoutRect({ ...base, viewHalfWideDeg: 46, wideDeg: 0 }))
+    ).toBeCloseTo(82, 6)
   })
 })

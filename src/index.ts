@@ -521,8 +521,12 @@ export {
 export type { NavPlace, SceneNavigation } from './scene-nav.js'
 export {
   radialMenuSvg,
+  radialCrowded,
   RADIAL_SIZE,
+  RADIAL_ROOMY,
+  RADIAL_TIP,
   type RadialItem,
+  type RadialLook,
   type RadialMenuSvg,
 } from './radial-menu.js'
 export {
@@ -542,6 +546,10 @@ export {
   DPAD_HOLD_MS,
   type PressState,
   type RadialDirection,
+  radialPlace,
+  RADIAL_FIT,
+  type RadialPlacement,
+  type RadialRect,
 } from './radial-layout.js'
 export type {
   DpadAction,

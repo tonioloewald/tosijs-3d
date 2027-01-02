@@ -9,10 +9,12 @@ comfortably: the bottom of the lens is hard to look at, and at the sides one
 eye still sees past where both eyes do.
 
 - **fold**: how much of a panel, as a percentage of it, may be out of view
-  before it folds (50 by default: a panel stays open until its middle leaves
-  the view, so glancing past it does not fold it).
-- **sides**: degrees added to the view on the left and the right (0 by
-  default).
+  before it folds (70 by default: a panel stays open while a good third of
+  it can still be seen, so looking past it, or down at a table, does not
+  fold it).
+- **sides**: degrees added to the view on the left and the right (6 by
+  default: a little past where both eyes see, which on a Quest 3 is 40°
+  either side while each eye sees 54° outward).
 - **top**: degrees added at the top (-18 by default). The system bar sits at
   the top of the view, so this is also where the bar is: about 20° up on a
   Quest 3, whose lens reaches 44°.
@@ -44,7 +46,7 @@ Only what they changed is kept, so the defaults still reach the rest.
 import { viewComfort, setViewComfort } from 'tosijs-3d/view-comfort'
 
 setViewComfort({ bottom: -15 })
-viewComfort() // { fold: 50, sides: 0, top: -18, bottom: -15 }
+viewComfort() // { fold: 70, sides: 6, top: -18, bottom: -15 }
 ```
 
 `editViewComfort()` is the editor's way in: an edit whose `set` and
@@ -71,9 +73,16 @@ export interface ViewComfort {
   bottom: number
 }
 
+/*
+THE DEFAULTS WERE TOO NARROW (Tonio, in a headset: "the default frustum in VR
+is too narrow so the panels end up crowded and disappear into radar traces
+too easily"). They were a fold at 50% and no more than the view both eyes
+share. What he set for himself when trying the editor on a Quest 3 was a fold
+at 70 to 75% and 5° to 7° more at the sides, which is what these are now.
+*/
 export const DEFAULT_VIEW_COMFORT: Readonly<ViewComfort> = Object.freeze({
-  fold: 50,
-  sides: 0,
+  fold: 70,
+  sides: 6,
   top: -18,
   bottom: -10,
 })

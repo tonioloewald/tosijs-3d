@@ -1973,3 +1973,72 @@ unequip as needed".)
 from the glass pad as from a hardware one; it read only hardware pads and
 keys, so on a phone the D-pad did nothing. Anything that reads "the pad"
 reads every pad.
+
+## Rings and tabs under a finger, and a wider headset view (2027-01-02)
+
+From ensemble's release checklist on an iPhone and a Quest 3, and Tonio's own
+notes on it. These are the problems of a UI that is being used hard.
+
+**A crowded ring is icons. The name is for the one you are about to pick.**
+Tonio: "Crowded radials should become icon only and display the text only for
+the current option (as a tooltip or whatever)." A ring is learned by where
+things are (see "a radial menu is learned by the hand"), so past eight slices,
+or when any name would run over its neighbours, it draws icons alone and the
+middle names the slice being pointed at. The middle used to hold still while
+you chose, because each slice carried its name; when the slices stop carrying
+names, the middle is the one place to put the one that matters.
+
+**Under a finger the middle is not enough.** The hand comes from below, so a
+finger on any slice in the top half covers the hub. A crowded ring opened by
+a finger therefore shows the name above the ring too, in room of its own. A
+mouse, a stick and a ray cover nothing, and get the middle alone.
+
+**A finger cannot hover, so a press has to be able to look.** A ring of icons
+that picked on touch-down could not be read at all on a phone. A press on an
+open ring now holds it as the opening press did: what is under it lights and
+is named, sliding moves it, letting go picks. A click still picks the slice
+clicked. One gesture, learned once, for the press that opens a ring and every
+press after.
+
+**Input is read in the units of what is drawn.** The phone faults were one
+fault: the ring was sized by the canvas's height alone (400 px on a 390 px
+screen), pushed to stay on the canvas, and then picked from in screen pixels
+measured from the press. So a small ring's slices were dead near the middle
+(the hub test used full-size pixels) and a moved ring lit the slice on the far
+side of itself. One pure function now says where a ring is and how big
+(`radialPlace`), the drawing goes exactly there, and the pointer is converted
+to the drawing's units from that middle. When something is drawn smaller or
+elsewhere than asked, the one that decided it must be the one that reads the
+pointer.
+
+**A tab is a reminder of where, not an account of what.** Tonio: "Panels
+reduced to edge radar traces should become an icon (no text) if an icon is
+available. They're positional reminders and don't need to be fully
+explained." A folded panel with an icon is an arrow and that icon; pointed
+at, it says its title ("Icons first": never nameless).
+
+**How still is a hold? Measured, not guessed.** The debug sink's input trace
+has 1,080 presses from a Quest 3's flat browser that ended within 60 px of
+where they began. Its laser arrives as `pointerType: "touch"`, and 40% of
+those presses had moved more than 8 px, 13% more than 20. At an 8 px
+tolerance for everything, a held trigger was mostly a drag and turned the
+view. A touch pointer's hold may now wander 20 px (a mouse still 8), and the
+view holds still while it is decided. Read the sink before designing around a
+device: nobody would have guessed that a headset's laser is a finger.
+
+**A pinch is not a trigger.** Hand tracking drops a fingertip for a frame or
+two, which read as let go and pressed again. Time is the hysteresis that
+works on any device (the pinch's strength is not reported everywhere): held
+until gone for 200 ms. And because a pinch is still the easiest hold to lose,
+the pinch that opened a ring leaves it open when it goes with nothing lit,
+as a press does on a screen. Not yet tried on a device.
+
+**The headset's view was too narrow by default.** Tonio: "the default
+frustum in VR is too narrow so the panels end up crowded and disappear into
+radar traces too easily." A Quest 3 shows 54° outward to each eye and 40°
+to both; the layout used 35° either side and folded a panel when half of it
+left the view. The new defaults are his own settings from trying the editor
+in December (a fold at 70%, 6° more at each side), and the layout follows the
+view instead of stopping at 35°. A page with more to lay out says how wide
+(`xr-layout-wide`). His judgement in the headset decides whether that is
+enough.
